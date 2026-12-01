@@ -22,7 +22,7 @@ discussion to weigh in. Status: ✅ done · 🔧 in progress · 🔜 next · �
 
 - Public repository, AGPL-3.0, trademark policy, contribution and code guidelines.
 - Website on **nitomatch.com**.
-- First tagged release, a beta (`v0.1.0-beta`, NitoMatch Beta) with a changelog and a published Docker image.
+- First tagged release, a beta (`v0.1.0-beta`, NitoMatch Beta) with a changelog.
 
 ## 🔜 2. A sturdier engine, ready for more sports
 
