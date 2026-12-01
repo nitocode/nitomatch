@@ -5,6 +5,10 @@ import { SITE } from './lib/site'
 // on the public website there is no backend: the app pages explain how to install it
 const localOnly = () => import('./views/LocalOnlyView.vue')
 
+// The build of the website reads the one-word addresses below (vite.config.ts, sitePages)
+// to write a file per page, so that a direct link to /docs answers 200 on GitHub Pages.
+// Keep each of them on the line of its "path" or "alias" key, as a quoted string.
+
 const pages: RouteRecordRaw[] = [
   { path: '/', name: 'landing', component: LandingView },
   { path: '/demo', name: 'demo', component: () => import('./views/DemoView.vue') },
