@@ -77,8 +77,8 @@ First public version of NitoMatch (badminton), as a beta: NitoMatch Beta.
 - Public website: landing page, in-browser demo, install guide, legal notice; no cookies,
   no analytics, nothing loaded from other websites.
 - Docker image (GPU and CPU), install scripts for Windows, macOS and Linux.
-- Open-source project files: AGPL-3.0 licence, contributor licence agreement, trademark
-  policy, contribution and code guidelines, roadmap.
+- Open-source project files: AGPL-3.0 licence, trademark policy, contribution and code
+  guidelines, roadmap.
 
 ### Fixed
 
