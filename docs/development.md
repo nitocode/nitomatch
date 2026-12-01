@@ -92,6 +92,22 @@ dependency, a model or its weights, check its licence:
   becomes the commit on `main`, and CI refuses a title that does not follow the format.
 - Do not rewrite a branch someone else works on; never force-push `main`.
 
+## Releases
+
+Versions follow [Semantic Versioning](https://semver.org/). A release is a tag and a GitHub
+release, made by a maintainer in two steps:
+
+1. A pull request titled `chore(release): X.Y.Z` gives the "Unreleased" section of
+   [CHANGELOG.md](../CHANGELOG.md) its version and its date, opens a new empty "Unreleased"
+   section above it, and sets the version in `frontend/package.json` and in
+   `backend/nitobad/api.py`.
+2. Once it is merged, the tag `vX.Y.Z` is put on that commit and a GitHub release is
+   published with that section of the changelog as its notes (marked as a pre-release for a
+   beta).
+
+Between two releases, a pull request that changes what users see adds a line to
+"Unreleased".
+
 ## Checks before opening a pull request
 
 ```bash

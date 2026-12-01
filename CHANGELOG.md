@@ -4,7 +4,9 @@ Notable changes, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [0.1.0-beta] - Unreleased
+## [Unreleased]
+
+## [0.1.0-beta] - 2026-12-01
 
 First public version of NitoMatch (badminton), as a beta: NitoMatch Beta.
 
@@ -20,7 +22,6 @@ First public version of NitoMatch (badminton), as a beta: NitoMatch Beta.
 - Install guide: a table of the minimum and recommended requirements (system, memory,
   graphics card, disk, software), with the computing time and the memory use measured
   with and without a graphics card.
-
 - Analysis of badminton videos on your own computer: court calibration, player tracking,
   shuttle tracking, hits, rallies, landings and 3D flights.
 - Shot types with the speed off the racket: short / long serve, smash, half smash, kill, clear, drop,
