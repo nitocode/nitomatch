@@ -6,7 +6,7 @@ Notable changes, newest first. The format follows
 
 ## [Unreleased]
 
-## [0.1.0-beta] - 2026-12-01
+## [0.1.0-beta] - 2026-12-02
 
 First public version of NitoMatch (badminton), as a beta: NitoMatch Beta.
 
