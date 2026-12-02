@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import SiteFooter from './components/SiteFooter.vue'
 import { api } from './lib/api'
 import { BETA, FEEDBACK_URL, PREVIEW, REPO_URL, SITE } from './lib/site'
+import { AVAILABLE, lastSport, type SportId } from './lib/sports'
 import { LANGS, setLang, type Lang } from './i18n'
 
 const { t, locale } = useI18n()
@@ -12,6 +13,10 @@ const route = useRoute()
 const health = ref<{ gpu: boolean; device: string } | null>(null)
 const offline = ref(false)
 const inApp = computed(() => !!route.meta.app)
+/** the sport of the page shown, inside the app */
+const sport = computed(() => (route.meta.sport as SportId | undefined) ?? null)
+// where "Open the app" goes: the sport used last on this browser (read when the page changes)
+const appRoute = computed(() => (route.path ? lastSport().route : '/badminton'))
 
 // the GPU badge only matters inside the analysis app, and there is no server on the website
 watch(
@@ -39,8 +44,13 @@ watch(
         </svg>
         <span class="name">NITO<b>MATCH</b></span>
         <span v-if="BETA" class="beta">Beta</span>
-        <span v-if="inApp" class="sport-tag">{{ t('sports.badminton.name') }}</span>
       </RouterLink>
+      <!-- inside the app: the sport of the page, and the way to the others -->
+      <nav v-if="inApp" class="sports" :aria-label="t('nav.sports')">
+        <RouterLink v-for="s in AVAILABLE" :key="s.id" :to="s.route" class="sport-tag" :class="{ on: sport === s.id }">
+          {{ t(`sports.${s.id}.name`) }}
+        </RouterLink>
+      </nav>
       <nav class="nav" :aria-label="t('nav.main')">
         <RouterLink to="/#sports" class="hide-sm">{{ t('nav.sports') }}</RouterLink>
         <RouterLink to="/demo">{{ t('nav.demo') }}</RouterLink>
@@ -62,7 +72,7 @@ watch(
           </button>
         </div>
         <a v-if="PREVIEW && FEEDBACK_URL" :href="FEEDBACK_URL" target="_blank" rel="noopener" class="btn primary sm open-app">{{ t('preview.feedback') }}</a>
-        <RouterLink v-else-if="!PREVIEW && !inApp" to="/badminton" class="btn primary sm open-app">{{ t('nav.openApp') }}</RouterLink>
+        <RouterLink v-else-if="!PREVIEW && !inApp" :to="appRoute" class="btn primary sm open-app">{{ t('nav.openApp') }}</RouterLink>
       </div>
     </div>
   </header>
@@ -92,7 +102,7 @@ watch(
   align-items: center;
   gap: 10px;
   color: var(--text);
-  min-width: 0;
+  flex: none;
 }
 .name {
   font-weight: 600;
@@ -113,15 +123,28 @@ watch(
   border-radius: 4px;
   padding: 1px 6px;
 }
+.sports {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .sport-tag {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--accent-2);
-  border: 1px solid rgba(92, 242, 166, 0.4);
+  color: var(--muted);
+  border: 1px solid var(--line);
   border-radius: 99px;
   padding: 2px 8px;
+  white-space: nowrap;
+}
+.sport-tag:hover {
+  color: var(--text);
+}
+.sport-tag.on {
+  color: var(--accent-2);
+  border-color: rgba(92, 242, 166, 0.4);
 }
 .nav {
   display: flex;
@@ -146,16 +169,28 @@ watch(
   align-items: center;
   gap: 10px;
   margin-left: auto;
+  min-width: 0;
 }
+/* the name of the graphics card gives way first when the bar is short of room */
 .right .badge {
+  display: block;
   max-width: 260px;
+  min-width: 0;
+  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.right .seg,
+.right .btn {
+  flex: none;
+}
 @media (max-width: 820px) {
-  .right .badge,
-  .sport-tag {
+  .right .badge {
+    display: none;
+  }
+  /* the sport of the page stays; the others are one tap away on the home page */
+  .sport-tag:not(.on) {
     display: none;
   }
 }

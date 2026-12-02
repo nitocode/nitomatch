@@ -493,6 +493,57 @@ def cmd_minimap(a):
     print(f"{out}: the video with the top view of the match in the bottom right corner")
 
 
+def _app(a):
+    """The football application over a data folder: NitoMatch's own (data/football) unless --data says another."""
+    from .app import App
+    if a.data:
+        return App(Path(a.data), a.videos or [])
+    import os
+
+    from nitobad.config import DATA_DIR, env_raw
+    return App(DATA_DIR / "football", (a.videos or []) + [f for f in (env_raw("VIDEOS") or "").split(os.pathsep) if f])
+
+
+def cmd_export(a):
+    from .exchange import export_match
+    try:
+        print(export_match(_app(a), a.match, a.kind, Path(a.output) if a.output else None))
+    except (LookupError, ValueError) as error:
+        raise SystemExit(str(error)) from None
+
+
+def _report(done):
+    print(f"match {done['id']!r} ({done['name']}) is in NitoMatch")
+    if done.get("aside"):
+        print(f"  the match that was there is kept in replaced/{done['aside']}")
+    for video in done["videos"]:
+        print(f"  {video['camera']}: {video['name']}" + ("" if video["found"] else "  !! not found on this computer: put "
+              "it in a folder NitoMatch sees (NITOMATCH_VIDEOS), then point the camera at it in the Analysis tab"))
+
+
+def cmd_import(a):
+    from .exchange import import_match
+    try:
+        _report(import_match(_app(a), Path(a.bundle), "replace" if a.replace else "copy" if a.copy else "new"))
+    except FileExistsError as error:
+        raise SystemExit(f"{error}: --replace to take its place (it is put aside), --copy to import next to it") from None
+    except (LookupError, ValueError, RuntimeError) as error:
+        raise SystemExit(str(error)) from None
+
+
+def cmd_adopt(a):
+    from .exchange import adopt_nitofoot
+    try:
+        done = adopt_nitofoot(_app(a), Path(a.project), a.match, link=a.link,
+                              mode="replace" if a.replace else "copy" if a.copy else "new")
+    except FileExistsError as error:
+        raise SystemExit(f"{error}: --replace to take its place (it is put aside), --copy to import next to it") from None
+    except (LookupError, ValueError, RuntimeError) as error:
+        raise SystemExit(str(error)) from None
+    _report(done)
+    print(f"  results: {done['results']}" + (f" ({done['files']} files copied)" if done["files"] else ""))
+
+
 def cmd_stats(a):
     import cv2
 
@@ -724,6 +775,36 @@ def main(argv=None):
     p.add_argument("--size", type=float, default=0.32, help="width of the top view, share of the video width")
     p.add_argument("-o", "--output", help="video file (default: <folder>/<camera>/minimap.mp4)")
     p.set_defaults(run=cmd_minimap)
+
+    def data_options(p):
+        p.add_argument("--data", help="the football data folder (default: NitoMatch's data/football)")
+        p.add_argument("--videos", action="append", default=[], metavar="FOLDER",
+                       help="a folder of videos of this computer (besides those of NITOMATCH_VIDEOS); can be repeated")
+
+    p = sub.add_parser("export", help="a match as one file for another computer (never its videos)")
+    p.add_argument("match", help="the match, as in its address in the app")
+    p.add_argument("--kind", choices=["setup", "results", "analysis"], default="setup",
+                   help="setup: what is prepared before the analysis; results: what it found; analysis: everything "
+                        "it wrote, to keep working on it")
+    p.add_argument("-o", "--output", help="the file to write (default: in the data folder's exports/)")
+    data_options(p)
+    p.set_defaults(run=cmd_export)
+
+    p = sub.add_parser("import", help="a match brought from another computer (a file made by `export`)")
+    p.add_argument("bundle")
+    p.add_argument("--replace", action="store_true", help="take the place of the match of the same name (put aside)")
+    p.add_argument("--copy", action="store_true", help="import next to the match of the same name")
+    data_options(p)
+    p.set_defaults(run=cmd_import)
+
+    p = sub.add_parser("adopt", help="a match of a NitoFoot project folder brought into NitoMatch")
+    p.add_argument("project", help="the NitoFoot folder (data/matches and runs in it)")
+    p.add_argument("match")
+    p.add_argument("--link", action="store_true", help="leave the results where they are instead of copying them")
+    p.add_argument("--replace", action="store_true", help="take the place of the match of the same name (put aside)")
+    p.add_argument("--copy", action="store_true", help="import next to the match of the same name")
+    data_options(p)
+    p.set_defaults(run=cmd_adopt)
 
     p = sub.add_parser("stats", help="distance, speed, sprints, heatmap... per player, written as match.json")
     p.add_argument("tracks")

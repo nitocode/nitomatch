@@ -35,6 +35,7 @@ NEXT_TO_VIDEOS = Path("nitomatch") / "football"   # results and cuts of a video 
 UPLOAD_MARGIN = 1_000_000_000   # bytes kept free on the data disk when a video is sent (the analysis needs room)
 TIMINGS = "timings.jsonl"   # in the run folder: one line per job (analysis, recompute, video), with its step times
 PEOPLE_WINDOW_S = 30.0   # the "on the video" screen asks the boxes of at most this many seconds at once
+VIDEO_MARK = "video.json"   # in a camera's results brought from another computer: the video they were made from
 DOUBT_CLIP_S = 4.0   # a question shows the video this long before and after the moment of doubt
 API = "/api/football"   # where api.py serves this application: the addresses it gives (videos, pictures) start there
 
@@ -258,6 +259,16 @@ def rates(records: list[dict]) -> dict[str, dict]:
                 found[s["kind"]] = {"s_per_min": round(60 * s["duration_s"] / s["video_s"], 1), "long": long,
                                     "measured": record.get("started"), "machine": record.get("machine", {})}
     return found
+
+
+def same_video(folder: Path, video: Path) -> bool:
+    """Is `video` the one a camera's results were made from on another computer? `folder` (the camera's results)
+    then holds its mark, written by the import: the same video when it has the same weight, to the byte."""
+    try:
+        known = json.loads((folder / VIDEO_MARK).read_text(encoding="utf-8"))
+        return bool(known.get("size_bytes")) and video.stat().st_size == known["size_bytes"]
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def put_aside(folder: Path, why: str) -> Path | None:
@@ -578,6 +589,16 @@ class App:
                                   self.length(c.file)[1], total_frames=self.length(c.file)[0])))
         asked = {k for k in redo if ":" in k or k == "sync" or k in ("scoreboard", "fuse", "events", "stats")}
         asked |= {key for key, _, kind, *_ in items if kind in redo}
+        videos = {Path(c.file): c.id for c in config.cameras}
+
+        def newer(source, result) -> bool:
+            """Is `source` newer than the result made from it? Not a video that came with its results from another
+            computer: a copy is dated of the day it was made, the video is still the same."""
+            source = Path(source)
+            if not source.exists() or source.stat().st_mtime <= result.stat().st_mtime:
+                return False
+            return not (source in videos and same_video(run / videos[source], source))
+
         out, moving = [], set()
         for key, label, kind, camera, result, inputs, after, build in items:
             if result is True:
@@ -588,7 +609,7 @@ class App:
                 state = "redo"
             elif not result.exists():
                 state = "todo"
-            elif any(Path(i).exists() and Path(i).stat().st_mtime > result.stat().st_mtime for i in inputs):
+            elif any(newer(i, result) for i in inputs):
                 state = "stale"
             else:
                 state = "done"
@@ -847,8 +868,8 @@ class App:
                 capture.release()
                 model = Calibration.load(path).model
                 if (model.width, model.height) != size:   # another picture size: clicks to make again
-                    path.replace(path.with_name(f"{path.stem}.avant-{time.strftime('%Y%m%d-%H%M%S')}.json"))
-        put_aside(self.run_dir(config) / camera, "avant-changement")
+                    path.replace(path.with_name(f"{path.stem}.before-{time.strftime('%Y%m%d-%H%M%S')}.json"))
+        put_aside(self.run_dir(config) / camera, "before-change")
         return camera
 
     def placement_warnings(self, config) -> list[str]:

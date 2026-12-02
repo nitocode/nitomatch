@@ -279,7 +279,7 @@ def timeline(run_dir: Path, bucket_s: float = 30.0) -> dict:
     path = run_dir / "positions.csv"
     if not path.exists():
         return {}
-    zones = [("marche", 0, 7), ("footing", 7, 15), ("course", 15, 18), ("sprint", 18, 99)]
+    zones = [("walk", 0, 7), ("jog", 7, 15), ("run", 15, 18), ("sprint", 18, 99)]
     out = {"bucket_s": bucket_s, "zones": [z[0] for z in zones], "players": {}}
     found = read_positions(path)
     end = max((p["rows"][-1, 0] for p in found.values() if len(p["rows"])), default=0.0)

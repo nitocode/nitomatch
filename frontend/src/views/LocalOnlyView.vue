@@ -1,14 +1,19 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import SportIcon from '../components/SportIcon.vue'
+import type { SportId } from '../lib/sports'
 
 const { t } = useI18n()
+const route = useRoute()
+const sport = computed(() => (route.meta.sport as SportId | undefined) ?? 'badminton')
 </script>
 
 <template>
   <main class="container">
     <section class="panel hud box">
-      <SportIcon id="badminton" :size="56" />
+      <SportIcon :id="sport" :size="56" />
       <h1>{{ t('local.title') }}</h1>
       <p class="muted">{{ t('local.text') }}</p>
       <div class="ctas">

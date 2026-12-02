@@ -335,7 +335,7 @@ def test_another_video_for_a_camera_or_a_new_camera(tmp_path):
     assert app.replace_video("m1", "cam1", "videos/b.avi") == "cam1"
     config = load(fiche)
     assert config.cameras[0].file.name == "b.avi" and config.cameras[0].offset_s == 0 and calib.exists()
-    assert list((root / "runs" / "m1" / "cam1").glob("avant-changement-*/tracks.csv"))
+    assert list((root / "runs" / "m1" / "cam1").glob("before-change-*/tracks.csv"))
     assert app.replace_video("m1", "", "videos/a.avi") == "cam2"
     config = load(fiche)
     assert [c.id for c in config.cameras] == ["cam1", "cam2"] and config.cameras[1].offset_s is None
@@ -344,7 +344,7 @@ def test_another_video_for_a_camera_or_a_new_camera(tmp_path):
     writer.write(np.zeros((90, 160, 3), np.uint8))
     writer.release()
     app.replace_video("m1", "cam1", "videos/c.avi")
-    assert not calib.exists() and list(calib.parent.glob("cam1.avant-*.json"))
+    assert not calib.exists() and list(calib.parent.glob("cam1.before-*.json"))
     with pytest.raises(ValueError):   # only videos of the project
         app.replace_video("m1", "cam1", "../outside.mp4")
     assert yaml.safe_load(fiche.read_text(encoding="utf-8"))["cameras"][0]["offset_s"] == 0.0

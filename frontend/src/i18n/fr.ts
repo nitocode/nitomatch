@@ -1,6 +1,9 @@
+import football from './football.fr'
+
 export default {
+  football,
   app: {
-    tagline: 'Analyse vidéo de sports de raquette',
+    tagline: 'Analyse vidéo de sport',
     gpu: 'GPU',
     cpu: 'CPU (lent)',
     offline: 'Serveur hors ligne',
@@ -14,10 +17,11 @@ export default {
     demo: 'Démo',
     docs: 'Installation',
     github: 'Code source sur GitHub',
-    openApp: 'Ouvrir Badminton',
+    openApp: "Ouvrir l'appli",
   },
   sports: {
     badminton: { name: 'Badminton', desc: 'Joueurs, volant en 3D, coups, score décodé, stats et conseils. Simple et double.' },
+    football: { name: 'Football', desc: 'Foot à 5 avec une ou plusieurs caméras : joueurs nommés une fois, passes, tirs, buts, distance, vitesse, cartes de chaleur et rapport de match.' },
     tennis: { name: 'Tennis', desc: 'Balle et rebonds, jeux, sets et tie-break.' },
     padel: { name: 'Padel', desc: 'Rebonds sur les vitres, double, score du tennis.' },
     squash: { name: 'Squash', desc: 'Balle rapide sur quatre murs, score en 11 points.' },
@@ -38,7 +42,7 @@ export default {
     caption: "Match et HUD simulés dans ton navigateur : aucune vraie vidéo n'est utilisée.",
     sportsKicker: 'Sports',
     sportsTitle: 'Un moteur, plusieurs sports',
-    sportsLead: 'Le badminton est prêt. Les autres sports arrivent : ils partageront le suivi des joueurs, la calibration du terrain et le HUD, avec leurs propres règles, balle et coups.',
+    sportsLead: 'Le badminton et le foot à 5 sont prêts. Les autres sports arrivent, chacun avec ses règles, sa balle et ses coups, dans la même appli.',
     available: 'Disponible',
     soon: 'Bientôt',
     sportsHelp: 'Envie d’aider à ajouter un sport ?',
@@ -169,7 +173,7 @@ export default {
   },
   footer: {
     nav: 'Liens du site',
-    tagline: 'Analyse vidéo de sports de raquette, libre et locale.',
+    tagline: 'Analyse vidéo libre et locale, pour les sports de raquette et le foot à 5.',
     roadmap: 'Feuille de route',
     changelog: 'Nouveautés',
     trademark: 'Marque',

@@ -13,7 +13,9 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from fastapi.routing import APIRoute
+from starlette.background import BackgroundTask
 
+from . import exchange
 from .app import API, App
 from .i18n import parse, set_lang, tr
 
@@ -40,6 +42,8 @@ class FootballRoute(APIRoute):
                 return await handle(request)
             except HTTPException:
                 raise
+            except FileExistsError as error:   # an import that would take the place of a match: the page asks
+                raise HTTPException(409, str(error)) from None
             except LookupError as error:
                 raise HTTPException(404, missing(error)) from None
             except (ValueError, RuntimeError) as error:
@@ -122,7 +126,11 @@ def build_router(app: App) -> APIRouter:
 
     @router.post("/matches/{match}/video")
     def replace_video(match: str, data: Json = Body(default_factory=dict)) -> Json:
-        """Another video for a camera ({camera, path}), or a new camera (camera empty)."""
+        """Another video for a camera ({camera, path}), or a new camera (camera empty). With `locate`, the
+        camera's own video found on this computer: only its place changes, the results stay (a match brought
+        from another computer)."""
+        if data.get("locate"):
+            return {"camera": exchange.relink_video(app, match, str(data.get("camera") or ""), data.get("path") or "")}
         return {"camera": app.replace_video(match, data.get("camera"), data.get("path") or "")}
 
     @router.post("/matches/{match}/cut", status_code=202)
@@ -261,6 +269,34 @@ def build_router(app: App) -> APIRouter:
     def file(match: str, relative: str, download: int = 0):
         path = app.file(match, relative)
         return FileResponse(path, filename=path.name if download else None)
+
+    # ---- a match as one file, from a computer to another ---------------------------------------------------
+    @router.get("/matches/{match}/bundle")
+    def bundle(match: str, kind: str = "setup"):
+        """The match as a bundle to download (nitomatch/exchange.py): `setup` (before the analysis), `results`
+        or `analysis` (everything it wrote). Never the videos."""
+        exchange.clean_exports(app)
+        path = exchange.export_match(app, match, kind)
+        return FileResponse(path, filename=f"nitomatch-football-{match}-{kind}.zip", media_type="application/zip",
+                            background=BackgroundTask(path.unlink, missing_ok=True))
+
+    @router.put("/import")
+    async def import_bundle(request: Request, mode: str = "new") -> Json:
+        """A bundle sent as the raw body of the request. `mode`: "inspect" only says what it holds (and whether
+        the match is already here); "new" imports it, refused with 409 when it would take the place of a match;
+        "replace" and "copy" say what to do then."""
+        folder = app.root / "exports"
+        folder.mkdir(parents=True, exist_ok=True)
+        received = folder / f"import-{id(request)}.zip.part"
+        try:
+            with received.open("wb") as out:
+                async for chunk in request.stream():
+                    await run_in_threadpool(out.write, chunk)
+            if mode == "inspect":
+                return await run_in_threadpool(exchange.inspect, app, received)
+            return await run_in_threadpool(exchange.import_match, app, received, mode)
+        finally:
+            received.unlink(missing_ok=True)
 
     # ---- report templates, the same for every match -------------------------------------------------------
     @router.get("/templates")

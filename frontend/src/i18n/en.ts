@@ -1,6 +1,9 @@
+import football from './football.en'
+
 export default {
+  football,
   app: {
-    tagline: 'Racket sports video analysis',
+    tagline: 'Sports video analysis',
     gpu: 'GPU',
     cpu: 'CPU (slow)',
     offline: 'Server offline',
@@ -14,10 +17,11 @@ export default {
     demo: 'Demo',
     docs: 'Install',
     github: 'Source code on GitHub',
-    openApp: 'Open Badminton',
+    openApp: 'Open the app',
   },
   sports: {
     badminton: { name: 'Badminton', desc: 'Players, 3D shuttle, shots, decoded score, stats and coaching. Singles and doubles.' },
+    football: { name: 'Football', desc: 'Five-a-side from one or more cameras: players named once, passes, shots, goals, distance, speed, heat maps and a match report.' },
     tennis: { name: 'Tennis', desc: 'Ball and bounces, games, sets and tie-breaks.' },
     padel: { name: 'Padel', desc: 'Bounces off the glass, doubles, tennis scoring.' },
     squash: { name: 'Squash', desc: 'Fast ball on four walls, point-a-rally to 11.' },
@@ -38,7 +42,7 @@ export default {
     caption: 'Match and HUD simulated in your browser: no real video is used.',
     sportsKicker: 'Sports',
     sportsTitle: 'One engine, many sports',
-    sportsLead: 'Badminton is ready. Other sports are coming: they will share player tracking, court calibration and the HUD, with their own rules, ball and shots.',
+    sportsLead: 'Badminton and five-a-side football are ready. Other sports are coming, each with its own rules, ball and shots, in the same app.',
     available: 'Available',
     soon: 'Coming soon',
     sportsHelp: 'Want to help add a sport?',
@@ -178,7 +182,7 @@ export default {
   },
   footer: {
     nav: 'Website links',
-    tagline: 'Free, local video analysis for racket sports.',
+    tagline: 'Free, local video analysis for racket sports and five-a-side football.',
     roadmap: 'Roadmap',
     changelog: 'Changelog',
     trademark: 'Trademark',
