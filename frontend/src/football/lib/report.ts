@@ -6,9 +6,9 @@
  */
 import { i18n } from '../../i18n'
 import type { MatchDocument, MatchEvent, PlayerStats } from './api'
-import { canvasToBlob, svgToBlob } from './exporting'
+import { canvasToBlob, svgToBlob } from '../../lib/exporting'
 import { METRICS, clock, metricLabel, num, withUnit } from './format'
-import { zip, type ZipEntry } from './zip'
+import { zip, type ZipEntry } from '../../lib/zip'
 
 const t = (key: string) => i18n.global.t(key)
 

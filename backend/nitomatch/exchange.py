@@ -1,8 +1,9 @@
 """Match bundles: one file that carries a match from one computer to another.
 
-A bundle is a .zip with `bundle.json` (what it is) and the files of the match, never its
-videos: they are several gigabytes and travel on their own (a USB drive, a shared folder);
-the importing computer finds them by name. Three kinds, the same for every sport:
+A bundle is a .zip with `bundle.json` (what it is) and the files of the match, never the
+videos of the match: they are several gigabytes and travel on their own (a USB drive, a
+shared folder); the importing computer finds them by name, or is given them. Three kinds,
+the same for every sport:
 
     setup      what is prepared before the analysis (videos chosen, court or pitch
                calibration, teams, players): prepare here, analyse on a faster computer
@@ -46,17 +47,18 @@ def manifest(sport: str, kind: str, ident: str, name: str, generator: str, **mor
             **more}
 
 
-def write(target: Path, info: dict, files: Iterable[tuple[str, Path]]) -> Path:
+def write(target: Path, info: dict, files: Iterable[tuple[str, Path]], videos: tuple[str, ...] = ()) -> Path:
     """Writes the bundle `target` from its manifest and (name in the bundle, file) pairs. Written under
-    another name and renamed when complete: a bundle that exists is whole."""
+    another name and renamed when complete: a bundle that exists is whole. A video is left out whatever
+    asks for it, unless its name in the bundle is in `videos` (a video the analysis itself made)."""
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_name(target.name + ".part")
     try:
         with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
             archive.writestr(MANIFEST, json.dumps(info, ensure_ascii=False, indent=1))
             for name, path in files:
-                if path.suffix.lower() in VIDEO_SUFFIXES:
-                    continue   # never a video, whatever the sport asks for
+                if path.suffix.lower() in VIDEO_SUFFIXES and name not in videos:
+                    continue   # never the videos of a match
                 how = zipfile.ZIP_STORED if path.suffix.lower() in STORED else zipfile.ZIP_DEFLATED
                 archive.write(path, name, compress_type=how)
         part.replace(target)
@@ -93,10 +95,10 @@ def members(path: Path, prefix: str) -> list[str]:
                 if name.startswith(prefix + "/") and not name.endswith("/")]
 
 
-def extract(path: Path, prefix: str, dest: Path) -> int:
+def extract(path: Path, prefix: str, dest: Path, videos: tuple[str, ...] = ()) -> int:
     """Unpacks the files under `prefix/` into `dest` and says how many. Nothing is written outside
-    `dest` (a bundle comes from another computer: its names are not trusted), nor a video, nor more
-    than a bundle can reasonably hold."""
+    `dest` (a bundle comes from another computer: its names are not trusted), nor a video other than
+    those named in `videos`, nor more than a bundle can reasonably hold."""
     dest = dest.resolve()
     done, size = 0, 0
     with zipfile.ZipFile(path) as archive:
@@ -108,7 +110,7 @@ def extract(path: Path, prefix: str, dest: Path) -> int:
             if not relative.parts or relative.is_absolute() or any(p in ("", ".", "..") or ":" in p or "\\" in p
                                                                   for p in relative.parts):
                 raise BundleError(f"this bundle holds a file with an unsafe name: {name!r}")
-            if relative.suffix.lower() in VIDEO_SUFFIXES:
+            if relative.suffix.lower() in VIDEO_SUFFIXES and name not in videos:
                 continue
             done, size = done + 1, size + item.file_size
             if done > MAX_FILES or size > MAX_BYTES:

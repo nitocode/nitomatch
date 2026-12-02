@@ -3,7 +3,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, type Step, type Timings } from '../lib/api'
-import { downloadJson } from '../lib/exporting'
+import { downloadJson } from '../../lib/exporting'
 import { duration, num } from '../lib/format'
 
 const props = defineProps<{ match: string; refresh?: number }>()

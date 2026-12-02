@@ -7,7 +7,7 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { useI18n } from 'vue-i18n'
 import ActionsList from '../components/ActionsList.vue'
 import { api, followJob, isRunning, type Job, type Positions } from '../lib/api'
-import { shareOrDownload } from '../lib/exporting'
+import { shareOrDownload } from '../../lib/exporting'
 import { clock, duration } from '../lib/format'
 import { actionsAt, at, placeAt, shortLabels, topView, type Dot } from '../lib/pitch'
 

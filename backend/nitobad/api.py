@@ -10,19 +10,22 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import cv2
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
 from PIL import Image
 
 from nitomatch.sports.football.api import build_router as football_router
 from nitomatch.sports.football.app import App as FootballApp
 
-from . import hud_preview, replay
+from . import exchange, hud_preview, replay
 from .config import DATA_DIR, ROOT_DIR, env_raw, settings
+from .export import match_document
 from .court_detect import snap_corners
 from .jobs import JobStore
 from .pipeline import JobSettings, calibrate_camera, ensure_scene, preview_players
@@ -400,6 +403,53 @@ def stats(job_id: str):
     if not path.exists():
         raise HTTPException(404, "no stats yet")
     return JSONResponse(json.loads(path.read_text(encoding="utf-8")))
+
+
+@app.get("/api/jobs/{job_id}/match.json")
+def match_file(job_id: str, download: bool = False):
+    """The analysis in NitoMatch's public format (docs/match-format.md, schema/badminton.match.schema.json):
+    for another app, a spreadsheet, a club's website. Built from the statistics when asked."""
+    job = _job(job_id)
+    path = store.dir(job_id) / "stats.json"
+    if not path.exists():
+        raise HTTPException(404, "no stats yet")
+    document = match_document(json.loads(path.read_text(encoding="utf-8")), job.get("filename"),
+                              job.get("created_at"), app.version)
+    headers = {"Content-Disposition": f'attachment; filename="nitomatch-badminton-{job_id}.json"'} if download else None
+    return JSONResponse(document, headers=headers)
+
+
+@app.get("/api/jobs/{job_id}/bundle")
+def job_bundle(job_id: str, kind: Literal["setup", "results", "analysis"] = "setup"):
+    """The analysis as one file for another computer (nitobad/exchange.py): its preparation, its results (the
+    HUD video with them) or everything it wrote. Never the match video."""
+    _job(job_id)
+    try:
+        path = exchange.export_job(store, job_id, kind, app.version)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return FileResponse(path, filename=f"nitomatch-badminton-{job_id}-{kind}.zip", media_type="application/zip",
+                        background=BackgroundTask(path.unlink, missing_ok=True))
+
+
+@app.put("/api/jobs/{job_id}/import")
+async def job_import(job_id: str, request: Request) -> dict:
+    """A bundle (the raw body of the request) brought into this analysis, which was opened by dropping the
+    same video here: a preparation fills the set-up pages, results show at once. 400 for a file that is
+    not one, or was made from another video; 409 while the video is being analysed."""
+    _job(job_id)
+    received = store.dir(job_id) / "import.zip.part"
+    try:
+        with received.open("wb") as out:
+            async for chunk in request.stream():
+                await run_in_threadpool(out.write, chunk)
+        return await run_in_threadpool(exchange.import_into, store, job_id, received)
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+    except ValueError as exc:   # not a bundle, another sport, another video
+        raise HTTPException(400, str(exc))
+    finally:
+        received.unlink(missing_ok=True)
 
 
 _scene_lock = threading.Lock()

@@ -189,8 +189,14 @@ watch(
   .right .badge {
     display: none;
   }
-  /* the sport of the page stays; the others are one tap away on the home page */
+  /* the sport of the page stays; the others are on the home page */
   .sport-tag:not(.on) {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  /* a phone: the bar has room for the name, the demo and the language only */
+  .sports {
     display: none;
   }
 }

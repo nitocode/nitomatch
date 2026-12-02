@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import JobExport from '../components/JobExport.vue'
 import JobResults from '../components/JobResults.vue'
 import { api, fmtDuration, type Job, type JobSettings, type Stats } from '../lib/api'
 
@@ -12,7 +13,7 @@ const id = route.params.id as string
 
 const job = ref<Job | null>(null)
 const stats = ref<Stats | null>(null)
-const tab = ref<'video' | 'rallies' | 'stats' | 'coach' | 'replay'>('video')
+const tab = ref<'video' | 'rallies' | 'stats' | 'coach' | 'replay' | 'export'>('video')
 const videoEl = ref<HTMLVideoElement>()
 const applying = ref(false)
 const loadError = ref('')
@@ -257,6 +258,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
             <span class="small muted hint">{{ t('job.rerenderHint') }}</span>
             <a class="btn primary" :href="api.downloadUrl(id)">{{ t('job.download') }}</a>
           </div>
+        </template>
+        <template #export>
+          <JobExport :job="job" />
         </template>
       </JobResults>
     </template>

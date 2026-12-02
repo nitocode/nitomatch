@@ -21,12 +21,16 @@ const props = defineProps<{
   loadReplay?: (t0: number, t1: number) => Promise<ReplayScene>
 }>()
 const emit = defineEmits<{ seek: [t: number]; apply: [overrides: Record<string, -1 | 0 | 1>] }>()
-const tab = defineModel<'video' | 'rallies' | 'stats' | 'coach' | 'replay'>('tab', { default: 'video' })
+const tab = defineModel<'video' | 'rallies' | 'stats' | 'coach' | 'replay' | 'export'>('tab', { default: 'video' })
+const slots = defineSlots<{ video(): unknown; export?(): unknown }>()
 const { t, n, locale } = useI18n()
 
 const stats = computed(() => props.stats)
+// the 3D replay needs the shuttle; the export tab only exists where there is something to export (not in the demo)
 const tabs = computed(() =>
-  (['video', 'rallies', 'stats', 'coach', 'replay'] as const).filter((k) => k !== 'replay' || (props.loadReplay && stats.value.events)),
+  (['video', 'rallies', 'stats', 'coach', 'replay', 'export'] as const).filter(
+    (k) => (k !== 'replay' || (props.loadReplay && stats.value.events)) && (k !== 'export' || !!slots.export),
+  ),
 )
 const overrides = ref<Record<string, -1 | 0 | 1>>({ ...(props.savedOverrides ?? {}) })
 watch(
@@ -182,6 +186,10 @@ const metricsOf = (pid: number, group: MetricGroup) => {
 
     <section v-show="tab === 'video'" class="panel hud video-panel">
       <slot name="video" />
+    </section>
+
+    <section v-if="tab === 'export'" class="stats">
+      <slot name="export" />
     </section>
 
 

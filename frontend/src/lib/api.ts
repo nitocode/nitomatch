@@ -385,6 +385,23 @@ export interface Stats {
   settings?: JobSettings
 }
 
+/** match.json, the part the app itself uses to write tables (schema/badminton.match.schema.json has it all). */
+export interface MatchFile {
+  format: string
+  version: string
+  sport: string
+  match: { mode: string | null; score: { start: number[] | null; end: number[] | null } | null }
+  teams: { id: string; name: string | null; points: number | null; distance_m: number | null }[]
+  players: {
+    id: string
+    name: string | null
+    team: string | null
+    stats: Record<string, number | null>
+    shots_by_type: Record<string, number> | null
+  }[]
+  events: Record<string, string | number | boolean | number[] | null>[]
+}
+
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let msg = `${res.status} ${res.statusText}`
@@ -416,6 +433,13 @@ export const api = {
   /** Stop the analysis of a job (queued or processing); answers the job as it is afterwards. */
   cancel: (id: string) => fetch(`/api/jobs/${id}/cancel`, { method: 'POST' }).then((r) => json<Job>(r)),
   stats: (id: string) => fetch(`/api/jobs/${id}/stats`).then((r) => json<Stats>(r)),
+  /** the analysis in NitoMatch's public format (docs/match-format.md) */
+  matchFile: (id: string) => fetch(`/api/jobs/${id}/match.json`).then((r) => json<MatchFile>(r)),
+  matchFileUrl: (id: string) => `/api/jobs/${id}/match.json?download=true`,
+  /** the analysis as one file for another computer: its preparation, its results or everything */
+  bundleUrl: (id: string, kind: 'setup' | 'results' | 'analysis') => `/api/jobs/${id}/bundle?kind=${kind}`,
+  /** a bundle brought into this analysis (the same video, dropped here): answers the job as it is then */
+  importBundle: (id: string, file: File) => fetch(`/api/jobs/${id}/import`, { method: 'PUT', body: file }).then((r) => json<Job>(r)),
   snap: (id: string, corners: Point[], t: number) =>
     post(`/api/jobs/${id}/court/snap`, { corners, t }).then((r) =>
       json<{ corners: Point[]; score: number; score_before: number }>(r),
