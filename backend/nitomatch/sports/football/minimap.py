@@ -3,7 +3,7 @@
 Every frame of the video gets a small top view of the match on a see-through panel (the video shows behind it):
 the pitch in thin lines, each player as a dot in their team's colour with their first name (or id) in a small
 label, the goalkeepers with a second ring, the ball in white with a fading trail, and the actions as they happen
-(passes and shots as arrows, "BUT !" after a goal, from events.json when `events` was run). Positions come from
+(passes and shots as arrows, "GOAL!" after a goal, from events.json when `events` was run). Positions come from
 positions.csv (`fuse`), 10 times a second, smoothed between two instants. The view is turned so that the camera's
 side of the pitch is at the bottom, as on the video. Written as H.264 (plays on phones and in WhatsApp) when ffmpeg
 is there. The web interface draws the same view live over the video (web/src/lib/pitch.js).
@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .i18n import tr
 from .fuse import BALL, read_positions
 
 PANEL = (34, 62, 30)          # BGR, the grass of the top view...
@@ -251,7 +252,8 @@ class TopView:
             self._ring(layer, c, rb, (20, 20, 20), 1, 0.9)
         for act in actions or []:   # on top: what just happened
             if act["kind"] in ("goal", "save"):
-                text = "BUT !" if act["kind"] == "goal" else "ARRET"
+                # the video's font has no accents
+                text = tr("GOAL!", "BUT !") if act["kind"] == "goal" else tr("SAVE", "ARRET")
                 fill = act["colour"] if act["kind"] == "goal" else (18, 18, 18)
                 self._label(layer, text, (self.size[0] / 2, self.margin + 10), fill=fill, opacity=0.9 * (1 - act["age"] / 2),
                             scale=0.45 + 0.0006 * self.size[0])

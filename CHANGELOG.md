@@ -6,6 +6,29 @@ Notable changes, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Football (five-a-side)**, the second sport of NitoMatch, from one or more fixed cameras: a new
+  match in five steps, calibration of each camera in the browser, an analysis taken up where it
+  stopped, players named on their pictures or on the video, the questions the analysis asks,
+  results (match summary, timeline, actions, pass map, rankings, speed profile, heat maps, player
+  cards), the videos with the top view drawn live, and a report as a web page, a PDF, images, JSON
+  or spreadsheet tables. Its engine was born as NitoFoot; a match of a NitoFoot folder is brought
+  in with `football adopt`.
+- A sport switch in the top bar; "Open the app" goes to the sport used last.
+- `match.json`, a documented public format for the stats of a match, the same envelope for every
+  sport (`docs/match-format.md`, `schema/`): written by the football analysis, and given by the
+  new **Export** tab of a badminton analysis, with the same data as spreadsheet tables.
+- A match carried from one computer to another as one file, never with its videos: its preparation
+  (to analyse it on a faster machine), its results, or the whole analysis. Football: Export tab and
+  "Import a match" on its home page, or `football export` / `football import`. Badminton: Export
+  tab, and "Import" on the set-up page of the same video.
+- `NITOMATCH_VIDEOS`: folders of football videos on other disks, used where they are.
+
+### Changed
+
+- One analysis runs at a time on the graphics card, whatever the sport.
+
 ## [0.1.0-beta] - 2026-12-02
 
 First public version of NitoMatch (badminton), as a beta: NitoMatch Beta.

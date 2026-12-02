@@ -5,7 +5,7 @@ Kept apart from the detection, so the tracking can be redone in seconds, without
 The ball is not tracked: ByteTrack rarely follows a small, fast ball, and the boxes it does not follow used to be
 dropped. Every ball box is now kept, with track_id -1, and so is every person box the tracker did not follow.
 
-Settings measured on the test clips (docs/cahier-des-charges.md, section 10): waiting longer for a hidden player
+Settings measured on the test clips: waiting longer for a hidden player
 (4 or 8 s) or letting weak boxes extend a track did not give fewer track pieces, only more impossible jumps. So the
 defaults are ByteTrack's own (30 frames at 25 fps, boxes of 0.25 and more); `identify` joins the pieces instead.
 """

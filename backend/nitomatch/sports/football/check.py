@@ -1,4 +1,4 @@
-"""Is a video good enough to analyse? Turns the filming guidelines (docs/videos.md) into checks."""
+"""Is a video good enough to analyse? Turns the filming guidelines (docs/football.md) into checks."""
 from .i18n import tr
 from .hardware import PROFILES
 

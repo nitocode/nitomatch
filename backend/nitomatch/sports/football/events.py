@@ -1,6 +1,7 @@
 """Step `events`: the actions of the match, from the ball and the players on the pitch (positions.csv written by
 `fuse`). Who has the ball, passes (completed or not), shots (on target or not), goals and assists, interceptions,
-saves. Rules on the trajectories (definitions in the spec, section 6): no image, fast, explainable, testable.
+saves. Rules on the trajectories (told in docs/football.md and docs/match-format.md): no image, fast, explainable,
+testable.
 
     football events runs/<match> --match data/matches/<match>/match.yaml      -> runs/<match>/events.json
 
@@ -19,7 +20,7 @@ The ball is the weak point (found about 80 % of the time, placed to a metre or t
 are first estimates, to check in the video (the web interface lists them with a jump to the moment). The owner
 checked two matches action by action: the 23 Nov match on the side near its camera, the 30 Nov match (a camera at
 each end) all over. What he found wrong is behind most of the rules on touches, shots, saves, scorers, assists
-and kick-offs below (the spec, section 14, 2026-11-29 and 2026-12-01).
+and kick-offs below (decided on the matches of 23 and 30 Nov 2026).
 """
 import json
 import warnings
@@ -30,8 +31,8 @@ import numpy as np
 
 RATE = 10.0   # instants per second, as in positions.csv
 DEFINITIONS = {
-    "possession_m": 1.2,      # the nearest player this close to the ball has it (1 m in the spec: fused positions
-                              # are about 1 m off, see the spec, section 10)
+    "possession_m": 1.2,      # the nearest player this close to the ball has it (1 m was planned: fused positions
+                              # are about 1 m off, as measured on the test clips)
     "touch_min_s": 0.2,       # ...for at least this long
     "pass_min_m": 2.0,        # a pass: the ball goes at least this far from a player to another
     "pass_max_s": 4.0,        # ...in at most this long (longer: the ball was out of sight, no action)

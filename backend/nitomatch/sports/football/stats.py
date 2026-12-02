@@ -1,5 +1,5 @@
 """Physical stats per tracked player, on the pitch in metres: distance, top speed, sprints, high-intensity
-distance, time in goal and heatmap. Definitions: docs/cahier-des-charges.md section 6; the thresholds used are
+distance, time in goal and heatmap. Definitions: docs/match-format.md; the thresholds used are
 written in match.json (`definitions`), so an app knows what a "sprint" meant for this file.
 
 People whose feet are mostly off the pitch (neighbouring pitches, benches, spectators) are left out.
