@@ -90,6 +90,9 @@ class JobStore:
         self.wake = threading.Condition(self.lock)
         # the job being analysed and the token that stops it
         self.running: tuple[str, CancelToken] | None = None
+        # another sport shares the graphics card: when set, a function saying whether it is
+        # computing now. The worker waits for it instead of starting a second analysis.
+        self.hold = None
         self._recover()
         self.worker = threading.Thread(target=self._work, daemon=True, name="nitobad-worker")
         self.worker.start()
@@ -232,6 +235,11 @@ class JobStore:
             with self.wake:
                 while not self.pending:
                     self.wake.wait()
+            while self.hold is not None and self.hold():  # one analysis at a time, whatever the sport
+                time.sleep(1.0)
+            with self.wake:
+                if not self.pending:  # cancelled while it waited
+                    continue
                 job_id = self.pending.popleft()
                 token = self._begin(job_id)
             if token is None:

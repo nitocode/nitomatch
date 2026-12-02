@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import threading
 from pathlib import Path
 from typing import Annotated, Literal
@@ -17,8 +18,11 @@ from pydantic import BaseModel, Field
 
 from PIL import Image
 
+from nitomatch.sports.football.api import build_router as football_router
+from nitomatch.sports.football.app import App as FootballApp
+
 from . import hud_preview, replay
-from .config import DATA_DIR, ROOT_DIR, settings
+from .config import DATA_DIR, ROOT_DIR, env_raw, settings
 from .court_detect import snap_corners
 from .jobs import JobStore
 from .pipeline import JobSettings, calibrate_camera, ensure_scene, preview_players
@@ -26,7 +30,7 @@ from .scoring import check_sequence, parse_scores
 from .shuttle import ShuttleTracker
 from .video import read_frame
 
-app = FastAPI(title="NitoMatch (badminton)", version="0.1.0-beta")
+app = FastAPI(title="NitoMatch", version="0.1.0-beta")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -34,6 +38,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 store = JobStore()
+
+# ---------------------------------------------------------------- other sports
+# Football has its own engine and its own routes (/api/football/...). Its videos are used
+# where they are: folders given in NITOMATCH_VIDEOS (several: separated like PATH entries).
+football = FootballApp(DATA_DIR / "football", [f for f in (env_raw("VIDEOS") or "").split(os.pathsep) if f])
+# one analysis at a time on the graphics card, whatever the sport
+football.busy = lambda: store.running is not None
+store.hold = football.computing
+app.include_router(football_router(football))
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
 
