@@ -261,6 +261,14 @@ def rates(records: list[dict]) -> dict[str, dict]:
     return found
 
 
+def actions_check(run: Path) -> dict | None:
+    """The `check` block of the actions computed for a match (events.json); None when there are none."""
+    try:
+        return json.loads((run / "events.json").read_text(encoding="utf-8")).get("check") or {}
+    except (OSError, ValueError):
+        return None
+
+
 def same_video(folder: Path, video: Path) -> bool:
     """Is `video` the one a camera's results were made from on another computer? `folder` (the camera's results)
     then holds its mark, written by the import: the same video when it has the same weight, to the byte."""
@@ -619,6 +627,14 @@ class App:
                 made_for = played(result.parent)
                 if made_for is not None and tuple(made_for) != tuple(config.play_of(camera)):
                     state = "stale"
+            if state == "done" and kind == "events":
+                # made with other known facts (score, goals, the owner's corrections) than the match file gives
+                # now: the interface saves those without changing the date of the match file, as nothing else
+                # depends on them (see save_corrections)
+                from .config import known_marks
+                made = (actions_check(run) or {}).get("known")
+                if made is not None and made != known_marks(config.known):
+                    state = "stale"
             if state == "done" and moving & set(after):
                 state = "stale"
             if state != "done":
@@ -649,6 +665,13 @@ class App:
                      seconds),
                 Step("Statistics", self.cli("stats", run / "positions.csv", "--calib", calib, "--match", fiche,
                                               "-o", run / "match.json"), "stats", None, seconds)]
+
+    def actions_steps(self, match: str) -> list[Step]:
+        """After a correction of the actions, or other known facts (score, goals): the actions and the statistics
+        again, from the positions as they are. Seconds: nothing is read from the videos."""
+        if not (self.run_dir(self.config(match)) / "positions.csv").exists():
+            raise LookupError("no positions yet: run the analysis")
+        return self.fuse_steps(match)[1:]
 
     def recompute(self, match: str) -> list[Step]:
         """After names, answers, the composition or colours: the teams (the named players are examples of their
@@ -712,8 +735,9 @@ class App:
     # cutting a video: keep a part of a camera's original video (an advert at the start, the warm-up...) --------
     def save_known(self, match: str, data: dict) -> dict:
         """What the owner knows before the analysis (all optional): the final score, the goals (time in the
-        analysed video, team, scorer), when the play starts and ends. Written in the match file (`known`); the
-        fusion, the actions and the stats are then to redo."""
+        analysed video, team, scorer), when the play starts and ends. Written in the match file (`known`). Another
+        time of play: the teams, the fusion, the actions and the stats are to redo. The score and the goals alone:
+        the actions and the stats only (seconds), told by their marks; the match file then keeps its date."""
         import yaml
 
         from .config import ConfigError, from_dict, parse_clock
@@ -756,12 +780,113 @@ class App:
         else:
             document.pop("known", None)
         try:
-            from_dict(document, base=fiche.parent)   # checked before writing anything
+            after = from_dict(document, base=fiche.parent)   # checked before writing anything
         except ConfigError as error:
             raise ValueError(str(error)) from None
-        fiche.write_text("# NitoMatch football match file (facts given by the owner, written by the interface).\n"
-                         + yaml.safe_dump(document, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        same_play = (after.known.start, after.known.end) == (config.known.start, config.known.end)
+        self.write_known(config, document, keep_date=same_play)
         return self.match_info(match)
+
+    def write_known(self, config, document: dict, keep_date: bool):
+        """The match file written with other known facts. `keep_date`: only what the actions read changed (score,
+        goals, corrections), so the file keeps its date and no other step is to redo; the actions are told by
+        their marks (config.known_marks). Actions computed before the marks were kept, and up to date, get the
+        marks of what the match file says now (before it changes): their file keeps its date too."""
+        from .config import known_marks
+        fiche = Path(config.path)
+        date = fiche.stat().st_mtime
+        actions = self.run_dir(config) / "events.json"
+        if keep_date and actions.exists() and actions.stat().st_mtime >= date:
+            found = json.loads(actions.read_text(encoding="utf-8"))
+            if "known" not in (found.get("check") or {}):
+                made = actions.stat().st_mtime
+                found.setdefault("check", {})["known"] = known_marks(config.known)
+                part = actions.with_name(actions.name + ".part")
+                part.write_text(json.dumps(found, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+                part.replace(actions)
+                os.utime(actions, (made, made))
+        self.write_fiche(config, document, "facts given by the owner, written by the interface")
+        if keep_date:
+            os.utime(fiche, (date, date))
+
+    # ---- the owner's corrections of the actions (the Video tab) -----------------------------------------------
+
+    def corrections(self, match: str) -> dict:
+        """The owner's corrections of the actions (match file, known.corrections), each with what became of it in
+        the actions computed last: `state` "applied" (with the type and time of the action it changed or added,
+        none when it removed one), "failed" (and why), or "pending" (saved since: compute the actions again).
+        `pending`: how many changes the actions do not have yet (corrections added, changed or removed, the score
+        or the goals given); `seconds`: about how long computing them again takes on this PC."""
+        from dataclasses import asdict
+
+        from .config import known_marks
+        config = self.config(match)
+        run = self.run_dir(config)
+        now = known_marks(config.known)
+        check = actions_check(run)
+        made = (check or {}).get("known")
+        report = (check or {}).get("corrections_report") or []
+        items, waiting = [], 0
+        for k, c in enumerate(config.known.corrections):
+            item = {**asdict(c), "state": "applied", "event": None, "why": None}
+            if check is None:
+                item["state"] = "pending"
+            elif made is not None:
+                at = made["corrections"].index(now["corrections"][k]) if now["corrections"][k] in made["corrections"] \
+                    else None
+                if at is None:
+                    item["state"] = "pending"
+                elif at < len(report):
+                    told = report[at]
+                    item["state"] = "applied" if told.get("applied") else "failed"
+                    item["why"] = told.get("why")
+                    if told.get("type"):
+                        item["event"] = {"type": told["type"], "t": told["t"]}
+            waiting += item["state"] == "pending"
+            items.append(item)
+        if made is not None:
+            waiting += sum(1 for mark in made["corrections"] if mark not in now["corrections"])
+            waiting += made["facts"] != now["facts"]
+        elif check is not None and (run / "events.json").stat().st_mtime < Path(config.path).stat().st_mtime:
+            waiting = max(waiting, 1)   # no marks (computed by an older version) and a newer match file
+        stats = run / "match.json"
+        if check is not None and not (stats.exists() and stats.stat().st_mtime >= (run / "events.json").stat().st_mtime):
+            waiting = max(waiting, 1)   # the statistics are older than the actions (computed from a terminal)
+        found = rates(read_timings(run))
+        seconds = self.match_seconds(config)
+        estimate = None
+        if seconds and all(k in found for k in ("events", "stats")):
+            estimate = round(sum(found[k]["s_per_min"] for k in ("events", "stats")) * seconds / 60)
+        return {"corrections": items, "pending": int(waiting), "computed": check is not None,
+                "positions": (run / "positions.csv").exists(), "seconds": estimate}
+
+    def save_corrections(self, match: str, items: list) -> dict:
+        """The owner's corrections, as the interface holds them (the fields of config.Correction), written in the
+        match file in the order of the match. Only the actions and the statistics depend on them: the match file
+        keeps its date, so nothing else is to redo (see write_known)."""
+        import yaml
+
+        from .config import Correction, correction_entry
+        config = self.config(match)
+        fields = set(Correction.__dataclass_fields__)
+        found = []
+        for k, item in enumerate(items or []):
+            if not isinstance(item, dict) or not isinstance(item.get("t"), (int, float)) or not item.get("kind"):
+                raise ValueError(tr(f"correction {k + 1}: its time (t, in seconds) and its kind are needed",
+                                    f"correction {k + 1} : il faut son moment (t, en secondes) et son type"))
+            found.append(Correction(**{key: value for key, value in item.items() if key in fields}))
+        found.sort(key=lambda c: c.t)   # a stable sort: two corrections of the same moment keep their order
+        document = yaml.safe_load(Path(config.path).read_text(encoding="utf-8"))
+        known = dict(document.get("known") or {})
+        known.pop("corrections", None)
+        if found:
+            known["corrections"] = [correction_entry(c) for c in found]
+        if known:
+            document["known"] = known
+        else:
+            document.pop("known", None)
+        self.write_known(config, document, keep_date=True)
+        return self.corrections(match)
 
     def cut(self, match: str, camera: str, start, end) -> tuple[list[Step], Path]:
         """The steps that make data/clips/<match>/<camera>.mp4 from the original video, between start and end
@@ -1433,12 +1558,17 @@ class App:
                    for pid, p in found.items() if pid != BALL}
         ball = [[round(float(t), 2), round(float(x), 2), round(float(y), 2)]
                 for t, x, y in found.get(BALL, {}).get("rows", [])]
-        events = json.loads((run / "events.json").read_text(encoding="utf-8")).get("events", []) \
-            if (run / "events.json").exists() else []
         return {"pitch": {"length_m": calib.length_m, "width_m": calib.width_m, "goal_width_m": calib.goal_width_m},
                 "teams": [{"id": t.id, "name": t.name} for t in config.teams],
                 "colours": colours, "cameras": cameras, "players": players, "ball": ball,
-                "events": [{k: v for k, v in e.items() if k != "name"} for e in events]}
+                "events": self.actions(match)}
+
+    def actions(self, match: str) -> list[dict]:
+        """The actions computed last (events.json), as the video screen lists them: read again alone after a
+        correction, without the positions."""
+        path = self.run_dir(self.config(match)) / "events.json"
+        events = json.loads(path.read_text(encoding="utf-8")).get("events", []) if path.exists() else []
+        return [{k: v for k, v in e.items() if k != "name"} for e in events]
 
     def results(self, match: str) -> dict:
         from .review import pending, timeline

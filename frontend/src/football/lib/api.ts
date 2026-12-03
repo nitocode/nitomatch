@@ -4,6 +4,7 @@
  * reason in `detail`, in the language sent with the request.
  */
 import { i18n } from '../../i18n'
+import type { Correction, Corrections } from './corrections'
 
 export const API = '/api/football'
 
@@ -24,7 +25,7 @@ export interface Step {
 export interface Job {
   id: string
   match: string
-  /** analyse, names, answers, minimap, cut, calibrate */
+  /** analyse, names, answers, actions, minimap, cut, calibrate */
   kind: string
   state: JobState
   error: string | null
@@ -354,6 +355,12 @@ export const api = {
     call<{ ok: boolean; pending: boolean }>('POST', `${m(id)}/answers/undo`, { question, choice }),
   skip: (id: string, questionId: string, back = false) => call<{ ok: boolean }>('POST', `${m(id)}/questions/skip`, { id: questionId, back }),
   recompute: (id: string) => call<Job>('POST', `${m(id)}/recompute`, {}),
+  // the owner's corrections of the actions: saved in the match file, then the actions and the statistics alone
+  // are computed again (seconds)
+  corrections: (id: string) => call<Corrections>('GET', `${m(id)}/corrections`),
+  saveCorrections: (id: string, corrections: Correction[]) => call<Corrections>('PUT', `${m(id)}/corrections`, { corrections }),
+  actions: (id: string) => call<Job>('POST', `${m(id)}/actions`, {}),
+  events: (id: string) => call<{ events: MatchEvent[] }>('GET', `${m(id)}/actions`),
   positions: (id: string) => call<Positions>('GET', `${m(id)}/positions`),
   results: (id: string) => call<Results>('GET', `${m(id)}/results`),
   minimap: (id: string, options: { camera?: string; start?: number; duration?: number | null }) => call<Job>('POST', `${m(id)}/minimap`, options),

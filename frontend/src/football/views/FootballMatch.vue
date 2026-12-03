@@ -4,6 +4,8 @@
 import { computed, onMounted, onUnmounted, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
+import MatchHead from '../../components/match/MatchHead.vue'
+import MatchTabs from '../../components/match/MatchTabs.vue'
 import { api, type MatchInfo, type Rate } from '../lib/api'
 import { duration, longDate } from '../lib/format'
 import { progress, remaining, type Tab } from '../lib/progress'
@@ -20,7 +22,8 @@ import VideoView from './VideoView.vue'
 const { t } = useI18n()
 const route = useRoute()
 const match = computed(() => String(route.params.id))
-const TABS: Tab[] = ['analysis', 'players', 'questions', 'results', 'export', 'video']
+// what is prepared, then the video (where the actions are checked and corrected), the results, and the export
+const TABS: Tab[] = ['analysis', 'players', 'questions', 'video', 'results', 'export']
 const VIEWS: Record<Tab, Component> = {
   analysis: AnalysisView,
   players: PlayersView,
@@ -91,22 +94,17 @@ const kicker = computed(() => {
 })
 const jobName = computed(() => {
   const kind = info.value?.job?.kind || ''
-  return ['analyse', 'names', 'answers', 'minimap', 'cut', 'calibrate'].includes(kind) ? t(`football.job.${kind}`) : t('football.job.other')
+  return ['analyse', 'names', 'answers', 'actions', 'minimap', 'cut', 'calibrate'].includes(kind) ? t(`football.job.${kind}`) : t('football.job.other')
 })
 </script>
 
 <template>
   <main class="container fb" :class="{ wide: tab === 'video' }">
     <div v-if="missing" class="error-box">{{ missing }}</div>
-    <div class="head">
-      <RouterLink :to="{ name: 'football-home' }" class="btn ghost sm">← {{ t('football.back') }}</RouterLink>
-      <div class="title-wrap">
-        <div class="kicker">{{ kicker }}</div>
-        <h1 class="title" :title="info?.name">{{ info?.name || match }}</h1>
-        <small v-if="info">
-          {{ longDate(info.date) || t('football.noDate') }} · {{ t('football.nCameras', info.cameras.length) }}<template v-if="info.players"> · {{ t('football.nPlayers', info.players) }}</template>
-        </small>
-      </div>
+    <MatchHead :back="{ name: 'football-home' }" :back-label="t('football.back')" :kicker="kicker" :title="info?.name || match">
+      <template v-if="info" #sub>
+        {{ longDate(info.date) || t('football.noDate') }} · {{ t('football.nCameras', info.cameras.length) }}<template v-if="info.players"> · {{ t('football.nPlayers', info.players) }}</template>
+      </template>
       <!-- its room is kept when it is not shown: the title does not move when a step ends -->
       <RouterLink
         v-if="state"
@@ -116,7 +114,7 @@ const jobName = computed(() => {
       >
         {{ t(`football.next.${state.action.what}`) }} →
       </RouterLink>
-    </div>
+    </MatchHead>
 
     <ol v-if="state" class="stepper" :aria-label="t('football.header.steps')">
       <li
@@ -142,30 +140,13 @@ const jobName = computed(() => {
       <div class="progress thin"><div :style="{ width: `${Math.round((state.share ?? 0) * 100)}%` }"></div></div>
     </RouterLink>
 
-    <nav class="fb-tabs" :aria-label="t('football.header.tabs')">
-      <RouterLink v-for="name in TABS" :key="name" :to="to(name)" :class="{ on: shownTab === name }">{{ t(`football.tabs.${name}`) }}</RouterLink>
-    </nav>
+    <MatchTabs :tabs="TABS.map((name) => ({ id: name, label: t(`football.tabs.${name}`), to: to(name) }))" :active="shownTab" :label="t('football.header.tabs')" />
 
     <component :is="VIEWS[tab]" :key="match + tab" :match="match" :arg="arg" />
   </main>
 </template>
 
 <style scoped>
-.head {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.title-wrap {
-  min-width: 0;
-  flex: 1;
-}
-.title {
-  font-size: 22px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .next.hidden {
   visibility: hidden;
 }
@@ -243,9 +224,6 @@ const jobName = computed(() => {
   }
   .stepper a {
     padding: 6px 9px;
-  }
-  .title {
-    font-size: 19px;
   }
   .next {
     display: none;

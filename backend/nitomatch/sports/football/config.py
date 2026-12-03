@@ -5,9 +5,11 @@ Pitch size, cameras, teams, players (names, bib numbers, goalkeeper habits) and 
 and the analysis uses whatever is given to make better guesses and to check its own results.
 Template: templates/match.yaml (`football match --new <path>` copies it).
 """
+import hashlib
+import json
 import re
 import shutil
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 TEMPLATE = Path(__file__).parent / "templates" / "match.yaml"
@@ -73,16 +75,23 @@ class Goal:
 @dataclass
 class Correction:
     """What the owner saw at one moment of the match when he looked at the actions the analysis found (the list of
-    the interface): it wins over the analysis, which is run again with it every time."""
+    the interface): it wins over the analysis, which is run again with it every time. Written by hand in the match
+    file, or by the interface (the Video tab), which gives the very time of the action it corrects."""
     t: float                        # match time in seconds, as the interface shows the action (a few seconds off is fine)
-    kind: str                       # "goal", "shot" or "pass"
-    player: str | None = None       # who scored, shot or passed; None: whoever the analysis found
+    kind: str                       # "goal", "shot", "pass", "interception", "save", or "none": no such action there
+    player: str | None = None       # who scored, shot, passed, intercepted or saved; None: whoever the analysis found
     assist: str | None = None       # goal: who gave the ball...
     no_assist: bool = False         # ...or nobody (assist: false)
     on_target: bool | None = None   # shot: on target or not; None: as found
     saved_by: str | None = None     # shot: the goalkeeper who stopped it...
     saved: bool | None = None       # ...or true: stopped, by the goalkeeper of the moment; false: not stopped
     to: str | None = None           # pass: who got the ball
+    team: str | None = None         # a goal to add: the team that scored, when nobody is named
+    new: bool = False               # an action the analysis did not find: added, whatever was found near that time
+    what: str | None = None         # none: the kind of action that did not happen there ("goal", "shot", "pass"...)
+
+
+ACTIONS = ("goal", "shot", "pass", "interception", "save")   # the kinds of actions a correction is about
 
 
 @dataclass
@@ -276,11 +285,17 @@ def from_dict(data: dict, base: Path | None = None) -> MatchConfig:
     corrections = []
     for i, c in enumerate(known_data.get("corrections") or []):
         where = f"known.corrections[{i}]"
-        kinds = [k for k in ("goal", "shot", "pass") if isinstance(c, dict) and c.get(k) not in (None, False)]
+        kinds = [k for k in (*ACTIONS, "none") if isinstance(c, dict) and c.get(k) not in (None, False)]
         if len(kinds) != 1 or c.get("t") is None:
-            raise ConfigError(f"{where}: give its time (t: \"mm:ss\") and one of goal, shot, pass "
-                              f"(a player's name, or true for whoever the analysis found)")
+            raise ConfigError(f"{where}: give its time (t: \"mm:ss\") and one of goal, shot, pass, interception, "
+                              f"save (a player's name, or true for whoever the analysis found), or none (the kind "
+                              f"of action that did not happen)")
         kind = kinds[0]
+        if kind == "none":
+            if c["none"] not in ACTIONS:
+                raise ConfigError(f"{where}.none: one of {', '.join(ACTIONS)}")
+            corrections.append(Correction(t=parse_clock(c["t"]), kind="none", what=c["none"]))
+            continue
         people = {"player": None if c[kind] is True else c[kind]}
         for key in ("assist", "saved_by", "to"):
             people[key] = None if c.get(key) in (None, True, False) else c[key]
@@ -289,6 +304,11 @@ def from_dict(data: dict, base: Path | None = None) -> MatchConfig:
                 raise ConfigError(f"{where}.{kind if key == 'player' else key}: {name!r} is not in players")
         if kind == "pass" and people["player"] is None:
             raise ConfigError(f"{where}: say who passed (pass: a player's name)")
+        team = c.get("team")
+        if team is not None and team not in team_ids:
+            raise ConfigError(f"{where}.team: {team!r} is not a team id")
+        if kind == "goal" and c.get("new") and people["player"] is None and team is None:
+            raise ConfigError(f"{where}: a goal to add needs who scored (goal: a player's name) or its team")
         on_target = c.get("on_target")
         if on_target is not None and not isinstance(on_target, bool):
             raise ConfigError(f"{where}.on_target: true or false")
@@ -302,7 +322,7 @@ def from_dict(data: dict, base: Path | None = None) -> MatchConfig:
         corrections.append(Correction(t=parse_clock(c["t"]), kind=kind, player=people["player"],
                                       assist=people["assist"], no_assist=c.get("assist") is False,
                                       on_target=on_target, saved_by=people["saved_by"], saved=saved,
-                                      to=people["to"]))
+                                      to=people["to"], team=team, new=bool(c.get("new"))))
     start, end = (parse_clock(known_data.get(k)) for k in ("start", "end"))
     if start is not None and start < 0:
         raise ConfigError("known.start: a time of the video (mm:ss), not negative")
@@ -346,6 +366,55 @@ def _colours(value, where: str) -> dict[str, list[str]]:
 def _unique(values: list, message: str):
     if len(values) != len(set(values)):
         raise ConfigError(message)
+
+
+def clock_text(seconds: float):
+    """Seconds as the match file writes a time: mm:ss (h:mm:ss from an hour on) for a whole second, else the
+    seconds themselves (an action's own time, to the tenth)."""
+    if abs(seconds - round(seconds)) > 1e-6:
+        return round(float(seconds), 2)
+    whole = int(round(seconds))
+    if whole >= 6000:
+        return f"{whole // 3600}:{whole % 3600 // 60:02d}:{whole % 60:02d}"
+    return f"{whole // 60:02d}:{whole % 60:02d}"
+
+
+def correction_entry(c: Correction) -> dict:
+    """The line of the match file (known.corrections) for a correction: the reverse of what `from_dict` reads."""
+    entry: dict = {"t": clock_text(c.t)}
+    if c.kind == "none":
+        entry["none"] = c.what
+        return entry
+    entry[c.kind] = c.player if c.player is not None else True
+    if c.kind == "goal":
+        if c.assist:
+            entry["assist"] = c.assist
+        elif c.no_assist:
+            entry["assist"] = False
+        if c.team:
+            entry["team"] = c.team
+    elif c.kind == "shot":
+        if c.on_target is not None:
+            entry["on_target"] = c.on_target
+        if c.saved_by:
+            entry["saved_by"] = c.saved_by
+        elif c.saved is not None:
+            entry["saved"] = c.saved
+    elif c.kind == "pass" and c.to:
+        entry["to"] = c.to
+    if c.new:
+        entry["new"] = True
+    return entry
+
+
+def known_marks(known: Known) -> dict:
+    """Short fingerprints of what the actions depend on in `known`: the score and the goals given (`facts`), and
+    each correction. They are kept with the actions computed from them (events.json), to tell later whether those
+    still match the match file, whatever the dates of the files."""
+    def mark(value) -> str:
+        return hashlib.sha1(json.dumps(value, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:12]
+    return {"facts": mark([known.score, [asdict(g) for g in known.goals]]),
+            "corrections": [mark(asdict(c)) for c in known.corrections]}
 
 
 def load(path: Path) -> MatchConfig:

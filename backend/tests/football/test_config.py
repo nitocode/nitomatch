@@ -133,3 +133,33 @@ def test_the_owners_corrections_of_the_actions():
                            ({"t": "1:00", "shot": True, "on_target": False, "saved_by": "Tom"}, "not saved")]:
         with pytest.raises(ConfigError, match=message):
             from_dict(minimal(players=players, known={"corrections": [wrong]}))
+
+
+def test_the_corrections_the_interface_writes_go_back_and_forth():
+    """An action that did not happen, a goal to add, who intercepted or saved: read from the match file, and
+    written back the same (`correction_entry`), with an action's own time kept to the tenth."""
+    from nitomatch.sports.football.config import correction_entry, known_marks
+    players = [{"name": "Sam", "team": "A"}, {"name": "Alex", "team": "A"}, {"name": "Tom", "team": "B"}]
+    written = [{"t": "10:11", "goal": "Sam", "assist": "Alex"}, {"t": "05:00", "goal": True, "assist": False},
+               {"t": 612.3, "none": "shot"}, {"t": "31:10", "goal": True, "team": "B", "new": True},
+               {"t": 75.4, "interception": "Tom"}, {"t": "01:16", "save": "Tom"},
+               {"t": "19:48", "shot": True, "on_target": True, "saved": True},
+               {"t": "20:02", "shot": "Sam", "on_target": True, "saved_by": "Tom"},
+               {"t": "1:41:05", "pass": "Tom", "to": "Sam"}]
+    config = from_dict(minimal(players=players, known={"corrections": written}))
+    c = config.known.corrections
+    assert (c[2].t, c[2].kind, c[2].what) == (612.3, "none", "shot")
+    assert (c[3].kind, c[3].player, c[3].team, c[3].new) == ("goal", None, "B", True)
+    assert (c[4].kind, c[4].player, c[5].kind, c[5].t) == ("interception", "Tom", "save", 76.0)
+    assert [correction_entry(x) for x in c] == written
+    marks = known_marks(config.known)
+    assert len(set(marks["corrections"])) == len(written)
+    other = from_dict(minimal(players=players, known={"score": {"A": 1, "B": 0}, "corrections": written[:1]}))
+    assert known_marks(other.known)["corrections"] == marks["corrections"][:1]
+    assert known_marks(other.known)["facts"] != marks["facts"]
+    for wrong, message in [({"t": "1:00", "none": "corner"}, "one of goal, shot"),
+                           ({"t": "1:00", "goal": True, "new": True}, "needs who scored"),
+                           ({"t": "1:00", "goal": True, "team": "C", "new": True}, "not a team id"),
+                           ({"t": "1:00", "save": "Nobody"}, "not in players")]:
+        with pytest.raises(ConfigError, match=message):
+            from_dict(minimal(players=players, known={"corrections": [wrong]}))

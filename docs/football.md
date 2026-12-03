@@ -27,8 +27,12 @@ In the app, under **Football** (`/football`):
 4. **Name the players**: a first name under each player's pictures, or on the video (pause, tap a
    player, say who it is). A few **questions** follow where the analysis hesitates. Names and
    answers are landmarks: the identities are computed again with them, in seconds.
-5. **Results**, **Video** (the top view drawn live on the videos, the actions to jump to) and
-   **Export** (a report as a web page, a PDF, images, JSON or spreadsheet tables).
+5. **Video**: the videos with the top view drawn live, and the actions beside them. Click an action
+   to watch it; its pencil says what you saw there (who scored, set up, shot, passed, intercepted
+   or saved, that it did not happen), and **Add** gives one the analysis missed, at the video's
+   time. The changes wait in a bar until **Recompute**: the actions and the statistics are computed
+   again in about five seconds, nothing else.
+6. **Results** and **Export** (a report as a web page, a PDF, images, JSON or spreadsheet tables).
 
 ## Filming
 
@@ -69,7 +73,7 @@ results folder of the match.
 `match.yaml` holds everything known before the analysis: cameras (video, time offset,
 calibration), pitch size, the two teams, the players, and what the owner knows (`known`: the final
 score, the moments of the goals, when play starts and ends, and after the match the corrections
-seen when reviewing the actions). The app writes it; every step reads it rather than taking options.
+made in the Video tab). The app writes it; every step reads it rather than taking options.
 A commented template: `backend/nitomatch/sports/football/templates/match.yaml`
 (`football match --new <folder>/match.yaml`).
 
@@ -93,7 +97,13 @@ are in `match.json` (`definitions.events`).
 - **Play stopped**: when the ball is still and the players slow down, nothing is counted, nor
   between a goal and its kick-off.
 - What the owner corrects after watching an action (`known.corrections`) comes before all of it,
-  and is marked `reviewed` in the file.
+  and is marked `reviewed` in the file. A correction is a time of the video and what happened then:
+  a goal, a shot, a pass, an interception or a save and who made it, or `none` and the kind of
+  action that did not happen; `new: true` adds an action where the analysis found none. The
+  `events` step keeps a mark of the corrections it was computed with (`check.known` in
+  `events.json`): a correction made since makes that step stale, and only `events` and `stats` run
+  again. The app tells what became of each correction (taken into account, to compute, or not
+  applied and why).
 
 ### Identities
 

@@ -3,10 +3,19 @@
 // actions): one camera, or all of them side by side and in step (the first one leads, the others follow it with
 // their time offset); the list of actions to jump to, on the right of the video on a wide screen (from one action
 // to the next without scrolling), under it on a phone; a clip of one camera exported as a video to share.
+// The actions are corrected here too: a pencil on each one says what really happened, an action the analysis
+// missed is added at the video's time, and the bar under the list computes the actions and the statistics again
+// (seconds: the videos are not read).
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import PendingBar from '../../components/match/PendingBar.vue'
+import ReviewLayout from '../../components/match/ReviewLayout.vue'
+import type { ReviewMark } from '../../lib/review'
+import ActionEditor from '../components/ActionEditor.vue'
 import ActionsList from '../components/ActionsList.vue'
-import { api, followJob, isRunning, type Job, type Positions } from '../lib/api'
+import CorrectionsList from '../components/CorrectionsList.vue'
+import { api, followJob, isRunning, type Job, type MatchEvent, type Positions } from '../lib/api'
+import { bare, landsOn, type Correction, type Corrections } from '../lib/corrections'
 import { shareOrDownload } from '../../lib/exporting'
 import { clock, duration } from '../lib/format'
 import { actionsAt, at, placeAt, shortLabels, topView, type Dot } from '../lib/pitch'
@@ -34,7 +43,6 @@ const length = ref(0)
 const playing = ref(false)
 const rate = ref(1)
 const stage = ref<HTMLElement | null>(null)
-const layout = ref<HTMLElement | null>(null)
 /** camera id -> width / height of its video, known once it is loaded */
 const aspects = reactive<Record<string, number>>({})
 const videos: Record<string, HTMLVideoElement> = {}
@@ -59,6 +67,7 @@ onMounted(async () => {
     camera.value = kept === 'all' && all.length > 1 ? 'all' : kept && all.includes(kept) ? kept : all.length > 1 ? 'all' : all[0]
     clipCamera.value = all[0]
     draw()
+    loadFix()
     await nextTick() // the videos are in the page
     const s = startAt()
     if (s != null) seek(s)
@@ -69,6 +78,7 @@ onMounted(async () => {
 onUnmounted(() => {
   cancelAnimationFrame(frame)
   stop?.()
+  stopFix?.()
 })
 watch(camera, (c) => {
   try {
@@ -90,32 +100,101 @@ const teams = computed(() => data.value?.teams || [])
 const labelOf = (id: string) => labels.value[id] || id
 const matchTime = computed(() => now.value + offset(lead.value))
 
-// A wide screen: the actions in a column on the right of the video. The column goes from where it starts in the
-// window (under what the page has above the video, then under the top bar once that has scrolled away) down to
-// the bottom of the window, and a video alone is never taller than the window: both are in sight together.
-/** px: the top bar of the app stays on top of the page */
+/** px: the top bar of the app stays on top of the page (the video is not scrolled under it) */
 const BAR = 60
-const screen = window.matchMedia('(min-width: 1000px)')
-const wide = ref(screen.matches)
-const sideways = computed(() => wide.value && events.value.length > 0)
-const top = ref(BAR)
-const onScreen = (e: MediaQueryListEvent) => {
-  wide.value = e.matches
+
+// ---- the owner's corrections of the actions: saved at once in the match file, computed when he asks
+const fix = ref<Corrections | null>(null)
+/** what the column beside the video lists */
+const pane = ref<'actions' | 'corrections'>('actions')
+/** the action whose editor is open */
+const editing = ref<MatchEvent | null>(null)
+/** an action is being added, at this match second */
+const adding = ref<number | null>(null)
+const saving = ref(false)
+const fixError = ref('')
+const fixDone = ref('')
+const fixJob = ref<Job | null>(null)
+let stopFix: (() => void) | null = null
+async function loadFix() {
+  try {
+    fix.value = await api.corrections(props.match)
+  } catch {
+    fix.value = null // the list stays, without its pencils
+  }
 }
-// looked at again on each scroll, and four times a second with the videos' state (see `ticking`): what is above
-// the video changes height without a scroll (the match's header loads, a notice shows)
-const place = () => {
-  if (layout.value) top.value = Math.max(BAR, Math.round(layout.value.getBoundingClientRect().top))
+const canFix = computed(() => !!fix.value?.positions)
+const people = computed(() => Object.entries(data.value?.players || {}).map(([id, p]) => ({ id, name: p.name, team: p.team })))
+const aboutAction = (e: MatchEvent) => (fix.value?.corrections || []).filter((c) => landsOn(c, e))
+function markOf(e: MatchEvent): ReviewMark | null {
+  const mine = aboutAction(e)
+  if (mine.some((c) => c.state === 'pending')) return 'pending'
+  if (mine.some((c) => c.state === 'failed')) return 'failed'
+  return e.reviewed ? 'reviewed' : null
 }
-onMounted(() => {
-  screen.addEventListener('change', onScreen)
-  window.addEventListener('scroll', place, { passive: true })
-  window.addEventListener('resize', place)
-})
-onUnmounted(() => {
-  screen.removeEventListener('change', onScreen)
-  window.removeEventListener('scroll', place)
-  window.removeEventListener('resize', place)
+const pause = () => videos[lead.value]?.pause()
+function edit(e: MatchEvent) {
+  editing.value = editing.value === e ? null : e
+  adding.value = null
+  if (editing.value) pause()
+}
+function add() {
+  pause()
+  editing.value = null
+  pane.value = 'actions'
+  adding.value = matchTime.value
+}
+async function store(next: Correction[]) {
+  saving.value = true
+  fixError.value = ''
+  try {
+    fix.value = await api.saveCorrections(props.match, next)
+    editing.value = null
+    adding.value = null
+    fixDone.value = ''
+  } catch (e) {
+    fixError.value = (e as Error).message
+  } finally {
+    saving.value = false
+  }
+}
+const saved = () => (fix.value?.corrections || []).map(bare)
+// an action keeps one correction that says all of it: the new one takes the place of those that were about it
+const saveFor = (e: MatchEvent, next: Correction[]) =>
+  store([...(fix.value?.corrections || []).filter((c) => !landsOn(c, e)).map(bare), ...next])
+const saveNew = (next: Correction[]) => store([...saved(), ...next])
+const takeBack = (index: number) => store(saved().filter((_, i) => i !== index))
+async function recompute() {
+  fixError.value = ''
+  fixDone.value = ''
+  try {
+    const started = await api.actions(props.match)
+    fixJob.value = started
+    stopFix?.()
+    stopFix = followJob(
+      started.id,
+      async (state) => {
+        fixJob.value = state
+        if (state.state === 'done') {
+          const { events: found } = await api.events(props.match)
+          if (data.value) data.value = { ...data.value, events: found }
+          editing.value = null
+          await loadFix()
+          fixDone.value = t('football.fix.done', { time: duration(state.duration_s) })
+        } else if (state.state === 'failed') {
+          fixError.value = state.error || t('football.fix.failed')
+        }
+      },
+      700,
+    )
+  } catch (e) {
+    fixError.value = (e as Error).message
+  }
+}
+const fixRunning = computed(() => isRunning(fixJob.value))
+const fixProgress = computed(() => {
+  const steps = fixJob.value?.steps || []
+  return steps.length ? steps.filter((s) => s.state === 'done').length / steps.length : 0
 })
 
 // a match second -> each video there (a camera's own time is the match time minus its offset)
@@ -255,10 +334,7 @@ function draw() {
   keep()
   if (overlay.value) for (const id of shown.value) drawOne(id)
 }
-const ticking = window.setInterval(() => {
-  keep()
-  place()
-}, 250)
+const ticking = window.setInterval(keep, 250)
 onUnmounted(() => clearInterval(ticking))
 const WATCHED = ['play', 'pause', 'seeked', 'ratechange']
 let listened: HTMLVideoElement | null = null
@@ -321,8 +397,8 @@ async function cancelClip() {
   <div class="fb">
     <p v-if="error" class="error-box">{{ error }}</p>
     <template v-if="data">
-      <div ref="layout" class="watch" :class="{ sideways }" :style="{ '--top': top + 'px', '--bar': BAR + 'px' }">
-        <div class="main">
+      <ReviewLayout :side="events.length > 0 || canFix">
+        <template #default="{ sideways }">
           <div class="spread">
             <h2>{{ t('football.tabs.video') }}</h2>
             <div class="seg sm" role="group" :aria-label="t('football.analysis.col.camera')">
@@ -330,7 +406,7 @@ async function cancelClip() {
               <button v-if="ids.length > 1" :class="{ on: camera === 'all' }" @click="camera = 'all'">{{ t('football.video.allCameras', { n: ids.length }) }}</button>
             </div>
           </div>
-          <div ref="stage" class="stage" :class="{ several }">
+          <div ref="stage" class="stage" :class="{ several, sideways }">
             <div v-for="id in shown" :key="id" class="player" :style="{ '--aspect': aspects[id] || 16 / 9 }">
               <video
                 :ref="(el) => setVideo(id, el)"
@@ -367,16 +443,81 @@ async function cancelClip() {
               <input v-model.number="opacity" type="range" min="0.15" max="0.9" step="0.05" class="range" :aria-label="t('football.video.opacity')" />
             </label>
           </div>
-        </div>
+        </template>
 
-        <section v-if="events.length" class="panel side">
-          <header>
-            <h3>{{ t('football.results.actions') }}</h3>
-            <small>{{ t('football.video.clickAction', { s: LEAD_S }) }}<template v-if="!sideways"> · {{ t('football.video.alsoOnPitch') }}</template></small>
+        <template #side="{ sideways }">
+          <header class="side-head">
+            <div class="spread">
+              <div class="seg sm" role="group">
+                <button :class="{ on: pane === 'actions' }" @click="pane = 'actions'">{{ t('football.results.actions') }}</button>
+                <button v-if="canFix" :class="{ on: pane === 'corrections' }" @click="pane = 'corrections'">
+                  {{ t('football.fix.corrections') }} <span class="n">{{ fix?.corrections.length || 0 }}</span>
+                </button>
+              </div>
+              <button v-if="canFix" class="btn sm" :title="t('football.fix.addHelp', { time: clock(matchTime) })" @click="add">＋ {{ t('football.fix.add') }}</button>
+            </div>
+            <small v-if="pane === 'actions'">
+              {{ t('football.video.clickAction', { s: LEAD_S }) }}<template v-if="canFix"> · {{ t('football.fix.pencil') }}</template>
+            </small>
+            <small v-else>{{ t('football.fix.listHelp') }}</small>
           </header>
-          <ActionsList :events="events" :teams="teams" :label="labelOf" :now="matchTime" height="300px" :fill="sideways" @seek="fromList" />
-        </section>
+          <div class="side-body">
+            <div v-if="adding !== null" class="adding">
+              <ActionEditor :event="null" :t="adding" :players="people" :teams="teams" :events="events" :saving="saving" @save="saveNew" @cancel="adding = null" />
+            </div>
+            <ActionsList
+              v-show="pane === 'actions'"
+              :events="events"
+              :teams="teams"
+              :label="labelOf"
+              :now="matchTime"
+              height="300px"
+              :fill="sideways"
+              :editable="canFix"
+              :open="editing"
+              :mark="markOf"
+              @seek="fromList"
+              @edit="edit"
+            >
+              <template #editor="{ event }">
+                <ActionEditor
+                  :key="`${event.type}-${event.t}`"
+                  :event="event"
+                  :t="event.t"
+                  :players="people"
+                  :teams="teams"
+                  :events="events"
+                  :corrected="aboutAction(event).length > 0"
+                  :saving="saving"
+                  @save="saveFor(event, $event)"
+                  @cancel="editing = null"
+                  @undo="saveFor(event, [])"
+                />
+              </template>
+            </ActionsList>
+            <CorrectionsList
+              v-if="pane === 'corrections' && fix"
+              :corrections="fix.corrections"
+              :teams="teams"
+              :busy="saving || fixRunning"
+              :fill="sideways"
+              @seek="fromList"
+              @remove="takeBack"
+            />
+          </div>
+          <PendingBar
+            v-if="canFix"
+            :count="fix?.pending || 0"
+            :seconds="fix?.seconds"
+            :running="fixRunning"
+            :progress="fixProgress"
+            :error="fixError"
+            :done="fixDone"
+            @apply="recompute"
+          />
+        </template>
 
+        <template #below>
         <section class="panel share">
           <header>
             <div class="stack">
@@ -410,48 +551,48 @@ async function cancelClip() {
           </div>
           <p v-if="job?.state === 'failed'" class="error-box">{{ job.error }}</p>
         </section>
-      </div>
+        </template>
+      </ReviewLayout>
     </template>
     <p v-else-if="!error" class="muted">{{ t('football.loading') }}</p>
   </div>
 </template>
 
 <style scoped>
-.watch,
-.main {
+/* the column beside the video: its head, the list (which takes the room left on a wide screen), then what waits
+   to be computed */
+.side-head {
   display: grid;
-  gap: 16px;
+  gap: 6px;
+}
+.side-head .n {
+  opacity: 0.7;
+  font-weight: 500;
+}
+.side-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
   min-width: 0;
 }
-/* a wide screen: the video on the left, the actions in a column on the right that stays in the window */
-.watch.sideways {
-  grid-template-columns: minmax(0, 1fr) clamp(320px, 27vw, 400px);
-  grid-template-areas:
-    'main side'
-    'share side';
-  align-items: start;
+.side-body > :last-child {
+  flex: 1;
+  min-height: 0;
 }
-.watch.sideways .main {
-  grid-area: main;
-}
-.watch.sideways .share {
-  grid-area: share;
-}
-.watch.sideways .side {
-  grid-area: side;
-  position: sticky;
-  top: var(--bar);
-  height: calc(100vh - var(--top) - 16px);
-  min-height: 300px;
-  grid-template-rows: auto minmax(0, 1fr);
+.adding {
+  padding: 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--bg-2);
 }
 /* a video alone, with its options under it, fits in the window whatever its shape (4:3 or 16:9) */
-.watch.sideways .stage:not(.several) .player {
+.stage.sideways:not(.several) .player {
   width: 100%;
   justify-self: center;
   max-width: calc(max(240px, 100vh - var(--bar) - 72px) * var(--aspect));
 }
-.watch.sideways .stage.several {
+.stage.sideways.several {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
 }
 .stage {

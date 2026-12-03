@@ -60,8 +60,12 @@ known:               # what is already known of the match (optional): comes befo
     - {team: A, scorer: Sam, assist: Alex, t: "03:40"}
     - {t: "12:05"}      # the moment only: the team is found from the goal the ball goes into
     - {team: A, scorer: Alex}   # no moment: only used as a check
-  corrections: []       # after the analysis, what you saw when reviewing the actions (t = the interface's time):
+  corrections: []       # after the analysis, what you saw when reviewing the actions (t = the interface's time);
+  #                       the Video tab writes them: correct there rather than here
   #  - {t: "10:11", goal: Sam, assist: Alex}                   # scorer and assist (assist: false = nobody)
   #  - {t: "19:48", shot: true, on_target: true, saved: true}  # shot on target, saved by the goalkeeper of the moment
   #  - {t: "20:25", shot: Alex, on_target: false}              # Alex's shot, off target
   #  - {t: "37:32", pass: Alex, to: Sam}                       # not a shot: a pass from Alex to Sam
+  #  - {t: "41:03", interception: Sam}                         # Sam took the ball there (save: Sam = Sam stopped the shot)
+  #  - {t: "44:27", none: goal}                                # no goal there: the kind of action that did not happen
+  #  - {t: "52:10", goal: Alex, team: A, new: true}            # a goal the analysis did not find

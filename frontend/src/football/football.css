@@ -225,27 +225,3 @@
   max-width: 240px;
   line-height: 1.35;
 }
-
-/* ---------- the tabs of a match ---------- */
-.fb-tabs {
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  border-bottom: 1px solid var(--line);
-}
-.fb-tabs a {
-  padding: 8px 14px;
-  color: var(--muted);
-  font-weight: 600;
-  font-size: 14px;
-  border-bottom: 2px solid transparent;
-  white-space: nowrap;
-}
-.fb-tabs a:hover {
-  color: var(--text);
-}
-.fb-tabs a.on {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-}

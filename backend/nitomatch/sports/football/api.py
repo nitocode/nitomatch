@@ -177,6 +177,28 @@ def build_router(app: App) -> APIRouter:
     def recompute(match: str) -> Json:
         return app.start(match, app.recompute(match), "answers").to_json()
 
+    @router.get("/matches/{match}/actions")
+    def read_actions(match: str) -> Json:
+        """The actions computed last, alone (the video screen reads them again after a correction)."""
+        return {"events": app.actions(match)}
+
+    @router.get("/matches/{match}/corrections")
+    def corrections(match: str) -> Json:
+        """The owner's corrections of the actions, with what became of each in the actions computed last."""
+        return app.corrections(match)
+
+    @router.put("/matches/{match}/corrections")
+    def save_corrections(match: str, data: Json = Body(default_factory=dict)) -> Json:
+        """Saves the corrections ({corrections: [{t, kind, player, ...}]}) in the match file. Nothing is computed:
+        see /actions."""
+        return app.save_corrections(match, data.get("corrections") or [])
+
+    @router.post("/matches/{match}/actions", status_code=202)
+    def actions(match: str) -> Json:
+        """The actions and the statistics again, with the corrections and the known facts as they are now
+        (seconds: the videos are not read)."""
+        return app.start(match, app.actions_steps(match), "actions").to_json()
+
     @router.get("/matches/{match}/timings")
     def timings(match: str) -> Json:
         return app.timings(match)

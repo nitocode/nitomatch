@@ -534,3 +534,86 @@ def test_the_owners_corrections_stay_when_the_interface_writes_what_is_known(ser
     assert [(c.t, c.kind, c.on_target) for c in config.known.corrections] == [(60.0, "shot", False)]
     assert send(f"{base}/api/matches/m1/known", "POST", json.dumps({}).encode())[0] == 200   # the form emptied
     assert len(load(fiche).known.corrections) == 1
+
+
+def played(root: Path):
+    """The match analysed up to the fusion: every step before the actions has its result, and six seconds of
+    positions (one player per team, the ball at A1's feet) are enough to compute actions from."""
+    camera = root / "runs" / "m1" / "cam1"
+    (camera / "drift.json").write_text("{}", encoding="utf-8")
+    (camera / "teams.csv").write_text("track_id,team\n7,A\n", encoding="utf-8")
+    (camera / "players.json").write_text("{}", encoding="utf-8")
+    (root / "runs" / "m1" / "scoreboard.json").write_text(json.dumps({"found": False}), encoding="utf-8")
+    rows = ["time,player,name,team,x_m,y_m,cameras"]
+    for k in range(60):
+        rows += [f"{k / 10:.1f},A1,,A,10,5,cam1", f"{k / 10:.1f},B1,,B,20,5,cam1", f"{k / 10:.1f},ball,,,10.3,5,cam1"]
+    (root / "runs" / "m1" / "positions.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    (root / "runs" / "m1" / "players.json").write_text(json.dumps({"cameras": ["cam1"], "players": [
+        {"id": "A1", "name": None, "team": "A", "role": "player", "pieces": {"cam1": [[7, 0, 29]]}},
+        {"id": "B1", "name": None, "team": "B", "role": "player", "pieces": {"cam1": []}}]}), encoding="utf-8")
+
+
+def read(url):
+    return json.loads(get(url)[2])
+
+
+def test_the_owner_corrects_the_actions_in_the_interface(server):
+    """Corrections saved from the Video tab go in the match file, which keeps its date: only the actions and the
+    statistics are to compute again, and each correction then says what became of it."""
+    from nitomatch.sports.football.config import load
+    base, root = server
+    played(root)
+    fiche = root / "matches" / "m1" / "match.yaml"
+    old = time.time() - 3600
+    os.utime(fiche, (old, old))
+
+    def states():
+        return {s["key"]: s["state"] for s in read(f"{base}/api/matches/m1/stages")}
+    before = states()
+    answer = read(f"{base}/api/matches/m1/corrections")
+    assert answer["corrections"] == [] and answer["pending"] == 0 and not answer["computed"] and answer["positions"]
+    wanted = [{"t": 1.0, "kind": "goal", "team": "A", "new": True}, {"t": 0.4, "kind": "none", "what": "shot"}]
+    status, answer = send(f"{base}/api/matches/m1/corrections", "PUT", json.dumps({"corrections": wanted}).encode())
+    assert status == 200 and [c["state"] for c in answer["corrections"]] == ["pending", "pending"]
+    saved = load(fiche).known.corrections
+    assert [(c.t, c.kind) for c in saved] == [(0.4, "none"), (1.0, "goal")]   # in the order of the match
+    assert abs(fiche.stat().st_mtime - old) < 2 and states()["fuse"] == before["fuse"]
+    # wrong: refused, nothing written
+    status, answer = send(f"{base}/api/matches/m1/corrections", "PUT",
+                          json.dumps({"corrections": [{"t": 1.0, "kind": "goal", "player": "Nobody"}]}).encode())
+    assert status == 400 and "not in players" in answer["error"] and len(load(fiche).known.corrections) == 2
+    # the actions and the statistics again, nothing else
+    status, job = send(f"{base}/api/matches/m1/actions", "POST")
+    assert status == 202 and [s["kind"] for s in job["steps"]] == ["events", "stats"]
+    assert finished(APP.jobs[job["id"]]).state == "done", APP.jobs[job["id"]].log
+    answer = read(f"{base}/api/matches/m1/corrections")
+    assert answer["pending"] == 0 and answer["computed"]
+    assert [(c["kind"], c["state"]) for c in answer["corrections"]] == [("none", "failed"), ("goal", "applied")]
+    assert answer["corrections"][0]["why"] and answer["corrections"][1]["event"] == {"type": "goal", "t": 1.0}
+    events = json.loads((root / "runs" / "m1" / "events.json").read_text(encoding="utf-8"))["events"]
+    assert [(e["type"], e["team"], e.get("reviewed")) for e in events if e["type"] == "goal"] == [("goal", "A", True)]
+    assert states()["events"] == "done"
+    # one taken back: one change the actions do not have yet, and they are to compute again
+    status, answer = send(f"{base}/api/matches/m1/corrections", "PUT", json.dumps({"corrections": wanted[:1]}).encode())
+    assert status == 200 and answer["pending"] == 1 and answer["corrections"][0]["state"] == "applied"
+    assert states()["events"] == "stale" and states()["fuse"] == before["fuse"]
+
+
+def test_the_score_given_afterwards_only_asks_for_the_actions_again(server):
+    """The final score or the goals given once the match is analysed: the match file keeps its date (nothing to
+    fuse again), the actions are told by their marks. Another time of play changes the date, as before."""
+    base, root = server
+    played(root)
+    fiche = root / "matches" / "m1" / "match.yaml"
+    status, job = send(f"{base}/api/matches/m1/actions", "POST")
+    assert status == 202 and finished(APP.jobs[job["id"]]).state == "done", APP.jobs[job["id"]].log
+    old = time.time() - 3600
+    os.utime(fiche, (old, old))
+    assert send(f"{base}/api/matches/m1/known", "POST", json.dumps({"score": {"A": 2, "B": 1}}).encode())[0] == 200
+    assert abs(fiche.stat().st_mtime - old) < 2
+    assert read(f"{base}/api/matches/m1/corrections")["pending"] == 1
+    states = {s["key"]: s["state"] for s in read(f"{base}/api/matches/m1/stages")}
+    assert states["events"] == "stale"
+    known = {"score": {"A": 2, "B": 1}, "start": "00:01"}
+    assert send(f"{base}/api/matches/m1/known", "POST", json.dumps(known).encode())[0] == 200
+    assert fiche.stat().st_mtime > old + 60

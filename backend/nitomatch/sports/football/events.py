@@ -1057,7 +1057,8 @@ def find(m: Match, known_score: dict[str, int] | None = None, d: dict = DEFINITI
     _assists(events, held, m, d)
     for e in events:
         e.pop("_kick", None)
-    unmatched = correct(events, corrections or [], m, defends, d)
+    report = []
+    unmatched = correct(events, corrections or [], m, defends, d, report)
     events.sort(key=lambda e: (e["t"], e["type"] != "pass"))
     _conceded(events, m, defends, d)
     teams = _per_team(m, events, held)
@@ -1078,39 +1079,50 @@ def find(m: Match, known_score: dict[str, int] | None = None, d: dict = DEFINITI
                 "goals_without_kickoff": [round(float(m.times[i]), 1) for i, _ in unconfirmed],
                 "kickoffs_without_goal": [[round(float(m.times[i]), 1), reason] for i, reason in no_goal],
                 "known_score": known_score, "goals_not_found": {t: n for t, n in missing.items() if n},
-                "corrections": len(corrections or []), "corrections_not_applied": unmatched}}
+                "corrections": len(corrections or []), "corrections_not_applied": unmatched,
+                "corrections_report": report}}
 
 
 CORRECT_S = 4.0        # a correction of the owner is for the shot or the pass found at most this long from its time
 CORRECT_GOAL_S = 15.0  # ...for the goal found at most this long from it
+EXACT_S = 0.06         # ...and first for the action found at that very time (the interface gives an action's own time)
 
 
-def correct(events: list[dict], corrections: list, m: Match, defends: dict, d: dict = DEFINITIONS) -> list:
+def correct(events: list[dict], corrections: list, m: Match, defends: dict, d: dict = DEFINITIONS,
+            report: list | None = None) -> list:
     """Applies the owner's corrections (config.Correction, match file `known.corrections`): what he saw at one
-    moment, when he looked at the actions. Each one changes the action of its kind found nearest to its time, or
-    adds it; what it touches gets `reviewed: true`.
+    moment, when he looked at the actions. Each one changes the action of its kind found nearest to its time (the
+    one found at that very time first), or adds it; what it touches gets `reviewed: true`.
     - goal: who scored (his shot with it: the one found for the scorer before becomes his), who gave the ball,
-      or nobody;
+      or nobody; `new`: a goal the analysis did not find, added at that time for its scorer's team (or `team`);
     - shot: who shot, on target or not, stopped by which goalkeeper (or by the goalkeeper of the moment), or not
       stopped: the save found after it goes, or changes hands; a save nobody had found is added, and whoever
       picked up that ball then intercepted nothing;
     - pass: what was found there as a shot (and its save), or as a pass that failed, was a pass by this player
-      (to that one): from an opponent's feet, he first took the ball (an interception).
-    Returns [[time, why]] for those that could not be applied (no such goal around that time)."""
+      (to that one): from an opponent's feet, he first took the ball (an interception);
+    - interception, save: who it was; not found there, it is added;
+    - none: no action of that kind (`what`) happened there: it goes, a shot with its save.
+    With `new`, a shot, a pass, an interception or a save is added at that time as well, whatever was found near.
+    Returns [[time, why]] for those that could not be applied (no such goal around that time). `report`, when
+    given, gets one line per correction, in order: {applied, type and t of the action it changed or added (None
+    when it removed one), why not}."""
     by_name = {name: k for k, name in enumerate(m.names) if name}
     unmatched = []
 
     def nearest(kind, t, within, who=None):
         found = [e for e in events if e["type"] == kind and abs(e["t"] - t) <= within]
+        exact = [e for e in found if abs(e["t"] - t) < EXACT_S]
         mine = [e for e in found if who is not None and e.get("player") == m.ids[who]]
-        return min(mine or found, key=lambda e: abs(e["t"] - t), default=None)
+        return min(exact or mine or found, key=lambda e: abs(e["t"] - t), default=None)
 
     def new(kind, t, k, **more):
         i = _index(m, t)
         near = _known(m, i - 5, i + 6)
         x, y = m.ball[near[np.argmin(np.abs(near - i))]] if len(near) else (np.nan, np.nan)
-        e = {"t": round(float(t), 1), "type": kind, "player": m.ids[k], "team": m.teams[k],
-             "x_m": None if np.isnan(x) else round(float(x), 2), "y_m": None if np.isnan(y) else round(float(y), 2)}
+        e = {"t": round(float(t), 1), "type": kind}
+        if k is not None:
+            e.update({"player": m.ids[k], "team": m.teams[k]})
+        e.update({"x_m": None if np.isnan(x) else round(float(x), 2), "y_m": None if np.isnan(y) else round(float(y), 2)})
         e.update({key: v for key, v in more.items() if v is not None})
         e["reviewed"] = True
         events.append(e)
@@ -1119,17 +1131,39 @@ def correct(events: list[dict], corrections: list, m: Match, defends: dict, d: d
     def give(e, k):
         e.update({"player": m.ids[k], "team": m.teams[k]})
 
-    for c in corrections:
+    def saves_of(shot):
+        return [e for e in events if e["type"] == "save" and e.get("team") != shot.get("team")
+                and -0.5 <= e["t"] - shot["t"] <= 3]
+
+    def drop(gone):
+        events[:] = [e for e in events if not any(e is g for g in gone)]
+
+    def apply(c):
+        """One correction: the action it changed or added (None: it removed one, or could not be applied)."""
         who = by_name.get(c.player)
         if c.player is not None and who is None:
             unmatched.append([c.t, f"{c.player} is not a player of the analysis"])
-            continue
+            return None
+        if c.kind == "none":
+            gone = nearest(c.what, c.t, CORRECT_S)
+            if gone is None:
+                unmatched.append([c.t, f"no {c.what} found around that time"])
+                return None
+            drop([gone] + (saves_of(gone) if c.what == "shot" else []))
+            return None
         if c.kind == "goal":
-            goal = nearest("goal", c.t, CORRECT_GOAL_S)
-            if goal is None:
-                unmatched.append([c.t, "no goal found around that time"])
-                continue
-            before = goal.get("player")
+            if c.new:
+                team = m.teams[who] if who is not None else c.team
+                if not team:
+                    unmatched.append([c.t, "a goal to add needs who scored or its team"])
+                    return None
+                goal, before = new("goal", c.t, None, team=team), None
+            else:
+                goal = nearest("goal", c.t, CORRECT_GOAL_S)
+                if goal is None:
+                    unmatched.append([c.t, "no goal found around that time"])
+                    return None
+                before = goal.get("player")
             if who is not None and before != m.ids[who]:
                 def shots_of(pid):
                     return [e for e in events if e["type"] == "shot" and e.get("player") == pid
@@ -1153,13 +1187,14 @@ def correct(events: list[dict], corrections: list, m: Match, defends: dict, d: d
             if goal.get("assist") == goal.get("player"):
                 goal.pop("assist", None)
             goal["reviewed"] = True
-        elif c.kind == "shot":
-            shot = nearest("shot", c.t, CORRECT_S, who)
+            return goal
+        if c.kind == "shot":
+            shot = None if c.new else nearest("shot", c.t, CORRECT_S, who)
             found = shot is not None
             if shot is None:
                 if who is None:
                     unmatched.append([c.t, "no shot found around that time: say who shot"])
-                    continue
+                    return None
                 i = _index(m, c.t)
                 goal_x = _attacked(defends, m.teams[who], i)
                 shot = new("shot", c.t, who, on_target=bool(c.on_target),
@@ -1169,11 +1204,10 @@ def correct(events: list[dict], corrections: list, m: Match, defends: dict, d: d
             if c.on_target is not None:
                 shot["on_target"] = c.on_target
             shot["reviewed"] = True
-            saves = [e for e in events if e["type"] == "save" and e.get("team") != shot.get("team")
-                     and -0.5 <= e["t"] - shot["t"] <= 3]
+            saves = saves_of(shot)
             stopped = c.saved_by is not None or c.saved is True
             if c.on_target is False or c.saved is False:
-                events[:] = [e for e in events if not any(e is s for s in saves)]
+                drop(saves)
             elif stopped:
                 i = _index(m, shot["t"])
                 other = next((t for t in defends if t != shot.get("team")), None)
@@ -1187,7 +1221,7 @@ def correct(events: list[dict], corrections: list, m: Match, defends: dict, d: d
                 elif saves:
                     give(saves[0], keeper)
                     saves[0]["reviewed"] = True
-                    events[:] = [e for e in events if not any(e is s for s in saves[1:])]
+                    drop(saves[1:])
                 else:
                     new("save", shot["t"] + 0.5, keeper)
                     # the ball of a shot nobody stopped, picked up by the defending team, was an interception:
@@ -1196,30 +1230,53 @@ def correct(events: list[dict], corrections: list, m: Match, defends: dict, d: d
                                  and shot["t"] < e["t"] <= shot["t"] + d["pass_max_s"]),
                                 key=lambda e: e["t"], default=None)
                     if after is not None and after["type"] == "interception" and after.get("team") != shot.get("team"):
-                        events[:] = [e for e in events if e is not after]
-        else:   # a pass
-            t, taken, landed = c.t, False, (None, None)
-            for shot in [e for e in events if e["type"] == "shot" and abs(e["t"] - c.t) <= CORRECT_S / 2]:
-                t = shot["t"]
-                taken = taken or shot.get("team") != m.teams[who]
-                saves = [e for e in events if e["type"] == "save" and e.get("team") != shot.get("team")
-                         and -0.5 <= e["t"] - shot["t"] <= 3]
-                if saves:   # where the "save" was made is where the pass was received
-                    landed = (saves[0].get("x_m"), saves[0].get("y_m"))
-                # ...and the touch that made it a shot (an "interception" just before, by the one who "shot")
-                gone = [shot] + saves + [e for e in events if e["type"] == "interception"
-                                         and e.get("player") == shot.get("player") and 0 <= shot["t"] - e["t"] <= 1.0]
-                events[:] = [e for e in events if not any(e is g for g in gone)]
-            to = by_name.get(c.to)
-            more = {"to": None if to is None else m.ids[to], "success": to is not None and m.teams[to] == m.teams[who]}
-            his = nearest("pass", t, CORRECT_S / 2, who)
-            if his is not None and his.get("player") == m.ids[who]:   # found as his pass already: to whom, then
-                his.pop("to", None)
-                his.update({key: v for key, v in more.items() if v is not None}, reviewed=True)
-                continue
-            if taken:
-                new("interception", t - 0.1, who)
-            new("pass", t, who, x_to_m=landed[0], y_to_m=landed[1], **more)
+                        drop([after])
+            return shot
+        if c.kind in ("interception", "save"):
+            found = None if c.new else nearest(c.kind, c.t, CORRECT_S, who)
+            if found is None:
+                if who is None:
+                    unmatched.append([c.t, f"no {c.kind} found around that time: say who"])
+                    return None
+                return new(c.kind, c.t, who)
+            if who is not None:
+                give(found, who)
+            found["reviewed"] = True
+            return found
+        # a pass
+        to = by_name.get(c.to)
+        more = {"to": None if to is None else m.ids[to], "success": to is not None and m.teams[to] == m.teams[who]}
+        if c.new:
+            return new("pass", c.t, who, **more)
+        t, taken, landed = c.t, False, (None, None)
+        there = [e for e in events if e["type"] == "pass" and abs(e["t"] - c.t) < EXACT_S]
+        if there and there[0].get("player") != m.ids[who]:   # the pass found at that very time was his
+            give(there[0], who)
+        for shot in [e for e in events if e["type"] == "shot" and abs(e["t"] - c.t) <= CORRECT_S / 2]:
+            t = shot["t"]
+            taken = taken or shot.get("team") != m.teams[who]
+            saves = saves_of(shot)
+            if saves:   # where the "save" was made is where the pass was received
+                landed = (saves[0].get("x_m"), saves[0].get("y_m"))
+            # ...and the touch that made it a shot (an "interception" just before, by the one who "shot")
+            drop([shot] + saves + [e for e in events if e["type"] == "interception"
+                                   and e.get("player") == shot.get("player") and 0 <= shot["t"] - e["t"] <= 1.0])
+        his = nearest("pass", t, CORRECT_S / 2, who)
+        if his is not None and his.get("player") == m.ids[who]:   # found as his pass already: to whom, then
+            his.pop("to", None)
+            his.update({key: v for key, v in more.items() if v is not None}, reviewed=True)
+            return his
+        if taken:
+            new("interception", t - 0.1, who)
+        return new("pass", t, who, x_to_m=landed[0], y_to_m=landed[1], **more)
+
+    for c in corrections:
+        failed = len(unmatched)
+        landed = apply(c)
+        if report is not None:
+            report.append({"applied": len(unmatched) == failed, "type": landed["type"] if landed else None,
+                           "t": landed["t"] if landed else None,
+                           "why": unmatched[-1][1] if len(unmatched) > failed else None})
     return unmatched
 
 
@@ -1779,6 +1836,9 @@ def run(run_dir: Path, config) -> dict:
     m = load(run_dir, calib.length_m, calib.width_m, calib.goal_width_m)
     found = find(m, config.known.score, board=read_board(run_dir, config), known_goals=config.known.goals,
                  corrections=config.known.corrections)
+    # what these actions were made with: tells later whether they still match the match file (see app.stages)
+    from .config import known_marks
+    found["check"]["known"] = known_marks(config.known)
     names = dict(zip(m.ids, m.names))
     for e in found["events"]:   # names, for the people reading the file
         if names.get(e.get("player")):

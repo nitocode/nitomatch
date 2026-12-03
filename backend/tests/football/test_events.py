@@ -813,3 +813,56 @@ def test_the_goalkeeper_the_owner_saw_stop_a_shot_on_his_line_saved_it():
     shot = next(e for e in found["events"] if e["type"] == "shot" and e["player"] == "B3")
     assert shot["on_target"] and shot["reviewed"]
     assert (found["players"]["A1"]["saves"], found["players"]["A2"]["interceptions"]) == (1, 0)
+
+
+def test_the_corrections_the_interface_writes():
+    """An action that did not happen, a goal the analysis missed, who intercepted or saved: and for each
+    correction, what it landed on."""
+    def of(found, kind):
+        return [e for e in found["events"] if e["type"] == kind]
+    plain = reviewed()
+    # Fay's shot (B3, 11 s) was no shot at all: it goes, and its save with it
+    found = reviewed({"t": 11, "kind": "none", "what": "shot"})
+    assert [e["player"] for e in of(found, "shot")] == ["A3"] and not of(found, "save")
+    assert found["check"]["corrections_report"] == [{"applied": True, "type": None, "t": None, "why": None}]
+    # nothing of that kind there: said
+    found = reviewed({"t": 2, "kind": "none", "what": "goal"})
+    assert found["check"]["corrections_not_applied"] == [[2, "no goal found around that time"]]
+    assert found["check"]["corrections_report"][0]["applied"] is False and kinds(found) == kinds(plain)
+    # a goal the analysis did not find: Eve (B2) scored at 2 s, from Dan's pass, and her shot comes with it
+    found = reviewed({"t": 2, "kind": "goal", "player": "Eve", "assist": "Dan", "new": True})
+    goal = next(e for e in of(found, "goal") if e["t"] == 2)
+    assert (goal["player"], goal["team"], goal["assist"], goal["reviewed"]) == ("B2", "B", "B1", True)
+    assert [(e["player"], e["on_target"]) for e in of(found, "shot") if e["t"] < 3] == [("B2", True)]
+    assert found["teams"]["B"]["goals"] == plain["teams"]["B"]["goals"] + 1 and found["players"]["B2"]["goals"] == 1
+    assert found["check"]["corrections_report"] == [{"applied": True, "type": "goal", "t": 2.0, "why": None}]
+    # ...or nobody is named: a goal for team A
+    found = reviewed({"t": 2, "kind": "goal", "team": "A", "new": True})
+    assert [(e.get("player"), e["team"]) for e in of(found, "goal") if e["t"] == 2] == [(None, "A")]
+    # the save was Bob's (A2), not the goalkeeper's
+    save = of(plain, "save")[0]
+    found = reviewed({"t": save["t"], "kind": "save", "player": "Bob"})
+    assert [(e["player"], e.get("reviewed")) for e in of(found, "save")] == [("A2", True)]
+    assert found["players"]["A2"]["saves"] == 1 and found["players"][save["player"]]["saves"] == 0
+    # the interception found around 6 s was Dan's (B1)
+    found = reviewed({"t": 6, "kind": "interception", "player": "Dan"})
+    assert [(e["player"], e["t"]) for e in of(found, "interception") if e.get("reviewed")] == [("B1", 5.9)]
+    assert len(of(found, "interception")) == len(of(plain, "interception"))
+    # ...and one nobody had found, added for Cid (A3)
+    found = reviewed({"t": 24, "kind": "interception", "player": "Cid"})
+    assert [(e["player"], e["t"]) for e in of(found, "interception") if e.get("reviewed")] == [("A3", 24.0)]
+    assert len(of(found, "interception")) == len(of(plain, "interception")) + 1
+
+
+def test_a_correction_is_for_the_action_found_at_its_very_time():
+    """The interface gives the time of the action it corrects: that one is changed, even when the player named
+    has another action of that kind a little later."""
+    plain = reviewed()
+    passes = [e for e in plain["events"] if e["type"] == "pass"]
+    first = passes[0]
+    later = next(e for e in passes if e["player"] != first["player"] and 0 < e["t"] - first["t"])
+    name = dict(zip(["A1", "A2", "A3", "B1", "B2", "B3"], ["Ann", "Bob", "Cid", "Dan", "Eve", "Fay"]))
+    found = reviewed({"t": first["t"], "kind": "pass", "player": name[later["player"]]})
+    now = [e for e in found["events"] if e["type"] == "pass"]
+    assert (now[0]["t"], now[0]["player"], now[0]["reviewed"]) == (first["t"], later["player"], True)
+    assert len(now) == len(passes)

@@ -1,8 +1,13 @@
 <script setup lang="ts">
 // The actions of the match, in order, with a filter per kind. Click one: the video at that moment (to check it).
-import { computed, nextTick, ref, watch } from 'vue'
+// With `editable` (the Video tab), a pencil on each line opens what the `editor` slot holds under it: what the
+// owner saw there, which wins over the analysis.
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import ReviewRow from '../../components/match/ReviewRow.vue'
+import { followLine, type ReviewMark } from '../../lib/review'
 import type { MatchEvent } from '../lib/api'
+import { ICON } from '../lib/corrections'
 import { clock } from '../lib/format'
 import { theme } from '../lib/theme'
 
@@ -19,26 +24,37 @@ const props = withDefaults(
     height?: string
     /** the list takes the height its parent gives it (a column next to the video), not `height` */
     fill?: boolean
+    /** each action can be corrected */
+    editable?: boolean
+    /** the action whose editor is open */
+    open?: MatchEvent | null
+    /** what the owner's corrections say of an action (waiting to be computed, impossible to apply) */
+    mark?: (e: MatchEvent) => ReviewMark | null
   }>(),
-  { now: null, initial: 'key', height: '420px', fill: false },
+  { now: null, initial: 'key', height: '420px', fill: false, editable: false, open: null, mark: undefined },
 )
-const emit = defineEmits<{ seek: [t: number] }>()
+const emit = defineEmits<{ seek: [t: number]; edit: [e: MatchEvent] }>()
+defineSlots<{ editor?(props: { event: MatchEvent }): unknown }>()
 const { t } = useI18n()
 
+const ALL = ['goal', 'shot', 'save', 'pass', 'interception']
 const KINDS = [
   { id: 'key', types: ['goal', 'shot', 'save'] },
   { id: 'goal', types: ['goal'] },
   { id: 'pass', types: ['pass'] },
   { id: 'interception', types: ['interception'] },
   { id: 'save', types: ['save'] },
-  { id: 'all', types: ['goal', 'shot', 'save', 'pass', 'interception'] },
+  { id: 'all', types: ALL },
+  // what the owner corrected: only where actions can be corrected
+  { id: 'reviewed', types: ALL, reviewed: true },
 ]
+const kinds = computed(() => KINDS.filter((k) => !k.reviewed || (props.editable && props.events.some((e) => e.reviewed))))
 const kind = ref(props.initial)
 /** a team id, or 'all' */
 const team = ref('all')
 /** a player id: their actions, the passes they received, the goals they set up */
 const player = ref('')
-const types = computed(() => (KINDS.find((k) => k.id === kind.value) ?? KINDS[0]).types)
+const chosen = computed(() => kinds.value.find((k) => k.id === kind.value) ?? KINDS[0])
 const people = computed(() =>
   [...new Set(props.events.flatMap((e) => [e.player, e.to, e.assist]).filter((id): id is string => !!id))].sort((a, b) =>
     props.label(a).localeCompare(props.label(b)),
@@ -49,10 +65,11 @@ const mine = computed(() =>
     (e) => (team.value === 'all' || e.team === team.value) && (!player.value || [e.player, e.to, e.assist].includes(player.value)),
   ),
 )
-const shown = computed(() => mine.value.filter((e) => types.value.includes(e.type)))
-const count = (k: { types: string[] }) => mine.value.filter((e) => k.types.includes(e.type)).length
+const fits = (k: (typeof KINDS)[number], e: MatchEvent) => k.types.includes(e.type) && (!k.reviewed || !!e.reviewed)
+// the action being corrected stays in the list, whatever the filter
+const shown = computed(() => mine.value.filter((e) => fits(chosen.value, e) || e === props.open))
+const count = (k: (typeof KINDS)[number]) => mine.value.filter((e) => fits(k, e)).length
 const colour = (id: string | null | undefined) => theme.value.series[props.teams.findIndex((x) => x.id === id)] || theme.value.muted
-const ICON: Record<string, string> = { goal: '⚽', shot: '🎯', save: '🧤', interception: '✋', pass: '→' }
 const who = (id: string | undefined) => (id ? props.label(id) : t('football.actionText.someone'))
 function text(e: MatchEvent): string {
   switch (e.type) {
@@ -73,6 +90,7 @@ function text(e: MatchEvent): string {
         : t('football.actionText.passMissed', { who: who(e.player) })
   }
 }
+const markOf = (e: MatchEvent): ReviewMark | null => props.mark?.(e) ?? (props.editable && e.reviewed ? 'reviewed' : null)
 // the last action started at or before the video's time
 const current = computed(() => {
   if (props.now == null) return -1
@@ -83,18 +101,9 @@ const current = computed(() => {
   })
   return k
 })
-// the action going on stays in sight while the video plays, unless the list is being browsed (the pointer on it)
+// the action going on stays in sight while the video plays, unless the list is being browsed or an action corrected
 const list = ref<HTMLElement | null>(null)
-watch(current, async (k) => {
-  await nextTick()
-  const view = list.value
-  const row = view?.children[k] as HTMLElement | undefined
-  if (!view || !row || view.matches(':hover')) return
-  const top = row.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop
-  if (top < view.scrollTop || top + row.offsetHeight > view.scrollTop + view.clientHeight) {
-    view.scrollTop = Math.max(0, top - view.clientHeight / 3)
-  }
-})
+followLine(list, current, () => !!props.open)
 </script>
 
 <template>
@@ -110,20 +119,30 @@ watch(current, async (k) => {
       </select>
     </div>
     <div class="row kinds" role="group" :aria-label="t('football.actions.kind')">
-      <button v-for="k in KINDS" :key="k.id" class="btn sm" :class="{ primary: kind === k.id }" @click="kind = k.id">
+      <button v-for="k in kinds" :key="k.id" class="btn sm" :class="{ primary: kind === k.id }" @click="kind = k.id">
         {{ t(`football.actions.kinds.${k.id}`) }} <span class="n">{{ count(k) }}</span>
       </button>
     </div>
     <ol ref="list" class="list" :style="fill ? undefined : { maxHeight: height }">
-      <li v-for="(e, i) in shown" :key="`${e.t}-${e.type}-${i}`" :class="{ goal: e.type === 'goal', now: i === current }">
-        <button class="line" @click="emit('seek', e.t)">
-          <span class="time">{{ clock(e.t) }}</span>
-          <i class="dot" :style="{ background: colour(e.team) }"></i>
-          <span class="icon" aria-hidden="true">{{ ICON[e.type] }}</span>
-          <span class="what">{{ text(e) }}</span>
-          <span class="go" aria-hidden="true">▶</span>
-        </button>
-      </li>
+      <ReviewRow
+        v-for="(e, i) in shown"
+        :key="`${e.t}-${e.type}-${i}`"
+        :time="clock(e.t)"
+        :colour="colour(e.team)"
+        :icon="ICON[e.type]"
+        :now="i === current"
+        :strong="e.type === 'goal'"
+        :editable="editable"
+        :open="e === open"
+        :mark="markOf(e)"
+        :mark-title="markOf(e) ? t(`review.mark.${markOf(e)}`) : undefined"
+        :edit-label="t('review.edit')"
+        @go="emit('seek', e.t)"
+        @edit="emit('edit', e)"
+      >
+        {{ text(e) }}
+        <template v-if="e === open" #editor><slot name="editor" :event="e" /></template>
+      </ReviewRow>
       <li v-if="!shown.length" class="muted empty">{{ t('football.actions.none') }}</li>
     </ol>
   </div>
@@ -171,63 +190,18 @@ watch(current, async (k) => {
   flex: 1;
   min-height: 0;
 }
-.line {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font: inherit;
-  font-weight: 500;
-  color: var(--text);
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius);
-  padding: 6px 8px;
-  min-height: 34px;
-  cursor: pointer;
-}
-.line:hover {
-  background: rgba(79, 216, 255, 0.06);
-}
-.time {
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-  width: 40px;
-  flex: none;
-  text-align: left;
-}
-.dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+/* in a column beside the video the list needs the height: the kinds stay on one line, which scrolls sideways */
+.actions.fill .kinds {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
   flex: none;
 }
-.icon {
-  width: 18px;
-  text-align: center;
+.actions.fill .kinds .btn {
   flex: none;
 }
-.what {
-  flex: 1;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.go {
-  color: var(--accent);
-  font-size: 11px;
-  opacity: 0;
-}
-.line:hover .go {
-  opacity: 1;
-}
-li.goal .what {
-  font-weight: 700;
-}
-li.now .line {
-  background: var(--panel-2);
-  box-shadow: inset 2px 0 0 var(--accent);
+.actions.fill .filters {
+  flex: none;
 }
 .empty {
   padding: 8px;
