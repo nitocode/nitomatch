@@ -37,10 +37,16 @@ const props = defineProps<{
   now?: number | null
   /** the HUD video was drawn before the last corrections */
   videoStale?: boolean
+  /** the HUD video is being drawn again (the results stay on screen): how far (0..1), what it waits for */
+  drawing?: boolean
+  drawProgress?: number | null
+  drawNote?: string
+  /** the drawing is being cancelled */
+  cancelling?: boolean
   /** builds the 3D scene of a moment; no 3D tab without it */
   loadReplay?: (t0: number, t1: number) => Promise<ReplayScene>
 }>()
-const emit = defineEmits<{ seek: [t: number]; apply: [changes: Corrections]; redraw: [] }>()
+const emit = defineEmits<{ seek: [t: number]; apply: [changes: Corrections]; redraw: []; cancelDraw: [] }>()
 const tab = defineModel<'video' | 'rallies' | 'stats' | 'coach' | 'replay' | 'export'>('tab', { default: 'video' })
 const slots = defineSlots<{ video(): unknown; export?(): unknown }>()
 const { t, n, locale } = useI18n()
@@ -206,7 +212,18 @@ const metricsOf = (pid: number, group: MetricGroup) => {
     <ReviewLayout v-show="tab === 'video'" :side="!!ev">
       <template #default>
         <section class="panel hud video-panel">
-          <div v-if="videoStale" class="stale" role="status">
+          <div v-if="drawing" class="stale drawing" role="status">
+            <span>
+              {{ t('job.drawing') }}
+              <small v-if="drawNote" class="muted">{{ drawNote }}</small>
+            </span>
+            <b class="pct">{{ Math.round((drawProgress ?? 0) * 100) }} %</b>
+            <button type="button" class="btn sm ghost danger stop" :disabled="cancelling" @click="emit('cancelDraw')">
+              {{ cancelling ? t('status.cancelling') : t('job.cancelDraw') }}
+            </button>
+            <div class="progress thin"><div :style="{ width: `${Math.max(2, Math.round((drawProgress ?? 0) * 100))}%` }"></div></div>
+          </div>
+          <div v-else-if="videoStale" class="stale" role="status">
             <span>{{ t('job.videoStale') }}</span>
             <button type="button" class="btn sm" :disabled="busy" @click="emit('redraw')">
               {{ t('job.redraw') }}<template v-if="renderSeconds"> · {{ t('job.redrawAbout', { time: about(renderSeconds) }) }}</template>
@@ -230,7 +247,7 @@ const metricsOf = (pid: number, group: MetricGroup) => {
           @replay="replay"
         >
           <template v-if="editable" #bar>
-            <PendingBar :count="changed.count" :seconds="seconds" :running="busy" :progress="progress" :note="note" :error="error" :done="done" @apply="emit('apply', changed.changes)" />
+            <PendingBar :count="changed.count" :seconds="seconds" :running="busy" :progress="progress" :note="note" :error="error" :done="done" :blocked="drawing ? t('job.afterDraw') : undefined" @apply="emit('apply', changed.changes)" />
           </template>
         </RallyReview>
       </template>
@@ -283,6 +300,7 @@ const metricsOf = (pid: number, group: MetricGroup) => {
             :note="note"
             :error="error"
             :done="done"
+            :blocked="drawing ? t('job.afterDraw') : undefined"
             @apply="emit('apply', changed.changes)"
           />
           <div class="table-wrap">
@@ -669,6 +687,27 @@ const metricsOf = (pid: number, group: MetricGroup) => {
 .stale span {
   flex: 1;
   min-width: 200px;
+}
+/* the video is being drawn again: calmer than the warning, with how far it is */
+.stale.drawing {
+  border-color: var(--line);
+  background: rgba(79, 216, 255, 0.05);
+}
+.stale.drawing span {
+  display: grid;
+  gap: 2px;
+}
+.stale .pct {
+  font-variant-numeric: tabular-nums;
+  min-width: 48px;
+  text-align: right;
+}
+/* same width whether it says "cancel" or "cancelling": nothing moves under the cursor */
+.stale .stop {
+  min-width: 120px;
+}
+.stale .progress {
+  flex-basis: 100%;
 }
 .table-bar {
   margin-bottom: 10px;

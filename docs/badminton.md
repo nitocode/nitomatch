@@ -65,7 +65,8 @@ changes to apply · about 11 s") and are kept in the browser until **Recompute**
 the statistics, the coaching and the 3D replay are computed again from the detections kept
 aside (players and shuttle), without reading the video, in seconds where the analysis took
 minutes. The HUD video is not drawn again by itself: a line above it says when it still
-shows the results from before, and **Draw the video again** brings it up to date. Computing
+shows the results from before, and **Draw the video again** brings it up to date while the
+results stay on screen (more corrections can be prepared meanwhile). Computing
 an old analysis again applies the rules of the version installed: results can change beyond
 what was corrected.
 
@@ -127,7 +128,8 @@ knowledge/         badminton knowledge base (shots, positioning, posture, thresh
   detections and shuttle come from their caches, events, statistics, coaching and replay are
   computed again, and `output.mp4` is kept as it is. The job remembers the settings its video
   was drawn with (`video_settings`) and is `video_stale` when they differ from the settings of
-  its results; `POST /api/jobs/{id}/render` draws the video again. A correction that fails or
+  its results; `POST /api/jobs/{id}/render` draws the video again (`redraw` on the job: the
+  interface keeps the results on screen while it draws). A correction that fails or
   is cancelled leaves the previous results and their settings (`correct_error` says why).
   `hit_overrides` is keyed by the frame of the hit (`{"1234": {"shot": "push", "pid": 2}}`) and
   applied after the rules have named the shots; such a hit is `reviewed` in `stats.json` and in

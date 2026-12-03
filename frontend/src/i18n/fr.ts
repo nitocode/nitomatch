@@ -502,6 +502,10 @@ export default {
     videoStale: 'La vidéo HUD montre encore les résultats d’avant tes corrections.',
     redraw: 'Redessiner la vidéo',
     redrawAbout: 'environ {time}',
+    drawing: 'La vidéo HUD est redessinée avec tes corrections…',
+    cancelDraw: 'Annuler',
+    redrawn: 'Vidéo redessinée en {time}.',
+    afterDraw: 'dès que la vidéo est redessinée',
     tabs: { video: 'Vidéo HUD', rallies: 'Échanges & score', stats: 'Statistiques', coach: 'Conseils', replay: 'Replay 3D', export: 'Exporter' },
     skip: { group: 'Sauts de 10 secondes', back: 'Reculer de 10 secondes (touche J)', forward: 'Avancer de 10 secondes (touche K)' },
     rerenderHint:

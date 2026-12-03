@@ -25,6 +25,8 @@ from .video import probe, read_frame
 STAGE_WEIGHTS = {"detect": (0.0, 0.48), "shuttle": (0.48, 0.12), "track": (0.6, 0.12), "render": (0.72, 0.28)}
 # a run that does not draw the video (a correction of the results, from the caches)
 QUICK_WEIGHTS = {"detect": (0.0, 0.03), "shuttle": (0.03, 0.03), "track": (0.06, 0.94)}
+# a run that only draws the video again (the results come from the caches): its progress is the drawing's
+REDRAW_WEIGHTS = {"detect": (0.0, 0.01), "shuttle": (0.01, 0.01), "track": (0.02, 0.06), "render": (0.08, 0.92)}
 # what the owner may change once the analysis is done, without analysing the video again
 CORRECTABLE = ("rally_overrides", "hit_overrides", "team_names", "player_names", "score_start", "score_final",
                "score_sequence")
@@ -183,9 +185,10 @@ class JobStore:
         return self.dir(job_id) / self.get(job_id)["video"]
 
     # ------------------------------------------------------------- queue
-    def enqueue(self, job_id: str, settings: dict, render: bool = True) -> dict:
+    def enqueue(self, job_id: str, settings: dict, render: bool = True, redraw: bool = False) -> dict:
         """Queue the analysis of a job. `render=False`: a correction of its results, which leaves the HUD
-        video as it is (see pipeline.run); only for a job that has a result."""
+        video as it is (see pipeline.run); only for a job that has a result. `redraw`: the run only draws
+        the video of the results it has (the interface keeps them on screen meanwhile)."""
         with self.lock:
             job = self.get(job_id)
             if job["status"] in ("queued", "processing"):
@@ -202,7 +205,7 @@ class JobStore:
             job = self.update(job_id, settings=settings, result_settings=shown, status="queued", stage=None,
                               progress=0.0, error=None, error_memory=None, queued_at=time.time(),
                               cancelling=False, cancelled_at=None, cancelled_settings=None, render=bool(render),
-                              correct_error=None,
+                              redraw=bool(redraw and render), correct_error=None,
                               video_settings=drawn, video_at=job.get("video_at") or job.get("finished_at"))
             self.pending.append(job_id)
             self.wake.notify()
@@ -227,7 +230,7 @@ class JobStore:
             job = self.get(job_id)
             if job["status"] != "done" or not job.get("settings"):
                 raise RuntimeError("the analysis is not finished: no video to draw yet")
-            return self.enqueue(job_id, job["settings"])
+            return self.enqueue(job_id, job["settings"], redraw=True)
 
     def cancel(self, job_id: str) -> dict:
         """Stop the analysis of a job; returns the job as it is afterwards.
@@ -310,7 +313,7 @@ class JobStore:
     def _process(self, job_id: str, token: CancelToken) -> None:
         last = [0.0]
         render = self.get(job_id).get("render", True) is not False
-        weights = STAGE_WEIGHTS if render else QUICK_WEIGHTS
+        weights = QUICK_WEIGHTS if not render else REDRAW_WEIGHTS if self.get(job_id).get("redraw") else STAGE_WEIGHTS
 
         def progress(stage: str, frac: float) -> None:
             start, span = weights.get(stage, (0.0, 1.0))

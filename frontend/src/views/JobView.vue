@@ -28,6 +28,11 @@ const running = computed(() => active(job.value))
 // a correction of the results being computed: seconds, the results stay on screen meanwhile
 const isQuick = (j: Job | null) => active(j) && j?.render === false
 const quick = computed(() => isQuick(job.value))
+// the HUD video being drawn again from the results on screen: they stay there too
+const isDrawing = (j: Job | null) => active(j) && j?.redraw === true
+const drawing = computed(() => isDrawing(job.value))
+/** the results are shown while something runs on them */
+const inPlace = computed(() => quick.value || drawing.value)
 const stages = ['detect', 'shuttle', 'track', 'render'] as const
 const stageIndex = computed(() => (job.value?.stage ? stages.indexOf(job.value.stage as never) : -1))
 // a job that waits has no start time of its own yet (the one it shows is of its previous run)
@@ -47,9 +52,11 @@ const fixProgress = computed(() => {
   if (!quick.value || !j || j.status !== 'processing' || !j.started_at || !stats.value) return 0
   return Math.min(0.95, Math.max(j.progress, (now.value - j.started_at) / Math.max(1, correctSeconds(stats.value))))
 })
-const fixNote = computed(() =>
-  quick.value && blocking.value ? t('job.waiting', { name: blocking.value.filename, pct: Math.round(blocking.value.progress * 100) }) : '',
+const waitingFor = computed(() =>
+  blocking.value ? t('job.waiting', { name: blocking.value.filename, pct: Math.round(blocking.value.progress * 100) }) : '',
 )
+const fixNote = computed(() => (quick.value ? waitingFor.value : ''))
+const drawNote = computed(() => (drawing.value ? waitingFor.value : ''))
 const memory = computed(() => job.value?.error_memory ?? null)
 
 async function poll() {
@@ -57,14 +64,18 @@ async function poll() {
   try {
     const j = await api.job(id)
     const finishedNow = job.value && job.value.status !== 'done' && j.status === 'done'
-    const corrected = finishedNow && isQuick(job.value)
+    // a run that was cancelled gives the previous results back: nothing was computed or drawn
+    const corrected = finishedNow && isQuick(job.value) && !j.cancelled_at
+    const drawn = finishedNow && isDrawing(job.value) && !j.cancelled_at
     job.value = j
-    // while a correction is computed, the results it corrects are on screen
-    if ((j.status === 'done' || isQuick(j)) && (!stats.value || finishedNow)) stats.value = await api.stats(id)
+    // while a correction is computed or the video drawn, the results are on screen
+    if ((j.status === 'done' || isQuick(j) || isDrawing(j)) && (!stats.value || finishedNow)) stats.value = await api.stats(id)
+    const took = about(Math.max(1, (j.finished_at ?? 0) - (j.started_at ?? 0)))
     if (corrected) {
       if (j.correct_error) fix.error = t('rallies.review.failed', { why: j.correct_error })
-      else fix.done = t('rallies.review.done', { time: about(Math.max(1, (j.finished_at ?? 0) - (j.started_at ?? 0))) })
+      else fix.done = t('rallies.review.done', { time: took })
     }
+    if (drawn) fix.done = t('job.redrawn', { time: took })
     blocking.value =
       j.status === 'queued' ? ((await api.jobs()).find((o) => o.status === 'processing' && o.id !== id) ?? null) : null
     if (!['queued', 'processing'].includes(j.status)) {
@@ -124,7 +135,7 @@ async function correct(changes: Corrections) {
 async function redraw() {
   try {
     job.value = await api.redraw(id)
-    stats.value = null
+    fix.error = ''
     fix.done = ''
     clearInterval(timer)
     timer = window.setInterval(poll, 1000)
@@ -208,21 +219,21 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <main class="container" :class="{ wide: tab === 'video' && !!stats?.events && (job?.status === 'done' || quick) }">
+  <main class="container" :class="{ wide: tab === 'video' && !!stats?.events && (job?.status === 'done' || inPlace) }">
     <div v-if="loadError" class="error-box">{{ loadError }}</div>
     <template v-else-if="job">
       <MatchHead
         class="head"
         :back="{ name: 'home' }"
         :back-label="t('job.back')"
-        :kicker="t(`status.${quick ? 'done' : job.cancelling ? 'cancelling' : job.status}`)"
+        :kicker="t(`status.${job.cancelling ? 'cancelling' : inPlace ? 'done' : job.status}`)"
         :title="job.filename"
       >
         <RouterLink v-if="!running" :to="{ name: 'setup', params: { id } }" class="btn sm">{{ t('job.settings') }}</RouterLink>
       </MatchHead>
 
       <!-- progress -->
-      <section v-if="running && !quick" class="panel hud progress-panel">
+      <section v-if="running && !inPlace" class="panel hud progress-panel">
         <div class="row between">
           <h3>{{ t('job.progress') }}</h3>
           <span class="muted small">{{ elapsed && t('job.elapsed', { t: elapsed }) }}</span>
@@ -281,7 +292,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         <button class="btn sm ghost" @click="dismiss">{{ t('job.dismiss') }}</button>
       </div>
       <JobResults
-        v-if="(job.status === 'done' || quick) && stats"
+        v-if="(job.status === 'done' || inPlace) && stats"
         v-model:tab="tab"
         :stats="stats"
         editable
@@ -293,11 +304,16 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         :error="fix.error"
         :done="fix.done"
         :now="videoTime"
-        :video-stale="!!job.video_stale && !quick"
+        :video-stale="!!job.video_stale && !inPlace"
+        :drawing="drawing"
+        :draw-progress="job.status === 'processing' ? job.progress : 0"
+        :draw-note="drawNote"
+        :cancelling="cancelBusy || !!job.cancelling"
         :load-replay="loadReplay"
         @seek="seek"
         @apply="correct"
         @redraw="redraw"
+        @cancel-draw="cancel"
       >
         <template #video>
           <video

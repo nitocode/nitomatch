@@ -501,6 +501,10 @@ export default {
     videoStale: 'The HUD video still shows the results from before your corrections.',
     redraw: 'Draw the video again',
     redrawAbout: 'about {time}',
+    drawing: 'The HUD video is being drawn again with your corrections…',
+    cancelDraw: 'Cancel',
+    redrawn: 'Video drawn again in {time}.',
+    afterDraw: 'once the video is drawn again',
     tabs: { video: 'HUD video', rallies: 'Rallies & score', stats: 'Statistics', coach: 'Coaching', replay: '3D replay', export: 'Export' },
     skip: { group: '10 second jumps', back: 'Back 10 seconds (J key)', forward: 'Forward 10 seconds (K key)' },
     rerenderHint:

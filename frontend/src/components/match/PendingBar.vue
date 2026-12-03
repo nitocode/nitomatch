@@ -18,6 +18,8 @@ defineProps<{
   done?: string
   /** said while it runs (what it waits for) */
   note?: string
+  /** why the changes cannot be computed now (something else runs): the button waits */
+  blocked?: string
 }>()
 defineEmits<{ apply: [] }>()
 const { t } = useI18n()
@@ -33,9 +35,10 @@ const { t } = useI18n()
         <slot name="hint">{{ seconds ? t('review.about', { time: about(seconds) }) : t('review.quick') }}</slot>
       </small>
       <small v-if="running && note" class="muted">{{ note }}</small>
+      <small v-if="!running && count && blocked" class="muted">{{ blocked }}</small>
       <small v-if="error" class="err">{{ error }}</small>
     </div>
-    <button type="button" class="btn primary apply" :disabled="running || !count" @click="$emit('apply')">
+    <button type="button" class="btn primary apply" :disabled="running || !count || !!blocked" @click="$emit('apply')">
       {{ running ? t('review.computing') : t('review.recompute') }}
     </button>
     <div v-if="running" class="progress thin bar"><div :style="{ width: `${Math.max(4, Math.round((progress ?? 0) * 100))}%` }"></div></div>

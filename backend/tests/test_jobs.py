@@ -137,10 +137,10 @@ def test_the_video_is_drawn_again_from_the_corrected_results(store):
     a = add_job(store.root, "a1")
     store.enqueue(a, S1)
     wait_for(lambda: status(store, a) == "done")
-    store.correct(a, {"player_names": ["Tom", "Sam"]})
+    assert store.correct(a, {"player_names": ["Tom", "Sam"]})["redraw"] is False
     wait_for(lambda: status(store, a) == "done")
     assert store.get(a)["video_stale"] is True
-    store.redraw(a)
+    assert store.redraw(a)["redraw"] is True                       # the interface keeps the results on screen
     wait_for(lambda: status(store, a) == "done")
     job = store.get(a)
     assert job["video_stale"] is False and job["render"] is True

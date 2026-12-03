@@ -149,6 +149,8 @@ export interface Job {
   cancelled_settings?: JobSettings | null
   /** false: the run (queued, processing or last done) corrects the results without drawing the video */
   render?: boolean
+  /** the run (queued, processing or last done) only draws the video again, from the results it has */
+  redraw?: boolean
   /** the HUD video was drawn before the last corrections: it shows the previous results */
   video_stale?: boolean
   /** when the video on disk was drawn */
