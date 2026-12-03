@@ -51,6 +51,12 @@ Notable changes, newest first. The format follows
   where it was typed by hand before; a correction can now also say that an action did not happen
   (`none`), name who intercepted or saved (`interception`, `save`), and add an action the analysis
   did not find (`new`).
+- Install guide for Windows, for people who never used PowerShell: one `winget` command installs
+  the four requirements and accepts their licences, the project is fetched into the home folder
+  from a PowerShell opened the normal way (not as administrator), and the troubleshooting table
+  says what to do when `git` is not recognized.
+- Install guide of the website: a command longer than its box is shown whole, on several lines cut
+  between two words, where it had to be scrolled sideways.
 
 ## [0.1.0-beta] - 2026-12-02
 
