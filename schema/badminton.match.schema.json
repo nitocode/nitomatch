@@ -143,7 +143,8 @@
           "inferred": { "type": "boolean", "description": "Shot: true when it was deduced (shuttle hidden)" },
           "contact_height_m": { "type": ["number", "null"] },
           "apex_m": { "type": ["number", "null"], "description": "Shot: highest point of the flight" },
-          "net_clearance_m": { "type": ["number", "null"] }
+          "net_clearance_m": { "type": ["number", "null"] },
+          "reviewed": { "type": "boolean", "description": "true when it comes from the owner's review in the app: who won the rally, the name or the player of the shot. It wins over what the analysis found" }
         }
       }
     }

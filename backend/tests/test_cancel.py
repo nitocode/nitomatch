@@ -153,6 +153,17 @@ def test_a_file_the_new_run_did_not_make_does_not_stay_from_the_previous_one(tmp
     assert read_result(tmp_path) == {"output.mp4": b"video 2", "stats.json": b"stats 2", "tracks.npz": b"tracks 2"}
 
 
+def test_a_run_that_does_not_draw_the_video_keeps_the_one_it_has(tmp_path):
+    with StagedResult(tmp_path) as staged:
+        write_result(staged, b"1")
+    with StagedResult(tmp_path, keep=("output.mp4",)) as staged:   # a correction of the results
+        staged.path("stats.json").write_bytes(b"stats 2")
+        staged.path("tracks.npz").write_bytes(b"tracks 2")
+        staged.path("scene.npz").write_bytes(b"scene 2")
+    assert read_result(tmp_path) == {"output.mp4": b"video 1", "scene.npz": b"scene 2", "stats.json": b"stats 2",
+                                     "tracks.npz": b"tracks 2"}
+
+
 def test_what_a_killed_run_left_is_not_taken_for_the_new_result(tmp_path):
     (tmp_path / "scene.new.npz").write_bytes(b"left by a run killed with the server")
     with StagedResult(tmp_path) as staged:

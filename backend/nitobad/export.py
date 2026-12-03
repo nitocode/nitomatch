@@ -105,6 +105,7 @@ def match_document(stats: dict, filename: str | None = None, created_at: float |
             "score_after": rally.get("score_after"),
             "x_m": landing[0] if landing else None, "y_m": landing[1] if landing else None,   # where it landed
             "landing_in": rally.get("landing_in"), "landing_from": rally.get("landing_source"),
+            "reviewed": rally.get("reason") == "manual",   # the owner said who won the point
         })
         for hit in rally.get("hits", []):
             events.append({
@@ -118,6 +119,7 @@ def match_document(stats: dict, filename: str | None = None, created_at: float |
                 "inferred": bool(hit.get("inferred")),          # true: deduced, the shuttle was hidden
                 "contact_height_m": _known(hit.get("contact_z"), 2), "apex_m": _known(hit.get("apex_m"), 2),
                 "net_clearance_m": _known(hit.get("net_clear_m"), 2),
+                "reviewed": bool(hit.get("reviewed")),          # true: its name or its player comes from the owner
             })
     # rally after rally, each one before its shots (a serve can be hit a moment before the rally is said to start)
     events.sort(key=lambda e: (e["rally"] if e["rally"] is not None else -1, e["type"] != "rally", e["t"] or 0.0))

@@ -15,7 +15,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from starlette.background import BackgroundTask
 
 from PIL import Image
@@ -136,6 +136,16 @@ class HudTemplate(BaseModel):
     hud: HudSettings
 
 
+ShotName = Literal["serve_short", "serve_long", "smash", "half_smash", "net_kill", "clear", "drop", "slice",
+                   "reverse_slice", "drive", "push", "block", "lift", "net_shot", "net_spin"]   # events.SHOT_NAMES
+
+
+class HitOverride(BaseModel):
+    """What the owner says of a shot: its name, who played it (a field left out stays as found)."""
+    shot: ShotName | None = None
+    pid: int | None = Field(default=None, ge=0, le=3)
+
+
 class StartRequest(BaseModel):
     corners: list[list[float]] = Field(min_length=4, max_length=4)
     mode: Literal["singles", "doubles"] = "doubles"
@@ -146,10 +156,23 @@ class StartRequest(BaseModel):
     shuttle: bool = True
     score_start: list[int] = Field(default_factory=lambda: [0, 0], min_length=2, max_length=2)
     rally_overrides: dict[str, Literal[-1, 0, 1]] = Field(default_factory=dict)
+    hit_overrides: dict[str, HitOverride] = Field(default_factory=dict)
     focal: float | None = Field(default=None, gt=100, lt=20000)
     trim: list[float] | None = Field(default=None, min_length=2, max_length=2)
     score_final: list[int] | None = Field(default=None, min_length=2, max_length=2)
     score_sequence: str = Field(default="", max_length=4000)
+
+
+class CorrectRequest(BaseModel):
+    """What the owner corrects once the analysis is done (jobs.CORRECTABLE). A field left out stays as it is;
+    a field sent replaces the one of the result, whole."""
+    rally_overrides: dict[str, Literal[-1, 0, 1]] | None = None
+    hit_overrides: dict[str, HitOverride] | None = None
+    team_names: list[str] | None = Field(default=None, max_length=2)
+    player_names: list[str] | None = Field(default=None, max_length=4)
+    score_start: list[int] | None = Field(default=None, min_length=2, max_length=2)
+    score_final: list[int] | None = Field(default=None, min_length=2, max_length=2)
+    score_sequence: str | None = Field(default=None, max_length=4000)
 
 
 def _job(job_id: str) -> dict:
@@ -359,6 +382,41 @@ def start(job_id: str, req: StartRequest) -> dict:
         raise HTTPException(400, f"score sequence: {exc}")
     try:
         return store.enqueue(job_id, req.model_dump())
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+
+
+@app.post("/api/jobs/{job_id}/correct")
+def correct(job_id: str, req: CorrectRequest) -> dict:
+    """The results computed again with what the owner corrects: who won a rally, the name or the player of a
+    shot, the names, the score. Nothing is detected again (the caches hold it) and the HUD video is not drawn:
+    seconds, where an analysis takes minutes. The job answered is queued; once done, `video_stale` says whether
+    its video still shows the previous results (POST .../render draws it again). 409 for a job without a
+    result, or already being analysed."""
+    job = _job(job_id)
+    sent = req.model_dump(exclude_unset=True)
+    # what is not nullable stays as it is when null is sent (only the final score can be taken back)
+    changes = {k: v for k, v in sent.items() if v is not None or k == "score_final"}
+    try:
+        merged = StartRequest(**{**(job.get("settings") or {}), **changes}).model_dump()
+        check_sequence(parse_scores(merged["score_sequence"]), tuple(merged["score_start"]))
+    except ValidationError as exc:
+        raise HTTPException(400, str(exc))
+    except ValueError as exc:
+        raise HTTPException(400, f"score sequence: {exc}")
+    try:
+        return store.correct(job_id, {k: merged[k] for k in changes})
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+
+
+@app.post("/api/jobs/{job_id}/render")
+def render(job_id: str) -> dict:
+    """The HUD video drawn again from the results as they are now (after corrections). The job answered is
+    queued; the previous video stays until the new one is complete. 409 for a job without a result."""
+    _job(job_id)
+    try:
+        return store.redraw(job_id)
     except RuntimeError as exc:
         raise HTTPException(409, str(exc))
 

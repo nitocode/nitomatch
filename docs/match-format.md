@@ -129,9 +129,11 @@ Court plan: `x` across the court (0 to 6.1 m), `y` along it (0 to 13.4 m, the ne
   }],
   "events": [
     { "t": 8.52, "type": "rally", "rally": 0, "end_t": 29.32, "duration_s": 20.8, "shots": 24, "team": "A", "reason": "net",
-      "confident": true, "score_after": [1, 0], "x_m": 3.64, "y_m": 6.46, "landing_in": true, "landing_from": "3d" },
+      "confident": true, "score_after": [1, 0], "x_m": 3.64, "y_m": 6.46, "landing_in": true, "landing_from": "3d",
+      "reviewed": false },
     { "t": 8.4, "type": "shot", "rally": 0, "player": "B1", "team": "B", "shot": "serve_short", "speed_kmh": null,
-      "stroke": null, "direction": null, "serve": true, "inferred": true, "contact_height_m": null, "apex_m": null, "net_clearance_m": null }
+      "stroke": null, "direction": null, "serve": true, "inferred": true, "contact_height_m": null, "apex_m": null, "net_clearance_m": null,
+      "reviewed": false }
   ]
 }
 ```
@@ -156,6 +158,7 @@ Court plan: `x` across the court (0 to 6.1 m), `y` along it (0 to 13.4 m, the ne
 | shot: `stroke`, `direction` | Forehand, backhand, around the head…; straight, middle, cross |
 | shot: `inferred` | `true` when the shot was deduced (shuttle hidden) |
 | shot: `contact_height_m`, `apex_m`, `net_clearance_m` | From the 3D flight, when it could be fitted |
+| `events[].reviewed` | `true` when it comes from the owner's review in the app (the list beside the video): who won the rally (its `reason` is then `manual`), the name or the player of the shot. It comes before what the analysis found |
 
 ## Versions
 

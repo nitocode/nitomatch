@@ -119,4 +119,6 @@ def import_into(store, job_id: str, bundle: Path) -> dict:
         shutil.rmtree(staging, ignore_errors=True)
     return store.update(job_id, settings=settings, status="done", stage="done", progress=1.0, error=None,
                         error_memory=None, has_output=(folder / "output.mp4").exists(), finished_at=time.time(),
-                        result_settings=None, cancelling=False, cancelled_at=None, cancelled_settings=None)
+                        result_settings=None, cancelling=False, cancelled_at=None, cancelled_settings=None,
+                        # the video that came with the results is taken as theirs
+                        video_settings=None, video_stale=False, video_at=None)
