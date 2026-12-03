@@ -174,6 +174,11 @@ What every sport shares today:
 
 - **the app**: one server (`nitobad.api:app` mounts each sport's routes), one interface with a
   sport switch, both languages;
+- **the page of a match** (`frontend/src/components/match/`, `lib/review.ts`): its head, its tabs,
+  the video with a list beside it, a line of that list with its pencil, the frame of an editor,
+  and the bar where corrections wait until "Recompute". Each sport fills them with its own list
+  (actions, rallies) and its own editor; what is corrected and how it is computed again stays in
+  each engine;
 - **the graphics card**: one analysis at a time whatever the sport (the badminton worker waits
   while football computes and football refuses to start during a badminton analysis); the
   device and the video encoder come from `nitobad.device` and `nitobad.encoders`;

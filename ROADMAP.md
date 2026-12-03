@@ -57,5 +57,5 @@ Padel, tennis, table tennis, squash, then volleyball, in the order users ask for
 Each sport reuses the shared core and brings its ball, court and rules
 ([docs/architecture.md](docs/architecture.md)).
 
-Football next: a HUD video and a demo on the website like badminton's, the owner's corrections
-of an action made in the app, and the format of `match.json` frozen as 1.0.
+Football next: a HUD video and a demo on the website like badminton's, and the format of
+`match.json` frozen as 1.0.
