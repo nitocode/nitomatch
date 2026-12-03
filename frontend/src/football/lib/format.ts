@@ -74,7 +74,13 @@ export function derived(stats: Record<string, number | null>): Record<string, nu
 
 export const metric = (key: string): Metric | undefined => METRICS.find((m) => m.key === key)
 
+/** A time a player spent: "45 s", and from a minute on "2m32 s" ("2 957 s" does not read at a glance) */
+export const seconds = (s: number): string => {
+  const t = Math.max(0, Math.round(s))
+  return t < 60 ? `${t} s` : `${Math.floor(t / 60)}m${String(t % 60).padStart(2, '0')} s`
+}
+
 export const withUnit = (value: number | null | undefined, m: Metric): string =>
-  value == null ? '–' : `${num(value, m.digits)}${m.unit ? ' ' + m.unit : ''}`
+  value == null ? '–' : m.unit === 's' ? seconds(value) : `${num(value, m.digits)}${m.unit ? ' ' + m.unit : ''}`
 
 export const label = (p: Pick<PlayerStats, 'id' | 'name'>): string => p.name || p.id
