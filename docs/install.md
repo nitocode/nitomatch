@@ -44,19 +44,20 @@ at the same speed with the card limited to 4 GB. Below 4 GB it is not tested.
 
 ## Windows
 
-1. Requirements (once), e.g. with winget in PowerShell, then close and reopen PowerShell:
+1. Requirements (once), e.g. with winget in PowerShell. One command installs the four
+   (Python, Node, ffmpeg, Git) and accepts their licences without stopping to ask:
 
    ```powershell
-   winget install Python.Python.3.12
-   winget install OpenJS.NodeJS.LTS
-   winget install Gyan.FFmpeg
-   winget install Git.Git
+   winget install Python.Python.3.12 OpenJS.NodeJS.LTS Gyan.FFmpeg Git.Git --accept-package-agreements --accept-source-agreements
    ```
 
-2. Get the project and install it (Python environment with the PyTorch build of your
-   graphics card, backend dependencies, TrackNetV3 weights, interface):
+2. Close PowerShell and reopen it the normal way (not "as administrator": it would start in
+   `C:\WINDOWS\System32`), then get the project into your home folder and install it
+   (Python environment with the PyTorch build of your graphics card, backend dependencies,
+   TrackNetV3 weights, interface):
 
    ```powershell
+   cd $HOME
    git clone https://github.com/nitocode/nitomatch.git nitomatch
    cd nitomatch
    .\setup.ps1
@@ -213,6 +214,7 @@ floor at the end of rallies.
 
 | Problem | Fix |
 |---|---|
+| "git" is not recognized | Close and reopen PowerShell after step 1 of the Windows install (PATH), or run `winget install Git.Git` again and then reopen PowerShell. |
 | The header badge says CPU | PyTorch does not see your graphics card: update its driver, run `setup` again (see [Graphics cards](#graphics-cards)). |
 | "ffmpeg not found" | Install ffmpeg, reopen the terminal (PATH). |
 | No shuttle tracking | TrackNetV3 weights missing: `python scripts/download_models.py`. |

@@ -70,10 +70,10 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
       id: 'windows',
       title: 'Windows',
       blocks: [
-        { p: '1. Installe les prérequis (une seule fois), par exemple avec winget dans PowerShell :' },
-        { code: 'winget install Python.Python.3.12\nwinget install OpenJS.NodeJS.LTS\nwinget install Gyan.FFmpeg\nwinget install Git.Git', lang: 'powershell' },
-        { p: '2. Ferme et rouvre PowerShell, puis récupère le projet et lance l’installation (environnement Python avec la version de PyTorch de ta carte graphique, interface, poids du suivi du volant) :' },
-        { code: `${CLONE}\n.\\setup.ps1`, lang: 'powershell' },
+        { p: '1. Installe les prérequis (une seule fois), par exemple avec winget dans PowerShell. Une seule commande installe les quatre (Python, Node, ffmpeg, Git) et accepte leurs licences, sans s’arrêter pour poser la question :' },
+        { code: 'winget install Python.Python.3.12 OpenJS.NodeJS.LTS Gyan.FFmpeg Git.Git --accept-package-agreements --accept-source-agreements', lang: 'powershell' },
+        { p: '2. Ferme PowerShell et rouvre-le **normalement** (pas « en tant qu’administrateur » : il s’ouvrirait dans `C:\\WINDOWS\\System32`), puis récupère le projet dans ton dossier personnel et lance l’installation (environnement Python avec la version de PyTorch de ta carte graphique, interface, poids du suivi du volant) :' },
+        { code: `cd $HOME\n${CLONE}\n.\\setup.ps1`, lang: 'powershell' },
         { p: '3. Démarre NitoMatch (deux fenêtres s’ouvrent : le serveur et l’interface), puis va sur http://localhost:5173 :' },
         { code: '.\\start.ps1', lang: 'powershell' },
         { note: 'Si PowerShell refuse de lancer les scripts : `powershell -ExecutionPolicy Bypass -File .\\setup.ps1` (idem pour start.ps1).', tone: 'warn' },
@@ -174,6 +174,7 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
       blocks: [
         { table: [
           ['Problème', 'Solution'],
+          ['« git » n’est pas reconnu', 'Fermer et rouvrir PowerShell après l’étape 1 de l’installation Windows pour que le PATH soit à jour, ou relancer `winget install Git.Git` puis rouvrir PowerShell.'],
           ['Le badge indique CPU', 'PyTorch ne voit pas ta carte graphique : mets son pilote à jour, puis relance `setup` (voir « Cartes graphiques »).'],
           ['« ffmpeg introuvable »', 'Installer ffmpeg et rouvrir le terminal pour que le PATH soit à jour.'],
           ['Pas de suivi du volant', 'Les poids TrackNetV3 n’ont pas été téléchargés : `python scripts/download_models.py` (depuis l’environnement du backend).'],
@@ -240,10 +241,10 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
       id: 'windows',
       title: 'Windows',
       blocks: [
-        { p: '1. Install the requirements (once), for example with winget in PowerShell:' },
-        { code: 'winget install Python.Python.3.12\nwinget install OpenJS.NodeJS.LTS\nwinget install Gyan.FFmpeg\nwinget install Git.Git', lang: 'powershell' },
-        { p: '2. Close and reopen PowerShell, then get the project and run the installer (Python environment with the PyTorch build of your graphics card, interface, shuttle tracking weights):' },
-        { code: `${CLONE}\n.\\setup.ps1`, lang: 'powershell' },
+        { p: '1. Install the requirements (once), for example with winget in PowerShell. One command installs the four (Python, Node, ffmpeg, Git) and accepts their licences without stopping to ask:' },
+        { code: 'winget install Python.Python.3.12 OpenJS.NodeJS.LTS Gyan.FFmpeg Git.Git --accept-package-agreements --accept-source-agreements', lang: 'powershell' },
+        { p: '2. Close PowerShell and reopen it **the normal way** (not “as administrator”: it would start in `C:\\WINDOWS\\System32`), then get the project into your home folder and run the installer (Python environment with the PyTorch build of your graphics card, interface, shuttle tracking weights):' },
+        { code: `cd $HOME\n${CLONE}\n.\\setup.ps1`, lang: 'powershell' },
         { p: '3. Start NitoMatch (two windows open: the server and the interface), then go to http://localhost:5173:' },
         { code: '.\\start.ps1', lang: 'powershell' },
         { note: 'If PowerShell refuses to run scripts: `powershell -ExecutionPolicy Bypass -File .\\setup.ps1` (same for start.ps1).', tone: 'warn' },
@@ -344,6 +345,7 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
       blocks: [
         { table: [
           ['Problem', 'Fix'],
+          ['“git” is not recognized', 'Close and reopen PowerShell after step 1 of the Windows install so the PATH is up to date, or run `winget install Git.Git` again and then reopen PowerShell.'],
           ['The badge says CPU', 'PyTorch does not see your graphics card: update its driver, then run `setup` again (see "Graphics cards").'],
           ['“ffmpeg not found”', 'Install ffmpeg and reopen the terminal so the PATH is up to date.'],
           ['No shuttle tracking', 'The TrackNetV3 weights were not downloaded: `python scripts/download_models.py` (from the backend environment).'],

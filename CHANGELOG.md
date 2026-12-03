@@ -6,6 +6,13 @@ Notable changes, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Install guide for Windows, for people who never used PowerShell: one `winget` command installs
+  the four requirements and accepts their licences, the project is fetched into the home folder
+  from a PowerShell opened the normal way (not as administrator), and the troubleshooting table
+  says what to do when `git` is not recognized.
+
 ## [0.1.0-beta] - 2026-12-02
 
 First public version of NitoMatch (badminton), as a beta: NitoMatch Beta.
