@@ -11,6 +11,9 @@ const router = useRouter()
 const sections = computed(() => DOCS[(locale.value as 'fr' | 'en') ?? 'en'] ?? DOCS.en)
 const copied = ref('')
 const onClick = internalLinks(router)
+// a block of commands line by line, each line cut at its spaces: a command longer than the box goes on to the
+// next line between two words, never inside one (an option like --accept-source-agreements stays whole)
+const codeLines = (code: string) => code.split('\n').map((line) => line.split(/(\s+)/))
 async function copy(code: string, key: string) {
   try {
     await navigator.clipboard.writeText(code)
@@ -44,7 +47,8 @@ async function copy(code: string, key: string) {
               <li v-for="(it, j) in b.list" :key="j" v-html="md(it)" />
             </ul>
             <div v-else-if="'code' in b" class="code">
-              <pre><code>{{ b.code }}</code></pre>
+              <!-- kept on one line: inside <pre>, a line break of the template would be shown -->
+              <pre><code><span v-for="(line, j) in codeLines(b.code)" :key="j" class="line"><template v-for="(part, i) in line" :key="i"><span v-if="part.trim()" class="word">{{ part }}</span><template v-else>{{ part }}</template></template></span></code></pre>
               <button class="btn sm ghost copy" @click="copy(b.code, `${s.id}-${k}`)">
                 {{ copied === `${s.id}-${k}` ? t('docs.copied') : t('docs.copy') }}
               </button>
@@ -159,12 +163,29 @@ ul {
   border: 1px solid var(--line);
   overflow-x: auto;
   line-height: 1.6;
+  /* a command longer than the box goes on to the next line: it is read whole, without scrolling */
+  white-space: pre-wrap;
 }
 .code pre code {
+  display: block;
   border: 0;
   background: none;
   padding: 0;
   color: #cfe3f2;
+}
+.code .line {
+  display: block;
+  min-height: 1.6em;
+  /* the rest of a long command is set in: it does not read as a new command */
+  padding-left: 2ch;
+  text-indent: -2ch;
+}
+.code .word {
+  display: inline-block;
+  max-width: 100%;
+  text-indent: 0;
+  /* only a word wider than the box by itself (a long address on a phone) is cut */
+  overflow-wrap: anywhere;
 }
 .copy {
   position: absolute;
