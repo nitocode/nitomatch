@@ -402,6 +402,9 @@ async function json<T>(res: Response): Promise<T> {
 const post = (url: string, body: unknown) =>
   fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
+/** Message of the error when a request got no answer at all: the server is not running. */
+export const NO_ANSWER = 'network error'
+
 export const api = {
   health: () =>
     fetch('/api/health').then((r) => json<{ ok: boolean; gpu: boolean; device: string; shuttle_model: boolean }>(r)),
@@ -463,6 +466,8 @@ export const api = {
       xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)
       xhr.onload = () => {
         if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText))
+        // what the interface's own server answers when it cannot reach the API
+        else if (xhr.status >= 502 && xhr.status <= 504) reject(new Error(NO_ANSWER))
         else {
           let msg = `${xhr.status}`
           try {
@@ -473,7 +478,7 @@ export const api = {
           reject(new Error(msg))
         }
       }
-      xhr.onerror = () => reject(new Error('network error'))
+      xhr.onerror = () => reject(new Error(NO_ANSWER))
       xhr.open('POST', '/api/jobs')
       xhr.send(form)
     })

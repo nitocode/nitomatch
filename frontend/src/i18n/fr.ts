@@ -4,6 +4,8 @@ export default {
     gpu: 'GPU',
     cpu: 'CPU (lent)',
     offline: 'Serveur hors ligne',
+    offlineHint:
+      'Le serveur d’analyse ne répond pas. Il met quelques secondes à démarrer : cette page le détecte toute seule dès qu’il est prêt. S’il ne vient pas, regarde la fenêtre où il a été lancé (celle de « start », avec « uvicorn ») : elle affiche l’erreur.',
     analyses: 'Analyses',
     language: 'Langue',
   },

@@ -63,7 +63,8 @@ at the same speed with the card limited to 4 GB. Below 4 GB it is not tested.
    .\setup.ps1
    ```
 
-3. Start it (two windows: server and interface) and open <http://localhost:5173>:
+3. Start it. Two windows open (the server and the interface), then the app opens in your
+   browser at <http://localhost:5173> once the server is ready, after a few seconds:
 
    ```powershell
    .\start.ps1
@@ -219,6 +220,7 @@ floor at the end of rallies.
 | "ffmpeg not found" | Install ffmpeg, reopen the terminal (PATH). |
 | No shuttle tracking | TrackNetV3 weights missing: `python scripts/download_models.py`. |
 | Port 8000 / 5173 in use | Close the other app or change the port in `start.ps1` / `start.sh`. |
+| "Server offline" in the header, or a video that cannot be sent | The analysis server is not answering. It takes a few seconds to start, and the page notices by itself when it is ready. If it stays offline, look at the server window (the one with "uvicorn"): it shows the error. Run `setup` again if the install was interrupted. |
 | Slow video encoding | The graphics card's encoder needs a recent driver; otherwise the CPU (`libx264`) is used. |
 | "out of memory" during the analysis | Close other programs using the graphics card, or lower `NITOMATCH_BATCH_SIZE`. |
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import SiteFooter from './components/SiteFooter.vue'
@@ -13,20 +13,26 @@ const health = ref<{ gpu: boolean; device: string } | null>(null)
 const offline = ref(false)
 const inApp = computed(() => !!route.meta.app)
 
-// the GPU badge only matters inside the analysis app, and there is no server on the website
-watch(
-  inApp,
-  async (app) => {
-    if (!app || SITE || health.value) return
-    try {
-      health.value = await api.health()
-      offline.value = false
-    } catch {
-      offline.value = true
-    }
-  },
-  { immediate: true },
-)
+// The GPU badge only matters inside the analysis app, and there is no server on the website.
+// The server takes several seconds to start (it loads PyTorch) and the page is often open
+// before it answers: it is asked again until it does, so that "offline" never stays for good.
+const RETRY_MS = 3000
+let retry: number | undefined
+
+async function checkServer() {
+  clearTimeout(retry)
+  if (!inApp.value || SITE || health.value) return
+  try {
+    health.value = await api.health()
+    offline.value = false
+  } catch {
+    offline.value = true
+    retry = window.setTimeout(checkServer, RETRY_MS)
+  }
+}
+
+watch(inApp, checkServer, { immediate: true })
+onBeforeUnmount(() => clearTimeout(retry))
 </script>
 
 <template>
@@ -55,7 +61,7 @@ watch(
         <span v-if="inApp && health" class="badge" :class="health.gpu ? 'done' : 'uploaded'" :title="health.device">
           {{ health.gpu ? `${t('app.gpu')} · ${health.device}` : t('app.cpu') }}
         </span>
-        <span v-else-if="inApp && offline" class="badge error">{{ t('app.offline') }}</span>
+        <span v-else-if="inApp && offline" class="badge error" :title="t('app.offlineHint')">{{ t('app.offline') }}</span>
         <div class="seg" role="group" :aria-label="t('app.language')">
           <button v-for="l in LANGS" :key="l" :class="{ on: locale === l }" @click="setLang(l as Lang)">
             {{ l.toUpperCase() }}

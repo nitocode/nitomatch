@@ -5,5 +5,5 @@ cd "$(dirname "$0")"
 (cd backend && exec .venv/bin/python -m uvicorn nitobad.api:app --port 8000) &
 API=$!
 trap 'kill $API 2>/dev/null || true' EXIT INT TERM
-echo "NitoMatch: http://localhost:5173"
+echo "NitoMatch: http://localhost:5173 (the server takes a few seconds to be ready: the page notices by itself)"
 cd frontend && npm run dev

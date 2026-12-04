@@ -4,6 +4,8 @@ export default {
     gpu: 'GPU',
     cpu: 'CPU (slow)',
     offline: 'Server offline',
+    offlineHint:
+      'The analysis server is not answering. It takes a few seconds to start: this page notices by itself when it is ready. If it does not come up, look at the window it was started in (the one of "start", with "uvicorn"): it shows the error.',
     analyses: 'Analyses',
     language: 'Language',
   },

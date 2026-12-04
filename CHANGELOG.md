@@ -15,6 +15,13 @@ Notable changes, newest first. The format follows
 - Install guide of the website: a command longer than its box is shown whole, on several lines cut
   between two words, where it had to be scrolled sideways.
 
+### Fixed
+
+- The app no longer stays on "Server offline" when it is opened before the server is ready: the
+  page asks again until the server answers, `start.ps1` opens it once the server is ready (it takes
+  several seconds to load), and a video that cannot be sent says what to check instead of
+  "network error".
+
 ## [0.1.0-beta] - 2026-12-02
 
 First public version of NitoMatch (badminton), as a beta: NitoMatch Beta.
