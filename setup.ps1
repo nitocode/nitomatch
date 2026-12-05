@@ -2,11 +2,12 @@
 # card, backend dependencies, shuttle-tracking weights and the interface.
 #
 #   .\setup.ps1                  look at the graphics card and choose the PyTorch build
-#   .\setup.ps1 -Torch cpu       or choose: cuda (NVIDIA), xpu (Intel Arc), cpu, skip
+#   .\setup.ps1 -Torch cpu       or choose: cuda (NVIDIA), rocm (AMD, Linux only), xpu (Intel Arc), cpu, skip
 #
 # "skip" leaves PyTorch alone, for a build you installed yourself (AMD cards on Windows:
-# see docs/install.md).
-param([ValidateSet("auto", "cuda", "xpu", "cpu", "skip")][string]$Torch = "auto")
+# see docs/install.md). ROCm on the PyTorch index is Linux only: on Windows, install AMD's
+# own build by hand, then run the setup again with -Torch skip.
+param([ValidateSet("auto", "cuda", "rocm", "xpu", "cpu", "skip")][string]$Torch = "auto")
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
