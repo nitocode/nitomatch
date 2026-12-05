@@ -1,0 +1,253 @@
+"""The worker (nitobad/worker.py) against a small server that speaks its protocol. The
+pipeline is replaced by a function that writes result files: no model, no graphics card."""
+import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import pytest
+
+from nitobad import worker
+from nitobad.cancel import checkpoint
+
+TOKEN = "secret"
+VIDEO = b"not really a video" * 50
+
+
+class Fake:
+    """What the server was told, and how it answers."""
+
+    def __init__(self):
+        self.calls: list[tuple[str, dict]] = []   # every POST under api/worker/, in order
+        self.files: dict[str, tuple[str, bytes]] = {}  # what was sent to the links it gave
+        self.job: dict | None = None              # handed out at the next claim
+        self.gone = False                         # the job is not the worker's any more
+        self.url = ""
+
+    def named(self, end: str) -> list[dict]:
+        return [body for path, body in self.calls if path.endswith(end)]
+
+    def handler(fake):
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def answer(self, status, body):
+                data = json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(VIDEO)))
+                self.end_headers()
+                self.wfile.write(VIDEO)
+
+            def do_PUT(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                fake.files[self.path.rsplit("/", 1)[-1]] = (self.headers["Content-Type"], body)
+                self.answer(200, {})
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                path = self.path.removeprefix("/api/worker/")
+                fake.calls.append((path, body))
+                if self.headers.get("Authorization") != f"Bearer {TOKEN}":
+                    self.answer(401, {"code": "not_authenticated"})
+                elif path == "claim/":
+                    job, fake.job = fake.job, None
+                    self.answer(200, {"job": job})
+                elif fake.gone:
+                    self.answer(409, {"code": "job_gone"})
+                elif path.endswith("/outputs/"):
+                    # a link relative to the server, as its own storage gives them
+                    self.answer(200, {"url": f"/storage/{body['name']}", "method": "PUT",
+                                      "headers": {"Content-Type": body["content_type"]}})
+                else:
+                    self.answer(200, {"ok": True})
+
+        return Handler
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    # reports every 20 ms instead of every few seconds
+    monkeypatch.setattr(worker, "REPORT_MIN_S", 0.02)
+    monkeypatch.setattr(worker, "log", lambda _text: None)
+    fake = Fake()
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), fake.handler())
+    threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
+    fake.url = f"http://127.0.0.1:{httpd.server_address[1]}"
+    yield fake
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def job(**video):
+    return {"id": "0a1b2c3d-job", "sport": "badminton", "attempt": 1, "silence_seconds": 0.2,
+            "settings": {"corners": [[0, 0], [1, 0], [1, 1], [0, 1]], "mode": "singles"},
+            "video": {"url": "/storage/source.mp4", "name": "source.mp4", "size": len(VIDEO), "duration_s": 12,
+                      **video}}
+
+
+STATS = {"players": [{"name": "Ana", "distance_m": 412.345, "max_speed_kmh": 21.26, "heatmap": [[0] * 50] * 50}],
+         "events": {"rally_count": 7, "shots_total": 61, "score_start": [0, 0], "score_end": [4, 3],
+                    "rallies": [{}] * 7}}
+
+
+def analysis(seen: dict):
+    """Stands for the pipeline: notes what it was given, reports, leaves two of the files."""
+    def run(video, out, settings, progress):
+        seen.update(video=video.read_bytes(), name=video.name, settings=settings)
+        out.mkdir()
+        (out / "output.mp4").write_bytes(b"the video with its display")
+        (out / "stats.json").write_text(json.dumps(STATS))
+        progress("detect", 0.5)
+        return STATS
+    return run
+
+
+def server(fake):
+    return worker.Server(fake.url, TOKEN, timeout=5)
+
+
+def test_the_token_only_travels_to_a_real_address_and_never_in_clear():
+    assert worker.Server("http://localhost:8010", "t").base == "http://localhost:8010/"
+    assert worker.Server("https://app.example.org/", "t").base == "https://app.example.org/"
+    refused = (("http://app.example.org", "https"), ("app.example.org", "not a server address"), ("", "not a server"))
+    for address, reason in refused:
+        with pytest.raises(worker.Stop, match=reason):
+            worker.Server(address, "t")
+    with pytest.raises(worker.Stop, match="NITOMATCH_WORKER_TOKEN"):
+        worker.Server("https://app.example.org", "")
+
+
+def test_a_job_goes_from_its_video_to_its_results(fake, tmp_path):
+    seen = {}
+    assert worker.work(server(fake), job(), tmp_path, "Test GPU", analysis(seen)) == "done"
+    assert seen == {"video": VIDEO, "name": "source.mp4", "settings": job()["settings"]}
+    # only what the run left is sent, each file with its type
+    assert fake.files == {"output.mp4": ("video/mp4", b"the video with its display"),
+                          "stats.json": ("application/json", json.dumps(STATS).encode())}
+    # the server heard from the worker before the video was even downloaded
+    assert fake.calls[0] == ("jobs/0a1b2c3d-job/progress/", {"stage": "", "progress": 0.0})
+    done = fake.calls[-1]
+    assert done[0] == "jobs/0a1b2c3d-job/done/"
+    assert done[1]["outputs"] == [{"name": "output.mp4", "content_type": "video/mp4"},
+                                  {"name": "stats.json", "content_type": "application/json"}]
+    summary = done[1]["summary"]
+    assert summary["players"] == [{"name": "Ana", "distance_m": 412.3, "max_speed_kmh": 21.3}]
+    assert (summary["rally_count"], summary["shots_total"], summary["score_end"]) == (7, 61, [4, 3])
+    assert summary["device"] == "Test GPU" and summary["processing_s"] >= 0
+    assert not fake.named("/failed/")
+    # nothing of the member's video stays on the worker
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_progress_is_reported_while_the_pipeline_works(fake, tmp_path):
+    def slow(video, out, settings, progress):
+        progress("shuttle", 0.25)
+        deadline = time.time() + 5
+        while {"stage": "shuttle", "progress": 0.25} not in fake.named("/progress/") and time.time() < deadline:
+            time.sleep(0.01)
+        return analysis({})(video, out, settings, progress)
+
+    assert worker.work(server(fake), job(), tmp_path, run=slow) == "done"
+    assert {"stage": "shuttle", "progress": 0.25} in fake.named("/progress/")
+
+
+def test_a_job_the_server_took_back_is_dropped_without_a_word(fake, tmp_path):
+    def run(video, out, settings, progress):
+        fake.gone = True  # given to another worker, or deleted by the member
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            checkpoint()  # what every long loop of the pipeline does
+            time.sleep(0.01)
+        pytest.fail("the run was not cancelled")
+
+    assert worker.work(server(fake), job(), tmp_path, run=run) == "dropped"
+    assert not fake.named("/done/") and not fake.named("/failed/") and not fake.files
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("error, retry", [
+    (ValueError("corners do not make a court"), False),   # the same video would fail again
+    (RuntimeError("CUDA out of memory"), True),            # this machine was the problem
+    (MemoryError(), True),
+    (OSError("No space left on device"), True),
+])
+def test_a_failure_says_whether_another_attempt_is_worth_it(fake, tmp_path, error, retry):
+    def run(video, out, settings, progress):
+        raise error
+
+    assert worker.work(server(fake), job(), tmp_path, run=run) == "failed"
+    (failed,) = fake.named("/failed/")
+    assert failed["retry"] is retry and type(error).__name__ in failed["error"]
+    assert not fake.named("/done/") and list(tmp_path.iterdir()) == []
+
+
+def test_a_video_that_arrives_incomplete_is_not_analysed(fake, tmp_path):
+    def run(*args):
+        pytest.fail("an incomplete video must not be analysed")
+
+    assert worker.work(server(fake), job(size=len(VIDEO) + 1), tmp_path, run=run) == "failed"
+    (failed,) = fake.named("/failed/")
+    assert failed["retry"] is True and "announced" in failed["error"]
+
+
+def test_a_worker_stopped_by_its_owner_gives_the_job_back(fake, tmp_path):
+    def run(*args):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        worker.work(server(fake), job(), tmp_path, run=run)
+    assert fake.named("/failed/") == [{"error": "the worker was stopped", "retry": True}]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_name_of_the_video_cannot_lead_out_of_its_folder(fake, tmp_path):
+    seen = {}
+    (tmp_path / "work").mkdir()
+    for name in ("../../elsewhere.mp4", "..", ""):
+        assert worker.work(server(fake), job(name=name), tmp_path / "work", run=analysis(seen)) == "done"
+        assert seen["name"] in ("elsewhere.mp4", "video.mp4")
+    assert [p.name for p in tmp_path.iterdir()] == ["work"]
+
+
+def test_summary_of_a_run_without_events():
+    summary = worker.summary({"players": [], "events": None}, 12.34, "CPU")
+    assert summary == {"players": [], "rally_count": None, "shots_total": None, "score_start": None,
+                       "score_end": None, "processing_s": 12.3, "device": "CPU"}
+
+
+def main(fake, monkeypatch, tmp_path, *argv, token=TOKEN):
+    monkeypatch.setattr(worker, "ready", lambda: "Test GPU")
+    monkeypatch.setenv("NITOMATCH_WORKER_TOKEN", token)
+    return worker.main(["--server", fake.url, "--workdir", str(tmp_path / "work"), "--once", *argv])
+
+
+def test_once_without_work_asks_and_stops(fake, monkeypatch, tmp_path):
+    assert main(fake, monkeypatch, tmp_path) == 0
+    assert fake.calls == [("claim/", {"sports": ["badminton"], "version": "nitomatch worker, Test GPU"})]
+
+
+def test_once_with_work_does_it(fake, monkeypatch, tmp_path):
+    fake.job = job()
+    monkeypatch.setattr(worker, "analyse", analysis({}))
+    assert main(fake, monkeypatch, tmp_path) == 0
+    assert len(fake.named("/done/")) == 1 and set(fake.files) == {"output.mp4", "stats.json"}
+
+
+def test_a_refused_token_or_a_machine_that_cannot_analyse_stops_at_once(fake, monkeypatch, tmp_path, capsys):
+    assert main(fake, monkeypatch, tmp_path, token="another") == 2
+    assert "refuses this token" in capsys.readouterr().err
+
+    def not_ready():
+        raise worker.Stop("shuttle weights not found")
+
+    monkeypatch.setattr(worker, "ready", not_ready)
+    assert worker.main(["--server", fake.url, "--token", TOKEN, "--once"]) == 2
+    assert "shuttle weights" in capsys.readouterr().err

@@ -6,6 +6,13 @@ Notable changes, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A worker, `python -m nitobad.worker --server <address>`: the engine asks a server for videos to
+  analyse, runs the usual pipeline and sends the results back. It only makes outgoing calls, so it
+  runs behind a home router as well as on a rented graphics card. The few HTTP calls it makes are
+  described in [docs/worker.md](docs/worker.md).
+
 ### Changed
 
 - Install guide for Windows, for people who never used PowerShell: one `winget` command installs
