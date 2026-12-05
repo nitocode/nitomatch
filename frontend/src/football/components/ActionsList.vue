@@ -38,12 +38,13 @@ defineSlots<{ editor?(props: { event: MatchEvent }): unknown }>()
 const { t } = useI18n()
 
 const ALL = ['goal', 'shot', 'save', 'pass', 'interception']
+// what happens in front of goal first, then with the ball: the short names together fill a line of the column
 const KINDS = [
   { id: 'key', types: ['goal', 'shot', 'save'] },
   { id: 'goal', types: ['goal'] },
+  { id: 'save', types: ['save'] },
   { id: 'pass', types: ['pass'] },
   { id: 'interception', types: ['interception'] },
-  { id: 'save', types: ['save'] },
   { id: 'all', types: ALL },
   // what the owner corrected: only where actions can be corrected
   { id: 'reviewed', types: ALL, reviewed: true },
@@ -190,15 +191,15 @@ followLine(list, current, () => !!props.open)
   flex: 1;
   min-height: 0;
 }
-/* in a column beside the video the list needs the height: the kinds stay on one line, which scrolls sideways */
+/* in a column beside the video the kinds go on as many lines as they need (a line that scrolls sideways cannot be
+   moved with a mouse), and they are smaller there: the list keeps the height */
 .actions.fill .kinds {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
   flex: none;
+  gap: 5px;
 }
 .actions.fill .kinds .btn {
-  flex: none;
+  min-height: 26px;
+  padding: 0 8px;
 }
 .actions.fill .filters {
   flex: none;
