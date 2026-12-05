@@ -30,13 +30,13 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
         {
           table: [
             ['', 'Installation directe', 'Docker'],
-            ['Pour qui', 'Windows (recommandé), Linux, macOS', 'Linux avec GPU NVIDIA, serveur, NAS'],
-            ['Ce qu’il faut', 'Python 3.12, Node 20+, ffmpeg, Git', 'Docker (+ NVIDIA Container Toolkit pour le GPU)'],
+            ['Pour qui', 'Windows (recommandé), Linux, macOS', 'Linux avec GPU NVIDIA ou AMD, serveur, NAS'],
+            ['Ce qu’il faut', 'Python 3.12, Node 20+, ffmpeg, Git', 'Docker (+ NVIDIA Container Toolkit pour NVIDIA, pilote AMD pour AMD)'],
             ['Espace disque', '≈ 5 Go', '≈ 8 Go (image)'],
             ['Avantages', 'Le plus rapide, accès direct à tes vidéos', 'Une commande, rien à installer sur la machine'],
           ],
         },
-        { note: "Sous Windows, l'installation directe est la plus simple : Docker Desktop passe par WSL2, l'image est lourde et la lecture de grosses vidéos est plus lente. Sous Linux avec une carte NVIDIA, Docker est très confortable." },
+        { note: "Sous Windows, l'installation directe est la plus simple : Docker Desktop passe par WSL2, l'image est lourde et la lecture de grosses vidéos est plus lente. Sous Linux avec une carte NVIDIA ou AMD, Docker est très confortable." },
       ],
     },
     {
@@ -58,11 +58,13 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
           ],
         },
         { p: '**Mesuré** sur un portable (Ryzen 7 à 8 cœurs, 16 Go de mémoire vive, RTX 4060 de 8 Go) avec un match de simple en 1080p à 60 images par seconde :' },
-        { list: [
-          'Avec la carte graphique : environ 4 minutes de calcul par minute de vidéo, moins de 3 Go de mémoire vive et jusqu’à 7 Go sur la carte.',
-          'Sans carte graphique : environ 45 minutes de calcul par minute de vidéo et jusqu’à 6 Go de mémoire vive.',
-          'Une vidéo à 30 images par seconde demande environ deux fois moins de temps.',
-        ] },
+        {
+          list: [
+            'Avec la carte graphique : environ 4 minutes de calcul par minute de vidéo, moins de 3 Go de mémoire vive et jusqu’à 7 Go sur la carte.',
+            'Sans carte graphique : environ 45 minutes de calcul par minute de vidéo et jusqu’à 6 Go de mémoire vive.',
+            'Une vidéo à 30 images par seconde demande environ deux fois moins de temps.',
+          ]
+        },
         { note: 'Avec une carte de moins de 8 Go, l’analyse réduit d’elle-même la taille de ses lots : elle a abouti à la même vitesse avec la carte limitée à 4 Go. En dessous de 4 Go, ce n’est pas testé.' },
       ],
     },
@@ -118,13 +120,15 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
         { p: 'Pour analyser une vidéo sans ouvrir l’interface : le script pose les questions (simple ou double, noms, langue) et ouvre une fenêtre pour cliquer les 4 coins du terrain.' },
         { code: '.\\analyse.ps1 C:\\videos\\match.mp4      # Windows\n./analyse.sh ~/videos/match.mp4        # Linux, macOS', lang: 'bash' },
         { p: 'Il écrit, à côté de la vidéo, un dossier avec `output.mp4` (la vidéo avec le HUD), `stats.json` (joueurs, échanges, coups, score, conseils) et `court_check.jpg` (le terrain tel qu’il a été compris).' },
-        { list: [
-          '`--yes` ne pose aucune question : donne alors au moins `--corners "x,y;x,y;x,y;x,y"` (les deux coins d’une ligne de fond, puis les deux de l’autre).',
-          '`--start` et `--end` (en secondes) n’analysent qu’une partie de la vidéo.',
-          '`--final-score 21-15` rend les points plus fiables quand tu connais le score.',
-          '`--library` ajoute l’analyse à la liste de l’interface, où tu peux corriger les échanges et voir le replay 3D.',
-          '`--help` liste toutes les options.',
-        ] },
+        {
+          list: [
+            '`--yes` ne pose aucune question : donne alors au moins `--corners "x,y;x,y;x,y;x,y"` (les deux coins d’une ligne de fond, puis les deux de l’autre).',
+            '`--start` et `--end` (en secondes) n’analysent qu’une partie de la vidéo.',
+            '`--final-score 21-15` rend les points plus fiables quand tu connais le score.',
+            '`--library` ajoute l’analyse à la liste de l’interface, où tu peux corriger les échanges et voir le replay 3D.',
+            '`--help` liste toutes les options.',
+          ]
+        },
         { note: 'L’interface reste l’outil complet (réglage du HUD, corrections, replay 3D) : la ligne de commande est le chemin rapide, avec le HUD par défaut.' },
       ],
     },
@@ -133,8 +137,8 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
       title: 'Docker',
       blocks: [
         { p: 'Avec une carte NVIDIA : sous Linux, installe le [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) ; sous Windows, Docker Desktop (moteur WSL2) gère le GPU tout seul.' },
-        { code: `${CLONE}\ndocker compose up -d --build`, lang: 'bash' },
         { p: 'Ouvre ensuite http://localhost:8000 : le serveur sert aussi l’interface. Les analyses sont gardées dans `./data`, les modèles dans un volume Docker (téléchargés au premier démarrage).' },
+        { code: `${CLONE}\ndocker compose --profile nvidia up -d --build   # GPU NVIDIA\ndocker compose --profile rocm   up -d --build   # GPU AMD\ndocker compose --profile cpu    up -d --build   # processeur`, lang: 'bash' },
         { p: 'Sans carte NVIDIA, utilise l’image CPU :' },
         { code: 'docker compose --profile cpu up -d --build app-cpu', lang: 'bash' },
       ],
@@ -143,15 +147,17 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
       id: 'first',
       title: 'Première analyse',
       blocks: [
-        { list: [
-          '**Importer** la vidéo (MP4, MOV, MKV, WEBM) depuis la page Badminton.',
-          '**Extrait** (facultatif) : ne garder que le match, sans l’échauffement.',
-          '**Terrain** : cliquer les 4 coins du terrain (un coin hors de l’image se place dans la marge autour, puis s’ajuste au pixel près), puis **Ajuster aux lignes** ; vérifier que le filet bleu en pointillé suit la bande du filet.',
-          '**Joueurs** : simple ou double, détecter les joueurs, leur donner un nom.',
-          '**HUD** : partir d’un modèle, régler couleurs, éléments et logo du club.',
-          '**Analyse** : score de départ et, si tu le connais, score final ou déroulé complet, puis **Générer**.',
-          '**Résultats** : vidéo HUD, statistiques, échanges (corrige un vainqueur mal détecté, tout est recalculé sans relancer la détection), conseils par niveau (débutant, intermédiaire, confirmé) avec un plan de jeu par équipe, et **replay 3D** de n’importe quel point (caméra libre, image par image, captures, schémas dessinés sur l’image, export vidéo). Dans le lecteur vidéo, les touches **J** et **K** reculent et avancent de 10 secondes.',
-        ] },
+        {
+          list: [
+            '**Importer** la vidéo (MP4, MOV, MKV, WEBM) depuis la page Badminton.',
+            '**Extrait** (facultatif) : ne garder que le match, sans l’échauffement.',
+            '**Terrain** : cliquer les 4 coins du terrain (un coin hors de l’image se place dans la marge autour, puis s’ajuste au pixel près), puis **Ajuster aux lignes** ; vérifier que le filet bleu en pointillé suit la bande du filet.',
+            '**Joueurs** : simple ou double, détecter les joueurs, leur donner un nom.',
+            '**HUD** : partir d’un modèle, régler couleurs, éléments et logo du club.',
+            '**Analyse** : score de départ et, si tu le connais, score final ou déroulé complet, puis **Générer**.',
+            '**Résultats** : vidéo HUD, statistiques, échanges (corrige un vainqueur mal détecté, tout est recalculé sans relancer la détection), conseils par niveau (débutant, intermédiaire, confirmé) avec un plan de jeu par équipe, et **replay 3D** de n’importe quel point (caméra libre, image par image, captures, schémas dessinés sur l’image, export vidéo). Dans le lecteur vidéo, les touches **J** et **K** reculent et avancent de 10 secondes.',
+          ]
+        },
         { p: 'Les analyses passent l’une après l’autre. Une analyse trop longue, ou lancée avec les mauvais réglages, s’arrête avec **Annuler l’analyse** (sur sa page ou dans la liste) : la suivante démarre, et les étapes déjà terminées sont conservées pour la relancer plus vite.' },
         { p: 'Pour t’entraîner sans vidéo, essaie la [démo](/demo).' },
       ],
@@ -160,28 +166,32 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
       id: 'filming',
       title: 'Bien filmer',
       blocks: [
-        { list: [
-          'Caméra **fixe**, sur un pied, **en hauteur** (gradins, mezzanine) : tout le terrain dans l’image.',
-          'Filme en **1080p** : la 4K n’améliore presque pas l’analyse mais multiplie les temps de calcul.',
-          'Objectif principal (×1) plutôt que l’ultra grand-angle, qui déforme les lignes.',
-          'Le volant doit rester visible au sol en fin d’échange : c’est ce qui dit in ou out.',
-        ] },
+        {
+          list: [
+            'Caméra **fixe**, sur un pied, **en hauteur** (gradins, mezzanine) : tout le terrain dans l’image.',
+            'Filme en **1080p** : la 4K n’améliore presque pas l’analyse mais multiplie les temps de calcul.',
+            'Objectif principal (×1) plutôt que l’ultra grand-angle, qui déforme les lignes.',
+            'Le volant doit rester visible au sol en fin d’échange : c’est ce qui dit in ou out.',
+          ]
+        },
       ],
     },
     {
       id: 'trouble',
       title: 'Dépannage',
       blocks: [
-        { table: [
-          ['Problème', 'Solution'],
-          ['« git » n’est pas reconnu', 'Fermer et rouvrir PowerShell après l’étape 1 de l’installation Windows pour que le PATH soit à jour, ou relancer `winget install Git.Git` puis rouvrir PowerShell.'],
-          ['Le badge indique CPU', 'PyTorch ne voit pas ta carte graphique : mets son pilote à jour, puis relance `setup` (voir « Cartes graphiques »).'],
-          ['« ffmpeg introuvable »', 'Installer ffmpeg et rouvrir le terminal pour que le PATH soit à jour.'],
-          ['Pas de suivi du volant', 'Les poids TrackNetV3 n’ont pas été téléchargés : `python scripts/download_models.py` (depuis l’environnement du backend).'],
-          ['Port 8000 ou 5173 occupé', 'Fermer l’autre application ou changer le port dans `start.ps1` / `start.sh`.'],
-          ['« Serveur hors ligne » en haut de la page, ou une vidéo qui ne s’envoie pas', 'Le serveur d’analyse ne répond pas. Il met quelques secondes à démarrer, et la page le détecte toute seule dès qu’il est prêt. S’il reste hors ligne, regarde la fenêtre du serveur (celle avec « uvicorn ») : elle affiche l’erreur. Relance `setup` si l’installation a été interrompue.'],
-          ['Encodage vidéo lent', 'L’encodeur de la carte graphique demande un pilote récent ; sinon le processeur (libx264) est utilisé automatiquement.'],
-        ] },
+        {
+          table: [
+            ['Problème', 'Solution'],
+            ['« git » n’est pas reconnu', 'Fermer et rouvrir PowerShell après l’étape 1 de l’installation Windows pour que le PATH soit à jour, ou relancer `winget install Git.Git` puis rouvrir PowerShell.'],
+            ['Le badge indique CPU', 'PyTorch ne voit pas ta carte graphique : mets son pilote à jour, puis relance `setup` (voir « Cartes graphiques »).'],
+            ['« ffmpeg introuvable »', 'Installer ffmpeg et rouvrir le terminal pour que le PATH soit à jour.'],
+            ['Pas de suivi du volant', 'Les poids TrackNetV3 n’ont pas été téléchargés : `python scripts/download_models.py` (depuis l’environnement du backend).'],
+            ['Port 8000 ou 5173 occupé', 'Fermer l’autre application ou changer le port dans `start.ps1` / `start.sh`.'],
+            ['« Serveur hors ligne » en haut de la page, ou une vidéo qui ne s’envoie pas', 'Le serveur d’analyse ne répond pas. Il met quelques secondes à démarrer, et la page le détecte toute seule dès qu’il est prêt. S’il reste hors ligne, regarde la fenêtre du serveur (celle avec « uvicorn ») : elle affiche l’erreur. Relance `setup` si l’installation a été interrompue.'],
+            ['Encodage vidéo lent', 'L’encodeur de la carte graphique demande un pilote récent ; sinon le processeur (libx264) est utilisé automatiquement.'],
+          ]
+        },
         { p: 'Toujours bloqué ? Ouvre une [issue sur GitHub](' + REPO_URL + '/issues) avec le message d’erreur.' },
       ],
     },
@@ -202,13 +212,13 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
         {
           table: [
             ['', 'Direct install', 'Docker'],
-            ['For', 'Windows (recommended), Linux, macOS', 'Linux with an NVIDIA GPU, servers, NAS'],
-            ['Needs', 'Python 3.12, Node 20+, ffmpeg, Git', 'Docker (+ NVIDIA Container Toolkit for the GPU)'],
+            ['For', 'Windows (recommended), Linux, macOS', 'Linux with an NVIDIA or AMD GPU, servers, NAS'],
+            ['Needs', 'Python 3.12, Node 20+, ffmpeg, Git', 'Docker (+ NVIDIA Container Toolkit for NVIDIA, AMD driver for AMD)'],
             ['Disk space', '≈ 5 GB', '≈ 8 GB (image)'],
             ['Pros', 'Fastest, direct access to your videos', 'One command, nothing installed on the host'],
           ],
         },
-        { note: 'On Windows the direct install is simplest: Docker Desktop goes through WSL2, the image is heavy and reading large videos is slower. On Linux with an NVIDIA card, Docker is very convenient.' },
+        { note: 'On Windows the direct install is simplest: Docker Desktop goes through WSL2, the image is heavy and reading large videos is slower. On Linux with an NVIDIA or AMD card, Docker is very convenient.' },
       ],
     },
     {
@@ -230,11 +240,13 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
           ],
         },
         { p: '**Measured** on a laptop (8-core Ryzen 7, 16 GB of memory, 8 GB RTX 4060) with a 1080p singles match at 60 frames per second:' },
-        { list: [
-          'With the graphics card: about 4 minutes of computing per minute of video, less than 3 GB of memory and up to 7 GB on the card.',
-          'Without a graphics card: about 45 minutes of computing per minute of video and up to 6 GB of memory.',
-          'A video at 30 frames per second takes about half that time.',
-        ] },
+        {
+          list: [
+            'With the graphics card: about 4 minutes of computing per minute of video, less than 3 GB of memory and up to 7 GB on the card.',
+            'Without a graphics card: about 45 minutes of computing per minute of video and up to 6 GB of memory.',
+            'A video at 30 frames per second takes about half that time.',
+          ]
+        },
         { note: 'With a card of less than 8 GB, the analysis lowers its batch sizes by itself: it completed at the same speed with the card limited to 4 GB. Below 4 GB it is not tested.' },
       ],
     },
@@ -290,13 +302,15 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
         { p: 'To analyse a video without opening the interface: the script asks the questions (singles or doubles, names, language) and opens a window to click the 4 court corners.' },
         { code: '.\\analyse.ps1 C:\\videos\\match.mp4      # Windows\n./analyse.sh ~/videos/match.mp4        # Linux, macOS', lang: 'bash' },
         { p: 'It writes, next to the video, a folder with `output.mp4` (the video with the HUD), `stats.json` (players, rallies, shots, score, coaching) and `court_check.jpg` (the court as it was understood).' },
-        { list: [
-          '`--yes` asks nothing: then give at least `--corners "x,y;x,y;x,y;x,y"` (the two corners of one baseline, then the two of the other).',
-          '`--start` and `--end` (in seconds) analyse only a part of the video.',
-          '`--final-score 21-15` makes the points more reliable when you know the score.',
-          '`--library` adds the analysis to the interface’s list, where you can correct rallies and watch the 3D replay.',
-          '`--help` lists every option.',
-        ] },
+        {
+          list: [
+            '`--yes` asks nothing: then give at least `--corners "x,y;x,y;x,y;x,y"` (the two corners of one baseline, then the two of the other).',
+            '`--start` and `--end` (in seconds) analyse only a part of the video.',
+            '`--final-score 21-15` makes the points more reliable when you know the score.',
+            '`--library` adds the analysis to the interface’s list, where you can correct rallies and watch the 3D replay.',
+            '`--help` lists every option.',
+          ]
+        },
         { note: 'The interface remains the complete tool (HUD design, corrections, 3D replay): the command line is the quick way, with the default HUD.' },
       ],
     },
@@ -305,8 +319,8 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
       title: 'Docker',
       blocks: [
         { p: 'With an NVIDIA card: on Linux, install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html); on Windows, Docker Desktop (WSL2 engine) handles the GPU by itself.' },
-        { code: `${CLONE}\ndocker compose up -d --build`, lang: 'bash' },
         { p: 'Then open http://localhost:8000: the server also serves the interface. Analyses are kept in `./data`, models in a Docker volume (downloaded on first start).' },
+        { code: `${CLONE}\ndocker compose --profile nvidia up -d --build   # NVIDIA GPU\ndocker compose --profile rocm   up -d --build   # AMD GPU\ndocker compose --profile cpu    up -d --build   # processeur`, lang: 'bash' },
         { p: 'Without an NVIDIA card, use the CPU image:' },
         { code: 'docker compose --profile cpu up -d --build app-cpu', lang: 'bash' },
       ],
@@ -315,15 +329,17 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
       id: 'first',
       title: 'First analysis',
       blocks: [
-        { list: [
-          '**Import** the video (MP4, MOV, MKV, WEBM) from the Badminton page.',
-          '**Clip** (optional): keep only the match, without the warm-up.',
-          '**Court**: click the 4 court corners (a corner outside the picture goes in the margin around it, then is adjusted to the pixel), then **Snap to lines**; check that the dashed blue net follows the net tape.',
-          '**Players**: singles or doubles, detect the players, name them.',
-          '**HUD**: start from a template, tune colours, elements and club logo.',
-          '**Analysis**: starting score and, if you know it, the final score or the whole score sheet, then **Generate**.',
-          '**Results**: HUD video, statistics, rallies (fix a wrongly detected winner, everything is recomputed without re-running detection), coaching by level (beginner, intermediate, advanced) with a game plan per side, and a **3D replay** of any point (free camera, frame by frame, captures, diagrams drawn on the picture, video export). In the video player, the **J** and **K** keys go back and forward 10 seconds.',
-        ] },
+        {
+          list: [
+            '**Import** the video (MP4, MOV, MKV, WEBM) from the Badminton page.',
+            '**Clip** (optional): keep only the match, without the warm-up.',
+            '**Court**: click the 4 court corners (a corner outside the picture goes in the margin around it, then is adjusted to the pixel), then **Snap to lines**; check that the dashed blue net follows the net tape.',
+            '**Players**: singles or doubles, detect the players, name them.',
+            '**HUD**: start from a template, tune colours, elements and club logo.',
+            '**Analysis**: starting score and, if you know it, the final score or the whole score sheet, then **Generate**.',
+            '**Results**: HUD video, statistics, rallies (fix a wrongly detected winner, everything is recomputed without re-running detection), coaching by level (beginner, intermediate, advanced) with a game plan per side, and a **3D replay** of any point (free camera, frame by frame, captures, diagrams drawn on the picture, video export). In the video player, the **J** and **K** keys go back and forward 10 seconds.',
+          ]
+        },
         { p: 'Analyses run one after the other. One that takes too long, or was started with the wrong settings, is stopped with **Cancel the analysis** (on its page or in the list): the next one starts, and the steps already finished are kept, so starting it again is faster.' },
         { p: 'To practise without a video, try the [demo](/demo).' },
       ],
@@ -332,28 +348,32 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
       id: 'filming',
       title: 'Filming tips',
       blocks: [
-        { list: [
-          '**Fixed** camera, on a tripod, **up high** (stands, balcony): the whole court in frame.',
-          'Film in **1080p**: 4K barely improves the analysis but multiplies the computing time.',
-          'Main lens (×1) rather than the ultra-wide, which bends the lines.',
-          'The shuttle should stay visible on the floor at the end of a rally: that is what tells in from out.',
-        ] },
+        {
+          list: [
+            '**Fixed** camera, on a tripod, **up high** (stands, balcony): the whole court in frame.',
+            'Film in **1080p**: 4K barely improves the analysis but multiplies the computing time.',
+            'Main lens (×1) rather than the ultra-wide, which bends the lines.',
+            'The shuttle should stay visible on the floor at the end of a rally: that is what tells in from out.',
+          ]
+        },
       ],
     },
     {
       id: 'trouble',
       title: 'Troubleshooting',
       blocks: [
-        { table: [
-          ['Problem', 'Fix'],
-          ['“git” is not recognized', 'Close and reopen PowerShell after step 1 of the Windows install so the PATH is up to date, or run `winget install Git.Git` again and then reopen PowerShell.'],
-          ['The badge says CPU', 'PyTorch does not see your graphics card: update its driver, then run `setup` again (see "Graphics cards").'],
-          ['“ffmpeg not found”', 'Install ffmpeg and reopen the terminal so the PATH is up to date.'],
-          ['No shuttle tracking', 'The TrackNetV3 weights were not downloaded: `python scripts/download_models.py` (from the backend environment).'],
-          ['Port 8000 or 5173 in use', 'Close the other app or change the port in `start.ps1` / `start.sh`.'],
-          ['“Server offline” in the header, or a video that cannot be sent', 'The analysis server is not answering. It takes a few seconds to start, and the page notices by itself when it is ready. If it stays offline, look at the server window (the one with “uvicorn”): it shows the error. Run `setup` again if the install was interrupted.'],
-          ['Slow video encoding', 'The graphics card’s encoder needs a recent driver; otherwise the CPU (libx264) is used automatically.'],
-        ] },
+        {
+          table: [
+            ['Problem', 'Fix'],
+            ['“git” is not recognized', 'Close and reopen PowerShell after step 1 of the Windows install so the PATH is up to date, or run `winget install Git.Git` again and then reopen PowerShell.'],
+            ['The badge says CPU', 'PyTorch does not see your graphics card: update its driver, then run `setup` again (see "Graphics cards").'],
+            ['“ffmpeg not found”', 'Install ffmpeg and reopen the terminal so the PATH is up to date.'],
+            ['No shuttle tracking', 'The TrackNetV3 weights were not downloaded: `python scripts/download_models.py` (from the backend environment).'],
+            ['Port 8000 or 5173 in use', 'Close the other app or change the port in `start.ps1` / `start.sh`.'],
+            ['“Server offline” in the header, or a video that cannot be sent', 'The analysis server is not answering. It takes a few seconds to start, and the page notices by itself when it is ready. If it stays offline, look at the server window (the one with “uvicorn”): it shows the error. Run `setup` again if the install was interrupted.'],
+            ['Slow video encoding', 'The graphics card’s encoder needs a recent driver; otherwise the CPU (libx264) is used automatically.'],
+          ]
+        },
         { p: 'Still stuck? Open an [issue on GitHub](' + REPO_URL + '/issues) with the error message.' },
       ],
     },
