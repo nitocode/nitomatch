@@ -5,7 +5,7 @@ import SimPlayer from '../components/SimPlayer.vue'
 import SportIcon from '../components/SportIcon.vue'
 import { defaultHud, playerColors } from '../lib/hud'
 import type { ReplayScene } from '../lib/replay'
-import { FEEDBACK_URL, PREVIEW, REPO_URL, VERSION_LABEL } from '../lib/site'
+import { REPO_URL, VERSION_LABEL } from '../lib/site'
 import { SPORTS } from '../lib/sports'
 
 const { t, tm, locale } = useI18n()
@@ -47,12 +47,7 @@ onBeforeUnmount(() => io?.disconnect())
 
 const steps = ['film', 'calibrate', 'analyse', 'share'] as const
 const features = ['players', 'shuttle', 'score', 'stats', 'coach', 'hud'] as const
-// on the preview website the code is not published yet: the list says so instead of inviting to read it
-const openList = computed(() => {
-  const list = [...(tm('landing.openList') as string[])]
-  if (PREVIEW) list[1] = t('preview.openSource')
-  return list
-})
+const openList = computed(() => tm('landing.openList') as string[])
 const install = `git clone ${REPO_URL}.git nitomatch
 cd nitomatch
 .\\setup.ps1     # Windows (Linux / macOS: ./setup.sh)
@@ -70,7 +65,7 @@ cd nitomatch
       </div>
       <div class="hero-inner">
         <div class="hero-copy">
-          <span class="pill"><i class="dot" />{{ PREVIEW ? t('preview.pill') : `${VERSION_LABEL} · ${t('landing.pill')}` }}</span>
+          <span class="pill"><i class="dot" />{{ VERSION_LABEL }} · {{ t('landing.pill') }}</span>
           <h1>
             {{ t('landing.title1') }}<br />
             <span class="grad">{{ t('landing.title2') }}</span>
@@ -78,8 +73,7 @@ cd nitomatch
           <p class="lead">{{ t('landing.lead') }}</p>
           <div class="ctas">
             <RouterLink to="/demo" class="btn primary lg">{{ t('landing.ctaDemo') }} →</RouterLink>
-            <a v-if="PREVIEW && FEEDBACK_URL" :href="FEEDBACK_URL" target="_blank" rel="noopener" class="btn lg">{{ t('preview.feedback') }}</a>
-            <RouterLink v-else-if="!PREVIEW" to="/docs" class="btn lg">{{ t('landing.ctaInstall') }}</RouterLink>
+            <RouterLink to="/docs" class="btn lg">{{ t('landing.ctaInstall') }}</RouterLink>
           </div>
           <ul class="facts">
             <li><b>17</b><span>{{ t('landing.fact1') }}</span></li>
@@ -107,7 +101,7 @@ cd nitomatch
       </div>
       <div class="sports">
         <template v-for="s in SPORTS" :key="s.id">
-          <RouterLink v-if="s.status === 'available'" :to="PREVIEW ? '/demo' : s.route!" class="sport on">
+          <RouterLink v-if="s.status === 'available'" :to="s.route!" class="sport on">
             <SportIcon :id="s.id" :size="44" />
             <div class="s-body">
               <div class="s-name">{{ t(`sports.${s.id}.name`) }} <span class="badge done">{{ t('landing.available') }}</span></div>
@@ -126,7 +120,7 @@ cd nitomatch
           </div>
         </template>
       </div>
-      <p v-if="!PREVIEW" class="small muted center">
+      <p class="small muted center">
         {{ t('landing.sportsHelp') }}
         <a :href="`${REPO_URL}/blob/main/docs/architecture.md`" target="_blank" rel="noopener">{{ t('landing.sportsHelpLink') }}</a>
       </p>
@@ -187,21 +181,12 @@ cd nitomatch
         <ul class="checks">
           <li v-for="(item, k) in openList" :key="k">{{ item }}</li>
         </ul>
-        <div v-if="!PREVIEW" class="ctas">
+        <div class="ctas">
           <a :href="REPO_URL" target="_blank" rel="noopener" class="btn">{{ t('landing.ctaRepo') }}</a>
           <a :href="`${REPO_URL}/blob/main/CONTRIBUTING.md`" target="_blank" rel="noopener" class="btn ghost">{{ t('landing.ctaContribute') }}</a>
         </div>
       </div>
-      <div v-if="PREVIEW" class="panel hud install soon-box">
-        <div class="kicker">{{ t('preview.kicker') }}</div>
-        <h3>{{ t('preview.title') }}</h3>
-        <p class="muted">{{ t('preview.text') }}</p>
-        <div class="ctas">
-          <a v-if="FEEDBACK_URL" :href="FEEDBACK_URL" target="_blank" rel="noopener" class="btn primary">{{ t('preview.feedback') }}</a>
-          <RouterLink to="/demo" class="btn">{{ t('landing.ctaDemo') }} →</RouterLink>
-        </div>
-      </div>
-      <div v-else class="panel hud install">
+      <div class="panel hud install">
         <div class="kicker">{{ t('landing.installKicker') }}</div>
         <pre><code>{{ install }}</code></pre>
         <p class="small muted">{{ t('landing.installNote') }}</p>
@@ -588,13 +573,6 @@ h1 {
   aspect-ratio: 16 / 9;
   border-radius: var(--radius);
   background: #0c141c;
-}
-.soon-box h3 {
-  margin: 8px 0 0;
-  font-size: 22px;
-}
-.soon-box p {
-  margin: 10px 0 16px;
 }
 .install pre {
   margin: 12px 0;

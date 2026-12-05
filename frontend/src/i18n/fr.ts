@@ -186,15 +186,6 @@ export default {
     copy: 'Copier',
     copied: 'Copié',
   },
-  preview: {
-    pill: 'Aperçu · 100 % local · GPU',
-    feedback: 'Donner mon avis',
-    kicker: 'Aperçu avant la sortie',
-    title: "L'application arrive bientôt",
-    text: "Ce site montre l'interface de NitoMatch avant sa sortie. Essaie la démo, puis dis ce qui te plaît, ce qui te gêne et ce qui manque : ces retours décident de la suite.",
-    openSource: 'Le code source sera publié sous licence AGPL-3.0 à la sortie.',
-    demoHelp: "L'application n'est pas encore sortie. Dis ce que tu penses de l'interface : c'est le moment où ton avis compte le plus.",
-  },
   local: {
     title: "L'analyse tourne sur ton PC",
     text: "Ce site présente NitoMatch. Pour analyser tes vidéos, installe l'application : elle s'ouvre dans ton navigateur, mais tout le calcul se fait sur ta machine et tes vidéos n'en sortent pas.",

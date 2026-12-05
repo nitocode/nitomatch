@@ -46,8 +46,6 @@ jobs:
         run: npm run build
       - name: Build the public website
         run: npm run build:site
-      - name: Build the preview website
-        run: npm run build:preview
 
   backend:
     runs-on: ubuntu-latest

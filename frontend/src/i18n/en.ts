@@ -186,15 +186,6 @@ export default {
     trademark: 'Trademark',
     legal: 'Legal notice',
   },
-  preview: {
-    pill: 'Preview · 100% local · GPU',
-    feedback: 'Give feedback',
-    kicker: 'Preview before release',
-    title: 'The app is coming soon',
-    text: 'This website shows the NitoMatch interface before its release. Try the demo, then say what you like, what gets in your way and what is missing: this feedback decides what comes next.',
-    openSource: 'The source code will be published under the AGPL-3.0 licence at release.',
-    demoHelp: 'The app is not released yet. Say what you think of the interface: this is when your opinion counts most.',
-  },
   local: {
     title: 'The analysis runs on your PC',
     text: 'This website presents NitoMatch. To analyse your videos, install the app: it opens in your browser, but all the computing happens on your machine and your videos never leave it.',

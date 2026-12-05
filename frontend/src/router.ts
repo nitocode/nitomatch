@@ -13,15 +13,6 @@ const pages: RouteRecordRaw[] = [
   { path: '/', name: 'landing', component: LandingView },
   { path: '/demo', name: 'demo', component: () => import('./views/DemoView.vue') },
   { path: '/legal', alias: '/mentions-legales', name: 'legal', component: () => import('./views/LegalView.vue') },
-]
-
-// The preview website has neither the install guide nor the app pages: the demo stands for
-// them. The test is written on the build variable itself so that the bundler drops those
-// pages from the preview build instead of shipping them unreachable.
-const more: RouteRecordRaw[] = import.meta.env.VITE_PREVIEW === '1' ? [
-  { path: '/docs', redirect: '/' },
-  { path: '/badminton/:rest(.*)*', redirect: '/demo' },
-] : [
   { path: '/docs', name: 'docs', component: () => import('./views/DocsView.vue') },
   {
     path: '/badminton',
@@ -53,5 +44,5 @@ export const router = createRouter({
     if (to.hash) return { el: to.hash, top: 72, behavior: 'smooth' }
     return { top: 0 }
   },
-  routes: [...pages, ...more, { path: '/:pathMatch(.*)*', redirect: '/' }],
+  routes: [...pages, { path: '/:pathMatch(.*)*', redirect: '/' }],
 })
