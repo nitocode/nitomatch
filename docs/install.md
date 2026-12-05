@@ -159,7 +159,7 @@ on Windows, Docker Desktop (WSL2 engine) exposes the GPU by itself.
 ```bash
 git clone https://github.com/nitocode/nitomatch.git nitomatch
 cd nitomatch
-docker compose up -d --build                         # NVIDIA GPU
+docker compose --profile nvidia up -d --build        # NVIDIA GPU
 docker compose --profile cpu up -d --build app-cpu   # or: CPU only
 ```
 

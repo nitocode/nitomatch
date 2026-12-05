@@ -53,7 +53,7 @@ coaching knowledge. See [docs/architecture.md](docs/architecture.md).
 | | Windows (direct install, recommended) | Linux / macOS | Docker (Linux + NVIDIA, or CPU) |
 |---|---|---|---|
 | Needs | Python 3.12, Node 20+, ffmpeg, Git | Python 3.12, Node 20+, ffmpeg, Git | Docker (+ NVIDIA Container Toolkit) |
-| Install | `.\setup.ps1` | `./setup.sh` | `docker compose up -d --build` |
+| Install | `.\setup.ps1` | `./setup.sh` | `docker compose --profile nvidia up -d --build` |
 | Run | `.\start.ps1` → <http://localhost:5173> | `./start.sh` → <http://localhost:5173> | <http://localhost:8000> |
 
 ```powershell

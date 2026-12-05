@@ -1,5 +1,5 @@
 # NitoMatch with Docker. Open http://localhost:8000 once it is up.
-#   GPU (NVIDIA):  docker compose up -d --build
+#   NVIDIA GPU:    docker compose --profile nvidia up -d --build
 #   CPU only:      docker compose --profile cpu up -d --build app-cpu
 x-app: &app
   ports:
@@ -14,6 +14,7 @@ services:
     <<: *app
     build: .
     image: nitomatch:gpu
+    profiles: [nvidia]
     deploy:
       resources:
         reservations:

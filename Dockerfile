@@ -1,5 +1,5 @@
 # NitoMatch in one image: the API serves the built web interface on port 8000.
-#   docker compose up -d --build            (NVIDIA GPU)
+#   docker compose --profile nvidia up -d --build   (NVIDIA GPU)
 #   docker compose --profile cpu up -d --build app-cpu
 # PyTorch wheels bring their own CUDA libraries: the host only needs the NVIDIA driver
 # (+ NVIDIA Container Toolkit on Linux, built into Docker Desktop on Windows).

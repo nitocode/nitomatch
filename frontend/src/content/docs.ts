@@ -133,8 +133,8 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
       title: 'Docker',
       blocks: [
         { p: 'Avec une carte NVIDIA : sous Linux, installe le [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) ; sous Windows, Docker Desktop (moteur WSL2) gère le GPU tout seul.' },
-        { code: `${CLONE}\ndocker compose up -d --build`, lang: 'bash' },
         { p: 'Ouvre ensuite http://localhost:8000 : le serveur sert aussi l’interface. Les analyses sont gardées dans `./data`, les modèles dans un volume Docker (téléchargés au premier démarrage).' },
+        { code: `${CLONE}\ndocker compose --profile nvidia up -d --build   # GPU NVIDIA\ndocker compose --profile cpu    up -d --build   # processeur`, lang: 'bash' },
         { p: 'Sans carte NVIDIA, utilise l’image CPU :' },
         { code: 'docker compose --profile cpu up -d --build app-cpu', lang: 'bash' },
       ],
@@ -305,8 +305,8 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
       title: 'Docker',
       blocks: [
         { p: 'With an NVIDIA card: on Linux, install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html); on Windows, Docker Desktop (WSL2 engine) handles the GPU by itself.' },
-        { code: `${CLONE}\ndocker compose up -d --build`, lang: 'bash' },
         { p: 'Then open http://localhost:8000: the server also serves the interface. Analyses are kept in `./data`, models in a Docker volume (downloaded on first start).' },
+        { code: `${CLONE}\ndocker compose --profile nvidia up -d --build   # NVIDIA GPU\ndocker compose --profile cpu    up -d --build   # CPU only`, lang: 'bash' },
         { p: 'Without an NVIDIA card, use the CPU image:' },
         { code: 'docker compose --profile cpu up -d --build app-cpu', lang: 'bash' },
       ],
