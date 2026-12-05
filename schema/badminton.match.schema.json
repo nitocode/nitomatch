@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nitocode/nitomatch/schema/badminton.match.schema.json",
+  "title": "NitoMatch match stats: badminton",
+  "description": "One file per analysed video (match.json), badminton fields. A value set to null means 'not computed by this version' (or not for this video: no shuttle tracking), never zero. The envelope (format, version, sport, generator, definitions, match, teams, players, events) is the same for every sport of NitoMatch.",
+  "type": "object",
+  "required": ["format", "version", "sport", "generator", "match", "players", "events"],
+  "properties": {
+    "format": { "const": "nitomatch.match" },
+    "version": { "type": "string", "description": "Format version (major.minor). Minor changes only add fields. Badminton files exist since 0.8." },
+    "sport": { "const": "badminton" },
+    "generator": {
+      "type": "object",
+      "properties": { "name": { "type": "string" }, "version": { "type": "string" } }
+    },
+    "definitions": { "type": ["object", "null"], "description": "Thresholds behind the stats of this file; null: not written by this version" },
+    "match": {
+      "type": "object",
+      "required": ["court"],
+      "properties": {
+        "date": { "type": ["string", "null"], "description": "The day the video was given to NitoMatch (YYYY-MM-DD); the day of the match is not known" },
+        "mode": { "enum": ["singles", "doubles", null] },
+        "court": {
+          "type": "object",
+          "required": ["length_m", "width_m"],
+          "properties": { "length_m": { "type": "number" }, "width_m": { "type": "number" } },
+          "description": "x across the court (0 to width_m), y along it (0 to length_m, the net in the middle)"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "camera": { "type": "string" },
+              "file": { "type": ["string", "null"] },
+              "offset_s": { "type": "number", "description": "Seconds to add to this source's time to get match time" },
+              "duration_s": { "type": ["number", "null"] },
+              "fps": { "type": ["number", "null"] },
+              "width": { "type": ["integer", "null"] },
+              "height": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        "score": {
+          "type": ["object", "null"],
+          "description": "Points of teams A and B before the first rally of the video and after the last; null without shuttle tracking",
+          "properties": {
+            "start": { "type": ["array", "null"], "items": { "type": "integer" } },
+            "end": { "type": ["array", "null"], "items": { "type": "integer" } }
+          }
+        },
+        "rallies": { "type": ["integer", "null"] },
+        "shots": { "type": ["integer", "null"] },
+        "shuttle_visible_pct": { "type": ["number", "null"], "description": "Share of the frames where the shuttle was seen" }
+      }
+    },
+    "teams": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string", "description": "A: the side at the top of the court plan (y below the net), B: the other" },
+          "name": { "type": ["string", "null"] },
+          "players": { "type": "array", "items": { "type": "string" }, "description": "players[].id" },
+          "points": { "type": ["integer", "null"], "description": "Points won in the video" },
+          "distance_m": { "type": ["number", "null"] },
+          "formations_pct": { "type": ["object", "null"], "description": "Doubles: share of the time front_back, side_by_side, transition" }
+        }
+      }
+    },
+    "players": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "stats"],
+        "properties": {
+          "id": { "type": "string", "description": "Stable within the file: A1, A2, B1, B2" },
+          "name": { "type": ["string", "null"] },
+          "team": { "type": ["string", "null"], "description": "teams[].id" },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "distance_m": { "type": ["number", "null"] },
+              "top_speed_kmh": { "type": ["number", "null"] },
+              "avg_speed_kmh": { "type": ["number", "null"], "description": "While moving" },
+              "time_moving_pct": { "type": ["number", "null"] },
+              "sprints": { "type": ["integer", "null"] },
+              "energy_min": { "type": ["number", "null"], "description": "Lowest value of the energy gauge (0 to 100)" },
+              "energy_end": { "type": ["number", "null"] },
+              "detection_rate_pct": { "type": ["number", "null"], "description": "Share of the frames where the player was seen" },
+              "shots": { "type": ["integer", "null"] },
+              "points_won": { "type": ["integer", "null"], "description": "Points ended by a winning shot of this player" },
+              "errors": { "type": ["integer", "null"], "description": "Points lost on a fault of this player (out, net)" },
+              "smash_max_kmh": { "type": ["number", "null"] },
+              "smash_avg_kmh": { "type": ["number", "null"] },
+              "net_clear_avg_m": { "type": ["number", "null"], "description": "Average height of the shuttle above the net tape" },
+              "overhead_contact_avg_m": { "type": ["number", "null"], "description": "Average contact height of overhead shots" }
+            }
+          },
+          "shots_by_type": { "type": ["object", "null"], "description": "Shots per type (the types of knowledge/shots.yaml): serve_short, serve_long, smash, clear, drop, drive, lift, net..." },
+          "zones_pct": { "type": ["object", "null"], "description": "Share of the time in each third of the player's half court: front, mid, back" },
+          "heatmap": {
+            "type": ["object", "null"],
+            "description": "Share of the time spent in each cell of the court plan",
+            "properties": {
+              "cell_m": { "type": "number" },
+              "x0_m": { "type": "number", "description": "Court x of the first cell's corner (the grid goes beyond the lines)" },
+              "y0_m": { "type": "number" },
+              "share": { "type": "array", "items": { "type": "array", "items": { "type": "number" } }, "description": "One row per cell along y (from y0_m), one value per cell along x (from x0_m)" }
+            }
+          }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "description": "Rallies and shots, in time order; a rally comes before its shots",
+      "items": {
+        "type": "object",
+        "required": ["t", "type"],
+        "properties": {
+          "t": { "type": ["number", "null"], "description": "Seconds of the video" },
+          "type": { "enum": ["rally", "shot"] },
+          "rally": { "type": ["integer", "null"], "description": "Index of the rally (of the shot's rally)" },
+          "team": { "type": ["string", "null"], "description": "Rally: the team that won the point; shot: the team of the hitter" },
+          "player": { "type": ["string", "null"], "description": "Shot: players[].id of the hitter" },
+          "end_t": { "type": ["number", "null"] },
+          "duration_s": { "type": ["number", "null"] },
+          "shots": { "type": ["integer", "null"], "description": "Rally: number of shots" },
+          "reason": { "type": ["string", "null"], "description": "Rally: how the point ended. winner, out, net, missed (end not seen), serve (told by who serves next)" },
+          "confident": { "type": ["boolean", "null"], "description": "Rally: false when the winner is a guess" },
+          "score_after": { "type": ["array", "null"], "items": { "type": "integer" } },
+          "x_m": { "type": ["number", "null"], "description": "Rally: where the shuttle landed, court metres" },
+          "y_m": { "type": ["number", "null"] },
+          "landing_in": { "type": ["boolean", "null"] },
+          "landing_from": { "type": ["string", "null"], "description": "seen (on the video), 3d (from the fitted flight), serve..." },
+          "shot": { "type": ["string", "null"], "description": "Shot: its type" },
+          "speed_kmh": { "type": ["number", "null"], "description": "Shot: speed off the racket" },
+          "stroke": { "type": ["string", "null"], "description": "Shot: forehand, backhand, around_head, body..." },
+          "direction": { "type": ["string", "null"] },
+          "serve": { "type": "boolean" },
+          "inferred": { "type": "boolean", "description": "Shot: true when it was deduced (shuttle hidden)" },
+          "contact_height_m": { "type": ["number", "null"] },
+          "apex_m": { "type": ["number", "null"], "description": "Shot: highest point of the flight" },
+          "net_clearance_m": { "type": ["number", "null"] },
+          "reviewed": { "type": "boolean", "description": "true when it comes from the owner's review in the app: who won the rally, the name or the player of the shot. It wins over what the analysis found" }
+        }
+      }
+    }
+  }
+}

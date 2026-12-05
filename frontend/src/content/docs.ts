@@ -157,6 +157,22 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
       ],
     },
     {
+      id: 'football',
+      title: 'Football : premier match',
+      blocks: [
+        { list: [
+          '**Nouveau match**, depuis la page Football : les vidéos (une par caméra, sur ce PC ou envoyées du téléphone), les deux équipes et la couleur de leurs maillots ou chasubles ; les prénoms, le score final et la taille du terrain si tu les connais.',
+          '**Calibrer** chaque caméra, une fois par position : relier quelques repères du terrain entre le plan et l’image.',
+          '**Lancer l’analyse** : environ une heure pour 50 minutes de jeu avec une carte graphique. Tu peux fermer la page ; une analyse arrêtée reprend là où elle en était.',
+          '**Nommer les joueurs** sur leurs vignettes ou sur la vidéo, et répondre à quelques questions si tu veux.',
+          '**Résultats**, **Vidéo** (la vue de dessus dessinée en direct, les actions à rejoindre d’un clic) et **Exporter** (un rapport, les données, ou le match en un fichier pour un autre ordinateur).',
+        ] },
+        { p: 'Une caméra fixe en hauteur qui voit tout le terrain suffit ; deux, c’est mieux. Les vidéos des caméras d’un complexe de foot à 5 marchent aussi : le chrono et le score affichés sont lus.' },
+        { p: 'Des vidéos sur un autre disque ? Donne leur dossier dans la variable `NITOMATCH_VIDEOS` avant de lancer NitoMatch : elles sont proposées sans être copiées.' },
+        { p: 'Préparer sur un PC, analyser sur un autre : l’onglet **Exporter** d’un match donne un fichier (sans les vidéos) que **Importer un match** reprend sur l’autre ordinateur.' },
+      ],
+    },
+    {
       id: 'filming',
       title: 'Bien filmer',
       blocks: [
@@ -326,6 +342,22 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
         ] },
         { p: 'Analyses run one after the other. One that takes too long, or was started with the wrong settings, is stopped with **Cancel the analysis** (on its page or in the list): the next one starts, and the steps already finished are kept, so starting it again is faster.' },
         { p: 'To practise without a video, try the [demo](/demo).' },
+      ],
+    },
+    {
+      id: 'football',
+      title: 'Football: first match',
+      blocks: [
+        { list: [
+          '**New match**, from the Football page: the videos (one per camera, on this PC or sent from a phone), the two teams and the colour of their shirts or bibs; first names, final score and pitch size if you know them.',
+          '**Calibrate** each camera, once per position: link a few marks of the pitch between the plan and the picture.',
+          '**Run the analysis**: about an hour for 50 minutes of play with a graphics card. You can close the page; a stopped analysis is taken up where it was.',
+          '**Name the players** on their pictures or on the video, and answer a few questions if you like.',
+          '**Results**, **Video** (the top view drawn live, the actions one click away) and **Export** (a report, the data, or the match as one file for another computer).',
+        ] },
+        { p: 'One fixed camera, high up, that sees the whole pitch is enough; two is better. The videos of the cameras of a five-a-side venue work too: the clock and score shown are read.' },
+        { p: 'Videos on another disk? Give their folder in the `NITOMATCH_VIDEOS` variable before starting NitoMatch: they are offered without being copied.' },
+        { p: 'Prepare on one PC, analyse on another: the **Export** tab of a match gives a file (without the videos) that **Import a match** takes in on the other computer.' },
       ],
     },
     {

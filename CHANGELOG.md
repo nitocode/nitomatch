@@ -6,8 +6,51 @@ Notable changes, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Football (five-a-side)**, the second sport of NitoMatch, from one or more fixed cameras: a new
+  match in five steps, calibration of each camera in the browser, an analysis taken up where it
+  stopped, players named on their pictures or on the video, the questions the analysis asks,
+  results (match summary, timeline, actions, pass map, rankings, speed profile, heat maps, player
+  cards), the videos with the top view drawn live, and a report as a web page, a PDF, images, JSON
+  or spreadsheet tables. Its engine was born as NitoFoot; a match of a NitoFoot folder is brought
+  in with `football adopt`.
+- A sport switch in the top bar; "Open the app" goes to the sport used last.
+- `match.json`, a documented public format for the stats of a match, the same envelope for every
+  sport (`docs/match-format.md`, `schema/`): written by the football analysis, and given by the
+  new **Export** tab of a badminton analysis, with the same data as spreadsheet tables.
+- A match carried from one computer to another as one file, never with its videos: its preparation
+  (to analyse it on a faster machine), its results, or the whole analysis. Football: Export tab and
+  "Import a match" on its home page, or `football export` / `football import`. Badminton: Export
+  tab, and "Import" on the set-up page of the same video.
+- `NITOMATCH_VIDEOS`: folders of football videos on other disks, used where they are.
+- **Corrections beside the video, in both sports.** The actions of a football match and the rallies
+  of a badminton video are listed next to the video; the pencil of a line opens what you saw
+  there. Football: who scored, set up, shot, passed, intercepted or saved, an action that did not
+  happen, an action the analysis missed. Badminton: who won the rally, who hit each shot and which
+  shot it was, and under "Names and score" the names, the score at the start, the final score or
+  the whole score sequence. The changes wait in a bar ("3 changes to apply · about 10 s") until
+  **Recompute**: only the results are computed again, from what the analysis kept, and the video
+  is not read again (about 5 seconds for a football match, 10 to 30 seconds for a badminton video).
+- Badminton: `POST /api/jobs/{id}/correct` computes the results again with what was corrected,
+  `POST /api/jobs/{id}/render` draws the HUD video again from the results; `stats.json` says how
+  long each took (`timings`).
+- `match.json` of badminton: `reviewed` on the rallies and the shots the owner corrected, as in
+  football.
+
 ### Changed
 
+- One analysis runs at a time on the graphics card, whatever the sport.
+- The page of a match looks the same in both sports: the same head, the same tabs, the video (where
+  the results are checked and corrected) before the results, the export last. Football's **Video**
+  tab moved before **Results**.
+- Badminton: correcting a rally no longer draws the HUD video again by itself, which took minutes.
+  The results are computed again in seconds; the video says when it still shows the results from
+  before, and **Draw the video again** brings it up to date when you want it.
+- Football: what you correct in the Video tab is written in the match file (`known.corrections`),
+  where it was typed by hand before; a correction can now also say that an action did not happen
+  (`none`), name who intercepted or saved (`interception`, `save`), and add an action the analysis
+  did not find (`new`).
 - Install guide for Windows, for people who never used PowerShell: one `winget` command installs
   the four requirements and accepts their licences, the project is fetched into the home folder
   from a PowerShell opened the normal way (not as administrator), and the troubleshooting table

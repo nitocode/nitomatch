@@ -85,8 +85,8 @@ export const LEGAL: Record<'fr' | 'en', Section[]> = {
       title: 'Publisher',
       blocks: [
         ...p(
-          'This website presents NitoMatch, free and open-source video analysis software for racket sports.',
-          'This website presents, before its release, NitoMatch, video analysis software for racket sports.',
+          'This website presents NitoMatch, free and open-source video analysis software for racket sports and five-a-side football.',
+          'This website presents, before its release, NitoMatch, video analysis software for racket sports and five-a-side football.',
         ),
         { p: 'It is published on a non-professional basis by a private individual. As allowed by article 1-1 of the French law no. 2004-575 of 21 June 2004 on confidence in the digital economy (LCEN), their name and address are not published: this identification has been given to the host.' },
         ...p(

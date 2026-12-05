@@ -26,6 +26,7 @@ RUN pip install torch torchvision --index-url ${TORCH_INDEX}
 COPY backend/requirements.txt backend/requirements.txt
 RUN pip install -r backend/requirements.txt
 COPY backend/nitobad backend/nitobad
+COPY backend/nitomatch backend/nitomatch
 COPY knowledge knowledge
 COPY scripts/download_models.py scripts/download_models.py
 COPY --from=web /web/dist frontend/dist

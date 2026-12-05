@@ -2,8 +2,8 @@
 
 # NitoMatch
 
-**Open-source, local video analysis for racket sports.**
-Film your match from a fixed spot: NitoMatch tracks the players and the shuttle,
+**Open-source, local video analysis for racket sports and five-a-side football.**
+Film your match from a fixed spot: NitoMatch tracks the players and the shuttle or the ball,
 keeps score, measures speeds, explains points and renders a video-game style HUD —
 all on your own PC.
 
@@ -15,6 +15,8 @@ all on your own PC.
 </div>
 
 ## What it does
+
+Badminton:
 
 - **Players**: pose of every player (YOLO11-pose, 17 keypoints), tracking on the court,
   speed, distance, heatmaps, doubles formations, knee bend and footwork.
@@ -29,6 +31,23 @@ all on your own PC.
   orbit the camera, switch to TV / side / top views, step frame by frame and save captures
   for coaching notes.
 - **HUD video**: themes, colours, ~20 elements, club name and logo, live preview, templates.
+
+Football (five-a-side), from one or more fixed cameras:
+
+- **Players**: found and followed on every camera, named once per match (on their pictures or on
+  the video), with or without bibs; distance, top speed, sprints, heat maps.
+- **The pitch from above**: each camera calibrated from a few marks of the pitch, lens distortion
+  corrected, several cameras fused into one position per player.
+- **Actions**: passes, shots, goals and assists, interceptions and saves, from the ball and the
+  players on the pitch; the score shown by a venue's camera is read; you can review every action.
+- **Results and report**: rankings, speed profile, pass map, player cards, the top view drawn
+  live on the video, and a report as a web page, a PDF, images or spreadsheet tables.
+
+Both:
+
+- **Your data is yours**: every analysis exports as `match.json`, a documented format
+  ([docs/match-format.md](docs/match-format.md)), and travels to another computer as one file:
+  prepare a match here, analyse it on a faster machine, bring the results back.
 - **Private by design**: the analysis runs locally, on your graphics card (NVIDIA, AMD,
   Intel Arc, Apple silicon) or on the CPU. Bilingual interface (French / English).
 - **Command line too**: `analyse.ps1` / `analyse.sh` analyse a video without the interface.
@@ -41,12 +60,14 @@ browser — no install, no real video.
 | Sport | Status |
 |---|---|
 | Badminton (singles, doubles) | ✅ available |
+| Football (five-a-side, 1 to N cameras) | ✅ available |
 | Tennis, padel, squash, table tennis | 🔜 planned |
 | Volleyball | 🔜 planned |
 
-Every sport shares video, pose, tracking, court calibration, the HUD and the app; each
-brings its own court model, ball tracker, flight physics, event rules, scoring rules and
-coaching knowledge. See [docs/architecture.md](docs/architecture.md).
+Every sport shares the app, the graphics card, the match format and the bundles; racket sports
+will also share pose, tracking, court calibration and the HUD, each with its own court model,
+ball tracker, flight physics, event rules, scoring rules and coaching knowledge. Football has an
+engine of its own (several cameras, eleven steps). See [docs/architecture.md](docs/architecture.md).
 
 ## Quick start
 
@@ -81,15 +102,19 @@ video ─► court calibration (4 corners → homography → 3D camera from the 
 ```
 
 ```
-backend/nitobad/   badminton engine + FastAPI app (will become nitomatch/{core,sports/badminton})
-backend/tests/     tests that run without models or GPU
-frontend/          Vue 3 + Vite + vue-i18n: website (landing, demo, docs) and the analysis app
-knowledge/         badminton knowledge base: shots, positioning, coaching thresholds and texts
-scripts/           PyTorch and model download, commit message check
-docs/              install guide, architecture, engine notes, development guidelines
+backend/nitobad/                    badminton engine + FastAPI app (will become nitomatch/{core,sports/badminton})
+backend/nitomatch/sports/football/  football engine, its application and its routes
+backend/nitomatch/exchange.py       match bundles, shared by every sport
+backend/tests/                      tests that run without models or GPU
+frontend/                           Vue 3 + Vite + vue-i18n: website (landing, demo, docs) and the analysis app
+frontend/src/football/              the football screens
+knowledge/                          badminton knowledge base: shots, positioning, coaching thresholds and texts
+schema/                             JSON schemas of the match format, one per sport
+scripts/                            PyTorch and model download, commit message check
+docs/                               install guide, architecture, engine notes, match format, development guidelines
 ```
 
-Engine details: [docs/badminton.md](docs/badminton.md).
+Engine details: [docs/badminton.md](docs/badminton.md), [docs/football.md](docs/football.md).
 
 ## Contributing
 
@@ -114,4 +139,5 @@ code, change the name ([TRADEMARKS.md](TRADEMARKS.md)).
 - Shuttle tracking: TrackNetV3 — Chen et al., *TrackNetV3: Enhancing ShuttleCock Tracking
   with Augmentations and Trajectory Rectification* (2023), MIT licence.
 - Monocular 3D trajectories inspired by MonoTrack — Liu & Wang (CVPR Workshops 2022).
-- Pose: Ultralytics YOLO11.
+- Pose and detection: Ultralytics YOLO11.
+- Football engine: born as NitoFoot, by the same author.

@@ -150,6 +150,9 @@ rallies, shots, score, coaching) and `court_check.jpg` (the court as it was unde
 The interface remains the complete tool (HUD design, corrections, 3D replay): the command
 line is the quick way, with the default HUD.
 
+Football has its own command, one step of the analysis at a time (`football.ps1 -h`,
+`./football.sh -h`): see [football.md](football.md).
+
 ## Docker
 
 With an NVIDIA card: on Linux install the
@@ -176,6 +179,7 @@ downloaded on first start. Logs: `docker compose logs -f`.
 |---|---|---|---|
 | YOLO11m-pose (Ultralytics) | players + 17 keypoints | AGPL-3.0 | downloaded on first analysis to `backend/models/` |
 | TrackNetV3 + InpaintNet | shuttle | MIT | `scripts/download_models.py` → `backend/models/tracknetv3/` |
+| YOLO11n / s / m (Ultralytics) | football: players and ball (the size follows the graphics card) | AGPL-3.0 | downloaded on first analysis to `backend/models/` |
 
 If the TrackNetV3 download fails (Google Drive quota), get `TrackNetV3_ckpts.zip` from
 [qaz812345/TrackNetV3](https://github.com/qaz812345/TrackNetV3) and put
@@ -193,10 +197,13 @@ Environment variables:
 | `NITOMATCH_POSE_IMGSZ` | `1280` | inference resolution |
 | `NITOMATCH_BATCH_SIZE` | `8` | batch size (lower it when the card runs out of memory) |
 | `NITOMATCH_ENCODER` | `auto` | `h264_nvenc`, `h264_amf`, `h264_qsv`, `h264_videotoolbox` or `libx264` |
-| `NITOMATCH_DATA_DIR` | `data/` | where analyses are stored |
+| `NITOMATCH_DATA_DIR` | `data/` | where analyses are stored (football: `data/football/`) |
+| `NITOMATCH_VIDEOS` | (none) | football: folders of videos on other disks, offered in the app without being copied (several: separated like `PATH` entries) |
 | `NITOMATCH_MODELS_DIR` | `backend/models/` | model weights |
 
 ## First analysis
+
+Badminton:
 
 1. **Import** the video (MP4, MOV, MKV, WEBM) on the Badminton page.
 2. **Clip** (optional): keep only the match.
@@ -210,6 +217,21 @@ Environment variables:
 Filming: fixed camera on a tripod, up high, the whole court in frame, **1080p** (4K costs a
 lot of time for almost no gain), main lens rather than ultra-wide, shuttle visible on the
 floor at the end of rallies.
+
+Football (five-a-side), on the Football page:
+
+1. **New match**: the videos (one per camera, on this PC or sent from a phone), the two teams
+   and the colour of their shirts or bibs; first names, final score and pitch size if you know them.
+2. **Calibrate** each camera, once per position: link a few marks of the pitch between the plan
+   and the picture.
+3. **Run the analysis**: about an hour for 50 minutes of play with a graphics card. You can close
+   the page; a stopped analysis is taken up where it was.
+4. **Name the players** on their pictures or on the video, answer a few questions if you like.
+5. **Results**, **Video** (the top view drawn live, the actions to jump to) and **Export** (a
+   report, the data, or the match as one file for another computer).
+
+Videos on another disk: set `NITOMATCH_VIDEOS` to their folder before starting NitoMatch, they
+are offered without being copied. Filming and the rest: [football.md](football.md).
 
 ## Troubleshooting
 

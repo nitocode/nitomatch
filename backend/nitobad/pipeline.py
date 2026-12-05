@@ -60,6 +60,7 @@ class JobSettings:
     shuttle: bool = True                  # track the shuttle (TrackNetV3): rallies, shots, score
     score_start: list[int] = field(default_factory=lambda: [0, 0])  # score at the start of the video
     rally_overrides: dict = field(default_factory=dict)  # {rally key: winner side} manual corrections
+    hit_overrides: dict = field(default_factory=dict)    # {hit frame: {"shot": name, "pid": player}} corrections
     focal: float | None = None            # camera focal length (px); None = automatic (net tape)
     trim: list | None = None              # [start, end] seconds of the video to analyse (None: all of it)
     score_final: list | None = None       # optional final score [A, B]: the decoding has to reach it
@@ -465,7 +466,8 @@ def analyse(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _
         shuttle = takes.pad_shuttle(shuttle) if shuttle is not None else None
         run = JobSettings.from_dict({
             **asdict(job), "init_time": takes.padded(int(round(job.init_time * fps))) / fps,
-            "rally_overrides": {str(takes.padded(int(k))): v for k, v in job.rally_overrides.items()}})
+            "rally_overrides": {str(takes.padded(int(k))): v for k, v in job.rally_overrides.items()},
+            "hit_overrides": {str(takes.padded(int(k))): v for k, v in job.hit_overrides.items()}})
     analysis = build_analysis(video, dets, run)
     checkpoint()
     # players too small or lost in the full picture: a second look, zoomed on their half court
@@ -487,7 +489,8 @@ def analyse(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _
     if shuttle is not None:
         analysis.camera = cam
         ev, rallies, timeline = analyze_events(analysis, shuttle, run.score_start, run.rally_overrides, cam,
-                                               run.score_final, parse_scores(run.score_sequence) or None)
+                                               run.score_final, parse_scores(run.score_sequence) or None,
+                                               run.hit_overrides)
         analysis.shuttle_xy, analysis.rallies, analysis.timeline = ev.xy, rallies, timeline
     if takes.edited:
         takes.unpad(analysis, ev)
@@ -537,8 +540,32 @@ def ensure_scene(video: Path, out_dir: Path, job: JobSettings) -> bool:
     return (out_dir / "scene.npz").exists()
 
 
-def run(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _noop) -> dict:
-    analysis, ev, video = analyse(video, out_dir, job, progress)
+def last_timings(out_dir: Path) -> dict:
+    """How long the last run took (stats.json, `timings`): {} when nothing says."""
+    try:
+        return json.loads((out_dir / "stats.json").read_text(encoding="utf-8")).get("timings") or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def run(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _noop, render: bool = True) -> dict:
+    """The whole analysis. `render=False`: everything but the HUD video, which stays as the previous run drew
+    it. With the detections and the shuttle track in their caches, that is how a correction of the results
+    (a winner, a shot, a name, the score) is computed: seconds instead of the minutes the video takes.
+
+    `timings` in the statistics: how long the analysis took (`analyse_s`), whether it came from the caches
+    (`from_cache`: then it is what a correction costs on this computer) and how long the video took to draw
+    (`render_s`, of the last run that drew it)."""
+    worked = [False]   # something was detected again: the caches did not hold it all
+
+    def watched(stage: str, frac: float) -> None:
+        if frac < 1.0 and (stage in ("detect", "shuttle") or (stage == "track" and frac > 0.0)):
+            worked[0] = True
+        progress(stage, frac)
+
+    before = last_timings(out_dir)
+    t0 = time.time()
+    analysis, ev, video = analyse(video, out_dir, job, watched)
     events = events_stats(analysis, ev, analysis.rallies) if ev is not None else None
     stats = analysis.stats()
     stats["events"] = events
@@ -546,13 +573,18 @@ def run(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _noop
     stats["team_names"] = analysis.team_names
     stats["takes"] = analysis.takes
     stats["settings"] = asdict(job)
+    stats["timings"] = {"analyse_s": round(time.time() - t0, 1), "from_cache": not worked[0],
+                        "render_s": before.get("render_s")}
     # the statistics, the tracks, the 3D scene and the video replace those of the previous
     # run together, once the video is complete: a run cancelled during the render (or one
     # that fails) leaves the previous result as it was
-    with StagedResult(out_dir) as staged:
-        staged.path("stats.json").write_text(json.dumps(stats), encoding="utf-8")
+    with StagedResult(out_dir, keep=() if render else ("output.mp4",)) as staged:
         analysis.save_arrays(staged.path("tracks.npz"))
         save_scene(staged.path("scene.npz"), analysis, ev)
         progress("track", 1.0)
-        render_video(video, analysis, staged.path("output.mp4"), HudOptions.from_dict(job.hud), progress)
+        if render:
+            t1 = time.time()
+            render_video(video, analysis, staged.path("output.mp4"), HudOptions.from_dict(job.hud), progress)
+            stats["timings"]["render_s"] = round(time.time() - t1, 1)
+        staged.path("stats.json").write_text(json.dumps(stats), encoding="utf-8")
     return stats
