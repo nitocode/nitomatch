@@ -3,6 +3,9 @@
 #   docker build -f Dockerfile.worker -t nitomatch-worker .
 #   docker run --rm --gpus all -e NITOMATCH_WORKER_SERVER=https://... -e NITOMATCH_WORKER_TOKEN=nmw_... nitomatch-worker
 # PyTorch wheels bring their own CUDA libraries: the host only needs the NVIDIA driver.
+# OVHcloud AI Training replaces the entrypoint with the job's command: give it whole there.
+#   ovhai job run --flavor l4-1-gpu --flavor-count 1 -e NITOMATCH_WORKER_SERVER=... -e NITOMATCH_WORKER_TOKEN=... <registry>/nitomatch-worker:<tag> \
+#       -- bash -c "cd /workspace/backend && python -m nitobad.worker --once"
 
 FROM python:3.12-slim
 ARG TORCH_INDEX=https://download.pytorch.org/whl/cu126

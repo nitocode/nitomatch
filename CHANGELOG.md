@@ -12,6 +12,8 @@ Notable changes, newest first. The format follows
   analyse, runs the usual pipeline and sends the results back. It only makes outgoing calls, so it
   runs behind a home router as well as on a rented graphics card. The few HTTP calls it makes are
   described in [docs/worker.md](docs/worker.md).
+- `Dockerfile.worker`: an image of the worker alone, model weights included, for a rented
+  graphics card that starts from nothing each time. Tried on an OVHcloud AI Training L4.
 
 ### Changed
 

@@ -37,6 +37,36 @@ What to know before leaving it running:
   machine's: the server may try again, here or elsewhere. Anything else is the video's or
   its settings': the server is told not to.
 
+## On a rented graphics card
+
+A rented machine starts from nothing each time, so `Dockerfile.worker` builds an image
+of the worker alone, with the model weights inside: no web interface, and nothing to
+download when it starts. It runs as user 42420 with `/workspace` as its home, which is
+what OVHcloud AI Training requires; other hosts run it the same way.
+
+```bash
+docker build -f Dockerfile.worker -t nitomatch-worker .
+docker run --rm --gpus all -e NITOMATCH_WORKER_SERVER=https://... -e NITOMATCH_WORKER_TOKEN=nmw_... nitomatch-worker --once
+```
+
+The image is about 4.6 GB to send to a registry. The host only needs the NVIDIA driver:
+the PyTorch wheels bring their own CUDA libraries.
+
+On OVHcloud AI Training, push the image to the project's registry (`ovhai registry
+list`), then start one job per analysis. The job's command replaces the image's, so give
+it whole:
+
+```bash
+ovhai job run --flavor l4-1-gpu --flavor-count 1 \
+    -e NITOMATCH_WORKER_SERVER=https://... -e NITOMATCH_WORKER_TOKEN="$NITOMATCH_WORKER_TOKEN" \
+    <registry>/nitomatch-worker:<tag> \
+    -- bash -c "cd /workspace/backend && python -m nitobad.worker --once"
+```
+
+With `--once` the job ends after the analysis, and so does the billing. Measured once on
+an NVIDIA L4: 92 s of 60 fps video analysed in 314 s, transfers included (427 s on an RTX
+4060 laptop), after about a minute and a half to start the machine and fetch the image.
+
 ## The protocol
 
 Every call is a `POST` with a JSON body under `<server>/api/worker/`, with the header
