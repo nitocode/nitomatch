@@ -234,8 +234,11 @@ def initial_speed(dist_m: float, dt: float) -> float:
 class EventAnalyzer:
     def __init__(self, analysis: Analysis, shuttle_raw: np.ndarray, score_start=(0, 0),
                  overrides: dict | None = None, camera: Camera | None = None,
-                 score_final: tuple[int, int] | None = None, score_sequence: list | None = None):
+                 score_final: tuple[int, int] | None = None, score_sequence: list | None = None,
+                 handed: dict | None = None):
         self.a = analysis
+        # racket hand chosen by the user for some players: {pid: "left" | "right"}
+        self.chosen_hands = {int(k): v for k, v in (handed or {}).items() if v in ("left", "right")}
         self.cam = camera
         self.fitter = FlightFitter(camera, analysis.fps) if camera is not None else None
         self.flights: dict[int, Flight] = {}     # hit frame -> fitted flight
@@ -1525,7 +1528,7 @@ class EventAnalyzer:
                     if w is not None:
                         votes[h.pid][0 if w == L_WR else 1] += 1
         self.hand_votes = votes
-        return {pid: "left" if left >= 4 and left >= 1.5 * right else "right" for pid, (left, right) in votes.items()}
+        return racket_hands(votes, self.chosen_hands)
 
     def _right_of(self, pid: int) -> float:
         """Sign of court x towards the right hand of this player when he faces the net."""
@@ -2088,10 +2091,22 @@ class EventAnalyzer:
                 "pos3d": pos3d, "landing3d": land}
 
 
+def racket_hands(votes: dict[int, list[int]], chosen: dict[int, str] | None = None) -> dict[int, str]:
+    """Racket hand of every player from the votes of their hits ({pid: [left, right]}): right
+    unless the left hand clearly wins. A hand the user chose wins over the votes (a left-hander
+    seen from afar, whose wrists are hard to tell apart)."""
+    hands = {pid: "left" if left >= 4 and left >= 1.5 * right else "right" for pid, (left, right) in votes.items()}
+    for pid, hand in (chosen or {}).items():
+        if pid in hands and hand in ("left", "right"):
+            hands[pid] = hand
+    return hands
+
+
 def analyze_events(analysis: Analysis, shuttle_raw: np.ndarray, score_start=(0, 0),
                    overrides: dict | None = None, camera: Camera | None = None,
-                   score_final=None, score_sequence=None) -> tuple[EventAnalyzer, list[Rally], dict]:
-    ev = EventAnalyzer(analysis, shuttle_raw, score_start, overrides, camera, score_final, score_sequence)
+                   score_final=None, score_sequence=None, handed: dict | None = None,
+                   ) -> tuple[EventAnalyzer, list[Rally], dict]:
+    ev = EventAnalyzer(analysis, shuttle_raw, score_start, overrides, camera, score_final, score_sequence, handed)
     rallies = ev.build()
     return ev, rallies, ev.timeline(rallies)
 

@@ -400,6 +400,9 @@ const focusedSlot = ref<number | null>(null)
 async function start() {
   busy.value = 'start'
   error.value = ''
+  // corrections only make sense for the rallies and players detected with the same court/mode
+  const same =
+    JSON.stringify(corners.value) === JSON.stringify(job.value?.settings?.corners) && mode.value === job.value?.settings?.mode
   try {
     await api.start(id, {
       corners: corners.value,
@@ -414,12 +417,8 @@ async function start() {
       score_final: scoreMode.value === 'final' ? [scoreFinal.value[0] | 0, scoreFinal.value[1] | 0] : null,
       score_sequence: scoreMode.value === 'sequence' ? scoreSequence.value : '',
       score_start: [Math.max(0, scoreStart.value[0] | 0), Math.max(0, scoreStart.value[1] | 0)],
-      // corrections only make sense for the rallies detected with the same court/mode
-      rally_overrides:
-        JSON.stringify(corners.value) === JSON.stringify(job.value?.settings?.corners) &&
-        mode.value === job.value?.settings?.mode
-          ? overrides.value
-          : {},
+      rally_overrides: same ? overrides.value : {},
+      handed: same ? (job.value?.settings?.handed ?? {}) : {},
     })
     clearDraft()
     router.push({ name: 'job', params: { id } })

@@ -134,6 +134,8 @@ class StartRequest(BaseModel):
     trim: list[float] | None = Field(default=None, min_length=2, max_length=2)
     score_final: list[int] | None = Field(default=None, min_length=2, max_length=2)
     score_sequence: str = Field(default="", max_length=4000)
+    # racket hand of some players, by pid ("0".."3"), where the analysis got it wrong
+    handed: dict[Literal["0", "1", "2", "3"], Literal["left", "right"]] = Field(default_factory=dict)
 
 
 def _job(job_id: str) -> dict:
