@@ -666,13 +666,14 @@ export default {
     none: 'Aucun',
     apply: 'Appliquer les corrections ({n})',
     applyHint:
-      'Corrige le vainqueur des échanges mal détectés : le score et la vidéo sont recalculés (sans relancer la détection).',
+      'Corrige le vainqueur des échanges mal détectés, ou la main d’un joueur plus bas : le score, les coups et la vidéo sont recalculés (sans relancer la détection).',
     play: 'Voir',
     perPlayer: 'Coups par joueur',
     jump: 'Saut {cm} cm',
     handed: { right: 'Droitier', left: 'Gaucher' },
     handedHint:
-      'Main qui tient la raquette, lue sur le poignet le plus proche du volant lors des frappes du joueur. Coup droit et revers en dépendent.',
+      'Main qui tient la raquette, lue sur le poignet le plus proche du volant lors des frappes du joueur. Coup droit et revers en dépendent : si elle est fausse, choisissez la bonne puis appliquez les corrections.',
+    handedLabel: 'Main de la raquette de {name}',
     strokes: 'Côté de frappe',
     strokesHint:
       'Coup droit, revers ou autour de la tête : lu quand la caméra voit la gauche et la droite (derrière une ligne de fond) ou que le vol 3D est fiable. Les coups indéterminés ne sont pas comptés.',

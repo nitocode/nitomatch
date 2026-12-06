@@ -72,6 +72,7 @@ class JobSettings:
     trim: list | None = None  # [start, end] seconds of the video to analyse (None: all of it)
     score_final: list | None = None  # optional final score [A, B]: the decoding has to reach it
     score_sequence: str = ""  # optional: every score of the game ("1-0 1-1 2-1 ...")
+    handed: dict = field(default_factory=dict)  # {pid: "left" | "right"} racket hands chosen by the user
 
     @property
     def players_per_side(self) -> int:
@@ -570,6 +571,7 @@ def analyse(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _
             cam,
             run.score_final,
             parse_scores(run.score_sequence) or None,
+            run.handed,
         )
         analysis.shuttle_xy, analysis.rallies, analysis.timeline = ev.xy, rallies, timeline
     if takes.edited:
