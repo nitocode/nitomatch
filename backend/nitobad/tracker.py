@@ -27,6 +27,11 @@ INF = 1e6
 class TrackerConfig:
     players_per_side: int = 2
     fps: float = 30.0
+    # the court, in metres (court.py's system: x across from 0, y along from side A's
+    # baseline): a badminton court by default, another net sport passes its own
+    court_width: float = COURT_WIDTH
+    court_length: float = COURT_LENGTH
+    net_y: float = NET_Y
     net_tolerance: float = 0.5   # metres a foot projection may spill over the net
     lateral_margin: float = 1.5  # metres outside the sidelines still tracked (next courts start ~2 m away)
     back_margin: float = 3.5     # metres behind the baselines still tracked
@@ -71,11 +76,11 @@ class _Slot:
 
 def _on_side(det: Detection, side: int, cfg: TrackerConfig) -> bool:
     x, y = det.court
-    if not (-cfg.lateral_margin <= x <= COURT_WIDTH + cfg.lateral_margin):
+    if not (-cfg.lateral_margin <= x <= cfg.court_width + cfg.lateral_margin):
         return False
     if side == 0:
-        return -cfg.back_margin <= y <= NET_Y + cfg.net_tolerance
-    return NET_Y - cfg.net_tolerance <= y <= COURT_LENGTH + cfg.back_margin
+        return -cfg.back_margin <= y <= cfg.net_y + cfg.net_tolerance
+    return cfg.net_y - cfg.net_tolerance <= y <= cfg.court_length + cfg.back_margin
 
 
 def _iou(a: np.ndarray, b: np.ndarray) -> float:
@@ -117,8 +122,11 @@ def _drop_hidden_feet(foot: np.ndarray, kpts: np.ndarray, fps: float, max_gap_s:
     return out
 
 
-def initial_players(dets: list[Detection], players_per_side: int, flip_x: bool = False) -> list[tuple[int, int]] | None:
-    """Pick the players in a single frame.
+def initial_players(dets: list[Detection], players_per_side: int, flip_x: bool = False,
+                    width: float = COURT_WIDTH, length: float = COURT_LENGTH,
+                    net_y: float = NET_Y) -> list[tuple[int, int]] | None:
+    """Pick the players in a single frame, on a court of the given size (badminton's
+    by default).
 
     Returns a list of (side, det_index) ordered side A then side B, each side
     sorted by x, or None when the frame does not show every player clearly.
@@ -128,11 +136,11 @@ def initial_players(dets: list[Detection], players_per_side: int, flip_x: bool =
         cands = []
         for i, d in enumerate(dets):
             x, y = d.court
-            if not (-0.6 <= x <= COURT_WIDTH + 0.6):
+            if not (-0.6 <= x <= width + 0.6):
                 continue
-            if side == 0 and not (-1.5 <= y <= NET_Y - 0.25):
+            if side == 0 and not (-1.5 <= y <= net_y - 0.25):
                 continue
-            if side == 1 and not (NET_Y + 0.25 <= y <= COURT_LENGTH + 1.5):
+            if side == 1 and not (net_y + 0.25 <= y <= length + 1.5):
                 continue
             cands.append(i)
         cands.sort(key=lambda i: -dets[i].conf)
@@ -154,8 +162,10 @@ def initial_players(dets: list[Detection], players_per_side: int, flip_x: bool =
 
 
 def find_init_frame(all_dets: list[list[Detection]], players_per_side: int, preferred: int = 0,
-                    search: int | None = None, flip_x: bool = False) -> int | None:
-    """Closest frame to `preferred` where every player is clearly detected."""
+                    search: int | None = None, flip_x: bool = False, width: float = COURT_WIDTH,
+                    length: float = COURT_LENGTH, net_y: float = NET_Y) -> int | None:
+    """Closest frame to `preferred` where every player is clearly detected (court size as
+    in initial_players)."""
     n = len(all_dets)
     search = n if search is None else search
     best, best_score = None, -1.0
@@ -163,7 +173,7 @@ def find_init_frame(all_dets: list[list[Detection]], players_per_side: int, pref
         for f in (preferred + off, preferred - off) if off else (preferred,):
             if not 0 <= f < n:
                 continue
-            init = initial_players(all_dets[f], players_per_side, flip_x)
+            init = initial_players(all_dets[f], players_per_side, flip_x, width, length, net_y)
             if init is None:
                 continue
             score = min(all_dets[f][i].conf for _, i in init)
@@ -322,7 +332,8 @@ def track(all_dets: list[list[Detection]], cfg: TrackerConfig, init_frame: int,
     n_players = 2 * cfg.players_per_side
     assign = np.full((n_players, n), -1, dtype=np.int32)
     if init is None:
-        init = initial_players(all_dets[init_frame], cfg.players_per_side, cfg.flip_x)
+        init = initial_players(all_dets[init_frame], cfg.players_per_side, cfg.flip_x,
+                               cfg.court_width, cfg.court_length, cfg.net_y)
     if init is None:
         raise ValueError("players not visible on the initialisation frame")
 
