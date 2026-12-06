@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import JobResults from '../components/JobResults.vue'
-import { api, fmtDuration, type Job, type JobSettings, type Stats } from '../lib/api'
+import { api, fmtDuration, type Hand, type Job, type JobSettings, type Stats } from '../lib/api'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -31,6 +31,7 @@ const blocking = ref<Job | null>(null)
 const cancelBusy = ref(false)
 const videoVersion = computed(() => Math.round(job.value?.finished_at ?? 0))
 const savedOverrides = computed(() => job.value?.settings?.rally_overrides ?? {})
+const savedHanded = computed(() => job.value?.settings?.handed ?? {})
 const memory = computed(() => job.value?.error_memory ?? null)
 
 async function poll() {
@@ -79,8 +80,8 @@ async function launch(settings: JobSettings) {
   }
 }
 
-function applyCorrections(overrides: Record<string, -1 | 0 | 1>) {
-  if (job.value?.settings) launch({ ...job.value.settings, rally_overrides: overrides })
+function applyCorrections(overrides: Record<string, -1 | 0 | 1>, handed: Record<string, Hand>) {
+  if (job.value?.settings) launch({ ...job.value.settings, rally_overrides: overrides, handed })
 }
 
 // ------------------------------------------------------------- cancel
@@ -235,6 +236,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         :stats="stats"
         editable
         :saved-overrides="savedOverrides"
+        :saved-handed="savedHanded"
         :applying="applying"
         :load-replay="loadReplay"
         @seek="seek"

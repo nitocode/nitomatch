@@ -6,7 +6,7 @@
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CourtHeatmap from './CourtHeatmap.vue'
-import { fmtDuration, type CoachItem, type CoachLevel, type CoachMetrics, type HitInfo, type RallyInfo, type Stats, type Text } from '../lib/api'
+import { fmtDuration, type CoachItem, type Hand, type CoachLevel, type CoachMetrics, type HitInfo, type RallyInfo, type Stats, type Text } from '../lib/api'
 import type { ReplayRequest, ReplayScene } from '../lib/replay'
 
 const ReplayPanel = defineAsyncComponent(() => import('./ReplayPanel.vue'))
@@ -16,11 +16,16 @@ const props = defineProps<{
   /** winners can be corrected (real analyses) */
   editable?: boolean
   savedOverrides?: Record<string, -1 | 0 | 1>
+  /** racket hands chosen by the user, by pid */
+  savedHanded?: Record<string, Hand>
   applying?: boolean
   /** builds the 3D scene of a moment; no 3D tab without it */
   loadReplay?: (t0: number, t1: number) => Promise<ReplayScene>
 }>()
-const emit = defineEmits<{ seek: [t: number]; apply: [overrides: Record<string, -1 | 0 | 1>] }>()
+const emit = defineEmits<{
+  seek: [t: number]
+  apply: [overrides: Record<string, -1 | 0 | 1>, handed: Record<string, Hand>]
+}>()
 const tab = defineModel<'video' | 'rallies' | 'stats' | 'coach' | 'replay'>('tab', { default: 'video' })
 const { t, n, locale } = useI18n()
 
@@ -32,6 +37,11 @@ const overrides = ref<Record<string, -1 | 0 | 1>>({ ...(props.savedOverrides ?? 
 watch(
   () => props.savedOverrides,
   (v) => (overrides.value = { ...(v ?? {}) }),
+)
+const handed = ref<Record<string, Hand>>({ ...(props.savedHanded ?? {}) })
+watch(
+  () => props.savedHanded,
+  (v) => (handed.value = { ...(v ?? {}) }),
 )
 
 function seek(time: number) {
@@ -74,11 +84,15 @@ function chipTitle(h: HitInfo): string {
   }
   return parts.join('\n')
 }
-const pending = computed(() => {
-  const saved = props.savedOverrides ?? {}
-  const keys = new Set([...Object.keys(saved), ...Object.keys(overrides.value)])
-  return [...keys].filter((k) => saved[k] !== overrides.value[k]).length
-})
+/** entries that differ between two maps of corrections */
+function changed<V>(saved: Record<string, V>, now: Record<string, V>): number {
+  const keys = new Set([...Object.keys(saved), ...Object.keys(now)])
+  return [...keys].filter((k) => saved[k] !== now[k]).length
+}
+const pending = computed(
+  () => changed(props.savedOverrides ?? {}, overrides.value) + changed(props.savedHanded ?? {}, handed.value),
+)
+const apply = () => emit('apply', overrides.value, handed.value)
 
 function setOverride(key: string, value: string) {
   const next = { ...overrides.value }
@@ -86,6 +100,18 @@ function setOverride(key: string, value: string) {
   else next[key] = Number(value) as -1 | 0 | 1
   overrides.value = next
 }
+
+function setHand(pid: number, value: string) {
+  const next = { ...handed.value }
+  if (value === '') delete next[pid]
+  else next[pid] = value as Hand
+  handed.value = next
+}
+/** "Auto · Right-handed": what the analysis found, while no hand was chosen for this player */
+const autoHand = (pid: number) =>
+  props.savedHanded?.[pid] === undefined && handed.value[pid] === undefined && ev.value?.players[pid]?.handed
+    ? `${t('rallies.auto')} · ${t('rallies.handed.' + ev.value.players[pid].handed)}`
+    : t('rallies.auto')
 
 const SHOT_ORDER = [
   'serve_short', 'serve_long', 'serve', 'smash', 'half_smash', 'net_kill', 'clear', 'drop', 'slice', 'reverse_slice',
@@ -215,7 +241,7 @@ const metricsOf = (pid: number, group: MetricGroup) => {
         <div class="panel">
           <div class="row between table-head">
             <h3>{{ t('rallies.table') }}</h3>
-            <button v-if="editable" class="btn primary sm" :disabled="!pending || applying" @click="emit('apply', overrides)">
+            <button v-if="editable" class="btn primary sm" :disabled="!pending || applying" @click="apply">
               {{ t('rallies.apply', { n: pending }) }}
             </button>
           </div>
@@ -294,14 +320,31 @@ const metricsOf = (pid: number, group: MetricGroup) => {
           </div>
         </div>
 
-        <h3>{{ t('rallies.perPlayer') }}</h3>
+        <div class="row between players-head">
+          <h3>{{ t('rallies.perPlayer') }}</h3>
+          <button v-if="editable" class="btn primary sm" :disabled="!pending || applying" @click="apply">
+            {{ t('rallies.apply', { n: pending }) }}
+          </button>
+        </div>
         <div class="players">
           <article v-for="p in stats.players" :key="p.pid" class="panel player" :style="{ '--c': p.color }">
             <header>
               <span class="dot" />
               <h3>{{ p.name }}</h3>
               <span class="muted small">{{ p.team }}</span>
-              <span v-if="ev.players[p.pid].handed" class="muted small" :title="t('rallies.handedHint')">
+              <select
+                v-if="editable"
+                class="hand"
+                :value="handed[p.pid] ?? ''"
+                :title="t('rallies.handedHint')"
+                :aria-label="t('rallies.handedLabel', { name: p.name })"
+                @change="setHand(p.pid, ($event.target as HTMLSelectElement).value)"
+              >
+                <option value="">{{ autoHand(p.pid) }}</option>
+                <option value="right">{{ t('rallies.handed.right') }}</option>
+                <option value="left">{{ t('rallies.handed.left') }}</option>
+              </select>
+              <span v-else-if="ev.players[p.pid].handed" class="muted small" :title="t('rallies.handedHint')">
                 · {{ t('rallies.handed.' + ev.players[p.pid].handed) }}
               </span>
             </header>
@@ -686,6 +729,23 @@ const metricsOf = (pid: number, group: MetricGroup) => {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
+}
+/* the racket hand, at the end of the player's header */
+select.hand {
+  width: auto;
+  margin-left: auto;
+  min-height: 30px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  font-size: 13px;
+}
+.players-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 .dot {
   width: 12px;
