@@ -90,6 +90,8 @@ dependency, a model or its weights, check its licence:
   buttons in place"*); the body says why. Types and scopes are listed in
   [CONTRIBUTING.md](../CONTRIBUTING.md). Pull requests are squash-merged: the title
   becomes the commit on `main`, and CI refuses a title that does not follow the format.
+- Commits are signed off (`git commit -s`): the `Signed-off-by` line certifies that you
+  may submit the change under the project's licence ([CONTRIBUTING.md](../CONTRIBUTING.md)).
 - Do not rewrite a branch someone else works on; never force-push `main`.
 
 ## Releases
