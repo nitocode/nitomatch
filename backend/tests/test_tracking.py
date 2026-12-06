@@ -340,3 +340,22 @@ def test_a_player_jumping_at_the_net_stays_with_his_team_when_outfits_tell_the_s
     for f in jump:
         assert ruled[1, f] == 1 and 1 not in ruled[2:, f]
     assert (ruled[:, :50] == plain[:, :50]).all()  # before the net play, as before
+
+
+def test_one_player_is_never_held_by_both_sides_of_the_net():
+    """Doubles, a front player of side A at the net, the facing player of side B unseen for a
+    while: the A player's feet are within the net tolerance of both sides, and B's slot, which
+    last saw its player just across the net, must not take him too."""
+    n = 40
+    all_dets = []
+    for f in range(n):
+        front_a = det(3.2, NET_Y - 1.0 + min(f, 10) * 0.08, outfit(3))  # walks up to 0.2 m from the net
+        dets = [det(1.5, 2.0, outfit(5)), front_a, det(1.5, 11.0, outfit(20))]
+        if f < 10:
+            dets.append(det(3.0, NET_Y + 1.2 - f * 0.05, outfit(60)))  # B's front player, then unseen
+        all_dets.append(dets)
+    assign = track(all_dets, TrackerConfig(players_per_side=2), init_frame=0)
+    for f in range(n):
+        held = [i for i in assign[:, f] if i >= 0]
+        assert len(held) == len(set(held)), f"frame {f}: one detection in two slots {assign[:, f]}"
+    assert (assign[1, 12:] == 1).all()  # A keeps its player

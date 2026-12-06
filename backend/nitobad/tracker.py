@@ -364,43 +364,46 @@ def _run(
     keep_outside = int(round(cfg.keep_outside_s * cfg.fps))
     for f in order:
         dets = all_dets[f]
-        for side in (0, 1):
-            side_slots = [s for s in slots if s.side == side]
-            cand = [i for i, d in enumerate(dets) if on_side(d, side, cfg)]
-            if not cand:
-                for s in side_slots:
-                    s.miss()
-                continue
-            in_play = [_in_play(dets[i], side, cfg) for i in cand]
-            cost = np.full((len(side_slots), len(cand)), INF)
-            for a, s in enumerate(side_slots):
-                pred = s.predict()
-                gate = min(cfg.gate_base + cfg.gate_growth * s.missed, cfg.gate_max)
-                lost = s.missed > reacquire
-                for b, i in enumerate(cand):
-                    d = dets[i]
-                    dist = float(np.linalg.norm(d.court - pred))
-                    app = appearance_distance(s.app, d.app)
-                    if dist > gate and not (lost and app < 0.45):
-                        continue
-                    # somebody standing away from the lines: only the player who was just
-                    # there, never a spectator taken for a player the detector lost
-                    if not in_play[b] and (s.missed > keep_outside or dist > cfg.gate_base):
-                        continue
-                    cost[a, b] = dist + cfg.app_weight * app + (1.0 - d.conf) * 0.5
-            rows, cols = linear_sum_assignment(cost)
-            matched = set()
-            for a, b in zip(rows, cols):
-                if cost[a, b] >= INF:
+        # both sides in one assignment: a detection within the net tolerance is a candidate
+        # for the slots of both sides, and must go to one slot at most
+        sides = [[on_side(d, side, cfg) for side in (0, 1)] for d in dets]
+        cand = [i for i, ok in enumerate(sides) if ok[0] or ok[1]]
+        if not cand:
+            for s in slots:
+                s.miss()
+            continue
+        in_play = {(i, side): _in_play(dets[i], side, cfg) for i in cand for side in (0, 1) if sides[i][side]}
+        cost = np.full((len(slots), len(cand)), INF)
+        for a, s in enumerate(slots):
+            pred = s.predict()
+            gate = min(cfg.gate_base + cfg.gate_growth * s.missed, cfg.gate_max)
+            lost = s.missed > reacquire
+            for b, i in enumerate(cand):
+                if not sides[i][s.side]:
                     continue
-                s, i = side_slots[a], cand[b]
-                crowded = any(_iou(dets[i].bbox, dets[j].bbox) > 0.15 for j in range(len(dets)) if j != i)
-                s.update(dets[i], update_app=not crowded)
-                assign[s.pid, f] = i
-                matched.add(a)
-            for a, s in enumerate(side_slots):
-                if a not in matched:
-                    s.miss()
+                d = dets[i]
+                dist = float(np.linalg.norm(d.court - pred))
+                app = appearance_distance(s.app, d.app)
+                if dist > gate and not (lost and app < 0.45):
+                    continue
+                # somebody standing away from the lines: only the player who was just
+                # there, never a spectator taken for a player the detector lost
+                if not in_play[i, s.side] and (s.missed > keep_outside or dist > cfg.gate_base):
+                    continue
+                cost[a, b] = dist + cfg.app_weight * app + (1.0 - d.conf) * 0.5
+        rows, cols = linear_sum_assignment(cost)
+        matched = set()
+        for a, b in zip(rows, cols):
+            if cost[a, b] >= INF:
+                continue
+            s, i = slots[a], cand[b]
+            crowded = any(_iou(dets[i].bbox, dets[j].bbox) > 0.15 for j in range(len(dets)) if j != i)
+            s.update(dets[i], update_app=not crowded)
+            assign[s.pid, f] = i
+            matched.add(a)
+        for a, s in enumerate(slots):
+            if a not in matched:
+                s.miss()
 
 
 MIN_OUTFIT_GAP = 0.3  # Hellinger distance between two partners' outfits below which they look alike
