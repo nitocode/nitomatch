@@ -288,3 +288,29 @@ def test_a_player_who_walks_out_of_the_lines_is_still_followed():
         all_dets.append([det(3.0, 3.0, outfit(5), px=100), det(3.0, y, outfit(20), px=300)])
     assign = track(all_dets, TrackerConfig(players_per_side=1, fps=30), init_frame=0)
     assert (assign[1] == 1).all()
+
+
+def test_a_player_jumping_at_the_net_stays_with_his_team_when_outfits_tell_the_sides():
+    """Doubles in matching kits. A's front player walks up to the net and jumps: his feet are
+    projected over the net, beyond the tolerance, while B's front player goes undetected.
+    With one_outfit_per_side he stays in A's slot; by default B's slot takes him."""
+    n = 100
+    jump = range(56, 64)
+    all_dets = []
+    for f in range(n):
+        y = NET_Y - 2.5 + 2.2 * min(max(f - 30, 0), 20) / 20      # up to 0.3 m from the net
+        if f in jump:
+            y = NET_Y + 0.8                                       # in the air: feet seen over the net
+        dets = [det(1.5, 2.0, outfit(5)), det(3.2, y, outfit(5)),
+                det(1.5, NET_Y + 4.0, outfit(60), px=600.0)]
+        if f < 50 or f >= 70:
+            dets.append(det(4.5, NET_Y + 1.5, outfit(60), px=700.0))   # B's front player, unseen 50-69
+        all_dets.append(dets)
+    cfg = TrackerConfig(players_per_side=2, fps=25)
+    plain = track(all_dets, cfg, init_frame=0)
+    assert any(1 in plain[2:, f] for f in jump)                  # B's slot holds A's player
+    cfg.one_outfit_per_side = True
+    ruled = track(all_dets, cfg, init_frame=0)
+    for f in jump:
+        assert ruled[1, f] == 1 and 1 not in ruled[2:, f]
+    assert (ruled[:, :50] == plain[:, :50]).all()               # before the net play, as before

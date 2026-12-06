@@ -51,6 +51,10 @@ class TrackerConfig:
     # ignore the people who stand still just outside the lines for most of the video (line
     # judges, service judge): off by default, see static_spots
     ignore_static_officials: bool = False
+    # each side of the net is one team in one outfit (doubles in matching kits, beach
+    # volleyball): near the net, a player clearly wearing one team's outfit is only looked
+    # for on that team's side. Off by default, see _outfit_rule
+    one_outfit_per_side: bool = False
 
 
 class _Slot:
@@ -307,14 +311,15 @@ def find_init_frame(all_dets: list[list[Detection]], players_per_side: int, pref
 
 
 def _run(all_dets: list[list[Detection]], order: range, slots: list[_Slot], cfg: TrackerConfig,
-         assign: np.ndarray) -> None:
+         assign: np.ndarray, on_side=None) -> None:
+    on_side = _on_side if on_side is None else on_side
     reacquire = int(cfg.reacquire_after_s * cfg.fps)
     keep_outside = int(round(cfg.keep_outside_s * cfg.fps))
     for f in order:
         dets = all_dets[f]
         for side in (0, 1):
             side_slots = [s for s in slots if s.side == side]
-            cand = [i for i, d in enumerate(dets) if _on_side(d, side, cfg)]
+            cand = [i for i, d in enumerate(dets) if on_side(d, side, cfg)]
             if not cand:
                 for s in side_slots:
                     s.miss()
@@ -482,6 +487,85 @@ def static_spots(all_dets: list[list[Detection]], cfg: TrackerConfig) -> list[tu
     return spots
 
 
+OUTFIT_NET_BAND_M = 2.0     # metres each side of the net where the outfit decides the side
+OUTFIT_LEARN_AWAY_M = 2.0   # outfits are learnt from boxes at least this far from the net
+MIN_TEAM_GAP = 0.3          # outfits closer than this (Hellinger) are not told apart
+OUTFIT_MARGIN = 0.2         # share of that distance a box must lean towards one outfit
+OCCLUDED_SHARE = 0.3        # part of a box a box in front may cover before its colours are not its own
+
+
+def _team_outfits(all_dets, assign: np.ndarray, cfg: TrackerConfig):
+    """(outfit of side 0, outfit of side 1, distance between them) from what each side's
+    slots hold away from the net, in boxes that touch no other one; None when a side has
+    fewer than 2 s of such boxes."""
+    out = []
+    for side in (0, 1):
+        apps = []
+        for pid in range(side * cfg.players_per_side, (side + 1) * cfg.players_per_side):
+            for f in range(assign.shape[1]):
+                i = assign[pid, f]
+                if i < 0:
+                    continue
+                d = all_dets[f][i]
+                if d.app is None or abs(d.court[1] - cfg.net_y) < OUTFIT_LEARN_AWAY_M:
+                    continue
+                if any(_iou(d.bbox, o.bbox) > 0 for k, o in enumerate(all_dets[f]) if k != i):
+                    continue
+                apps.append(d.app)
+        if len(apps) < 2 * cfg.fps:
+            return None
+        apps = np.array(apps, dtype=np.float64)
+        dist = _hellinger(apps, apps.mean(axis=0))
+        out.append(apps[dist <= np.percentile(dist, 80)].mean(axis=0))   # the 20 % least like it dropped
+    return out[0], out[1], float(_hellinger(out[0][None], out[1])[0])
+
+
+def _occluded(d: Detection, others) -> bool:
+    """A box in front of this one (its bottom lower in the picture) covers a good part of it."""
+    x1, y1, x2, y2 = d.bbox
+    area = max((x2 - x1) * (y2 - y1), 1e-6)
+    for o in others:
+        if o.bbox[3] <= y2:
+            continue
+        w = min(x2, o.bbox[2]) - max(x1, o.bbox[0])
+        h = min(y2, o.bbox[3]) - max(y1, o.bbox[1])
+        if w > 0 and h > 0 and w * h / area > OCCLUDED_SHARE:
+            return True
+    return False
+
+
+def _outfit_rule(all_dets, assign: np.ndarray, cfg: TrackerConfig):
+    """The side test of the one-outfit-per-side rule, from a first tracking `assign`: each
+    side's outfit is learnt where position alone is reliable (away from the net); a detection
+    leaning towards one outfit by OUTFIT_MARGIN of the gap between the two, and not hidden
+    behind another box, is labelled with that team; within OUTFIT_NET_BAND_M of the net a
+    labelled detection is a candidate for its team's side only, on whichever side its feet
+    were projected (a jump at the net throws them over). None when the two outfits are
+    closer than MIN_TEAM_GAP: then the teams cannot be told apart and nothing changes."""
+    outfits = _team_outfits(all_dets, assign, cfg)
+    if outfits is None or outfits[2] < MIN_TEAM_GAP:
+        print("[nitobad] tracking: the two sides' outfits are not told apart, one-outfit rule not applied")
+        return None
+    c0, c1, gap = outfits
+    team = {}
+    for dets in all_dets:
+        for k, d in enumerate(dets):
+            if d.app is None or _occluded(d, [o for m, o in enumerate(dets) if m != k]):
+                continue
+            a = np.asarray(d.app, dtype=np.float64)[None]
+            lean = float(_hellinger(a, c1)[0] - _hellinger(a, c0)[0]) / gap
+            if abs(lean) > OUTFIT_MARGIN:
+                team[id(d)] = 0 if lean > 0 else 1
+
+    def on_side(det: Detection, side: int, cfg: TrackerConfig) -> bool:
+        t = team.get(id(det))
+        if t is None or abs(det.court[1] - cfg.net_y) >= OUTFIT_NET_BAND_M:
+            return _on_side(det, side, cfg)
+        return t == side and -cfg.lateral_margin <= det.court[0] <= cfg.court_width + cfg.lateral_margin
+
+    return on_side
+
+
 def track(all_dets: list[list[Detection]], cfg: TrackerConfig, init_frame: int,
           init: list[tuple[int, int]] | None = None) -> np.ndarray:
     """Return assign[pid, frame] = detection index (or -1).
@@ -530,6 +614,14 @@ def _track(all_dets: list[list[Detection]], cfg: TrackerConfig, init_frame: int,
         assign[pid, init_frame] = i
     _run(all_dets, range(init_frame + 1, n), make_slots(), cfg, assign)
     _run(all_dets, range(init_frame - 1, -1, -1), make_slots(), cfg, assign)
+    if cfg.one_outfit_per_side:
+        rule = _outfit_rule(all_dets, assign, cfg)
+        if rule is not None:
+            assign[:] = -1
+            for pid, (_, i) in enumerate(init):
+                assign[pid, init_frame] = i
+            _run(all_dets, range(init_frame + 1, n), make_slots(), cfg, assign, rule)
+            _run(all_dets, range(init_frame - 1, -1, -1), make_slots(), cfg, assign, rule)
     swapped = fix_swaps(all_dets, assign, cfg, init_frame)
     if swapped:
         print(f"[nitobad] tracking: partners' names put back on {swapped} frames ({swapped / cfg.fps:.1f} s)")
