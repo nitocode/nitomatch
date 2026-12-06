@@ -46,7 +46,8 @@ docs/              install, architecture, engine notes, these guidelines
 - **Never name a graphics card maker in the engine.** The compute device comes from
   `device.current()` and the video encoder from `encoders.pick()`: code that calls
   `torch.cuda` directly only works on some of the supported cards.
-- Lint: `ruff check .` from the repository root (config in `ruff.toml`) must pass.
+- Formatting and lint: `ruff format .` then `ruff check .` from the repository root
+  (config in `ruff.toml`, ruff 0.17.x); CI checks both.
 - Tests: `pytest` in `backend/tests` for logic that runs without a GPU (geometry, scoring,
   classification rules, parsing). Build small synthetic inputs rather than shipping
   videos.
@@ -55,6 +56,8 @@ docs/              install, architecture, engine notes, these guidelines
 
 - Vue 3 `<script setup lang="ts">`, Composition API, TypeScript strict: `vue-tsc` must
   pass (`npm run build`).
+- Formatting: Prettier (`frontend/.prettierrc.json`, the version pinned in
+  `package.json`): `npm run format` in `frontend`; CI runs `npm run format:check`.
 - Pure logic (geometry, maths, data shaping) lives in `src/lib/`, not in components, so it
   can be reused and tested.
 - Texts go through vue-i18n: add the key to **both** `src/i18n/fr.ts` and `en.ts`.
@@ -111,9 +114,9 @@ Between two releases, a pull request that changes what users see adds a line to
 ## Checks before opening a pull request
 
 ```bash
-ruff check .                                   # Python lint (repository root)
+ruff format . && ruff check .                  # Python formatting and lint (repository root)
 cd backend && python -m pytest -q tests        # backend tests
-cd frontend && npm run build && npm run build:site
+cd frontend && npm run format && npm run build && npm run build:site
 ```
 
 For engine changes, also run the analysis on at least one real video and look at the HUD

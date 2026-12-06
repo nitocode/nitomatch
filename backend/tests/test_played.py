@@ -1,5 +1,6 @@
 """How a shot was played: where it went, the finer names (half smash, slices, spinning net
 shot) and the HUD line that says it."""
+
 import numpy as np
 
 from nitobad.events import EventAnalyzer, Hit, Rally
@@ -12,7 +13,7 @@ class _Player:
 
 
 def analyzer(feats=None):
-    ev = EventAnalyzer.__new__(EventAnalyzer)     # the rules need no video
+    ev = EventAnalyzer.__new__(EventAnalyzer)  # the rules need no video
     ev.a = type("A", (), {"players": [_Player(0), _Player(1)]})()
     ev._feat = feats or {}
     return ev
@@ -30,9 +31,9 @@ def variants(hits, feats=None):
 def test_course_is_read_across_the_court():
     start = np.array([1.0, 2.0])
     assert EventAnalyzer._course(start, np.array([1.8, 11.0])) == "straight"
-    assert EventAnalyzer._course(start, np.array([3.2, 11.0])) == "middle"      # ends on the centre line
+    assert EventAnalyzer._course(start, np.array([3.2, 11.0])) == "middle"  # ends on the centre line
     assert EventAnalyzer._course(start, np.array([5.2, 11.0])) == "cross"
-    assert EventAnalyzer._course(np.array([3.0, 2.0]), np.array([5.2, 9.0])) == "cross"   # from the middle to a side
+    assert EventAnalyzer._course(np.array([3.0, 2.0]), np.array([5.2, 9.0])) == "cross"  # from the middle to a side
     assert EventAnalyzer._course(start, None) == ""
     assert EventAnalyzer._course(start, np.array([np.nan, np.nan])) == ""
 
@@ -40,13 +41,17 @@ def test_course_is_read_across_the_court():
 def test_side_of_the_stroke_follows_the_racket_hand_and_the_contact_height():
     ev = analyzer()
     for handed, lat, contact, height, expected in (
-            ("right", 0.5, "body", "mid", "forehand"), ("right", -0.4, "body", "mid", "backhand"),
-            ("right", 0.0, "low", "low", "backhand"),             # in front of the body: covered with the backhand
-            ("left", -0.4, "body", "mid", "forehand"), ("left", 0.5, "low", "low", "backhand"),
-            ("right", 0.1, "overhead", "high", "forehand"), ("right", -0.5, "overhead", "high", "around_head"),
-            ("left", 0.5, "overhead", "", "around_head"),
-            ("right", -0.5, "overhead", "mid", "backhand"),       # "overhead" by the posture, measured below the tape
-            ("right", None, "overhead", "high", "")):             # the camera does not tell
+        ("right", 0.5, "body", "mid", "forehand"),
+        ("right", -0.4, "body", "mid", "backhand"),
+        ("right", 0.0, "low", "low", "backhand"),  # in front of the body: covered with the backhand
+        ("left", -0.4, "body", "mid", "forehand"),
+        ("left", 0.5, "low", "low", "backhand"),
+        ("right", 0.1, "overhead", "high", "forehand"),
+        ("right", -0.5, "overhead", "high", "around_head"),
+        ("left", 0.5, "overhead", "", "around_head"),
+        ("right", -0.5, "overhead", "mid", "backhand"),  # "overhead" by the posture, measured below the tape
+        ("right", None, "overhead", "high", ""),
+    ):  # the camera does not tell
         ev.handed = {0: handed}
         ev._lateral = lambda h, fl, lat=lat: lat
         ev._back_to_net = lambda h: False
@@ -68,9 +73,9 @@ def test_a_cross_court_drop_is_a_slice():
     over = dict(contact="overhead", course="cross")
     assert variants([hit(10, "drop", stroke="forehand", **over)]) == ["slice"]
     assert variants([hit(10, "drop", stroke="around_head", **over)]) == ["reverse_slice"]
-    assert variants([hit(10, "drop", stroke="backhand", **over)]) == ["drop"]          # the picture does not tell
+    assert variants([hit(10, "drop", stroke="backhand", **over)]) == ["drop"]  # the picture does not tell
     assert variants([hit(10, "drop", stroke="forehand", contact="overhead", course="straight")]) == ["drop"]
-    assert variants([hit(10, "drop", stroke="", **over)]) == ["drop"]                  # side of the stroke unknown
+    assert variants([hit(10, "drop", stroke="", **over)]) == ["drop"]  # side of the stroke unknown
 
 
 def test_a_tight_straight_net_shot_spins():
@@ -78,7 +83,7 @@ def test_a_tight_straight_net_shot_spins():
     assert variants([hit(10, "net_shot", course="straight", hitter_depth=1.5)], {10: tight}) == ["net_spin"]
     assert variants([hit(10, "net_shot", course="cross", hitter_depth=1.5)], {10: tight}) == ["net_shot"]
     assert variants([hit(10, "net_shot", course="straight", hitter_depth=1.5)], {10: {"land": 2.0}}) == ["net_shot"]
-    assert variants([hit(10, "net_shot", course="straight", hitter_depth=1.5)]) == ["net_shot"]   # fall not measured
+    assert variants([hit(10, "net_shot", course="straight", hitter_depth=1.5)]) == ["net_shot"]  # fall not measured
     assert variants([hit(10, "net_shot", course="straight", hitter_depth=4.0)], {10: tight}) == ["net_shot"]
 
 
@@ -121,12 +126,12 @@ def _track(xs):
 
 
 def test_a_shuttle_that_never_came_back_was_not_sent_back():
-    away = [300 + 12 * f for f in range(40)]                      # hit by A, flies to side B and keeps going
+    away = [300 + 12 * f for f in range(40)]  # hit by A, flies to side B and keeps going
     assert _track(away)._never_came_back(0, 39, side=0)
-    assert not _track(away)._never_came_back(0, 39, side=1)       # for side B it never left: nothing to conclude
+    assert not _track(away)._never_came_back(0, 39, side=1)  # for side B it never left: nothing to conclude
     back = away[:20] + [away[19] - 14 * f for f in range(1, 21)]  # ... sent back by B halfway
     assert not _track(back)._never_came_back(0, 39, side=0)
-    hidden = away[:12] + [None] * 14 + away[26:]                  # not watched for half a second: a reply may hide there
+    hidden = away[:12] + [None] * 14 + away[26:]  # not watched for half a second: a reply may hide there
     assert not _track(hidden)._never_came_back(0, 39, side=0)
-    still = [300 + f for f in range(40)]                          # it hardly moved along the court
+    still = [300 + f for f in range(40)]  # it hardly moved along the court
     assert not _track(still)._never_came_back(0, 39, side=0)

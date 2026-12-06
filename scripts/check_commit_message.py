@@ -9,6 +9,7 @@ The convention is Conventional Commits, as Commitizen writes it (CONTRIBUTING.md
 
 Only the first line is checked. Standard library only.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -18,7 +19,9 @@ from pathlib import Path
 
 TYPES = ("feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert")
 MAX_LENGTH = 100
-PATTERN = re.compile(rf"^(?P<type>{'|'.join(TYPES)})(\((?P<scope>[a-z0-9][a-z0-9_./-]*)\))?(?P<breaking>!)?: (?P<subject>.+)$")
+PATTERN = re.compile(
+    rf"^(?P<type>{'|'.join(TYPES)})(\((?P<scope>[a-z0-9][a-z0-9_./-]*)\))?(?P<breaking>!)?: (?P<subject>.+)$"
+)
 # written by git itself, never by a person
 GENERATED = re.compile(r"^(Merge |Revert \"|fixup! |squash! )")
 
@@ -31,7 +34,7 @@ def problem(message: str) -> str | None:
         return None
     match = PATTERN.match(title)
     if match is None:
-        return f"expected \"type(scope): description\", with a type among: {', '.join(TYPES)}"
+        return f'expected "type(scope): description", with a type among: {", ".join(TYPES)}'
     subject = match["subject"]
     if subject != subject.strip() or subject.endswith("."):
         return "the description has no space around it and no final dot"
@@ -55,8 +58,10 @@ def main() -> int:
     if reason is None:
         return 0
     first = (message.strip().splitlines() or [""])[0]
-    print(f"Commit convention not followed: {first!r}\n  {reason}\n  Example: fix(score): keep the server after a let",
-          file=sys.stderr)
+    print(
+        f"Commit convention not followed: {first!r}\n  {reason}\n  Example: fix(score): keep the server after a let",
+        file=sys.stderr,
+    )
     return 1
 
 

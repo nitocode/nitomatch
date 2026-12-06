@@ -1,4 +1,5 @@
 """Turn raw per-frame tracks into smooth trajectories and movement statistics."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -10,11 +11,11 @@ from scipy.signal import savgol_filter
 from .court import COURT_LENGTH, COURT_WIDTH, NET_Y, Court
 
 # Movement constants (m/s)
-REST_SPEED = 0.25        # below this, motion is treated as tracking jitter
+REST_SPEED = 0.25  # below this, motion is treated as tracking jitter
 SPRINT_SPEED = 3.5
 INTENSITY_FULL_SPEED = 5.5
-FRONT_DEPTH = 2.2        # metres from the net: front court (around the short service line)
-BACK_DEPTH = 4.6         # beyond this: rear court
+FRONT_DEPTH = 2.2  # metres from the net: front court (around the short service line)
+BACK_DEPTH = 4.6  # beyond this: rear court
 
 HEAT_X0, HEAT_X1 = -1.0, COURT_WIDTH + 1.0
 HEAT_Y0, HEAT_Y1 = -2.0, COURT_LENGTH + 2.0
@@ -46,8 +47,9 @@ def smooth(values: np.ndarray, fps: float, window_s: float = 0.4) -> np.ndarray:
     return savgol_filter(med, win, 2, axis=0, mode="interp")
 
 
-def reject_outliers(pos: np.ndarray, fps: float, window_s: float = 0.6, thresh_m: float = 0.6,
-                    passes: int = 2) -> np.ndarray:
+def reject_outliers(
+    pos: np.ndarray, fps: float, window_s: float = 0.6, thresh_m: float = 0.6, passes: int = 2
+) -> np.ndarray:
     """Drop raw positions far from a rolling median.
 
     The ground position comes from the feet projected through a floor
@@ -126,7 +128,7 @@ def _mode_filter(labels: np.ndarray, win: int) -> np.ndarray:
     out = labels.copy()
     half = win // 2
     for i in range(len(labels)):
-        seg = labels[max(0, i - half): i + half + 1]
+        seg = labels[max(0, i - half) : i + half + 1]
         vals, counts = np.unique(seg, return_counts=True)
         out[i] = vals[np.argmax(counts)]
     return out
@@ -135,22 +137,22 @@ def _mode_filter(labels: np.ndarray, win: int) -> np.ndarray:
 @dataclass
 class PlayerTrack:
     pid: int
-    side: int                    # 0 = side A, 1 = side B
+    side: int  # 0 = side A, 1 = side B
     name: str
     team: str
     color: tuple[int, int, int]  # BGR
-    pos: np.ndarray              # (n, 2) smoothed court position (m)
-    observed: np.ndarray         # (n,) bool: detected on this frame
-    bbox: np.ndarray             # (n, 4) raw bbox, NaN when not detected
-    kpts: np.ndarray             # (n, 17, 3) raw keypoints, NaN when not detected
-    foot_img: np.ndarray = field(default=None)   # (n, 2) pixels
-    view: np.ndarray = field(default=None)       # (n, 2) court position for display / movement stats (steady)
-    view_img: np.ndarray = field(default=None)   # (n, 2) pixels of `view`
-    motion: np.ndarray = field(default=None)     # (n,) m/s, reactive: stillness tests of the event analysis
+    pos: np.ndarray  # (n, 2) smoothed court position (m)
+    observed: np.ndarray  # (n,) bool: detected on this frame
+    bbox: np.ndarray  # (n, 4) raw bbox, NaN when not detected
+    kpts: np.ndarray  # (n, 17, 3) raw keypoints, NaN when not detected
+    foot_img: np.ndarray = field(default=None)  # (n, 2) pixels
+    view: np.ndarray = field(default=None)  # (n, 2) court position for display / movement stats (steady)
+    view_img: np.ndarray = field(default=None)  # (n, 2) pixels of `view`
+    motion: np.ndarray = field(default=None)  # (n,) m/s, reactive: stillness tests of the event analysis
     height_px: np.ndarray = field(default=None)  # (n,) player height in pixels
-    speed: np.ndarray = field(default=None)      # (n,) m/s
-    dist_cum: np.ndarray = field(default=None)   # (n,) metres
-    energy: np.ndarray = field(default=None)     # (n,) 0..100 (game-style gauge)
+    speed: np.ndarray = field(default=None)  # (n,) m/s
+    dist_cum: np.ndarray = field(default=None)  # (n,) metres
+    energy: np.ndarray = field(default=None)  # (n,) 0..100 (game-style gauge)
 
     def finalize(self, court: Court, fps: float) -> None:
         n = len(self.pos)
@@ -178,7 +180,7 @@ class PlayerTrack:
         cur = 100.0
         for i, s in enumerate(speed):
             if s > 0.4:  # drain grows faster than linearly with speed (sprints cost a lot)
-                cur -= 0.9 * s ** 1.6 * dt
+                cur -= 0.9 * s**1.6 * dt
             if s < 0.9:  # recover when (almost) standing still
                 cur += 1.8 * (1 - s / 0.9) * dt
             cur = float(np.clip(cur, 5.0, 100.0))
@@ -192,21 +194,21 @@ class Analysis:
     n_frames: int
     width: int
     height: int
-    mode: str                       # "singles" | "doubles"
+    mode: str  # "singles" | "doubles"
     court: Court
     players: list[PlayerTrack]
     team_names: list[str]
     init_frame: int
     formations: np.ndarray | None = None  # (2, n) int: 0 transition, 1 front-back, 2 side-by-side
     # phase 2 (shuttle): filled by events.analyze_events when the shuttle is tracked
-    shuttle_xy: np.ndarray | None = None   # (n, 2) cleaned image positions (NaN when unseen)
-    rallies: list | None = None            # list[events.Rally]
-    timeline: dict | None = None           # per-frame rally state, see EventAnalyzer.timeline
-    camera: object | None = None           # camera.Camera (3D calibration), when the shuttle is tracked
-    coach: dict | None = None              # phase 3: coach.Coach.report() (point explanations, feedback)
+    shuttle_xy: np.ndarray | None = None  # (n, 2) cleaned image positions (NaN when unseen)
+    rallies: list | None = None  # list[events.Rally]
+    timeline: dict | None = None  # per-frame rally state, see EventAnalyzer.timeline
+    camera: object | None = None  # camera.Camera (3D calibration), when the shuttle is tracked
+    coach: dict | None = None  # phase 3: coach.Coach.report() (point explanations, feedback)
     # edited videos (takes.py): frames shot by the main camera, and where the takes are
-    on_air: np.ndarray | None = None       # (n,) bool; None: the whole video is one take of one camera
-    takes: dict | None = None              # {"cuts": [s, ...], "off_air": [[s, s], ...]}
+    on_air: np.ndarray | None = None  # (n,) bool; None: the whole video is one take of one camera
+    takes: dict | None = None  # {"cuts": [s, ...], "off_air": [[s, s], ...]}
 
     FORMATION_KEYS = ("transition", "front_back", "side_by_side")
 
@@ -251,31 +253,41 @@ class Analysis:
             heat = heat / max(heat.sum(), 1)
             step = max(1, int(round(fps / 5)))
             track = [
-                [round(i / fps, 2), round(float(p.pos[i, 0]), 2), round(float(p.pos[i, 1]), 2),
-                 round(float(p.speed[i]), 2)]
+                [
+                    round(i / fps, 2),
+                    round(float(p.pos[i, 0]), 2),
+                    round(float(p.pos[i, 1]), 2),
+                    round(float(p.speed[i]), 2),
+                ]
                 for i in range(0, n, step)
             ]
-            players.append({
-                "pid": p.pid,
-                "name": p.name,
-                "team": p.team,
-                "side": p.side,
-                "color": "#%02x%02x%02x" % (p.color[2], p.color[1], p.color[0]),
-                "distance_m": round(float(p.dist_cum[-1]), 1),
-                "avg_speed_kmh": round(float(p.speed[moving].mean() * 3.6) if moving.any() else 0.0, 1),
-                "max_speed_kmh": round(float(np.percentile(p.speed, 99.5) * 3.6), 1),
-                "time_moving_pct": round(float(moving.mean() * 100), 1),
-                "sprints": sprint_starts,
-                "energy_min": round(float(p.energy.min()), 1),
-                "energy_end": round(float(p.energy[-1]), 1),
-                "detection_rate_pct": round(float(p.observed.mean() * 100), 1),
-                "zones": {k: round(v * 100, 1) for k, v in zones.items()},
-                "heatmap": {
-                    "x0": HEAT_X0, "y0": HEAT_Y0, "cell": HEAT_CELL, "nx": nx, "ny": ny,
-                    "values": np.round(heat, 5).tolist(),
-                },
-                "track": track,
-            })
+            players.append(
+                {
+                    "pid": p.pid,
+                    "name": p.name,
+                    "team": p.team,
+                    "side": p.side,
+                    "color": "#%02x%02x%02x" % (p.color[2], p.color[1], p.color[0]),
+                    "distance_m": round(float(p.dist_cum[-1]), 1),
+                    "avg_speed_kmh": round(float(p.speed[moving].mean() * 3.6) if moving.any() else 0.0, 1),
+                    "max_speed_kmh": round(float(np.percentile(p.speed, 99.5) * 3.6), 1),
+                    "time_moving_pct": round(float(moving.mean() * 100), 1),
+                    "sprints": sprint_starts,
+                    "energy_min": round(float(p.energy.min()), 1),
+                    "energy_end": round(float(p.energy[-1]), 1),
+                    "detection_rate_pct": round(float(p.observed.mean() * 100), 1),
+                    "zones": {k: round(v * 100, 1) for k, v in zones.items()},
+                    "heatmap": {
+                        "x0": HEAT_X0,
+                        "y0": HEAT_Y0,
+                        "cell": HEAT_CELL,
+                        "nx": nx,
+                        "ny": ny,
+                        "values": np.round(heat, 5).tolist(),
+                    },
+                    "track": track,
+                }
+            )
         teams = []
         for side in (0, 1):
             members = [p for p in self.players if p.side == side]

@@ -64,7 +64,16 @@ const DEFAULT_PLAYER_COLORS: Record<Mode, string[]> = {
 function mixHex(a: string, b: string, t: number): string {
   const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16))
   const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16))
-  return '#' + pa.map((v, k) => Math.round(v * (1 - t) + pb[k] * t).toString(16).padStart(2, '0')).join('')
+  return (
+    '#' +
+    pa
+      .map((v, k) =>
+        Math.round(v * (1 - t) + pb[k] * t)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')
+  )
 }
 
 /** Colour of every player slot (side A first), as the backend computes it. */
@@ -85,20 +94,47 @@ export function playerColors(h: HudSettings, mode: Mode): string[] {
 
 export type ElementKey = keyof Pick<
   HudSettings,
-  | 'show_topbar' | 'show_rally_time' | 'show_shot_count' | 'show_shuttle_panel' | 'show_score'
-  | 'show_labels' | 'show_energy' | 'show_rings' | 'show_trails' | 'show_skeleton'
-  | 'show_cards' | 'show_card_stats' | 'show_shuttle' | 'show_3d' | 'show_shot_speed'
-  | 'show_events' | 'show_shot_labels' | 'show_landing' | 'show_smash_radar' | 'show_banner' | 'show_reason'
-  | 'show_map' | 'show_formation' | 'show_rally_path'
+  | 'show_topbar'
+  | 'show_rally_time'
+  | 'show_shot_count'
+  | 'show_shuttle_panel'
+  | 'show_score'
+  | 'show_labels'
+  | 'show_energy'
+  | 'show_rings'
+  | 'show_trails'
+  | 'show_skeleton'
+  | 'show_cards'
+  | 'show_card_stats'
+  | 'show_shuttle'
+  | 'show_3d'
+  | 'show_shot_speed'
+  | 'show_events'
+  | 'show_shot_labels'
+  | 'show_landing'
+  | 'show_smash_radar'
+  | 'show_banner'
+  | 'show_reason'
+  | 'show_map'
+  | 'show_formation'
+  | 'show_rally_path'
 >
 
 /** Elements grouped as in the designer: a master switch, then its details. */
 export const ELEMENT_GROUPS: { key: string; master: ElementKey; items: ElementKey[] }[] = [
-  { key: 'topbar', master: 'show_topbar', items: ['show_score', 'show_rally_time', 'show_shot_count', 'show_shuttle_panel'] },
+  {
+    key: 'topbar',
+    master: 'show_topbar',
+    items: ['show_score', 'show_rally_time', 'show_shot_count', 'show_shuttle_panel'],
+  },
   { key: 'players', master: 'show_labels', items: ['show_energy', 'show_rings', 'show_trails', 'show_skeleton'] },
   { key: 'cards', master: 'show_cards', items: ['show_card_stats'] },
   { key: 'shuttle', master: 'show_shuttle', items: ['show_3d', 'show_shot_speed'] },
-  { key: 'events', master: 'show_events', items: ['show_shot_labels', 'show_landing', 'show_smash_radar', 'show_banner', 'show_reason'] },
+  {
+    key: 'events',
+    master: 'show_events',
+    items: ['show_shot_labels', 'show_landing', 'show_smash_radar', 'show_banner', 'show_reason'],
+  },
   { key: 'map', master: 'show_map', items: ['show_rally_path', 'show_formation'] },
 ]
 

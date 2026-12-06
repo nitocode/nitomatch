@@ -1,4 +1,5 @@
 """Strings burnt into the HUD video (the web UI has its own translations)."""
+
 from __future__ import annotations
 
 import functools

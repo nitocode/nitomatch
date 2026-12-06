@@ -14,6 +14,7 @@ From a fitted flight we get: where it would land (even when the landing
 itself is not visible), its height when crossing the net, its apex and its
 true initial speed.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -26,10 +27,10 @@ from .court import COURT_LENGTH, COURT_WIDTH, NET_Y
 
 G = 9.81
 DRAG_L = 4.6
-SUB = 1               # integration steps per video frame (error < 2 mm vs. an exact solver)
-PX_SIGMA = 4.0        # TrackNet position noise, in pixels of a 1080p image (scaled with the video height)
-MAX_V0 = 115.0        # m/s (~415 km/h, above the world record smash)
-ROBUST_C = 2.0        # soft-L1 scale on the observations (in PX_SIGMA units)
+SUB = 1  # integration steps per video frame (error < 2 mm vs. an exact solver)
+PX_SIGMA = 4.0  # TrackNet position noise, in pixels of a 1080p image (scaled with the video height)
+MAX_V0 = 115.0  # m/s (~415 km/h, above the world record smash)
+ROBUST_C = 2.0  # soft-L1 scale on the observations (in PX_SIGMA units)
 CONTACT_Z = {"overhead": (2.6, 0.45), "body": (1.3, 0.45), "low": (0.55, 0.35), "": (1.6, 0.9)}
 _GVEC = np.array([0.0, 0.0, -G])
 
@@ -86,7 +87,7 @@ def _batched_lm(fun, X0: np.ndarray, lo: np.ndarray, hi: np.ndarray, iters: int 
         batch = np.concatenate([Xa[:, None, :], Xa[:, None, :] + eye[None] * _EPS[None, :, None]], axis=1)
         R = fun(batch.reshape(-1, P)).reshape(len(idx), P + 1, -1)
         r0 = R[:, 0]
-        J = ((R[:, 1:] - r0[:, None]) / _EPS[None, :, None]).transpose(0, 2, 1)   # (k, m, P)
+        J = ((R[:, 1:] - r0[:, None]) / _EPS[None, :, None]).transpose(0, 2, 1)  # (k, m, P)
         JTJ = J.transpose(0, 2, 1) @ J
         g = (J.transpose(0, 2, 1) @ r0[..., None])[..., 0]
         D = np.einsum("kii->ki", JTJ) + 1e-9
@@ -111,26 +112,26 @@ def _batched_lm(fun, X0: np.ndarray, lo: np.ndarray, hi: np.ndarray, iters: int 
 # ------------------------------------------------------------------- flights
 @dataclass
 class Flight:
-    f0: int                       # hit frame (start of the flight)
-    f1: int                       # next hit / last frame used
+    f0: int  # hit frame (start of the flight)
+    f1: int  # next hit / last frame used
     p0: np.ndarray
     v0: np.ndarray
     n_obs: int
     rms_px: float
-    span_s: float                 # time covered by the observations
-    path: np.ndarray = field(repr=False, default=None)   # (m, 3) per frame from f0 until the floor
-    landing: tuple[float, float] | None = None           # where it reaches the floor (court m)
+    span_s: float  # time covered by the observations
+    path: np.ndarray = field(repr=False, default=None)  # (m, 3) per frame from f0 until the floor
+    landing: tuple[float, float] | None = None  # where it reaches the floor (court m)
     landing_frame: float = -1.0
-    net_z: float | None = None    # height when crossing the net plane (None: never crosses)
+    net_z: float | None = None  # height when crossing the net plane (None: never crosses)
     net_x: float | None = None
     apex: float = 0.0
-    last_obs_z: float = 0.0       # height at the last observation (short extrapolation = reliable)
-    first_gap: int = 0            # frames between the hit and the first observation
+    last_obs_z: float = 0.0  # height at the last observation (short extrapolation = reliable)
+    first_gap: int = 0  # frames between the hit and the first observation
     outliers: int = 0
-    rms_tail: float = 0.0         # reprojection error on the second half of the observations
-    landing_ok: bool = False      # the descent is seen down to ~1 m: trustworthy landing point
-    ok: bool = False              # trustworthy shape (landing, net clearance, apex)
-    speed_ok: bool = False        # trustworthy initial speed
+    rms_tail: float = 0.0  # reprojection error on the second half of the observations
+    landing_ok: bool = False  # the descent is seen down to ~1 m: trustworthy landing point
+    ok: bool = False  # trustworthy shape (landing, net clearance, apex)
+    speed_ok: bool = False  # trustworthy initial speed
 
     @property
     def speed_kmh(self) -> float:
@@ -180,17 +181,18 @@ class FlightFitter:
         # tolerances below do not depend on the resolution of the video
         self.px = max(float(cam.height), 1.0) / 1080.0
 
-    def _residuals(self, theta: np.ndarray, n: int, obs_i: np.ndarray, obs_uv: np.ndarray,
-                   start: tuple, end: tuple | None) -> np.ndarray:
+    def _residuals(
+        self, theta: np.ndarray, n: int, obs_i: np.ndarray, obs_uv: np.ndarray, start: tuple, end: tuple | None
+    ) -> np.ndarray:
         """Residuals for a batch of parameter vectors (B, 6) -> (B, m)."""
         th = np.atleast_2d(theta)
         path = simulate(th[:, :3], th[:, 3:], n, self.fps)
         res = []
         if len(obs_i):
-            uv = self.cam.project(path[:, obs_i])                  # (B, k, 2)
+            uv = self.cam.project(path[:, obs_i])  # (B, k, 2)
             e = np.linalg.norm(uv - obs_uv[None], axis=2) / (PX_SIGMA * self.px)  # (B, k)
             # soft-L1 pseudo residual: quadratic near 0, linear for outliers
-            res.append(np.sqrt(2 * ROBUST_C ** 2 * (np.sqrt(1 + (e / ROBUST_C) ** 2) - 1)))
+            res.append(np.sqrt(2 * ROBUST_C**2 * (np.sqrt(1 + (e / ROBUST_C) ** 2) - 1)))
         sxy, sz, s_sig_xy, s_sig_z = start
         res.append((th[:, :2] - sxy) / s_sig_xy)
         res.append(((th[:, 2] - sz) / s_sig_z)[:, None])
@@ -205,9 +207,17 @@ class FlightFitter:
         res.append((np.maximum(sp - MAX_V0, 0.0) / 5.0)[:, None])
         return np.concatenate(res, axis=1)
 
-    def fit(self, f0: int, f1: int, obs_f: np.ndarray, obs_uv: np.ndarray,
-            start: tuple, end: tuple | None, direction: np.ndarray,
-            inits: np.ndarray | None = None) -> Flight | None:
+    def fit(
+        self,
+        f0: int,
+        f1: int,
+        obs_f: np.ndarray,
+        obs_uv: np.ndarray,
+        start: tuple,
+        end: tuple | None,
+        direction: np.ndarray,
+        inits: np.ndarray | None = None,
+    ) -> Flight | None:
         """Fit one flight. start/end: (xy, z, sigma_xy, sigma_z); `end` is None for
         the last shot of a rally (it flies until it lands)."""
         checkpoint()  # hundreds of fits per match: where a cancelled analysis leaves the events step
@@ -252,27 +262,51 @@ class FlightFitter:
         if len(obs_i):
             err = np.linalg.norm(self.cam.project(path[obs_i]) - obs_uv, axis=1) / self.px
             rms = float(np.sqrt(np.mean(np.minimum(err, 60) ** 2)))
-            rms_tail = float(np.sqrt(np.mean(np.minimum(err[len(err) // 2:], 60) ** 2)))
+            rms_tail = float(np.sqrt(np.mean(np.minimum(err[len(err) // 2 :], 60) ** 2)))
             span = float((obs_f.max() - obs_f.min()) / self.fps)
             last_z = float(path[obs_i[-1], 2])
             first_gap = int(obs_i[0])
         else:
             rms, span, last_z, first_gap = 0.0, 0.0, float(path[-1, 2]), n
-        fl = Flight(f0=f0, f1=f1, p0=th[:3].copy(), v0=th[3:].copy(), n_obs=int(len(obs_i)),
-                    rms_px=rms, span_s=span, last_obs_z=last_z, first_gap=first_gap, outliers=outliers)
+        fl = Flight(
+            f0=f0,
+            f1=f1,
+            p0=th[:3].copy(),
+            v0=th[3:].copy(),
+            n_obs=int(len(obs_i)),
+            rms_px=rms,
+            span_s=span,
+            last_obs_z=last_z,
+            first_gap=first_gap,
+            outliers=outliers,
+        )
         start_err = float(np.linalg.norm(th[:2] - sxy))
-        fl.ok = bool(fl.n_obs >= 6 and rms <= 6.0 and span >= 0.2 and outliers <= 0.25 * (fl.n_obs + outliers)
-                     and 0.15 < th[2] < 3.6 and start_err < 2.0 and fl.speed_kmh < 360)
+        fl.ok = bool(
+            fl.n_obs >= 6
+            and rms <= 6.0
+            and span >= 0.2
+            and outliers <= 0.25 * (fl.n_obs + outliers)
+            and 0.15 < th[2] < 3.6
+            and start_err < 2.0
+            and fl.speed_kmh < 360
+        )
         # the initial speed is only measured when the shuttle is seen right after the hit
         fl.speed_ok = bool(fl.ok and first_gap <= max(4, int(round(0.13 * self.fps))))
         fl.rms_tail = rms_tail
-        fl.landing_ok = bool(fl.n_obs >= 6 and span >= 0.2 and rms_tail <= 6.0 and rms <= 10.0
-                             and last_z < 1.2 and outliers <= 0.25 * (fl.n_obs + outliers))
+        fl.landing_ok = bool(
+            fl.n_obs >= 6
+            and span >= 0.2
+            and rms_tail <= 6.0
+            and rms <= 10.0
+            and last_z < 1.2
+            and outliers <= 0.25 * (fl.n_obs + outliers)
+        )
         self._extend(fl)
         return fl
 
-    def fit_from_first_obs(self, obs_f: np.ndarray, obs_uv: np.ndarray, hitter_xy: np.ndarray,
-                           direction: np.ndarray) -> Flight | None:
+    def fit_from_first_obs(
+        self, obs_f: np.ndarray, obs_uv: np.ndarray, hitter_xy: np.ndarray, direction: np.ndarray
+    ) -> Flight | None:
         """Open flight started at its first observation rather than at the hit.
 
         The exact hit time and racket position do not matter any more, which is
@@ -302,8 +336,16 @@ class FlightFitter:
                     inits.append(np.r_[p0, dirh * sp, vz])
         if not inits:
             return None
-        return self.fit(f0, int(obs_f[-1]), obs_f, obs_uv, (np.asarray(hitter_xy, float), 1.8, 3.0, 1.5), None,
-                        direction, inits=np.array(inits))
+        return self.fit(
+            f0,
+            int(obs_f[-1]),
+            obs_f,
+            obs_uv,
+            (np.asarray(hitter_xy, float), 1.8, 3.0, 1.5),
+            None,
+            direction,
+            inits=np.array(inits),
+        )
 
     def _extend(self, fl: Flight, max_s: float = 5.0) -> None:
         """Fly on until the floor: landing point, net crossing, apex."""

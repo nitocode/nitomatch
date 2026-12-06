@@ -5,6 +5,7 @@ top-hat). We project the full BWF line model through the homography given by
 the 4 corners and nudge each corner (coarse to fine) to maximise the fraction
 of model points that land on painted pixels.
 """
+
 from __future__ import annotations
 
 import cv2
@@ -32,7 +33,7 @@ def line_mask(frame: np.ndarray, tophat_min: int = 28, sat_max: int = 90, dark: 
 
 def _samples(court: Court, step_m: float = 0.1) -> np.ndarray:
     pts = []
-    for (p0, p1) in court_lines():
+    for p0, p1 in court_lines():
         p0, p1 = np.array(p0, float), np.array(p1, float)
         n = max(2, int(np.linalg.norm(p1 - p0) / step_m))
         t = np.linspace(0, 1, n)[:, None]
@@ -71,8 +72,14 @@ def score(corners: np.ndarray, soft: np.ndarray) -> float:
     return float(vals.mean())
 
 
-def refine(corners: np.ndarray, soft: np.ndarray, radius: int = 8, iters: int = 3,
-           origin: np.ndarray | None = None, max_shift: float | None = None) -> np.ndarray:
+def refine(
+    corners: np.ndarray,
+    soft: np.ndarray,
+    radius: int = 8,
+    iters: int = 3,
+    origin: np.ndarray | None = None,
+    max_shift: float | None = None,
+) -> np.ndarray:
     """Greedy coordinate search; with max_shift, no corner moves further than that
     from `origin` (the corners placed by hand): the snap only fine-tunes them."""
     best = corners.copy()
@@ -104,7 +111,7 @@ def snap_corners(frame: np.ndarray, corners) -> dict:
     scale = 1280 / max(H, W) if max(H, W) > 1280 else 1.0
     small = cv2.resize(frame, (int(W * scale), int(H * scale))) if scale != 1.0 else frame
     c0 = np.asarray(corners, float) * scale
-    max_shift = 0.035 * max(small.shape[:2])   # ~45 px at 1280: a fine-tuning, not a new court
+    max_shift = 0.035 * max(small.shape[:2])  # ~45 px at 1280: a fine-tuning, not a new court
 
     def fit(mask):
         c = c0.copy()
@@ -121,6 +128,7 @@ def snap_corners(frame: np.ndarray, corners) -> dict:
         return lift, c, before, after
 
     # bright lines on a dark floor, or dark lines on a light floor (multi-sport halls)
-    _, c, before, after = max((fit(line_mask(small, tophat_min=14, sat_max=110, dark=d)) for d in (False, True)),
-                              key=lambda r: r[0])
+    _, c, before, after = max(
+        (fit(line_mask(small, tophat_min=14, sat_max=110, dark=d)) for d in (False, True)), key=lambda r: r[0]
+    )
     return {"corners": (c / scale).round(1).tolist(), "score": round(after, 3), "score_before": round(before, 3)}

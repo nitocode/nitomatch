@@ -19,7 +19,7 @@ French; code, comments and documentation are in English.
 1. **Fork** the repository and create a branch from `main` (`fix/…`, `feat/…`).
 2. Make the change, with tests when it touches logic that can be tested without a GPU.
 3. Open a **pull request** against `main` and fill in the template.
-4. CI must pass (frontend type-check and build, Python lint, backend tests). A maintainer (see
+4. CI must pass (formatting, frontend type-check and build, Python lint, backend tests). A maintainer (see
    `.github/CODEOWNERS`) reviews it; `main` is protected: nobody pushes to it directly.
 5. PRs are **squash-merged**: the PR title becomes the commit message, so it follows the
    commit convention below (CI checks it).
@@ -56,13 +56,18 @@ work. The name and logo are covered by the [trademark policy](TRADEMARKS.md).
 Follow [docs/install.md](docs/install.md), then:
 
 ```bash
-# Python lint, from the repository root (pip install ruff)
-ruff check .
+# Python formatting and lint, from the repository root (pip install "ruff>=0.17,<0.18")
+ruff format . && ruff check .
 # backend tests (no GPU or models needed)
 cd backend && .venv/bin/python -m pip install pytest && .venv/bin/python -m pytest -q tests
-# frontend type-check + builds (app and public website)
-cd frontend && npm run build && npm run build:site
+# frontend formatting, type-check + builds (app and public website)
+cd frontend && npm run format && npm run build && npm run build:site
 ```
+
+**Formatting is done by the tools, not by hand**: Prettier for the frontend
+(`frontend/.prettierrc.json`) and ruff for Python (`ruff.toml`), checked in CI. Run them
+before committing, and turn off any other formatter your editor applies on save (or point
+it to these two), so a pull request only changes the lines it means to.
 
 On Windows use `.venv\Scripts\python.exe`. After changing frontend dependencies on Windows
 or macOS, refresh the lock file for Linux (CI and Docker run `npm ci` there; npm drops the
@@ -84,6 +89,7 @@ The full code guidelines are in [docs/development.md](docs/development.md). In s
 - **Licences**: only dependencies and models whose licence allows commercial use and is
   compatible with the AGPL-3.0 (no "non-commercial" weights).
 - Do not commit videos, analyses (`data/`), model weights or secrets.
+- **Formatting**: `npm run format` (frontend) and `ruff format .` (Python) before committing.
 
 ## Code of conduct
 

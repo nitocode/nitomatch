@@ -7,33 +7,90 @@
 import type { HudSettings } from '../api'
 import { playerColors } from '../hud'
 import {
-  COURT, formation, lastShotAt, liveSpeed, playerPos, rallyAt, sampleAt, scoreAt, shuttleAt, type Match, type Rally,
-  type ShotType, type V2, type V3,
+  COURT,
+  formation,
+  lastShotAt,
+  liveSpeed,
+  playerPos,
+  rallyAt,
+  sampleAt,
+  scoreAt,
+  shuttleAt,
+  type Match,
+  type Rally,
+  type ShotType,
+  type V2,
+  type V3,
 } from './match'
 import { BONES, groundCircle, playerBox, VH, VW, type Frame } from './render'
 
 const STR = {
   fr: {
-    rally_time: "TEMPS D'ÉCHANGE", rally: 'ÉCHANGE', shots: 'COUPS', shuttle: 'VOLANT', score: 'SCORE',
-    energy: 'ÉNERGIE', move: 'MOUV.', court_map: 'CARTE DU TERRAIN', positions: 'POSITIONS',
-    front_back: 'AVANT / ARRIÈRE', side_by_side: 'CÔTE À CÔTE', lock_on: 'VERROUILLÉ', searching: 'RECHERCHE',
-    point: 'POINT', winner: 'COUP GAGNANT', out: 'FAUTE · OUT', net: 'FAUTE · FILET', in: 'IN', out_short: 'OUT',
-    net_short: 'FILET', predicted: 'IMPACT PRÉVU', smash_radar: 'RADAR SMASH', record: 'RECORD',
+    rally_time: "TEMPS D'ÉCHANGE",
+    rally: 'ÉCHANGE',
+    shots: 'COUPS',
+    shuttle: 'VOLANT',
+    score: 'SCORE',
+    energy: 'ÉNERGIE',
+    move: 'MOUV.',
+    court_map: 'CARTE DU TERRAIN',
+    positions: 'POSITIONS',
+    front_back: 'AVANT / ARRIÈRE',
+    side_by_side: 'CÔTE À CÔTE',
+    lock_on: 'VERROUILLÉ',
+    searching: 'RECHERCHE',
+    point: 'POINT',
+    winner: 'COUP GAGNANT',
+    out: 'FAUTE · OUT',
+    net: 'FAUTE · FILET',
+    in: 'IN',
+    out_short: 'OUT',
+    net_short: 'FILET',
+    predicted: 'IMPACT PRÉVU',
+    smash_radar: 'RADAR SMASH',
+    record: 'RECORD',
   },
   en: {
-    rally_time: 'RALLY TIME', rally: 'RALLY', shots: 'SHOTS', shuttle: 'SHUTTLE', score: 'SCORE',
-    energy: 'STAMINA', move: 'MOVE', court_map: 'COURT MAP', positions: 'POSITIONS',
-    front_back: 'FRONT / BACK', side_by_side: 'SIDE BY SIDE', lock_on: 'LOCK ON', searching: 'SEARCHING',
-    point: 'POINT', winner: 'WINNER', out: 'FAULT · OUT', net: 'FAULT · NET', in: 'IN', out_short: 'OUT',
-    net_short: 'NET', predicted: 'PREDICTED', smash_radar: 'SMASH RADAR', record: 'RECORD',
+    rally_time: 'RALLY TIME',
+    rally: 'RALLY',
+    shots: 'SHOTS',
+    shuttle: 'SHUTTLE',
+    score: 'SCORE',
+    energy: 'STAMINA',
+    move: 'MOVE',
+    court_map: 'COURT MAP',
+    positions: 'POSITIONS',
+    front_back: 'FRONT / BACK',
+    side_by_side: 'SIDE BY SIDE',
+    lock_on: 'LOCK ON',
+    searching: 'SEARCHING',
+    point: 'POINT',
+    winner: 'WINNER',
+    out: 'FAULT · OUT',
+    net: 'FAULT · NET',
+    in: 'IN',
+    out_short: 'OUT',
+    net_short: 'NET',
+    predicted: 'PREDICTED',
+    smash_radar: 'SMASH RADAR',
+    record: 'RECORD',
   },
 }
 /** how long the smash radar shows a speed (s), as backend hud.SMASH_RADAR_S */
 const RADAR_S = 2
 /** the six families (as backend events.KIND): what the smash radar and the smash speeds count */
 export const KIND: Record<ShotType, ShotKind> = {
-  serve_short: 'serve_short', serve_long: 'serve_long', clear: 'lift', lift: 'lift', drop: 'drop', net_shot: 'drop',
-  block: 'drop', smash: 'smash', net_kill: 'smash', drive: 'drive', push: 'drive',
+  serve_short: 'serve_short',
+  serve_long: 'serve_long',
+  clear: 'lift',
+  lift: 'lift',
+  drop: 'drop',
+  net_shot: 'drop',
+  block: 'drop',
+  smash: 'smash',
+  net_kill: 'smash',
+  drive: 'drive',
+  push: 'drive',
 }
 export type ShotKind = 'serve_short' | 'serve_long' | 'drop' | 'lift' | 'smash' | 'drive'
 /** HUD labels of the strokes shown (as knowledge/shots.yaml) */
@@ -59,13 +116,19 @@ export function reasonOf(r: Rally, lang: 'fr' | 'en'): string {
   if (r.ending === 'out') return fr ? 'Faute directe : volant dehors' : 'Unforced error: shuttle out'
   if (r.ending === 'net') return fr ? 'Faute : volant dans le filet' : 'Error: shuttle into the net'
   switch (last.type) {
-    case 'smash': return fr ? 'Smash gagnant : défense trop haute' : 'Smash winner: defence stood too high'
-    case 'drop': return fr ? 'Amorti gagnant : personne au filet' : 'Drop winner: nobody at the net'
-    case 'net_kill': return fr ? 'Kill au filet : volant trop haut' : 'Net kill: shuttle too high at the net'
-    case 'drive': return fr ? 'Drive gagnant : zone non couverte' : 'Drive winner: open area'
+    case 'smash':
+      return fr ? 'Smash gagnant : défense trop haute' : 'Smash winner: defence stood too high'
+    case 'drop':
+      return fr ? 'Amorti gagnant : personne au filet' : 'Drop winner: nobody at the net'
+    case 'net_kill':
+      return fr ? 'Kill au filet : volant trop haut' : 'Net kill: shuttle too high at the net'
+    case 'drive':
+      return fr ? 'Drive gagnant : zone non couverte' : 'Drive winner: open area'
     case 'clear':
-    case 'lift': return fr ? 'Volant au fond : départ tardif' : 'Deep shot: late start'
-    default: return fr ? 'Coup gagnant : défenseur à plus de 1,2 m' : 'Winner: defender over 1.2 m away'
+    case 'lift':
+      return fr ? 'Volant au fond : départ tardif' : 'Deep shot: late start'
+    default:
+      return fr ? 'Coup gagnant : défenseur à plus de 1,2 m' : 'Winner: defender over 1.2 m away'
   }
 }
 
@@ -84,7 +147,16 @@ const rgba = (h: string, a: number) => {
 function mixHex(a: string, b: string, t: number): string {
   const pa = hexRgb(a)
   const pb = hexRgb(b)
-  return '#' + pa.map((v, k) => Math.round(v * (1 - t) + pb[k] * t).toString(16).padStart(2, '0')).join('')
+  return (
+    '#' +
+    pa
+      .map((v, k) =>
+        Math.round(v * (1 - t) + pb[k] * t)
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')
+  )
 }
 function lum(h: string) {
   const [r, g, b] = hexRgb(h).map((v) => {
@@ -129,7 +201,10 @@ class HudPainter {
   private colors: string[]
   private labelPos = new Map<number, V2>()
 
-  constructor(private ctx: CanvasRenderingContext2D, private inp: HudInput) {
+  constructor(
+    private ctx: CanvasRenderingContext2D,
+    private inp: HudInput,
+  ) {
     const o = inp.hud
     this.o = o
     this.k = (o.scale * VH) / 1080
@@ -150,8 +225,17 @@ class HudPainter {
   font(size: number, weight: 'bold' | 'semi' = 'bold') {
     this.ctx.font = `${weight === 'bold' ? 700 : 600} ${Math.round(size)}px ${FONT}`
   }
-  text(str: string, x: number, y: number, size: number, color: string, weight: 'bold' | 'semi' = 'bold',
-    align: CanvasTextAlign = 'left', base: CanvasTextBaseline = 'top', alpha = 1) {
+  text(
+    str: string,
+    x: number,
+    y: number,
+    size: number,
+    color: string,
+    weight: 'bold' | 'semi' = 'bold',
+    align: CanvasTextAlign = 'left',
+    base: CanvasTextBaseline = 'top',
+    alpha = 1,
+  ) {
     const c = this.ctx
     this.font(size, weight)
     c.textAlign = align
@@ -224,7 +308,12 @@ class HudPainter {
     c.strokeStyle = accent
     c.lineWidth = Math.max(1, S(2))
     c.beginPath()
-    for (const [cx, cy, dx, dy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x, y + h, 1, -1], [x + w, y + h, -1, -1]]) {
+    for (const [cx, cy, dx, dy] of [
+      [x, y, 1, 1],
+      [x + w, y, -1, 1],
+      [x, y + h, 1, -1],
+      [x + w, y + h, -1, -1],
+    ]) {
       c.moveTo(cx + dx * L, cy)
       c.lineTo(cx, cy)
       c.lineTo(cx, cy + dy * L)
@@ -343,7 +432,17 @@ class HudPainter {
       for (const [a, b] of BONES) {
         const pa = P[a]
         const pb = P[b]
-        if (pa && pb) this.poly([[pa[0], pa[1]], [pb[0], pb[1]]], col, this.S(3), false, 0.95)
+        if (pa && pb)
+          this.poly(
+            [
+              [pa[0], pa[1]],
+              [pb[0], pb[1]],
+            ],
+            col,
+            this.S(3),
+            false,
+            0.95,
+          )
       }
       this.ctx.fillStyle = '#ffffff'
       for (const p of P) {
@@ -436,7 +535,14 @@ class HudPainter {
     const rot = t * 2
     for (let k = 0; k < 4; k++) {
       const a = rot + (k * Math.PI) / 2
-      this.poly([[c[0] + rr * Math.cos(a), c[1] + rr * Math.sin(a)], [c[0] + (rr + L) * Math.cos(a), c[1] + (rr + L) * Math.sin(a)]], this.SHUT, S(2.5))
+      this.poly(
+        [
+          [c[0] + rr * Math.cos(a), c[1] + rr * Math.sin(a)],
+          [c[0] + (rr + L) * Math.cos(a), c[1] + (rr + L) * Math.sin(a)],
+        ],
+        this.SHUT,
+        S(2.5),
+      )
     }
     let label = this.s.lock_on
     const parts = [this.s.lock_on]
@@ -449,7 +555,14 @@ class HudPainter {
     bx = Math.min(bx, VW - tw - S(20))
     by = Math.max(by, S(4))
     this.box(bx, by, tw + S(16), S(22), Math.min(1, this.alpha * 0.95))
-    this.poly([[bx, by + S(22)], [c[0] + r * 0.7, c[1] - r * 0.7]], this.SHUT, 1)
+    this.poly(
+      [
+        [bx, by + S(22)],
+        [c[0] + r * 0.7, c[1] - r * 0.7],
+      ],
+      this.SHUT,
+      1,
+    )
     x.fillStyle = this.SHUT
     x.fillRect(bx, by, S(3), S(22))
     this.text(label, bx + S(9), by + S(3), S(15), '#ffffff', 'semi')
@@ -479,8 +592,22 @@ class HudPainter {
     const q = this.project([p1[0], p1[1], 0])
     if (q) {
       const L = S(8)
-      this.poly([[q[0] - L, q[1]], [q[0] + L, q[1]]], this.SHUT, S(2))
-      this.poly([[q[0], q[1] - L], [q[0], q[1] + L]], this.SHUT, S(2))
+      this.poly(
+        [
+          [q[0] - L, q[1]],
+          [q[0] + L, q[1]],
+        ],
+        this.SHUT,
+        S(2),
+      )
+      this.poly(
+        [
+          [q[0], q[1] - L],
+          [q[0], q[1] + L],
+        ],
+        this.SHUT,
+        S(2),
+      )
     }
   }
 
@@ -509,7 +636,17 @@ class HudPainter {
       this.text(txt, anchor[0], y, size, col, 'bold', 'center', 'bottom', a)
       // speed off the racket, on every shot
       if (this.o.show_shot_speed) {
-        this.text(`${Math.round(sh.speed)} km/h`, anchor[0], y - size - S(2), S(19), '#ffffff', 'bold', 'center', 'bottom', a)
+        this.text(
+          `${Math.round(sh.speed)} km/h`,
+          anchor[0],
+          y - size - S(2),
+          S(19),
+          '#ffffff',
+          'bold',
+          'center',
+          'bottom',
+          a,
+        )
       }
     }
   }
@@ -524,10 +661,17 @@ class HudPainter {
       const col = good ? IN_COLOR : OUT_COLOR
       const c: V2 = [r.landing[0], r.landing[1]]
       const pulse = 1 + 0.25 * Math.sin(age * Math.PI * 6)
-      for (const [rad, th] of [[0.45 * pulse, 2.5], [0.28, 1.5]]) {
+      for (const [rad, th] of [
+        [0.45 * pulse, 2.5],
+        [0.28, 1.5],
+      ]) {
         const d: V2[] = []
         for (let k = 0; k < 4; k++) {
-          const p = this.project([c[0] + rad * Math.cos((k * Math.PI) / 2), c[1] + rad * Math.sin((k * Math.PI) / 2), 0.01])
+          const p = this.project([
+            c[0] + rad * Math.cos((k * Math.PI) / 2),
+            c[1] + rad * Math.sin((k * Math.PI) / 2),
+            0.01,
+          ])
           if (p) d.push(p)
         }
         this.poly(d, col, S(th), true)
@@ -660,7 +804,13 @@ class HudPainter {
     return { ...last, record, age: t - last.t0 }
   }
 
-  private smashRadar(x: number, y: number, w: number, h: number, hit: { speed: number; hitter: number; record: boolean; age: number }) {
+  private smashRadar(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    hit: { speed: number; hitter: number; record: boolean; age: number },
+  ) {
     const S = this.S
     const ctx = this.ctx
     ctx.save()
@@ -670,7 +820,16 @@ class HudPainter {
     this.text(txt, x + S(12), y + h - S(24), S(44), this.TXT, 'bold', 'left', 'bottom')
     this.text('km/h', x + S(18) + this.width(txt, S(44)), y + h - S(30), S(16), this.MUTED, 'semi', 'left', 'bottom')
     const name = this.fit(this.inp.names[hit.hitter] ?? '', w * 0.4, S(16), 'bold')
-    this.text(name, x + w - S(12), y + h - S(30), S(16), this.readable(this.colors[hit.hitter]), 'bold', 'right', 'bottom')
+    this.text(
+      name,
+      x + w - S(12),
+      y + h - S(30),
+      S(16),
+      this.readable(this.colors[hit.hitter]),
+      'bold',
+      'right',
+      'bottom',
+    )
     if (hit.record) this.text(this.s.record, x + w - S(12), y + S(8), S(12), this.SHUT, 'bold', 'right', 'top')
     this.bar(x + S(12), y + h - S(17), w - S(24), S(7), hit.speed / 400, this.SHUT, 24)
     ctx.restore()
@@ -919,7 +1078,16 @@ class HudPainter {
         const f = this.s[formation(match, side, t)]
         const col = this.readable(this.teamColor(side))
         const txt = `${teams[side].slice(0, 10)}  ·  ${f}`
-        this.text(txt, side === 0 ? x + S(12) : x + w - S(12), y + h - S(10), S(12), col, 'semi', side === 0 ? 'left' : 'right', 'bottom')
+        this.text(
+          txt,
+          side === 0 ? x + S(12) : x + w - S(12),
+          y + h - S(10),
+          S(12),
+          col,
+          'semi',
+          side === 0 ? 'left' : 'right',
+          'bottom',
+        )
       }
     }
   }
@@ -930,7 +1098,12 @@ class HudPainter {
 export function drawCourtOverlay(ctx: CanvasRenderingContext2D, frame: Frame, offset: V2[], accent = '#4fd8ff') {
   const v = frame.view
   const { L, W, NET } = COURT
-  const world: V3[] = [[0, 0, 0], [L, 0, 0], [L, W, 0], [0, W, 0]]
+  const world: V3[] = [
+    [0, 0, 0],
+    [L, 0, 0],
+    [L, W, 0],
+    [0, W, 0],
+  ]
   const pts = world.map((p, k) => {
     const q = v.project(p)!
     return [q[0] + (offset[k]?.[0] ?? 0), q[1] + (offset[k]?.[1] ?? 0)] as V2

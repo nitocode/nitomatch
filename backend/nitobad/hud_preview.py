@@ -6,6 +6,7 @@ players come from a pose detection on that frame (cached); the rally is
 simulated: a smash in flight (shuttle reticle, 3D shadow and predicted
 landing, shot pop-up) or the end of a point (landing marker, point banner).
 """
+
 from __future__ import annotations
 
 import copy
@@ -28,9 +29,9 @@ from .trajectory import simulate
 from .video import read_frame
 
 MAX_W = 1280
-_cache: OrderedDict = OrderedDict()      # (video, t) -> (small frame, scale, detections at full resolution)
+_cache: OrderedDict = OrderedDict()  # (video, t) -> (small frame, scale, detections at full resolution)
 _lock = threading.Lock()
-_text = TextRenderer()                   # shared sprite cache, used under _lock
+_text = TextRenderer()  # shared sprite cache, used under _lock
 
 
 def _frame_and_people(video, t: float, detect: bool) -> tuple[np.ndarray, float, list[Detection] | None]:
@@ -65,12 +66,17 @@ def _synthetic_people(pps: int) -> list[np.ndarray]:
     """Typical positions (court metres) when nobody was detected."""
     if pps == 1:
         return [np.array([3.05, NET_Y - 3.3]), np.array([3.05, NET_Y + 3.3])]
-    return [np.array([1.7, NET_Y - 2.4]), np.array([4.4, NET_Y - 4.6]),
-            np.array([4.3, NET_Y + 2.1]), np.array([1.8, NET_Y + 4.5])]
+    return [
+        np.array([1.7, NET_Y - 2.4]),
+        np.array([4.4, NET_Y - 4.6]),
+        np.array([4.3, NET_Y + 2.1]),
+        np.array([1.8, NET_Y + 4.5]),
+    ]
 
 
-def build(video, fps: float, corners, mode: str, t: float, team_names, player_names, hud: dict,
-          scene: str = "rally") -> tuple[Analysis, np.ndarray, int]:
+def build(
+    video, fps: float, corners, mode: str, t: float, team_names, player_names, hud: dict, scene: str = "rally"
+) -> tuple[Analysis, np.ndarray, int]:
     o = HudOptions.from_dict(hud)
     frame, s, dets = _frame_and_people(video, t, detect=True)
     h, w = frame.shape[:2]
@@ -79,8 +85,10 @@ def build(video, fps: float, corners, mode: str, t: float, team_names, player_na
     pps = 1 if mode == "singles" else 2
     n_players = 2 * pps
     txt = strings(o.lang)
-    names = [(list(player_names or []) + [""] * 4)[k].strip() or
-             (f"A{k + 1}" if k < pps else f"B{k - pps + 1}") for k in range(n_players)]
+    names = [
+        (list(player_names or []) + [""] * 4)[k].strip() or (f"A{k + 1}" if k < pps else f"B{k - pps + 1}")
+        for k in range(n_players)
+    ]
     given = list(team_names or []) + ["", ""]
     teams = [(given[0] or "").strip() or txt["team_a"], (given[1] or "").strip() or txt["team_b"]]
     colors = player_colors(o, mode)
@@ -114,9 +122,17 @@ def build(video, fps: float, corners, mode: str, t: float, team_names, player_na
         nrm = np.array([-d[1], d[0]])
         back = (i - k)[:, None] / fps
         pos = c - d * speeds[pid % 4] * 0.55 * back + nrm * 0.25 * np.sin(back * 3)
-        p = PlayerTrack(pid=pid, side=0 if pid < pps else 1, name=names[pid], team=teams[0 if pid < pps else 1],
-                        color=colors[pid], pos=pos, observed=np.ones(n, bool),
-                        bbox=np.repeat(bbox[None], n, axis=0), kpts=np.repeat(np.asarray(kp)[None], n, axis=0))
+        p = PlayerTrack(
+            pid=pid,
+            side=0 if pid < pps else 1,
+            name=names[pid],
+            team=teams[0 if pid < pps else 1],
+            color=colors[pid],
+            pos=pos,
+            observed=np.ones(n, bool),
+            bbox=np.repeat(bbox[None], n, axis=0),
+            kpts=np.repeat(np.asarray(kp)[None], n, axis=0),
+        )
         p.foot_img = court.to_image(pos)
         p.view, p.view_img = pos, p.foot_img
         p.height_px = np.full(n, float(bbox[3] - bbox[1]))
@@ -125,8 +141,9 @@ def build(video, fps: float, corners, mode: str, t: float, team_names, player_na
         p.energy = np.full(n, float(energy[pid % 4]))
         players.append(p)
 
-    a = Analysis(fps=fps, n_frames=n, width=w, height=h, mode=mode, court=court, players=players, team_names=teams,
-                 init_frame=0)
+    a = Analysis(
+        fps=fps, n_frames=n, width=w, height=h, mode=mode, court=court, players=players, team_names=teams, init_frame=0
+    )
     if mode == "doubles":
         a.formations = np.stack([np.full(n, 2, np.int8), np.full(n, 1, np.int8)])
 
@@ -156,22 +173,41 @@ def build(video, fps: float, corners, mode: str, t: float, team_names, player_na
     shots = 9
     hits = []
     # where the earlier shots were played (they fall before this short clip): rally path
-    spots = {0: [(1.3, 2.1), (4.7, 4.8), (1.6, 5.4), (4.6, 1.7)],
-             1: [(4.8, 11.3), (1.5, 8.5), (4.3, 7.7), (1.4, 11.5)]}
+    spots = {0: [(1.3, 2.1), (4.7, 4.8), (1.6, 5.4), (4.6, 1.7)], 1: [(4.8, 11.3), (1.5, 8.5), (4.3, 7.7), (1.4, 11.5)]}
     hit_pos = {}
-    for j in range(shots - 1):   # the earlier shots of the rally, alternating sides
+    for j in range(shots - 1):  # the earlier shots of the rally, alternating sides
         side = (j + 1) % 2
         pl = players[side * pps + (j // 2) % pps]
         f = hf - int((shots - 1 - j) * 0.85 * fps)
         hits.append(Hit(frame=f, pid=pl.pid, side=side, score=1.0, shot="drive"))
         hit_pos[f] = np.array(spots[side][j // 2])
-    hits.append(Hit(frame=hf, pid=hitter.pid, side=1, score=1.0, shot="smash", speed_kmh=243.0, contact="overhead",
-                    direction="down", flight_ok=True, contact_z=2.7))
+    hits.append(
+        Hit(
+            frame=hf,
+            pid=hitter.pid,
+            side=1,
+            score=1.0,
+            shot="smash",
+            speed_kmh=243.0,
+            contact="overhead",
+            direction="down",
+            flight_ok=True,
+            contact_z=2.7,
+        )
+    )
     hit_pos[hf] = contact[:2].copy()
-    r = Rally(index=0, start=hf - int(7.4 * fps), end=end if not live else i + int(fps), hits=hits,
-              landing_frame=end if not live else -1, landing_court=(float(landing[0]), float(landing[1])) if not live
-              else None, landing_in=True if not live else None, winner_side=1 if not live else -1,
-              reason="winner" if not live else "", score_after=(12, 11) if not live else (12, 10))
+    r = Rally(
+        index=0,
+        start=hf - int(7.4 * fps),
+        end=end if not live else i + int(fps),
+        hits=hits,
+        landing_frame=end if not live else -1,
+        landing_court=(float(landing[0]), float(landing[1])) if not live else None,
+        landing_in=True if not live else None,
+        winner_side=1 if not live else -1,
+        reason="winner" if not live else "",
+        score_after=(12, 11) if not live else (12, 10),
+    )
     a.rallies = [r]
     a.shuttle_xy = shuttle_xy
     score = np.tile(np.array([12, 10] if live else [12, 11], np.int32), (n, 1))
@@ -179,21 +215,25 @@ def build(video, fps: float, corners, mode: str, t: float, team_names, player_na
         "rally_idx": np.full(n, 0 if live else -1, np.int32),
         "shots": np.full(n, shots, np.int32),
         "last_hit": np.full(n, len(hits) - 1, np.int32),
-        "score": score, "hits": hits, "pos3d": pos3d, "landing3d": land3d, "hit_pos": hit_pos,
+        "score": score,
+        "hits": hits,
+        "pos3d": pos3d,
+        "landing3d": land3d,
+        "hit_pos": hit_pos,
     }
     a.camera = cam
     kb = load_knowledge()
     hud_txt = {}
     for lang in ("fr", "en"):
-        head = kb["points"]["outcome"]["winner"]["hud"][lang].format(shot=shot_label("smash", lang),
-                                                                     player=hitter.name)
+        head = kb["points"]["outcome"]["winner"]["hud"][lang].format(shot=shot_label("smash", lang), player=hitter.name)
         hud_txt[lang] = f"{head}  ·  {kb['points']['causes']['open_court']['hud'][lang]}"
     a.coach = {"points": [{"rally": 0, "hud": hud_txt}]}
     return a, frame, i
 
 
-def render(video, fps: float, corners, mode: str, t: float, team_names, player_names, hud: dict,
-           scene: str = "rally") -> np.ndarray:
+def render(
+    video, fps: float, corners, mode: str, t: float, team_names, player_names, hud: dict, scene: str = "rally"
+) -> np.ndarray:
     a, frame, i = build(video, fps, corners, mode, t, team_names, player_names, hud, scene)
     with _lock:
         return HudRenderer(a, HudOptions.from_dict(hud), text=_text).render(frame.copy(), i)

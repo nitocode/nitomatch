@@ -1,4 +1,5 @@
 """End-to-end processing: detect -> track -> analyse -> render HUD video."""
+
 from __future__ import annotations
 
 import copy
@@ -31,7 +32,14 @@ from .shuttle import ShuttleTracker
 from .takes import Takes, find_takes
 from .takes import scan as scan_takes
 from .tracker import (
-    TrackerConfig, _drop_hidden_feet, _iou, _on_side, find_init_frame, initial_players, merge_detections, track,
+    TrackerConfig,
+    _drop_hidden_feet,
+    _iou,
+    _on_side,
+    find_init_frame,
+    initial_players,
+    merge_detections,
+    track,
 )
 from .video import VideoWriter, ffmpeg_bin, iter_frames, prefetch, probe, read_frame
 
@@ -52,18 +60,18 @@ def _noop(stage: str, frac: float) -> None:
 @dataclass
 class JobSettings:
     corners: list[list[float]]
-    mode: str = "doubles"                 # "singles" | "doubles"
-    init_time: float = 0.0                # a moment where every player is visible
+    mode: str = "doubles"  # "singles" | "doubles"
+    init_time: float = 0.0  # a moment where every player is visible
     team_names: list[str] = field(default_factory=lambda: ["", ""])
     player_names: list[str] = field(default_factory=list)  # slot order: side A by x, then side B by x
     hud: dict = field(default_factory=dict)
-    shuttle: bool = True                  # track the shuttle (TrackNetV3): rallies, shots, score
+    shuttle: bool = True  # track the shuttle (TrackNetV3): rallies, shots, score
     score_start: list[int] = field(default_factory=lambda: [0, 0])  # score at the start of the video
     rally_overrides: dict = field(default_factory=dict)  # {rally key: winner side} manual corrections
-    focal: float | None = None            # camera focal length (px); None = automatic (net tape)
-    trim: list | None = None              # [start, end] seconds of the video to analyse (None: all of it)
-    score_final: list | None = None       # optional final score [A, B]: the decoding has to reach it
-    score_sequence: str = ""              # optional: every score of the game ("1-0 1-1 2-1 ...")
+    focal: float | None = None  # camera focal length (px); None = automatic (net tape)
+    trim: list | None = None  # [start, end] seconds of the video to analyse (None: all of it)
+    score_final: list | None = None  # optional final score [A, B]: the decoding has to reach it
+    score_sequence: str = ""  # optional: every score of the game ("1-0 1-1 2-1 ...")
 
     @property
     def players_per_side(self) -> int:
@@ -73,8 +81,9 @@ class JobSettings:
         n = self.players_per_side
         default = [f"A{k + 1}" for k in range(n)] + [f"B{k + 1}" for k in range(n)]
         given = list(self.player_names or [])
-        return [(given[k].strip() if k < len(given) and given[k] and given[k].strip() else default[k])
-                for k in range(2 * n)]
+        return [
+            (given[k].strip() if k < len(given) and given[k] and given[k].strip() else default[k]) for k in range(2 * n)
+        ]
 
     @classmethod
     def from_dict(cls, d: dict) -> "JobSettings":
@@ -146,14 +155,15 @@ def _side_roi(analysis: Analysis, side: int) -> tuple[int, int, int, int] | None
     pts = analysis.court.to_image(np.array([[x, y] for x in (-0.8, COURT_WIDTH + 0.8) for y in ys]))
     h = float(np.percentile(np.concatenate([p.height_px[p.observed] for p in members]), 95))
     x0, x1 = pts[:, 0].min() - 0.3 * h, pts[:, 0].max() + 0.3 * h
-    y0, y1 = pts[:, 1].min() - 1.25 * h, pts[:, 1].max() + 0.1 * h      # head room for a raised racket arm
+    y0, y1 = pts[:, 1].min() - 1.25 * h, pts[:, 1].max() + 0.1 * h  # head room for a raised racket arm
     x0, y0 = int(max(0, x0)), int(max(0, y0))
     x1, y1 = int(min(analysis.width, x1)), int(min(analysis.height, y1))
     return (x0, y0, x1, y1) if x1 - x0 >= 32 and y1 - y0 >= 32 else None
 
 
-def zoom_detect(video: Path, cache: Path | None, analysis: Analysis, job: JobSettings,
-                progress: Progress = _noop) -> dict[int, list[Detection]]:
+def zoom_detect(
+    video: Path, cache: Path | None, analysis: Analysis, job: JobSettings, progress: Progress = _noop
+) -> dict[int, list[Detection]]:
     """Second detection pass, zoomed on a half court whose players are small or were lost.
 
     The first pass sees the whole picture scaled to the detector's input size: players far
@@ -164,7 +174,7 @@ def zoom_detect(video: Path, cache: Path | None, analysis: Analysis, job: JobSet
     Returns {frame: detections in full-frame pixels}; empty when no crop is worth it.
     """
     W, H, n = analysis.width, analysis.height, analysis.n_frames
-    seen = min(1.0, settings.pose_imgsz / max(W, H))      # the scale of the first pass
+    seen = min(1.0, settings.pose_imgsz / max(W, H))  # the scale of the first pass
     cfg = TrackerConfig(players_per_side=job.players_per_side, fps=analysis.fps)
     plans = []
     for side in (0, 1):
@@ -179,8 +189,13 @@ def zoom_detect(video: Path, cache: Path | None, analysis: Analysis, job: JobSet
             plans.append((side, roi, need))
     if not plans:
         return {}
-    key = {"corners": np.round(np.array(job.corners, dtype=float), 1).tolist(), "mode": job.mode, "n": n,
-           "imgsz": settings.pose_imgsz, "rois": [[side, *roi] for side, roi, _ in plans]}
+    key = {
+        "corners": np.round(np.array(job.corners, dtype=float), 1).tolist(),
+        "mode": job.mode,
+        "n": n,
+        "imgsz": settings.pose_imgsz,
+        "rois": [[side, *roi] for side, roi, _ in plans],
+    }
     if cache and cache.exists():
         with open(cache, "rb") as fh:
             data = pickle.load(fh)
@@ -218,7 +233,7 @@ def zoom_detect(video: Path, cache: Path | None, analysis: Analysis, job: JobSet
             checkpoint()
             for side, roi, need in plans:
                 if need[f]:
-                    batch.append(frame[roi[1]:roi[3], roi[0]:roi[2]])
+                    batch.append(frame[roi[1] : roi[3], roi[0] : roi[2]])
                     meta.append((f, side, roi))
                     done += 1
             if len(batch) >= settings.batch_size:
@@ -226,8 +241,10 @@ def zoom_detect(video: Path, cache: Path | None, analysis: Analysis, job: JobSet
                 progress("track", 0.05 + 0.85 * done / max(1, total))
     if batch:
         flush()
-    print(f"[nitobad] zoomed detection: {total} crops in {time.time() - t0:.1f}s, "
-          f"{sum(len(v) for v in out.values())} players seen on {len(out)} frames")
+    print(
+        f"[nitobad] zoomed detection: {total} crops in {time.time() - t0:.1f}s, "
+        f"{sum(len(v) for v in out.values())} players seen on {len(out)} frames"
+    )
     if cache:
         with open(cache, "wb") as fh:
             pickle.dump({"key": key, "dets": out}, fh)
@@ -253,8 +270,9 @@ def preview_players(video: Path, corners, mode: str, t: float) -> dict:
 
 
 # ------------------------------------------------------------------- analysis
-def build_analysis(video: Path, all_dets: list[list[Detection]], job: JobSettings,
-                   keep: Analysis | None = None) -> Analysis:
+def build_analysis(
+    video: Path, all_dets: list[list[Detection]], job: JobSettings, keep: Analysis | None = None
+) -> Analysis:
     """`keep`: a first analysis of the same video whose names must stay on the same players
     (same initialisation frame, same player in each slot), when tracking again with more
     detections."""
@@ -282,8 +300,10 @@ def build_analysis(video: Path, all_dets: list[list[Detection]], job: JobSetting
         preferred = int(round(job.init_time * fps))
         init = find_init_frame(all_dets, pps, preferred=min(max(preferred, 0), n - 1), flip_x=court.mirrored)
     if init is None:
-        raise RuntimeError("Could not find a frame where every player is visible on the court. "
-                           "Check the court corners and the singles/doubles mode.")
+        raise RuntimeError(
+            "Could not find a frame where every player is visible on the court. "
+            "Check the court corners and the singles/doubles mode."
+        )
     assign = track(all_dets, cfg, init, known)
     names = job.names()
     hud_opts = HudOptions.from_dict(job.hud)
@@ -310,21 +330,38 @@ def build_analysis(video: Path, all_dets: list[list[Detection]], job: JobSetting
         placed = observed & np.isfinite(foot[:, 0])
         pos[placed] = court.to_court(foot[placed])
         pos_s = clean_trajectory(pos, fps)
-        players.append(PlayerTrack(
-            pid=pid, side=side, name=names[pid], team=team_names[side], color=colors[pid],
-            pos=pos_s, observed=observed, bbox=bbox, kpts=kpts,
-        ))
+        players.append(
+            PlayerTrack(
+                pid=pid,
+                side=side,
+                name=names[pid],
+                team=team_names[side],
+                color=colors[pid],
+                pos=pos_s,
+                observed=observed,
+                bbox=bbox,
+                kpts=kpts,
+            )
+        )
     for p in players:
         p.finalize(court, fps)
-    a = Analysis(fps=fps, n_frames=n, width=meta["width"], height=meta["height"], mode=job.mode,
-                 court=court, players=players, team_names=team_names, init_frame=init)
+    a = Analysis(
+        fps=fps,
+        n_frames=n,
+        width=meta["width"],
+        height=meta["height"],
+        mode=job.mode,
+        court=court,
+        players=players,
+        team_names=team_names,
+        init_frame=init,
+    )
     a.compute_formations()
     return a
 
 
 # ------------------------------------------------------------------ rendering
-def render_video(video: Path, analysis: Analysis, out_path: Path, hud: HudOptions,
-                 progress: Progress = _noop) -> None:
+def render_video(video: Path, analysis: Analysis, out_path: Path, hud: HudOptions, progress: Progress = _noop) -> None:
     renderer = HudRenderer(analysis, hud)
     writer = VideoWriter(out_path, analysis.width, analysis.height, analysis.fps, audio_from=video)
     t0 = time.time()
@@ -382,8 +419,9 @@ def background(video: Path, cache: Path | None) -> np.ndarray:
     return img
 
 
-def calibrate_camera(video: Path, corners, width: int, height: int, focal: float | None,
-                     cache_dir: Path | None) -> Camera:
+def calibrate_camera(
+    video: Path, corners, width: int, height: int, focal: float | None, cache_dir: Path | None
+) -> Camera:
     bg = background(video, cache_dir / "background.jpg" if cache_dir else None)
     return Camera.calibrate(Court(np.asarray(corners, dtype=np.float64)), width, height, bg, focal)
 
@@ -410,10 +448,40 @@ def trimmed_video(video: Path, out_dir: Path, start: float, end: float, progress
     progress("detect", 0.0)
     tmp = path.with_suffix(".tmp.mp4")
     try:
-        run_process([ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", "-ss", f"{start:.3f}", "-i", str(video),
-                     "-t", f"{end - start:.3f}", "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "libx264", "-preset", "veryfast",
-                     "-crf", "14", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
-                     str(tmp)])
+        run_process(
+            [
+                ffmpeg_bin(),
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-ss",
+                f"{start:.3f}",
+                "-i",
+                str(video),
+                "-t",
+                f"{end - start:.3f}",
+                "-map",
+                "0:v:0",
+                "-map",
+                "0:a:0?",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "14",
+                "-pix_fmt",
+                "yuv420p",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "160k",
+                "-movflags",
+                "+faststart",
+                str(tmp),
+            ]
+        )
     except BaseException:
         tmp.unlink(missing_ok=True)  # half a cut (cancelled, or ffmpeg failed)
         raise
@@ -459,17 +527,25 @@ def analyse(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _
     run, dets = job, all_dets
     if takes.edited:
         fps = probe(video)["fps"]
-        print(f"[nitobad] edited video: {len(takes.cuts) + 1} takes, "
-              f"{(~takes.on_air).sum() / fps:.0f} s shot by another camera")
+        print(
+            f"[nitobad] edited video: {len(takes.cuts) + 1} takes, "
+            f"{(~takes.on_air).sum() / fps:.0f} s shot by another camera"
+        )
         dets = takes.pad_dets(all_dets)
         shuttle = takes.pad_shuttle(shuttle) if shuttle is not None else None
-        run = JobSettings.from_dict({
-            **asdict(job), "init_time": takes.padded(int(round(job.init_time * fps))) / fps,
-            "rally_overrides": {str(takes.padded(int(k))): v for k, v in job.rally_overrides.items()}})
+        run = JobSettings.from_dict(
+            {
+                **asdict(job),
+                "init_time": takes.padded(int(round(job.init_time * fps))) / fps,
+                "rally_overrides": {str(takes.padded(int(k))): v for k, v in job.rally_overrides.items()},
+            }
+        )
     analysis = build_analysis(video, dets, run)
     checkpoint()
     # players too small or lost in the full picture: a second look, zoomed on their half court
-    zoomed = zoom_detect(video, out_dir / "detections_zoom.pkl", _on_video(analysis, takes), job, progress) if zoom else {}
+    zoomed = (
+        zoom_detect(video, out_dir / "detections_zoom.pkl", _on_video(analysis, takes), job, progress) if zoom else {}
+    )
     if zoomed:
         free_gpu()
         if takes.edited:
@@ -486,8 +562,15 @@ def analyse(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _
     ev = None
     if shuttle is not None:
         analysis.camera = cam
-        ev, rallies, timeline = analyze_events(analysis, shuttle, run.score_start, run.rally_overrides, cam,
-                                               run.score_final, parse_scores(run.score_sequence) or None)
+        ev, rallies, timeline = analyze_events(
+            analysis,
+            shuttle,
+            run.score_start,
+            run.rally_overrides,
+            cam,
+            run.score_final,
+            parse_scores(run.score_sequence) or None,
+        )
         analysis.shuttle_xy, analysis.rallies, analysis.timeline = ev.xy, rallies, timeline
     if takes.edited:
         takes.unpad(analysis, ev)

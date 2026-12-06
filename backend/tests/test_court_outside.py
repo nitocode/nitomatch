@@ -5,6 +5,7 @@ corner by eye in a margin around the picture, so its pixel is negative or beyond
 It must reach the engine as it is: kept in the saved settings, never clamped to the picture, and the
 homography, the 3D camera and the snap to the lines must all work with it.
 """
+
 import json
 
 import cv2
@@ -54,11 +55,11 @@ def test_corners_outside_the_picture_are_kept_and_make_the_court(cam):
     assert saved == corners
     court = Court(np.array(saved))
     assert not court.mirrored
-    assert np.allclose(court.image_corners, corners)              # as clicked, outside the picture too
+    assert np.allclose(court.image_corners, corners)  # as clicked, outside the picture too
     assert np.allclose(court.to_image(COURT_CORNERS), corners, atol=1e-6)
     ground, px = visible_floor(cam)
     assert len(ground) > 20
-    assert np.abs(court.to_court(px) - ground).max() < 0.02       # metres, 0.1 px rounding included
+    assert np.abs(court.to_court(px) - ground).max() < 0.02  # metres, 0.1 px rounding included
     # the court the analysis writes out (Court.to_json) gives the same homography back
     again = Court(np.array(court.to_json()))
     assert np.allclose(again.to_court(px), court.to_court(px))
@@ -83,4 +84,4 @@ def test_snap_to_the_lines_keeps_corners_outside_the_picture():
         cv2.line(frame, tuple(int(v) for v in ends[0]), tuple(int(v) for v in ends[1]), (235, 235, 235), 5)
     found = np.array(snap_corners(frame, corners)["corners"])
     assert outside(found).tolist() == outside(corners).tolist()
-    assert np.abs(found - corners).max() <= 0.035 * W + 1         # a fine-tuning at most (max_shift)
+    assert np.abs(found - corners).max() <= 0.035 * W + 1  # a fine-tuning at most (max_shift)

@@ -1,0 +1,9 @@
+{
+  "[typescript][javascript][vue][css][json][jsonc]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff"
+  },
+  "prettier.requireConfig": true
+}

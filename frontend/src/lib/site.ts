@@ -1,6 +1,6 @@
 /** Public website build (GitHub Pages): no backend, the analysis app is replaced by an install guide. */
 export const SITE = import.meta.env.VITE_SITE === '1'
-export const REPO_URL ='https://github.com/nitocode/nitomatch'
+export const REPO_URL = 'https://github.com/nitocode/nitomatch'
 /** "0.1.0-beta" (package.json) */
 export const VERSION = __APP_VERSION__
 /** a beta version: the website and the app say "NitoMatch Beta" rather than a number */

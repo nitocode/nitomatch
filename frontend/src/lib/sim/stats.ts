@@ -68,7 +68,11 @@ export function simStats(m: Match, names: string[], teams: [string, string], col
       energy_min: r1(Math.min(...pl.energy)),
       energy_end: r1(pl.energy[pl.energy.length - 1]),
       detection_rate_pct: r1(96 + rand() * 3.5),
-      zones: { front: r1((zones.front / total) * 100), mid: r1((zones.mid / total) * 100), back: r1((zones.back / total) * 100) },
+      zones: {
+        front: r1((zones.front / total) * 100),
+        mid: r1((zones.mid / total) * 100),
+        back: r1((zones.back / total) * 100),
+      },
       heatmap: { ...HEAT, values: heat.map((col) => col.map((v) => Math.round((v / hsum) * 1e5) / 1e5)) },
       track,
     }
@@ -76,8 +80,13 @@ export function simStats(m: Match, names: string[], teams: [string, string], col
 
   // ---------------------------------------------------------------- rallies and hits
   const per = players.map(() => ({
-    shots: 0, by_type: {} as Partial<Record<Shot, number>>, smash: [] as number[], points_won: 0, errors: 0,
-    net: [] as number[], over: [] as number[],
+    shots: 0,
+    by_type: {} as Partial<Record<Shot, number>>,
+    smash: [] as number[],
+    points_won: 0,
+    errors: 0,
+    net: [] as number[],
+    over: [] as number[],
   }))
   const rallies: RallyInfo[] = m.rallies.map((r) => {
     const hits: HitInfo[] = r.shots.map((s) => {
@@ -99,10 +108,20 @@ export function simStats(m: Match, names: string[], teams: [string, string], col
       if (netClear !== null && ['net_shot', 'drive', 'push', 'block'].includes(s.type)) p.net.push(netClear)
       if (s.p0[2] > 1.8) p.over.push(s.p0[2])
       return {
-        t: r2(s.t0), frame: Math.round(s.t0 * FPS), pid: s.hitter, side: s.side, shot: s.type, detail: s.type,
+        t: r2(s.t0),
+        frame: Math.round(s.t0 * FPS),
+        pid: s.hitter,
+        side: s.side,
+        shot: s.type,
+        detail: s.type,
         speed_kmh: r1(s.speed),
-        contact: contactOf(s.p0[2]), direction: s.p1[2] < s.p0[2] - 0.5 ? 'down' : s.h > 1 ? 'up' : 'flat',
-        inferred: false, flight_ok: true, contact_z: r2(s.p0[2]), apex_m: r2(apex), net_clear_m: netClear,
+        contact: contactOf(s.p0[2]),
+        direction: s.p1[2] < s.p0[2] - 0.5 ? 'down' : s.h > 1 ? 'up' : 'flat',
+        inferred: false,
+        flight_ok: true,
+        contact_z: r2(s.p0[2]),
+        apex_m: r2(apex),
+        net_clear_m: netClear,
         elevation_deg: null,
       }
     })
@@ -110,19 +129,39 @@ export function simStats(m: Match, names: string[], teams: [string, string], col
     if (r.ending === 'winner') per[last.hitter].points_won++
     else per[last.hitter].errors++
     return {
-      index: r.index, key: String(Math.round(r.serve * FPS)), start_t: r2(r.serve - 0.3), end_t: r2(r.end),
-      duration_s: r2(r.end - r.serve + 0.3), shots: r.shots.length, winner_side: r.winner, reason: r.ending,
-      confident: true, landing: toCourt(r.landing).map(r2) as [number, number], landing_in: r.ending === 'winner',
-      landing_source: r.netFall ? '3d' : 'seen', score_after: r.scoreAfter, hits,
+      index: r.index,
+      key: String(Math.round(r.serve * FPS)),
+      start_t: r2(r.serve - 0.3),
+      end_t: r2(r.end),
+      duration_s: r2(r.end - r.serve + 0.3),
+      shots: r.shots.length,
+      winner_side: r.winner,
+      reason: r.ending,
+      confident: true,
+      landing: toCourt(r.landing).map(r2) as [number, number],
+      landing_in: r.ending === 'winner',
+      landing_source: r.netFall ? '3d' : 'seen',
+      score_after: r.scoreAfter,
+      hits,
     }
   })
   const shotsTotal = rallies.reduce((a, r) => a + r.shots, 0)
   const avg = (a: number[]) => (a.length ? r2(a.reduce((x, y) => x + y, 0) / a.length) : null)
-  const evPlayers = Object.fromEntries(per.map((p, pid) => [pid, {
-    shots: p.shots, by_type: p.by_type, smash_max_kmh: r1(Math.max(0, ...p.smash)),
-    smash_avg_kmh: p.smash.length ? r1(p.smash.reduce((a, b) => a + b, 0) / p.smash.length) : 0,
-    points_won: p.points_won, errors: p.errors, net_clear_avg_m: avg(p.net), overhead_contact_avg_m: avg(p.over),
-  }]))
+  const evPlayers = Object.fromEntries(
+    per.map((p, pid) => [
+      pid,
+      {
+        shots: p.shots,
+        by_type: p.by_type,
+        smash_max_kmh: r1(Math.max(0, ...p.smash)),
+        smash_avg_kmh: p.smash.length ? r1(p.smash.reduce((a, b) => a + b, 0) / p.smash.length) : 0,
+        points_won: p.points_won,
+        errors: p.errors,
+        net_clear_avg_m: avg(p.net),
+        overhead_contact_avg_m: avg(p.over),
+      },
+    ]),
+  )
 
   // ---------------------------------------------------------------- teams
   const teamsOut = [0, 1].map((side) => {
@@ -144,9 +183,18 @@ export function simStats(m: Match, names: string[], teams: [string, string], col
     }
     const tot = fb + sbs + tr || 1
     return {
-      side, name: teams[side], players: ps.map((p) => p.pid), distance_m: r1(ps.reduce((a, p) => a + p.distance_m, 0)),
+      side,
+      name: teams[side],
+      players: ps.map((p) => p.pid),
+      distance_m: r1(ps.reduce((a, p) => a + p.distance_m, 0)),
       ...(mates.length === 2
-        ? { formations_pct: { transition: r1((tr / tot) * 100), front_back: r1((fb / tot) * 100), side_by_side: r1((sbs / tot) * 100) } }
+        ? {
+            formations_pct: {
+              transition: r1((tr / tot) * 100),
+              front_back: r1((fb / tot) * 100),
+              side_by_side: r1((sbs / tot) * 100),
+            },
+          }
         : {}),
     }
   })
@@ -175,7 +223,12 @@ export function simStats(m: Match, names: string[], teams: [string, string], col
       points: [0, 1].map((s) => rallies.filter((r) => r.winner_side === s).length) as [number, number],
       players: evPlayers,
     },
-    coach: simCoach(m, rallies, players.map((p) => p.name), teams),
+    coach: simCoach(
+      m,
+      rallies,
+      players.map((p) => p.name),
+      teams,
+    ),
   }
 }
 
@@ -188,17 +241,31 @@ function simCoach(m: Match, rallies: RallyInfo[], names: string[], teams: [strin
     const last = r.shots[r.shots.length - 1]
     const winner = r.ending === 'winner'
     return {
-      rally: r.index, key: String(Math.round(r.serve * FPS)), t: Math.round(last.t0 * 100) / 100,
-      start_t: rallies[r.index].start_t, winner_side: r.winner, loser_side: 1 - r.winner,
-      outcome: winner ? 'winner' : 'unforced_error', decider: last.hitter, confidence: winner ? 'high' : 'medium',
+      rally: r.index,
+      key: String(Math.round(r.serve * FPS)),
+      t: Math.round(last.t0 * 100) / 100,
+      start_t: rallies[r.index].start_t,
+      winner_side: r.winner,
+      loser_side: 1 - r.winner,
+      outcome: winner ? 'winner' : 'unforced_error',
+      decider: last.hitter,
+      confidence: winner ? 'high' : 'medium',
       headline: { fr: reasonOf(r, 'fr'), en: reasonOf(r, 'en') },
-      causes: winner && r.shots.length > 1
-        ? [{
-            id: 'late', against: 1 - r.winner, pid: -1, t: last.t0,
-            text: tx(`Le défenseur le plus proche était à ${(1.2 + rand()).toFixed(1).replace('.', ',')} m de l’impact.`,
-              `The nearest defender was ${(1.2 + rand()).toFixed(1)} m from the landing spot.`),
-          }]
-        : [],
+      causes:
+        winner && r.shots.length > 1
+          ? [
+              {
+                id: 'late',
+                against: 1 - r.winner,
+                pid: -1,
+                t: last.t0,
+                text: tx(
+                  `Le défenseur le plus proche était à ${(1.2 + rand()).toFixed(1).replace('.', ',')} m de l’impact.`,
+                  `The nearest defender was ${(1.2 + rand()).toFixed(1)} m from the landing spot.`,
+                ),
+              },
+            ]
+          : [],
     }
   })
   const tally = (side: number, won: boolean) => {
@@ -211,70 +278,185 @@ function simCoach(m: Match, rallies: RallyInfo[], names: string[], teams: [strin
     return t
   }
   const evidence = (side: number, types: string[]) =>
-    m.rallies.flatMap((r) => r.shots.filter((s) => s.side === side && types.includes(s.type)).map((s) => Math.round(s.t0 * 10) / 10)).slice(0, 5)
+    m.rallies
+      .flatMap((r) =>
+        r.shots.filter((s) => s.side === side && types.includes(s.type)).map((s) => Math.round(s.t0 * 10) / 10),
+      )
+      .slice(0, 5)
   const item = (
-    id: string, kind: 'tip' | 'good', side: number, pid: number, title: Text, text: Text, advice: Text | null, ev: number[],
+    id: string,
+    kind: 'tip' | 'good',
+    side: number,
+    pid: number,
+    title: Text,
+    text: Text,
+    advice: Text | null,
+    ev: number[],
     levels: Partial<Record<CoachLevel, Text>> | null = null,
   ): CoachItem => ({
-    id, kind, side, pid, title, text, advice, advice_levels: levels, confidence: 'medium', score: 1, value: null, evidence: ev,
+    id,
+    kind,
+    side,
+    pid,
+    title,
+    text,
+    advice,
+    advice_levels: levels,
+    confidence: 'medium',
+    score: 1,
+    value: null,
+    evidence: ev,
   })
   const teamsOut = [0, 1].map((side) => {
     const priorities = [
-      item('lift_depth', 'tip', side, -1, tx('Lobs trop courts', 'Short lifts'),
-        tx('Les lobs retombent en moyenne à 1,3 m de la ligne de fond : l’adversaire smashe depuis le milieu du terrain.',
-          'Lifts land 1.3 m short of the baseline on average: the opponents smash from mid-court.'),
-        tx('Lobe plus haut et vers le couloir du fond.', 'Lift higher, into the back alley.'), evidence(side, ['lift', 'clear']), {
-          beginner: tx('Frappe tes lobs haut et loin : mieux vaut trop long que trop court.', 'Hit your lifts high and far: too long is better than too short.'),
+      item(
+        'lift_depth',
+        'tip',
+        side,
+        -1,
+        tx('Lobs trop courts', 'Short lifts'),
+        tx(
+          'Les lobs retombent en moyenne à 1,3 m de la ligne de fond : l’adversaire smashe depuis le milieu du terrain.',
+          'Lifts land 1.3 m short of the baseline on average: the opponents smash from mid-court.',
+        ),
+        tx('Lobe plus haut et vers le couloir du fond.', 'Lift higher, into the back alley.'),
+        evidence(side, ['lift', 'clear']),
+        {
+          beginner: tx(
+            'Frappe tes lobs haut et loin : mieux vaut trop long que trop court.',
+            'Hit your lifts high and far: too long is better than too short.',
+          ),
           intermediate: tx('Lobe plus haut et vers le couloir du fond.', 'Lift higher, into the back alley.'),
-          advanced: tx('Alterne lob haut pour te replacer et lob tendu dans les coins pour presser l’attaquant.', 'Mix high lifts to recover with flatter lifts to the corners to rush the attacker.'),
-        }),
-      item('formation', 'tip', side, -1, tx('Côte à côte trop tard en défense', 'Late to side by side in defence'),
-        tx('Après vos lobs, la paire met près d’une seconde à se mettre côte à côte.',
-          'After your lifts the pair takes almost a second to get side by side.'),
-        tx('Celui qui lobe recule en diagonale dès la frappe.', 'The lifter backs off diagonally right after hitting.'), evidence(side, ['lift'])),
+          advanced: tx(
+            'Alterne lob haut pour te replacer et lob tendu dans les coins pour presser l’attaquant.',
+            'Mix high lifts to recover with flatter lifts to the corners to rush the attacker.',
+          ),
+        },
+      ),
+      item(
+        'formation',
+        'tip',
+        side,
+        -1,
+        tx('Côte à côte trop tard en défense', 'Late to side by side in defence'),
+        tx(
+          'Après vos lobs, la paire met près d’une seconde à se mettre côte à côte.',
+          'After your lifts the pair takes almost a second to get side by side.',
+        ),
+        tx('Celui qui lobe recule en diagonale dès la frappe.', 'The lifter backs off diagonally right after hitting.'),
+        evidence(side, ['lift']),
+      ),
     ]
     const strengths = [
-      item('net', 'good', side, -1, tx('Filets serrés', 'Tight net play'),
-        tx('Vos filets passent en moyenne à moins de 15 cm de la bande.', 'Your net shots clear the tape by less than 15 cm on average.'),
-        null, evidence(side, ['net_shot'])),
+      item(
+        'net',
+        'good',
+        side,
+        -1,
+        tx('Filets serrés', 'Tight net play'),
+        tx(
+          'Vos filets passent en moyenne à moins de 15 cm de la bande.',
+          'Your net shots clear the tape by less than 15 cm on average.',
+        ),
+        null,
+        evidence(side, ['net_shot']),
+      ),
     ]
     const opp = m.players.findIndex((pl) => pl.side !== side)
     const plan: CoachPlan[] = [
       {
-        id: 'lift_depth', kind: 'exploit', pid: opp, confidence: 'medium', evidence: evidence(1 - side, ['lift', 'clear']),
-        text: tx(`Faites lever ${names[opp]} : ses lobs sont courts, prêts à smasher.`, `Make ${names[opp]} lift: those lifts are short, ready to be smashed.`),
+        id: 'lift_depth',
+        kind: 'exploit',
+        pid: opp,
+        confidence: 'medium',
+        evidence: evidence(1 - side, ['lift', 'clear']),
+        text: tx(
+          `Faites lever ${names[opp]} : ses lobs sont courts, prêts à smasher.`,
+          `Make ${names[opp]} lift: those lifts are short, ready to be smashed.`,
+        ),
       },
       {
-        id: 'net', kind: 'use', pid: -1, confidence: 'medium', evidence: [],
-        text: tx('Amenez le jeu au filet : vous y jouez serré, l’adversaire devra lever.', 'Bring the rally to the net: you play tight there, the opponents will have to lift.'),
+        id: 'net',
+        kind: 'use',
+        pid: -1,
+        confidence: 'medium',
+        evidence: [],
+        text: tx(
+          'Amenez le jeu au filet : vous y jouez serré, l’adversaire devra lever.',
+          'Bring the rally to the net: you play tight there, the opponents will have to lift.',
+        ),
       },
     ]
     return {
-      side, name: teams[side], metrics: { lifts_share: 0.28 + side * 0.14, first_lift_share: 0.4 + side * 0.2 }, level: 'intermediate' as CoachLevel,
-      items: [...priorities, ...strengths], priorities, strengths, plan, won: tally(side, true), lost: tally(side, false),
+      side,
+      name: teams[side],
+      metrics: { lifts_share: 0.28 + side * 0.14, first_lift_share: 0.4 + side * 0.2 },
+      level: 'intermediate' as CoachLevel,
+      items: [...priorities, ...strengths],
+      priorities,
+      strengths,
+      plan,
+      won: tally(side, true),
+      lost: tally(side, false),
     }
   })
-  const playersOut = Object.fromEntries(m.players.map((pl, pid) => {
-    const r = () => rand()
-    const items: CoachItem[] = [
-      item('ready', 'tip', pl.side, pid, tx('Raquette basse à l’attente', 'Racket low when waiting'),
-        tx(`${names[pid]} garde la raquette sous la taille sur ${Math.round(40 + r() * 20)} % des frappes adverses.`,
-          `${names[pid]} keeps the racket below the waist on ${Math.round(40 + r() * 20)}% of the opponents’ shots.`),
-        tx('Raquette devant, tête de raquette à hauteur des yeux.', 'Racket in front, head at eye level.'), evidence(pl.side, ['smash', 'drive'])),
-      item('split', 'good', pl.side, pid, tx('Bon split-step', 'Good split step'),
-        tx('Le petit saut d’appel arrive au bon moment sur la plupart des frappes adverses.', 'The split step comes at the right time on most of the opponents’ shots.'),
-        null, []),
-    ]
-    return [pid, {
-      metrics: {
-        hip_lowering: 0.06 + r() * 0.08, stance_m: 0.45 + r() * 0.2, first_step_s: 0.22 + r() * 0.12,
-        split_step_rate: 0.4 + r() * 0.4, racket_up_rate: 0.35 + r() * 0.4, base_dist_m: 0.6 + r() * 0.8,
-        lift_depth_m: 1 + r() * 0.8, net_clear_m: 0.08 + r() * 0.15, overhead_contact_m: 2.3 + r() * 0.3, lifts_share: 0.2 + r() * 0.2,
-        return_lift_share: 0.15 + r() * 0.4, high_attack_share: 0.5 + r() * 0.4,
-      },
-      level: { value: (pid % 2 ? 'intermediate' : 'advanced') as CoachLevel, estimated: true, score: pid % 2 ? 1.1 : 1.6 },
-      items,
-    }]
-  }))
+  const playersOut = Object.fromEntries(
+    m.players.map((pl, pid) => {
+      const r = () => rand()
+      const items: CoachItem[] = [
+        item(
+          'ready',
+          'tip',
+          pl.side,
+          pid,
+          tx('Raquette basse à l’attente', 'Racket low when waiting'),
+          tx(
+            `${names[pid]} garde la raquette sous la taille sur ${Math.round(40 + r() * 20)} % des frappes adverses.`,
+            `${names[pid]} keeps the racket below the waist on ${Math.round(40 + r() * 20)}% of the opponents’ shots.`,
+          ),
+          tx('Raquette devant, tête de raquette à hauteur des yeux.', 'Racket in front, head at eye level.'),
+          evidence(pl.side, ['smash', 'drive']),
+        ),
+        item(
+          'split',
+          'good',
+          pl.side,
+          pid,
+          tx('Bon split-step', 'Good split step'),
+          tx(
+            'Le petit saut d’appel arrive au bon moment sur la plupart des frappes adverses.',
+            'The split step comes at the right time on most of the opponents’ shots.',
+          ),
+          null,
+          [],
+        ),
+      ]
+      return [
+        pid,
+        {
+          metrics: {
+            hip_lowering: 0.06 + r() * 0.08,
+            stance_m: 0.45 + r() * 0.2,
+            first_step_s: 0.22 + r() * 0.12,
+            split_step_rate: 0.4 + r() * 0.4,
+            racket_up_rate: 0.35 + r() * 0.4,
+            base_dist_m: 0.6 + r() * 0.8,
+            lift_depth_m: 1 + r() * 0.8,
+            net_clear_m: 0.08 + r() * 0.15,
+            overhead_contact_m: 2.3 + r() * 0.3,
+            lifts_share: 0.2 + r() * 0.2,
+            return_lift_share: 0.15 + r() * 0.4,
+            high_attack_share: 0.5 + r() * 0.4,
+          },
+          level: {
+            value: (pid % 2 ? 'intermediate' : 'advanced') as CoachLevel,
+            estimated: true,
+            score: pid % 2 ? 1.1 : 1.6,
+          },
+          items,
+        },
+      ]
+    }),
+  )
   return { version: 2, points, teams: teamsOut, players: playersOut }
 }

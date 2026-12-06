@@ -12,14 +12,24 @@ const c3 = (p: V3 | [number, number, number]): V3 => {
 }
 
 export function simReplay(
-  m: Match, t0: number, t1: number, names: string[], teams: [string, string], colors: string[], camera: CameraKey,
+  m: Match,
+  t0: number,
+  t1: number,
+  names: string[],
+  teams: [string, string],
+  colors: string[],
+  camera: CameraKey,
 ): ReplayScene {
   const start = Math.max(0, t0)
   const end = Math.min(m.duration - 0.05, t1)
   const n = Math.max(2, Math.round((end - start) * FPS) + 1)
   const players = m.players.map((pl, pid) => ({
-    pid, name: names[pid] || `P${pid + 1}`, side: pl.side, color: colors[pid],
-    pos: [] as ([number, number] | null)[], joints: [] as (number[] | null)[],
+    pid,
+    name: names[pid] || `P${pid + 1}`,
+    side: pl.side,
+    color: colors[pid],
+    pos: [] as ([number, number] | null)[],
+    joints: [] as (number[] | null)[],
   }))
   const shuttle: (V3 | null)[] = []
   const src: number[] = []
@@ -40,22 +50,47 @@ export function simReplay(
   const rallies = m.rallies
     .filter((r) => r.end >= start - 3 && r.serve <= end + 3)
     .map((r) => ({
-      index: r.index, key: String(Math.round(r.serve * FPS)), start_t: r.serve - 0.3, end_t: r.end,
-      winner_side: r.winner, reason: r.ending, landing: toCourt(r.landing), landing_in: r.ending === 'winner',
-      landing_t: r.end, score_before: r.scoreBefore, score_after: r.scoreAfter,
+      index: r.index,
+      key: String(Math.round(r.serve * FPS)),
+      start_t: r.serve - 0.3,
+      end_t: r.end,
+      winner_side: r.winner,
+      reason: r.ending,
+      landing: toCourt(r.landing),
+      landing_in: r.ending === 'winner',
+      landing_t: r.end,
+      score_before: r.scoreBefore,
+      score_after: r.scoreAfter,
       headline: { fr: reasonOf(r, 'fr'), en: reasonOf(r, 'en') },
     }))
   const hits = m.rallies.flatMap((r) =>
     r.shots
       .filter((s) => s.t0 >= start - 1 && s.t0 <= end + 1)
-      .map((s) => ({ t: s.t0, pid: s.hitter, side: s.side, shot: s.type, speed_kmh: Math.round(s.speed), inferred: false })),
+      .map((s) => ({
+        t: s.t0,
+        pid: s.hitter,
+        side: s.side,
+        shot: s.type,
+        speed_kmh: Math.round(s.speed),
+        inferred: false,
+      })),
   )
   const cam = CAMERAS[camera]
   return {
-    version: 1, sport: 'badminton', fps: FPS, t0: start, n, mode: m.mode, teams,
+    version: 1,
+    sport: 'badminton',
+    fps: FPS,
+    t0: start,
+    n,
+    mode: m.mode,
+    teams,
     court: { width: COURT.W, length: COURT.L, net_y: COURT.NET, net_post_h: 1.55, net_center_h: 1.524 },
     camera: { position: c3(cam.pos), target: c3(cam.target), up: [0, 0, 1], fov: cam.fov, aspect: 16 / 9 },
-    players, shuttle, shuttle_src: src, hits, rallies,
+    players,
+    shuttle,
+    shuttle_src: src,
+    hits,
+    rallies,
     quality: { joints_pct: 100, shuttle_fit_pct: 100, shuttle_est_pct: 0 },
     simulated: true,
   }

@@ -1,6 +1,9 @@
-# Python lint (https://docs.astral.sh/ruff/). CI runs `ruff check .`
+# Python lint and formatting (https://docs.astral.sh/ruff/). CI runs `ruff check .` and
+# `ruff format --check .` with the ruff version below: formatting rules change between
+# minor versions, so everyone formats with the same one (`pip install "ruff>=0.17,<0.18"`).
 # Start small: real errors and pyflakes. Widen the selection rule by rule, fixing the
 # code in the same pull request.
+required-version = ">=0.17,<0.18"
 line-length = 120
 target-version = "py311"
 extend-exclude = ["frontend", "data"]
@@ -9,3 +12,8 @@ extend-exclude = ["frontend", "data"]
 select = ["E4", "E7", "E9", "F"]
 # short names are fine for maths on court coordinates (l = length, w = width)
 ignore = ["E741"]
+
+[format]
+# the defaults (double quotes, spaces, trailing commas kept); "auto" keeps the line endings
+# of the checkout (LF in the repository, CRLF in a Windows checkout with autocrlf)
+line-ending = "auto"

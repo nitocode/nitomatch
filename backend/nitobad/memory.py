@@ -4,6 +4,7 @@ On Windows every GPU allocation also counts against the "commit limit" (RAM + pa
 When the system drive is full the page file cannot grow, and the graphics driver reports
 "out of memory" even though the card still has free memory.
 """
+
 from __future__ import annotations
 
 import ctypes
@@ -15,7 +16,7 @@ from pathlib import Path
 
 from . import device
 
-GB = 1024 ** 3
+GB = 1024**3
 # below these, the system (not the graphics card) is the likely culprit
 LOW_COMMIT_GB = 4.0
 LOW_DISK_GB = 5.0
@@ -56,11 +57,17 @@ def commit_free_gb() -> float | None:
         return None
 
     class MemoryStatusEx(ctypes.Structure):
-        _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
-                    ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
-                    ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
-                    ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
-                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+        _fields_ = [
+            ("dwLength", ctypes.c_ulong),
+            ("dwMemoryLoad", ctypes.c_ulong),
+            ("ullTotalPhys", ctypes.c_ulonglong),
+            ("ullAvailPhys", ctypes.c_ulonglong),
+            ("ullTotalPageFile", ctypes.c_ulonglong),
+            ("ullAvailPageFile", ctypes.c_ulonglong),
+            ("ullTotalVirtual", ctypes.c_ulonglong),
+            ("ullAvailVirtual", ctypes.c_ulonglong),
+            ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+        ]
 
     status = MemoryStatusEx()
     status.dwLength = ctypes.sizeof(MemoryStatusEx)

@@ -14,6 +14,7 @@ so that tracking and the rally rules see what they expect: players who leave and
 back, and time between two points. The results go back to the frames of the video
 (`unpad`). A video that was not edited has one take, and nothing changes for it.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -26,21 +27,21 @@ from .cancel import checkpoint
 from .court import COURT_LENGTH, COURT_WIDTH
 from .detect import L_ANK, L_SHO, R_ANK, R_SHO
 
-THUMB = (160, 90)      # the picture is compared at this size (grey levels)
-BLUR = 6.0             # ... after taking out what is wider than this (px): lines and edges remain
+THUMB = (160, 90)  # the picture is compared at this size (grey levels)
+BLUR = 6.0  # ... after taking out what is wider than this (px): lines and edges remain
 # Likeness to the background image above which a frame is the main camera. Measured: another
 # camera on the same court 0.42 at most, the main camera 0.68 at least, also with somebody
 # walking right in front of it (who hides a part of the picture and leaves the rest as it is).
 ON_AIR_SIM = 0.55
-SCAN_VERSION = 2       # of what `scan` stores in its cache
-CUT_DIFF = 1.0         # mean grey-level change from the previous frame a jump cut makes, at least
-CUT_RATIO = 4.0        # ... and so many times the change of the frames around it
-CUT_IOU = 0.25         # a player whose box overlaps none of the previous frame's this much has "jumped"
+SCAN_VERSION = 2  # of what `scan` stores in its cache
+CUT_DIFF = 1.0  # mean grey-level change from the previous frame a jump cut makes, at least
+CUT_RATIO = 4.0  # ... and so many times the change of the frames around it
+CUT_IOU = 0.25  # a player whose box overlaps none of the previous frame's this much has "jumped"
 # Pause put between two takes for the analysis. Longer than the breaks the rally rules know
 # (a new serve, a new game): what was cut out may hold points that were never shown.
 PAD_S = 35.0
-MIN_AIR_S = 0.5        # a shorter stretch of the main camera between two others is not a take
-STATURE_GAP = 0.05     # partners whose standing heights differ by this share can be told apart by it
+MIN_AIR_S = 0.5  # a shorter stretch of the main camera between two others is not a take
+STATURE_GAP = 0.05  # partners whose standing heights differ by this share can be told apart by it
 STATURE_MARGIN = 0.03  # ... and are swapped back in a take where the order is the other way round by this much
 
 
@@ -102,15 +103,17 @@ def _iou(a: np.ndarray, b: np.ndarray) -> float:
 
 def _on_court(dets: list) -> list[np.ndarray]:
     """Boxes of the people standing on or around the court (detections already projected)."""
-    return [d.bbox for d in dets if -1.0 <= d.court[0] <= COURT_WIDTH + 1.0 and -1.5 <= d.court[1] <= COURT_LENGTH + 1.5]
+    return [
+        d.bbox for d in dets if -1.0 <= d.court[0] <= COURT_WIDTH + 1.0 and -1.5 <= d.court[1] <= COURT_LENGTH + 1.5
+    ]
 
 
 @dataclass
 class Takes:
-    on_air: np.ndarray                # (n,) bool: the frame shows the main camera
-    cuts: list[int]                   # first frame of every take but the first
+    on_air: np.ndarray  # (n,) bool: the frame shows the main camera
+    cuts: list[int]  # first frame of every take but the first
     fps: float
-    index: np.ndarray = field(init=False)   # (n,) frame of the video -> frame of the padded timeline
+    index: np.ndarray = field(init=False)  # (n,) frame of the video -> frame of the padded timeline
 
     def __post_init__(self) -> None:
         n = len(self.on_air)
@@ -160,8 +163,20 @@ class Takes:
         frames of the video, in place."""
         idx = self.index
         for p in analysis.players:
-            for name in ("pos", "observed", "bbox", "kpts", "foot_img", "view", "view_img", "motion", "height_px",
-                         "speed", "dist_cum", "energy"):
+            for name in (
+                "pos",
+                "observed",
+                "bbox",
+                "kpts",
+                "foot_img",
+                "view",
+                "view_img",
+                "motion",
+                "height_px",
+                "speed",
+                "dist_cum",
+                "energy",
+            ):
                 arr = getattr(p, name)
                 if arr is not None:
                     setattr(p, name, arr[idx])
@@ -261,7 +276,7 @@ def find_takes(sim: np.ndarray, diff: np.ndarray, all_dets: list[list], fps: flo
     cannot all jump a body width in a frame)."""
     n = min(len(sim), len(all_dets))
     air = np.asarray(sim[:n]) >= ON_AIR_SIM
-    for a, b in _runs(~air):                 # a frame or two that look odd (a flash): still the main camera
+    for a, b in _runs(~air):  # a frame or two that look odd (a flash): still the main camera
         if b - a <= 2 and a > 0 and b < n:
             air[a:b] = True
     short = int(MIN_AIR_S * fps)
@@ -275,7 +290,7 @@ def find_takes(sim: np.ndarray, diff: np.ndarray, all_dets: list[list], fps: flo
         for f in range(a + 1, b):
             cur = _on_court(all_dets[f])
             if diff[f] > CUT_DIFF and len(cur) >= 2 and len(prev) >= 2:
-                around = np.delete(diff[max(a + 1, f - w):min(b, f + w + 1)], min(f - a - 1, w))
+                around = np.delete(diff[max(a + 1, f - w) : min(b, f + w + 1)], min(f - a - 1, w))
                 if len(around) and diff[f] > CUT_RATIO * max(float(np.median(around)), 0.1):
                     moved = sum(1 for box in cur if max(_iou(box, o) for o in prev) < CUT_IOU)
                     if moved >= 2 and moved >= len(cur) / 2:

@@ -10,7 +10,11 @@ const router = useRouter()
 const lang = computed(() => (locale.value === 'fr' ? 'fr' : 'en'))
 const sections = computed(() => LEGAL[lang.value])
 const updated = computed(() =>
-  new Date(`${LEGAL_UPDATED}T12:00:00`).toLocaleDateString(lang.value, { day: 'numeric', month: 'long', year: 'numeric' }),
+  new Date(`${LEGAL_UPDATED}T12:00:00`).toLocaleDateString(lang.value, {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }),
 )
 const onClick = internalLinks(router)
 </script>

@@ -13,7 +13,9 @@ const repo = (path: string) => `${REPO_URL}/blob/main/${path}`
       <div class="about">
         <div class="line">
           <b>NitoMatch</b>
-          <a :href="repo('CHANGELOG.md')" target="_blank" rel="noopener" class="ver" :title="VERSION">{{ VERSION_LABEL }}</a>
+          <a :href="repo('CHANGELOG.md')" target="_blank" rel="noopener" class="ver" :title="VERSION">{{
+            VERSION_LABEL
+          }}</a>
         </div>
         <p class="small muted">{{ t('footer.tagline') }}</p>
         <p class="small muted">© {{ year }} NitoMatch · {{ t('landing.license') }} · {{ t('landing.credits') }}</p>

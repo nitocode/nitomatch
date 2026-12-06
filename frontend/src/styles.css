@@ -112,7 +112,10 @@ h3 {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s, transform 0.05s;
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    transform 0.05s;
   white-space: nowrap;
 }
 .btn:hover:not(:disabled) {
@@ -155,7 +158,10 @@ kbd {
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.06);
   color: var(--muted);
-  font: 600 11px/16px ui-monospace, Consolas, monospace;
+  font:
+    600 11px/16px ui-monospace,
+    Consolas,
+    monospace;
   text-align: center;
 }
 

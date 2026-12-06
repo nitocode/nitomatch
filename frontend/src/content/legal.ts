@@ -12,7 +12,8 @@ import type { Section } from './docs'
 
 export const LEGAL_UPDATED = '2026-11-28'
 
-const HOST = 'GitHub, Inc. (GitHub Pages) — 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, USA — +1 415 735 4488 — [github.com](https://github.com)'
+const HOST =
+  'GitHub, Inc. (GitHub Pages) — 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, USA — +1 415 735 4488 — [github.com](https://github.com)'
 
 export const LEGAL: Record<'fr' | 'en', Section[]> = {
   fr: [
@@ -21,8 +22,12 @@ export const LEGAL: Record<'fr' | 'en', Section[]> = {
       title: 'Éditeur',
       blocks: [
         { p: "Ce site présente NitoMatch, un logiciel libre d'analyse vidéo de sports de raquette." },
-        { p: "Il est édité à titre non professionnel par une personne physique. Comme le permet l'article 1-1 de la loi n° 2004-575 du 21 juin 2004 pour la confiance dans l'économie numérique (LCEN), ses nom et adresse ne sont pas publiés : ces éléments d'identification ont été communiqués à l'hébergeur." },
-        { p: `Contact : [ouvre une issue sur GitHub](${REPO_URL}/issues). Pour signaler une faille de sécurité, suis [la politique de sécurité](${REPO_URL}/blob/main/SECURITY.md).` },
+        {
+          p: "Il est édité à titre non professionnel par une personne physique. Comme le permet l'article 1-1 de la loi n° 2004-575 du 21 juin 2004 pour la confiance dans l'économie numérique (LCEN), ses nom et adresse ne sont pas publiés : ces éléments d'identification ont été communiqués à l'hébergeur.",
+        },
+        {
+          p: `Contact : [ouvre une issue sur GitHub](${REPO_URL}/issues). Pour signaler une faille de sécurité, suis [la politique de sécurité](${REPO_URL}/blob/main/SECURITY.md).`,
+        },
       ],
     },
     {
@@ -34,9 +39,15 @@ export const LEGAL: Record<'fr' | 'en', Section[]> = {
       id: 'ip',
       title: 'Propriété intellectuelle',
       blocks: [
-        { p: `Le code de NitoMatch, y compris celui de ce site, est un logiciel libre publié sous la [licence GNU AGPL-3.0](${REPO_URL}/blob/main/LICENSE) : tu peux le lire, le modifier et le redistribuer dans les conditions de cette licence.` },
-        { p: `Le nom « NitoMatch » et son logo ne sont pas couverts par cette licence : leur usage est décrit dans la [politique de marque](${REPO_URL}/blob/main/TRADEMARKS.md).` },
-        { p: `NitoMatch s'appuie sur des composants tiers, dont Ultralytics YOLO11 (AGPL-3.0) pour les postures et TrackNetV3 (MIT) pour le volant : la liste complète est dans [THIRD_PARTY_NOTICES.md](${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md). Les matchs de la démo et de la page d'accueil sont simulés dans ton navigateur : ils ne montrent aucune personne réelle.` },
+        {
+          p: `Le code de NitoMatch, y compris celui de ce site, est un logiciel libre publié sous la [licence GNU AGPL-3.0](${REPO_URL}/blob/main/LICENSE) : tu peux le lire, le modifier et le redistribuer dans les conditions de cette licence.`,
+        },
+        {
+          p: `Le nom « NitoMatch » et son logo ne sont pas couverts par cette licence : leur usage est décrit dans la [politique de marque](${REPO_URL}/blob/main/TRADEMARKS.md).`,
+        },
+        {
+          p: `NitoMatch s'appuie sur des composants tiers, dont Ultralytics YOLO11 (AGPL-3.0) pour les postures et TrackNetV3 (MIT) pour le volant : la liste complète est dans [THIRD_PARTY_NOTICES.md](${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md). Les matchs de la démo et de la page d'accueil sont simulés dans ton navigateur : ils ne montrent aucune personne réelle.`,
+        },
       ],
     },
     {
@@ -61,8 +72,12 @@ export const LEGAL: Record<'fr' | 'en', Section[]> = {
       title: 'Publisher',
       blocks: [
         { p: 'This website presents NitoMatch, free and open-source video analysis software for racket sports.' },
-        { p: 'It is published on a non-professional basis by a private individual. As allowed by article 1-1 of the French law no. 2004-575 of 21 June 2004 on confidence in the digital economy (LCEN), their name and address are not published: this identification has been given to the host.' },
-        { p: `Contact: [open an issue on GitHub](${REPO_URL}/issues). To report a security issue, follow [the security policy](${REPO_URL}/blob/main/SECURITY.md).` },
+        {
+          p: 'It is published on a non-professional basis by a private individual. As allowed by article 1-1 of the French law no. 2004-575 of 21 June 2004 on confidence in the digital economy (LCEN), their name and address are not published: this identification has been given to the host.',
+        },
+        {
+          p: `Contact: [open an issue on GitHub](${REPO_URL}/issues). To report a security issue, follow [the security policy](${REPO_URL}/blob/main/SECURITY.md).`,
+        },
       ],
     },
     {
@@ -74,9 +89,15 @@ export const LEGAL: Record<'fr' | 'en', Section[]> = {
       id: 'ip',
       title: 'Intellectual property',
       blocks: [
-        { p: `The code of NitoMatch, including this website, is free software released under the [GNU AGPL-3.0 licence](${REPO_URL}/blob/main/LICENSE): you may read, change and share it under the terms of that licence.` },
-        { p: `The name "NitoMatch" and its logo are not covered by that licence: how they may be used is described in the [trademark policy](${REPO_URL}/blob/main/TRADEMARKS.md).` },
-        { p: `NitoMatch builds on third-party components, including Ultralytics YOLO11 (AGPL-3.0) for poses and TrackNetV3 (MIT) for the shuttle: the full list is in [THIRD_PARTY_NOTICES.md](${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md). The matches in the demo and on the home page are simulated in your browser: they show no real person.` },
+        {
+          p: `The code of NitoMatch, including this website, is free software released under the [GNU AGPL-3.0 licence](${REPO_URL}/blob/main/LICENSE): you may read, change and share it under the terms of that licence.`,
+        },
+        {
+          p: `The name "NitoMatch" and its logo are not covered by that licence: how they may be used is described in the [trademark policy](${REPO_URL}/blob/main/TRADEMARKS.md).`,
+        },
+        {
+          p: `NitoMatch builds on third-party components, including Ultralytics YOLO11 (AGPL-3.0) for poses and TrackNetV3 (MIT) for the shuttle: the full list is in [THIRD_PARTY_NOTICES.md](${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md). The matches in the demo and on the home page are simulated in your browser: they show no real person.`,
+        },
       ],
     },
     {

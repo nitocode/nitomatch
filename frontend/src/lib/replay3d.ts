@@ -80,8 +80,14 @@ function placeLimb(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3, r: number)
 const CYL = new THREE.CylinderGeometry(1, 1, 1, 12)
 const SPH = new THREE.SphereGeometry(1, 16, 12)
 const LIMBS: [number, number, number, 'body' | 'dark' | 'skin'][] = [
-  [5, 7, 0.055, 'body'], [7, 9, 0.042, 'skin'], [6, 8, 0.055, 'body'], [8, 10, 0.042, 'skin'],
-  [11, 13, 0.075, 'dark'], [13, 15, 0.055, 'skin'], [12, 14, 0.075, 'dark'], [14, 16, 0.055, 'skin'],
+  [5, 7, 0.055, 'body'],
+  [7, 9, 0.042, 'skin'],
+  [6, 8, 0.055, 'body'],
+  [8, 10, 0.042, 'skin'],
+  [11, 13, 0.075, 'dark'],
+  [13, 15, 0.055, 'skin'],
+  [12, 14, 0.075, 'dark'],
+  [14, 16, 0.055, 'skin'],
 ]
 
 class PlayerRig {
@@ -139,12 +145,23 @@ class PlayerRig {
     )
     this.strings = new THREE.Mesh(
       new THREE.CircleGeometry(0.1, 24),
-      new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false }),
+      new THREE.MeshBasicMaterial({
+        color: '#ffffff',
+        transparent: true,
+        opacity: 0.18,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
     )
     this.group.add(this.shaft, this.racket, this.strings)
     this.ring = new THREE.Mesh(
       new THREE.RingGeometry(0.36, 0.45, 48),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(color), transparent: true, opacity: 0.75, depthWrite: false }),
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(color),
+        transparent: true,
+        opacity: 0.75,
+        depthWrite: false,
+      }),
     )
     this.ring.position.z = 0.008
     this.group.add(this.ring)
@@ -185,7 +202,10 @@ class PlayerRig {
     this.head.position.copy(head)
     this.head.scale.setScalar(0.105)
     placeLimb(this.neck, sho, head, 0.045)
-    for (const [i, k] of [[0, 15], [1, 16]] as const) {
+    for (const [i, k] of [
+      [0, 15],
+      [1, 16],
+    ] as const) {
       this.shoes[i].position.set(v[k].x, v[k].y, Math.max(0.04, v[k].z - 0.03))
       this.shoes[i].scale.set(0.07, 0.07, 0.045)
     }
@@ -233,10 +253,21 @@ export class ReplayWorld {
   private paths = new THREE.Group()
   private landings: { mesh: THREE.Group; t: number }[] = []
   private hits: { sprite: THREE.Sprite; t: number; pid: number }[] = []
-  private anim: { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; fov0: number; fov1: number; start: number } | null = null
+  private anim: {
+    p0: THREE.Vector3
+    t0: THREE.Vector3
+    p1: THREE.Vector3
+    t1: THREE.Vector3
+    fov0: number
+    fov1: number
+    start: number
+  } | null = null
   view: ViewKey = 'video'
 
-  constructor(canvas: HTMLCanvasElement, private labels: Labels) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    private labels: Labels,
+  ) {
     THREE.Object3D.DEFAULT_UP.set(0, 0, 1)
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
@@ -254,7 +285,10 @@ export class ReplayWorld {
     this.scene.add(this.dyn)
 
     // shuttle: cork + skirt, a halo so it stays visible from far, shadow and drop line
-    const cork = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 12), new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#555555' }))
+    const cork = new THREE.Mesh(
+      new THREE.SphereGeometry(0.03, 16, 12),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#555555' }),
+    )
     const skirt = new THREE.Mesh(
       new THREE.ConeGeometry(0.034, 0.07, 14, 1, true),
       new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
@@ -274,15 +308,24 @@ export class ReplayWorld {
       x.fillRect(0, 0, 64, 64)
       return new THREE.CanvasTexture(c)
     })()
-    this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: SHUTTLE, transparent: true, depthWrite: false }))
+    this.halo = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: haloTex, color: SHUTTLE, transparent: true, depthWrite: false }),
+    )
     this.halo.scale.set(0.32, 0.32, 1)
     this.shuttle.add(this.halo)
     this.drop = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
       new THREE.LineDashedMaterial({ color: SHUTTLE, dashSize: 0.08, gapSize: 0.06, transparent: true, opacity: 0.8 }),
     )
-    this.shadow = new THREE.Mesh(new THREE.CircleGeometry(0.06, 20), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.45, depthWrite: false }))
-    this.trail = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: SHUTTLE, transparent: true, opacity: 0.75 }), 24)
+    this.shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.06, 20),
+      new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.45, depthWrite: false }),
+    )
+    this.trail = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(1, 8, 6),
+      new THREE.MeshBasicMaterial({ color: SHUTTLE, transparent: true, opacity: 0.75 }),
+      24,
+    )
     this.trail.frustumCulled = false
     this.scene.add(this.shuttle, this.drop, this.shadow, this.trail, this.paths)
   }
@@ -311,17 +354,23 @@ export class ReplayWorld {
       px.fillRect(0, i * 32, 256, 32)
       px.fillStyle = 'rgba(60,35,15,0.35)'
       px.fillRect(0, i * 32, 256, 1)
-      px.fillRect(((i * 97) % 256), i * 32, 1, 32)
+      px.fillRect((i * 97) % 256, i * 32, 1, 32)
     }
     const tex = new THREE.CanvasTexture(planks)
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping
     tex.repeat.set(12, 12)
     tex.colorSpace = THREE.SRGBColorSpace
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }))
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(60, 60),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }),
+    )
     floor.position.set(3.05, 6.7, 0)
     floor.receiveShadow = true
     s.add(floor)
-    const mat = new THREE.Mesh(new THREE.PlaneGeometry(6.1 + 3.4, 13.4 + 3.4), new THREE.MeshStandardMaterial({ color: '#1c6d47', roughness: 0.9 }))
+    const mat = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.1 + 3.4, 13.4 + 3.4),
+      new THREE.MeshStandardMaterial({ color: '#1c6d47', roughness: 0.9 }),
+    )
     mat.position.set(3.05, 6.7, 0.003)
     mat.receiveShadow = true
     s.add(mat)
@@ -366,7 +415,10 @@ export class ReplayWorld {
     net.rotation.x = Math.PI / 2
     net.position.set(W / 2, 6.7, 1.55 - 0.38)
     s.add(net)
-    const tape = new THREE.Mesh(new THREE.BoxGeometry(W, 0.012, 0.075), new THREE.MeshStandardMaterial({ color: '#ffffff' }))
+    const tape = new THREE.Mesh(
+      new THREE.BoxGeometry(W, 0.012, 0.075),
+      new THREE.MeshStandardMaterial({ color: '#ffffff' }),
+    )
     tape.position.set(W / 2, 6.7, 1.524)
     tape.castShadow = true
     s.add(tape)
@@ -392,7 +444,12 @@ export class ReplayWorld {
         const curve = new THREE.CatmullRomCurve3(run)
         const tube = new THREE.Mesh(
           new THREE.TubeGeometry(curve, Math.max(8, run.length * 2), runSrc === SRC.fit ? 0.012 : 0.009, 6, false),
-          new THREE.MeshBasicMaterial({ color: SHUTTLE, transparent: true, opacity: runSrc === SRC.fit ? 0.85 : 0.35, depthWrite: false }),
+          new THREE.MeshBasicMaterial({
+            color: SHUTTLE,
+            transparent: true,
+            opacity: runSrc === SRC.fit ? 0.85 : 0.35,
+            depthWrite: false,
+          }),
         )
         this.paths.add(tube)
       }
@@ -421,8 +478,14 @@ export class ReplayWorld {
       const good = r.landing_in ?? r.reason === 'winner'
       const col = good ? IN : OUT
       const g = new THREE.Group()
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.3, 40), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthWrite: false }))
-      const ring2 = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.58, 48), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.6, depthWrite: false }))
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.22, 0.3, 40),
+        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, depthWrite: false }),
+      )
+      const ring2 = new THREE.Mesh(
+        new THREE.RingGeometry(0.55, 0.58, 48),
+        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.6, depthWrite: false }),
+      )
       g.add(ring, ring2)
       g.position.set(r.landing[0], r.landing[1], 0.01)
       this.dyn.add(g)
@@ -471,7 +534,12 @@ export class ReplayWorld {
     // shuttle
     const s0 = d.shuttle[i0]
     const s1 = d.shuttle[i1]
-    const pos = s0 && s1 ? new THREE.Vector3(s0[0] + (s1[0] - s0[0]) * u, s0[1] + (s1[1] - s0[1]) * u, s0[2] + (s1[2] - s0[2]) * u) : s0 ? new THREE.Vector3(...(s0 as V3)) : null
+    const pos =
+      s0 && s1
+        ? new THREE.Vector3(s0[0] + (s1[0] - s0[0]) * u, s0[1] + (s1[1] - s0[1]) * u, s0[2] + (s1[2] - s0[2]) * u)
+        : s0
+          ? new THREE.Vector3(...(s0 as V3))
+          : null
     this.shuttle.visible = !!pos
     this.shadow.visible = this.drop.visible = !!pos && this.toggles.height && pos.z > 0.05
     if (pos) {
@@ -554,8 +622,13 @@ export class ReplayWorld {
       return
     }
     this.anim = {
-      p0: this.camera.position.clone(), t0: this.controls.target.clone(), p1: p.pos, t1: p.target,
-      fov0: this.camera.fov, fov1: p.fov, start: performance.now(),
+      p0: this.camera.position.clone(),
+      t0: this.controls.target.clone(),
+      p1: p.pos,
+      t1: p.target,
+      fov0: this.camera.fov,
+      fov1: p.fov,
+      start: performance.now(),
     }
   }
 
@@ -580,7 +653,12 @@ export class ReplayWorld {
    * the view, without the bar). `keepSize` keeps the canvas as it is (a video cannot
    * change size while it is recorded) and scales the picture to it.
    */
-  compose(c: HTMLCanvasElement, lines: string[], paint?: (x: CanvasRenderingContext2D, w: number, h: number) => void, keepSize = false) {
+  compose(
+    c: HTMLCanvasElement,
+    lines: string[],
+    paint?: (x: CanvasRenderingContext2D, w: number, h: number) => void,
+    keepSize = false,
+  ) {
     const src = this.renderer.domElement
     if (!keepSize || !c.width || !c.height) {
       // even sizes: video encoders need them

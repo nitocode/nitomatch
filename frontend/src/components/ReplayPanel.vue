@@ -62,9 +62,13 @@ watch(
         <p class="small muted">{{ t('replay.help') }}</p>
       </div>
       <div class="range">
-        <label class="small">{{ t('replay.from') }}<input v-model.number="t0" type="number" min="0" step="0.5" /></label>
+        <label class="small"
+          >{{ t('replay.from') }}<input v-model.number="t0" type="number" min="0" step="0.5"
+        /></label>
         <label class="small">{{ t('replay.to') }}<input v-model.number="t1" type="number" min="0" step="0.5" /></label>
-        <button class="btn primary sm" :disabled="loading || t1 - t0 < 0.5" @click="generate">{{ t('replay.generate') }}</button>
+        <button class="btn primary sm" :disabled="loading || t1 - t0 < 0.5" @click="generate">
+          {{ t('replay.generate') }}
+        </button>
       </div>
     </div>
 

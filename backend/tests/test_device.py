@@ -1,6 +1,7 @@
 """Choice of the compute device and of the video encoder (nitobad/device.py, encoders.py).
 
 Pure logic: runs without PyTorch, a graphics card or ffmpeg."""
+
 import pytest
 
 from nitobad import encoders

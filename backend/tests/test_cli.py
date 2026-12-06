@@ -1,4 +1,5 @@
 """Command line (nitobad/cli.py): options, questions and settings. No model, no graphics card."""
+
 import io
 
 import cv2
@@ -61,8 +62,29 @@ def test_without_a_terminal_defaults_are_taken_and_a_missing_answer_names_its_op
 
 def test_everything_given_on_the_command_line_asks_nothing(video, tmp_path):
     out = tmp_path / "results"
-    a = args(video, "--mode", "singles", "--corners", CORNERS, "--names", "Ana,Ben,Extra", "--lang", "fr",
-             "--init-time", 1, "--start", 0.5, "--end", 2.5, "--final-score", "21-18", "--no-shuttle", "--out", out, "--yes")
+    a = args(
+        video,
+        "--mode",
+        "singles",
+        "--corners",
+        CORNERS,
+        "--names",
+        "Ana,Ben,Extra",
+        "--lang",
+        "fr",
+        "--init-time",
+        1,
+        "--start",
+        0.5,
+        "--end",
+        2.5,
+        "--final-score",
+        "21-18",
+        "--no-shuttle",
+        "--out",
+        out,
+        "--yes",
+    )
     quiet = cli.Console(False, read=lambda _p: pytest.fail("nothing must be asked"), write=lambda _l: None)
     found, folder, settings, corners = cli.collect(a, quiet)
     assert found == video and folder == out and (out / "court_check.jpg").is_file()

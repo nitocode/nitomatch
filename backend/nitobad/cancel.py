@@ -13,6 +13,7 @@ pipeline (events.py, then scoring.py): the token reaches it without going throug
 signature on the way. Outside such a block (command line, tools, a 3D scene rebuilt for
 the API, the tests of those functions) `checkpoint()` does nothing.
 """
+
 from __future__ import annotations
 
 import subprocess

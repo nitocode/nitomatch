@@ -12,6 +12,7 @@ intrinsic is the focal length f:
 With K, R and t we can project any 3D point (court metres, z up) to the image,
 which is what the 3D shuttle trajectory fit needs.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -21,25 +22,25 @@ import numpy as np
 
 from .court import COURT_CORNERS, COURT_WIDTH, NET_Y, Court
 
-NET_POST_H = 1.55     # m, net height at the posts (on the doubles sidelines)
+NET_POST_H = 1.55  # m, net height at the posts (on the doubles sidelines)
 NET_CENTER_H = 1.524  # m, net height at the centre of the court
 
 
 def net_height(x: np.ndarray | float) -> np.ndarray | float:
     """Height of the net tape across the court (slight sag in the middle)."""
     u = (np.asarray(x, dtype=np.float64) / COURT_WIDTH) * 2 - 1
-    return NET_CENTER_H + (NET_POST_H - NET_CENTER_H) * u ** 2
+    return NET_CENTER_H + (NET_POST_H - NET_CENTER_H) * u**2
 
 
 @dataclass
 class Camera:
-    K: np.ndarray        # (3, 3)
-    R: np.ndarray        # (3, 3) world -> camera (columns: x, y, z axes of the court)
-    t: np.ndarray        # (3,)
+    K: np.ndarray  # (3, 3)
+    R: np.ndarray  # (3, 3) world -> camera (columns: x, y, z axes of the court)
+    t: np.ndarray  # (3,)
     width: int
     height: int
-    source: str = "homography"   # homography | net | manual | default
-    corner_error: float = 0.0    # mean reprojection error of the 4 corners (px)
+    source: str = "homography"  # homography | net | manual | default
+    corner_error: float = 0.0  # mean reprojection error of the 4 corners (px)
 
     @property
     def f(self) -> float:
@@ -77,8 +78,9 @@ class Camera:
         s = (z - c[2]) / d[2]
         return c + s * d if s > 0 else None
 
-    def point_on_vertical_plane(self, uv, a, b, min_angle: float = 0.25, max_z: float = 8.0,
-                                extend: float = 0.3) -> np.ndarray | None:
+    def point_on_vertical_plane(
+        self, uv, a, b, min_angle: float = 0.25, max_z: float = 8.0, extend: float = 0.3
+    ) -> np.ndarray | None:
         """Pixel ray ∩ the vertical plane through ground points a and b (a shot from a to b
         flies in it). None when the ray is nearly in the plane (depth undefined), or the point
         is not between a and b (± extend) at a height a shuttle reaches."""
@@ -108,14 +110,21 @@ class Camera:
         """Image points of the net (posts + tape) for display / checks."""
         x = np.linspace(0, COURT_WIDTH, n)
         tape = np.stack([x, np.full(n, NET_Y), net_height(x)], axis=1)
-        posts = [np.array([[0, NET_Y, 0], [0, NET_Y, NET_POST_H]]),
-                 np.array([[COURT_WIDTH, NET_Y, 0], [COURT_WIDTH, NET_Y, NET_POST_H]])]
+        posts = [
+            np.array([[0, NET_Y, 0], [0, NET_Y, NET_POST_H]]),
+            np.array([[COURT_WIDTH, NET_Y, 0], [COURT_WIDTH, NET_Y, NET_POST_H]]),
+        ]
         return {"tape": self.project(tape).tolist(), "posts": [self.project(p).tolist() for p in posts]}
 
     def to_json(self) -> dict:
         c = self.center
-        return {"f": round(self.f, 1), "source": self.source, "corner_error": round(self.corner_error, 1),
-                "position": [round(float(v), 2) for v in c], **self.net_polyline()}
+        return {
+            "f": round(self.f, 1),
+            "source": self.source,
+            "corner_error": round(self.corner_error, 1),
+            "position": [round(float(v), 2) for v in c],
+            **self.net_polyline(),
+        }
 
     # ----------------------------------------------------------- building
     @staticmethod
@@ -134,7 +143,7 @@ class Camera:
             raise ValueError("camera pose failed")
         R = cv2.Rodrigues(rvec)[0]
         t = tvec.ravel().astype(np.float64)
-        if (-R.T @ t)[2] < 0:   # z must point up: the camera is above the floor
+        if (-R.T @ t)[2] < 0:  # z must point up: the camera is above the floor
             R = R.copy()
             R[:, 2] = -R[:, 2]
         cam = cls(K=K, R=R, t=t, width=width, height=height, source=source)
@@ -152,21 +161,22 @@ class Camera:
         if abs(h1[2] * h2[2]) > 1e-12:
             cands.append(-(a1 * a2 + b1 * b2) / (h1[2] * h2[2]))
         if abs(h2[2] ** 2 - h1[2] ** 2) > 1e-12:
-            cands.append((a1 ** 2 + b1 ** 2 - a2 ** 2 - b2 ** 2) / (h2[2] ** 2 - h1[2] ** 2))
+            cands.append((a1**2 + b1**2 - a2**2 - b2**2) / (h2[2] ** 2 - h1[2] ** 2))
         fs = [np.sqrt(c) for c in cands if c > 0]
         fs = [f for f in fs if 0.3 * width < f < 4 * width]
         return float(np.median(fs)) if fs else None
 
     @classmethod
-    def calibrate(cls, court: Court, width: int, height: int,
-                  background: np.ndarray | None = None, focal: float | None = None) -> "Camera":
+    def calibrate(
+        cls, court: Court, width: int, height: int, background: np.ndarray | None = None, focal: float | None = None
+    ) -> "Camera":
         """Best camera for this court: manual focal > net tape fit > homography > default."""
         if focal:
             return cls.from_focal(court, width, height, float(focal), "manual")
         f0 = cls.focal_from_homography(court, width, height)
         source = "homography"
         if f0 is None:
-            f0, source = 0.75 * width, "default"   # ~ 80 deg horizontal field of view
+            f0, source = 0.75 * width, "default"  # ~ 80 deg horizontal field of view
         if background is not None:
             f_net = cls._fit_net(court, width, height, background, f0)
             if f_net is not None:
@@ -176,15 +186,18 @@ class Camera:
     @classmethod
     def _fit_net(cls, court: Court, width: int, height: int, background: np.ndarray, f0: float) -> float | None:
         """Refine f with the net tape: a bright thin ridge right above the net line."""
-        gray = cv2.cvtColor(background, cv2.COLOR_BGR2GRAY).astype(np.float32) if background.ndim == 3 \
+        gray = (
+            cv2.cvtColor(background, cv2.COLOR_BGR2GRAY).astype(np.float32)
+            if background.ndim == 3
             else background.astype(np.float32)
+        )
         gray = cv2.GaussianBlur(gray, (3, 3), 0)
         # ridge = pixel brighter than the pixels a few px above and below it
         d = max(3, int(round(height / 220)))
         up = np.roll(gray, d, axis=0)
         down = np.roll(gray, -d, axis=0)
         ridge = np.minimum(gray - up, gray - down)
-        ridge = cv2.dilate(ridge, np.ones((3, 1), np.uint8))   # tolerate 1 px misalignment
+        ridge = cv2.dilate(ridge, np.ones((3, 1), np.uint8))  # tolerate 1 px misalignment
         x = np.linspace(0.12 * COURT_WIDTH, 0.88 * COURT_WIDTH, 60)
         tape = np.stack([x, np.full_like(x, NET_Y), net_height(x)], axis=1)
 
@@ -197,7 +210,7 @@ class Camera:
             vals = ridge[uv[ok, 1], uv[ok, 0]]
             # robust mean (players may hide part of the tape), minus the
             # inconsistency with the clicked corners
-            return float(np.mean(np.sort(vals)[len(vals) // 4:])) - 0.5 * cam.corner_error
+            return float(np.mean(np.sort(vals)[len(vals) // 4 :])) - 0.5 * cam.corner_error
 
         fs = f0 * np.exp(np.linspace(np.log(0.6), np.log(1.6), 121))
         sc = np.array([score(f) for f in fs])

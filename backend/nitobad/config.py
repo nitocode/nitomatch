@@ -1,4 +1,5 @@
 """Paths and tunable settings (override with NITOMATCH_* environment variables)."""
+
 from __future__ import annotations
 
 import os

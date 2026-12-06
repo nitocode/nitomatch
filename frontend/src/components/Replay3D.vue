@@ -33,7 +33,10 @@ const annot = ref<InstanceType<typeof AnnotateLayer>>()
 /** recording the sequence as a video */
 const rec = reactive({ on: false, progress: 0, failed: false })
 const REC_TYPES = ['video/mp4;codecs=avc1.42E01E', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
-const canRecord = typeof MediaRecorder !== 'undefined' && typeof HTMLCanvasElement !== 'undefined' && 'captureStream' in HTMLCanvasElement.prototype
+const canRecord =
+  typeof MediaRecorder !== 'undefined' &&
+  typeof HTMLCanvasElement !== 'undefined' &&
+  'captureStream' in HTMLCanvasElement.prototype
 let recorder: MediaRecorder | null = null
 let recCanvas: HTMLCanvasElement | null = null
 let recEnd = 0
@@ -74,7 +77,11 @@ const headline = computed(() => {
 const ticks = computed(() =>
   props.scene.hits
     .filter((h) => h.shot !== 'unknown')
-    .map((h) => ({ left: ((h.t - props.scene.t0) / Math.max(0.01, duration.value)) * 100, color: playerColor(h.pid), title: `${shotName(h.shot)} · ${playerName(h.pid)}` }))
+    .map((h) => ({
+      left: ((h.t - props.scene.t0) / Math.max(0.01, duration.value)) * 100,
+      color: playerColor(h.pid),
+      title: `${shotName(h.shot)} · ${playerName(h.pid)}`,
+    }))
     .filter((x) => x.left >= 0 && x.left <= 100),
 )
 
@@ -185,7 +192,8 @@ function onKey(e: KeyboardEvent) {
   if ((e.target as HTMLElement | null)?.tagName === 'INPUT' && (e.target as HTMLInputElement).type === 'text') return
   if (e.key === '?') help.value = !help.value
   else if (e.key === 'Escape') help.value = false
-  else if (drawing.value) return   // the picture is frozen under the drawing
+  else if (drawing.value)
+    return // the picture is frozen under the drawing
   else if (e.key === ' ') {
     e.preventDefault()
     togglePlay()
@@ -211,14 +219,18 @@ function save(blob: Blob, name: string) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }
-const fileBase = () => `nitomatch-${rally.value ? `point${rally.value.index + 1}` : fmt(props.scene.t0).replace(':', 'm').replace('.', 's')}`
+const fileBase = () =>
+  `nitomatch-${rally.value ? `point${rally.value.index + 1}` : fmt(props.scene.t0).replace(':', 'm').replace('.', 's')}`
 
 async function capture() {
   const w = world.value
   if (!w) return
-  const paint = drawing.value ? (x: CanvasRenderingContext2D, cw: number, ch: number) => annot.value?.paint(x, cw, ch) : undefined
+  const paint = drawing.value
+    ? (x: CanvasRenderingContext2D, cw: number, ch: number) => annot.value?.paint(x, cw, ch)
+    : undefined
   const blob = await w.snapshot(captionLines(), paint)
-  if (blob) save(blob, `${fileBase()}-${videoTime.value.toFixed(1).replace('.', 's')}${drawing.value ? '-schema' : ''}.png`)
+  if (blob)
+    save(blob, `${fileBase()}-${videoTime.value.toFixed(1).replace('.', 's')}${drawing.value ? '-schema' : ''}.png`)
 }
 
 // ------------------------------------------------------------- drawing on the picture
@@ -296,7 +308,8 @@ function stopRecording(keep = true) {
           <span :style="{ color: teamColor(1) }">{{ score[1] }} {{ scene.teams[1] }}</span>
         </div>
         <div v-if="lastHit" class="shot">
-          <i :style="{ background: playerColor(lastHit.pid) }" />{{ shotName(lastHit.shot) }} · {{ playerName(lastHit.pid) }}
+          <i :style="{ background: playerColor(lastHit.pid) }" />{{ shotName(lastHit.shot) }} ·
+          {{ playerName(lastHit.pid) }}
           <b v-if="lastHit.speed_kmh">{{ Math.round(lastHit.speed_kmh) }} km/h</b>
         </div>
         <div v-if="headline" class="headline">{{ headline }}</div>
@@ -326,7 +339,9 @@ function stopRecording(keep = true) {
       <div v-if="help && !compact" class="help" role="dialog" :aria-label="t('replay.controls.title')">
         <div class="help-head">
           <b>{{ t('replay.controls.title') }}</b>
-          <button :aria-label="t('replay.controls.close')" :title="t('replay.controls.close')" @click="help = false">×</button>
+          <button :aria-label="t('replay.controls.close')" :title="t('replay.controls.close')" @click="help = false">
+            ×
+          </button>
         </div>
         <dl>
           <template v-for="k in CONTROLS" :key="k">
@@ -342,15 +357,55 @@ function stopRecording(keep = true) {
     </div>
 
     <div v-if="!compact" class="bar">
-      <button class="btn sm icon" :disabled="drawing" :aria-label="playing ? t('demo.pause') : t('demo.play')" @click="togglePlay">
-        <svg v-if="playing" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor" /></svg>
-        <svg v-else viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
+      <button
+        class="btn sm icon"
+        :disabled="drawing"
+        :aria-label="playing ? t('demo.pause') : t('demo.play')"
+        @click="togglePlay"
+      >
+        <svg v-if="playing" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor" />
+        </svg>
+        <svg v-else viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path d="M8 5v14l11-7z" fill="currentColor" />
+        </svg>
       </button>
-      <button class="btn sm ghost icon" :disabled="drawing" :title="t('replay.prevFrame')" :aria-label="t('replay.prevFrame')" @click="step(-1)">‹</button>
-      <button class="btn sm ghost icon" :disabled="drawing" :title="t('replay.nextFrame')" :aria-label="t('replay.nextFrame')" @click="step(1)">›</button>
+      <button
+        class="btn sm ghost icon"
+        :disabled="drawing"
+        :title="t('replay.prevFrame')"
+        :aria-label="t('replay.prevFrame')"
+        @click="step(-1)"
+      >
+        ‹
+      </button>
+      <button
+        class="btn sm ghost icon"
+        :disabled="drawing"
+        :title="t('replay.nextFrame')"
+        :aria-label="t('replay.nextFrame')"
+        @click="step(1)"
+      >
+        ›
+      </button>
       <div class="timeline">
-        <input v-model.number="time" type="range" min="0" :max="duration" :step="1 / scene.fps" :disabled="drawing" :aria-label="t('demo.seek')" @input="playing = false" />
-        <span v-for="(k, i) in ticks" :key="i" class="tick" :style="{ left: `${k.left}%`, background: k.color }" :title="k.title" />
+        <input
+          v-model.number="time"
+          type="range"
+          min="0"
+          :max="duration"
+          :step="1 / scene.fps"
+          :disabled="drawing"
+          :aria-label="t('demo.seek')"
+          @input="playing = false"
+        />
+        <span
+          v-for="(k, i) in ticks"
+          :key="i"
+          class="tick"
+          :style="{ left: `${k.left}%`, background: k.color }"
+          :title="k.title"
+        />
       </div>
       <span class="small time">{{ fmt(videoTime) }}</span>
       <select v-model.number="speed" class="speed" :aria-label="t('replay.speed')">
@@ -359,11 +414,25 @@ function stopRecording(keep = true) {
         <option :value="0.5">×0.5</option>
         <option :value="1">×1</option>
       </select>
-      <button class="btn sm primary" :title="t('replay.captureHint')" @click="capture">📷 {{ t('replay.capture') }}</button>
-      <button class="btn sm" :class="{ active: drawing }" :disabled="rec.on" :title="t('replay.draw.openHint')" @click="setDrawing(!drawing)">
+      <button class="btn sm primary" :title="t('replay.captureHint')" @click="capture">
+        📷 {{ t('replay.capture') }}
+      </button>
+      <button
+        class="btn sm"
+        :class="{ active: drawing }"
+        :disabled="rec.on"
+        :title="t('replay.draw.openHint')"
+        @click="setDrawing(!drawing)"
+      >
         ✏️ {{ t('replay.draw.open') }}
       </button>
-      <button v-if="canRecord" class="btn sm" :class="{ active: rec.on }" :title="t('replay.record.hint')" @click="rec.on ? stopRecording() : startRecording()">
+      <button
+        v-if="canRecord"
+        class="btn sm"
+        :class="{ active: rec.on }"
+        :title="t('replay.record.hint')"
+        @click="rec.on ? stopRecording() : startRecording()"
+      >
         <template v-if="rec.on">■ {{ t('replay.record.stop') }}</template>
         <template v-else>⏺ {{ t('replay.record.start') }}</template>
       </button>
@@ -376,7 +445,13 @@ function stopRecording(keep = true) {
       </label>
     </div>
     <p v-if="!compact" class="small muted quality">
-      {{ t('replay.quality', { joints: Math.round(scene.quality.joints_pct), fit: Math.round(scene.quality.shuttle_fit_pct), est: Math.round(scene.quality.shuttle_est_pct) }) }}
+      {{
+        t('replay.quality', {
+          joints: Math.round(scene.quality.joints_pct),
+          fit: Math.round(scene.quality.shuttle_fit_pct),
+          est: Math.round(scene.quality.shuttle_est_pct),
+        })
+      }}
       {{ scene.simulated ? t('replay.qualitySim') : t('replay.qualityHow') }}
     </p>
   </div>

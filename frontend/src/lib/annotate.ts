@@ -67,7 +67,12 @@ export function drawShape(x: CanvasRenderingContext2D, s: Shape, w: number, h: n
     }
     case 'rect':
     case 'zone': {
-      const [rx, ry, rw, rh] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])]
+      const [rx, ry, rw, rh] = [
+        Math.min(a[0], b[0]),
+        Math.min(a[1], b[1]),
+        Math.abs(b[0] - a[0]),
+        Math.abs(b[1] - a[1]),
+      ]
       if (s.tool === 'zone') {
         x.save()
         x.shadowColor = 'transparent'
@@ -80,7 +85,12 @@ export function drawShape(x: CanvasRenderingContext2D, s: Shape, w: number, h: n
       break
     }
     case 'ellipse': {
-      const [cx, cy, ex, ey] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.abs(b[0] - a[0]) / 2, Math.abs(b[1] - a[1]) / 2]
+      const [cx, cy, ex, ey] = [
+        (a[0] + b[0]) / 2,
+        (a[1] + b[1]) / 2,
+        Math.abs(b[0] - a[0]) / 2,
+        Math.abs(b[1] - a[1]) / 2,
+      ]
       x.beginPath()
       x.ellipse(cx, cy, Math.max(ex, 1), Math.max(ey, 1), 0, 0, Math.PI * 2)
       x.save()
@@ -145,12 +155,18 @@ export function hitShape(x: CanvasRenderingContext2D, s: Shape, u: number, v: nu
       const tw = Math.max(...lines.map((l) => x.measureText(l).width))
       x.restore()
       const pad = size * 0.35
-      return px >= a[0] - pad && px <= a[0] + tw + pad && py >= a[1] - pad && py <= a[1] + lines.length * size * 1.25 + pad
+      return (
+        px >= a[0] - pad && px <= a[0] + tw + pad && py >= a[1] - pad && py <= a[1] + lines.length * size * 1.25 + pad
+      )
     }
     default:
       // rectangle, zone, ellipse: anywhere in the box they span
-      return px >= Math.min(a[0], b[0]) - tol && px <= Math.max(a[0], b[0]) + tol
-        && py >= Math.min(a[1], b[1]) - tol && py <= Math.max(a[1], b[1]) + tol
+      return (
+        px >= Math.min(a[0], b[0]) - tol &&
+        px <= Math.max(a[0], b[0]) + tol &&
+        py >= Math.min(a[1], b[1]) - tol &&
+        py <= Math.max(a[1], b[1]) + tol
+      )
   }
 }
 

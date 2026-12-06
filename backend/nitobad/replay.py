@@ -18,6 +18,7 @@ What is measured vs estimated (one fixed camera):
 The shuttle part needs the event analysis, so it is computed once at the end of the
 pipeline and saved in scene.npz (with the camera); the players are read from tracks.npz.
 """
+
 from __future__ import annotations
 
 import warnings
@@ -31,20 +32,36 @@ from .court import COURT_LENGTH, COURT_WIDTH, NET_Y
 from .trajectory import CONTACT_Z, MAX_V0, simulate
 
 SRC_NONE, SRC_FIT, SRC_PLANE, SRC_ROUGH, SRC_INTERP = 0, 1, 2, 3, 4
-MAX_SPAN_S = 90.0     # longest interval served at once
+MAX_SPAN_S = 90.0  # longest interval served at once
 KP_CONF = 0.3
 # COCO keypoints: left / right pairs, arms (the fastest joints), and a standing body around
 # the pelvis for a joint never seen (x to the right of a player facing +y, z up)
 PAIRS = [(1, 2), (3, 4), (5, 6), (7, 8), (9, 10), (11, 12), (13, 14), (15, 16)]
 ARMS = [7, 8, 9, 10]
-DEFAULT_REL = np.array([
-    [0, 0.08, 0.66], [-0.03, 0.06, 0.69], [0.03, 0.06, 0.69], [-0.07, 0, 0.67], [0.07, 0, 0.67],
-    [-0.19, 0, 0.5], [0.19, 0, 0.5], [-0.24, 0.05, 0.22], [0.24, 0.05, 0.22], [-0.24, 0.15, 0.02], [0.24, 0.15, 0.02],
-    [-0.11, 0, 0], [0.11, 0, 0], [-0.13, 0.08, -0.45], [0.13, 0.08, -0.45], [-0.15, 0, -0.85], [0.15, 0, -0.85],
-])
-SHOULDER_W, HIP_W = (0.30, 0.46), (0.20, 0.34)   # plausible true widths (m)
-ANKLE_Z = 0.08        # height of the ankle of a foot on the floor
-FLOOR_SLOPE = 0.25    # the camera must look down at least this steeply (tan) to place a foot from the floor
+DEFAULT_REL = np.array(
+    [
+        [0, 0.08, 0.66],
+        [-0.03, 0.06, 0.69],
+        [0.03, 0.06, 0.69],
+        [-0.07, 0, 0.67],
+        [0.07, 0, 0.67],
+        [-0.19, 0, 0.5],
+        [0.19, 0, 0.5],
+        [-0.24, 0.05, 0.22],
+        [0.24, 0.05, 0.22],
+        [-0.24, 0.15, 0.02],
+        [0.24, 0.15, 0.02],
+        [-0.11, 0, 0],
+        [0.11, 0, 0],
+        [-0.13, 0.08, -0.45],
+        [0.13, 0.08, -0.45],
+        [-0.15, 0, -0.85],
+        [0.15, 0, -0.85],
+    ]
+)
+SHOULDER_W, HIP_W = (0.30, 0.46), (0.20, 0.34)  # plausible true widths (m)
+ANKLE_Z = 0.08  # height of the ankle of a foot on the floor
+FLOOR_SLOPE = 0.25  # the camera must look down at least this steeply (tan) to place a foot from the floor
 
 
 # ------------------------------------------------------------------ shuttle in 3D
@@ -55,7 +72,7 @@ def bridge(p0, p1, n: int, fps: float) -> np.ndarray | None:
         return None
     p0, p1 = np.asarray(p0, dtype=np.float64), np.asarray(p1, dtype=np.float64)
     T = n / fps
-    v = (p1 - p0) / T + np.array([0.0, 0.0, 0.5 * 9.81 * T])      # the answer without air
+    v = (p1 - p0) / T + np.array([0.0, 0.0, 0.5 * 9.81 * T])  # the answer without air
     eps = 0.05
     for _ in range(30):
         tries = np.stack([v, v + [eps, 0, 0], v + [0, eps, 0], v + [0, 0, eps]])
@@ -68,7 +85,7 @@ def bridge(p0, p1, n: int, fps: float) -> np.ndarray | None:
         except np.linalg.LinAlgError:
             return None
         size = float(np.linalg.norm(step))
-        v = v - step * min(1.0, 25.0 / max(size, 1e-9))     # drag flattens the response: small steps
+        v = v - step * min(1.0, 25.0 / max(size, 1e-9))  # drag flattens the response: small steps
         if not np.isfinite(v).all() or np.linalg.norm(v) > 1.5 * MAX_V0:
             return None
     else:
@@ -114,23 +131,33 @@ def shuttle_3d(analysis, ev, rallies, cam: Camera) -> tuple[np.ndarray, np.ndarr
             # it is known, so the path has no break) to where the shuttle is next touched
             start = pos[h.frame].astype(np.float64) if src[h.frame] != SRC_NONE else _contact(players, h, n)
             if last:
-                end = None if r.landing_court is None or r.landing_frame <= h.frame \
+                end = (
+                    None
+                    if r.landing_court is None or r.landing_frame <= h.frame
                     else np.array([r.landing_court[0], r.landing_court[1], 0.0])
+                )
             else:
                 nxt = hits[i + 1]
-                end = fitted[f1].astype(np.float64) if fitted is not None and np.isfinite(fitted[f1]).all() \
+                end = (
+                    fitted[f1].astype(np.float64)
+                    if fitted is not None and np.isfinite(fitted[f1]).all()
                     else _contact(players, nxt, n)
+                )
             if end is None or not np.isfinite(start).all() or not np.isfinite(end).all():
                 # the end of the rally was not seen: the rough flight while it stays around the court
                 fl = ev.flights.get(h.frame)
                 for f in frames:
                     q = fl.at(f) if fl is not None and fl.path is not None else None
-                    if q is not None and -0.05 <= q[2] <= 8.0 and -1.5 <= q[0] <= COURT_WIDTH + 1.5 \
-                            and -2.0 <= q[1] <= COURT_LENGTH + 2.0:
+                    if (
+                        q is not None
+                        and -0.05 <= q[2] <= 8.0
+                        and -1.5 <= q[0] <= COURT_WIDTH + 1.5
+                        and -2.0 <= q[1] <= COURT_LENGTH + 2.0
+                    ):
                         pos[f], src[f] = q, SRC_ROUGH
                 continue
             path = bridge(start, end, f1 - h.frame, fps)
-            if path is None:      # no free flight fits the timing: straight to the next contact
+            if path is None:  # no free flight fits the timing: straight to the next contact
                 u = np.linspace(0.0, 1.0, len(frames))[:, None]
                 path, code = start * (1 - u) + end * u, SRC_INTERP
             else:
@@ -155,8 +182,9 @@ def _interp_gaps(pos: np.ndarray, src: np.ndarray, f0: int, f1: int, max_gap: in
 
 def save_scene(path: Path, analysis, ev, rallies, cam: Camera) -> None:
     pos, src = shuttle_3d(analysis, ev, rallies, cam)
-    np.savez_compressed(path, K=cam.K, R=cam.R, t=cam.t, width=cam.width, height=cam.height,
-                        shuttle=pos, shuttle_src=src)
+    np.savez_compressed(
+        path, K=cam.K, R=cam.R, t=cam.t, width=cam.width, height=cam.height, shuttle=pos, shuttle_src=src
+    )
 
 
 def load_camera(scene) -> Camera:
@@ -174,12 +202,12 @@ def lift_keypoints(cam: Camera, kpts: np.ndarray, pos: np.ndarray, clamp: bool =
     Rt = cam.R.T
     m = len(kpts)
     out = np.full((m, 17, 3), np.nan)
-    g = np.concatenate([pos, np.zeros((m, 1))], axis=1)               # (m, 3)
+    g = np.concatenate([pos, np.zeros((m, 1))], axis=1)  # (m, 3)
     h = g - c
     h[:, 2] = 0
-    h /= np.maximum(np.linalg.norm(h, axis=1, keepdims=True), 1e-6)   # plane normal, horizontal
+    h /= np.maximum(np.linalg.norm(h, axis=1, keepdims=True), 1e-6)  # plane normal, horizontal
     uv1 = np.concatenate([kpts[..., :2], np.ones((m, 17, 1))], axis=2)
-    d = uv1 @ Kinv.T @ Rt.T                                            # (m, 17, 3) ray directions
+    d = uv1 @ Kinv.T @ Rt.T  # (m, 17, 3) ray directions
     den = np.einsum("mkj,mj->mk", d, h)
     num = np.einsum("mj,mj->m", g - c, h)[:, None]
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -202,7 +230,7 @@ def _window(v: np.ndarray, win: int, fn) -> np.ndarray:
     pad = np.pad(v, [(half, half)] + [(0, 0)] * (v.ndim - 1), constant_values=np.nan)
     w = np.lib.stride_tricks.sliding_window_view(pad, win, axis=0)
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)      # windows without any value
+        warnings.simplefilter("ignore", RuntimeWarning)  # windows without any value
         return fn(w, axis=-1)
 
 
@@ -239,8 +267,12 @@ def body_3d(cam: Camera, kpts: np.ndarray, pos: np.ndarray, side: int, fps: floa
     # limbs exchanged left / right for a few frames: closer to the usual pose once swapped back
     ref = _window(rel, _odd(0.5 * fps), np.nanmedian)
     for left, right in PAIRS:
-        keep = np.linalg.norm(rel[:, left] - ref[:, left], axis=1) + np.linalg.norm(rel[:, right] - ref[:, right], axis=1)
-        swap = np.linalg.norm(rel[:, left] - ref[:, right], axis=1) + np.linalg.norm(rel[:, right] - ref[:, left], axis=1)
+        keep = np.linalg.norm(rel[:, left] - ref[:, left], axis=1) + np.linalg.norm(
+            rel[:, right] - ref[:, right], axis=1
+        )
+        swap = np.linalg.norm(rel[:, left] - ref[:, right], axis=1) + np.linalg.norm(
+            rel[:, right] - ref[:, left], axis=1
+        )
         flip = np.isfinite(keep) & np.isfinite(swap) & (swap < 0.6 * keep) & (keep - swap > 0.15)
         rel[flip, left], rel[flip, right] = rel[flip, right], rel[flip, left].copy()
     # keypoints that jump away for a frame or two (another player's limb, the racket);
@@ -267,11 +299,11 @@ def body_3d(cam: Camera, kpts: np.ndarray, pos: np.ndarray, side: int, fps: floa
         w = np.linalg.norm(flat[:, right] - flat[:, left], axis=1)
         true = float(np.clip(np.nanpercentile(w, 90), lo, hi)) if np.isfinite(w).sum() >= 5 else (lo + hi) / 2
         with np.errstate(invalid="ignore"):
-            hidden = 0.5 * np.sqrt(np.clip(true ** 2 - w ** 2, 0.0, None))     # half of what is seen edge-on
+            hidden = 0.5 * np.sqrt(np.clip(true**2 - w**2, 0.0, None))  # half of what is seen edge-on
         hidden = np.where(np.abs(lean) >= 0.25, np.sign(lean) * hidden, 0.0)
         hidden = np.nan_to_num(_window(hidden, smooth_w, np.nanmean))
         delta[:, right], delta[:, left] = hidden, -hidden
-    delta[:, [7, 9]] = delta[:, [5]]          # each arm hangs from its shoulder
+    delta[:, [7, 9]] = delta[:, [5]]  # each arm hangs from its shoulder
     delta[:, [8, 10]] = delta[:, [6]]
     for hip, knee, ankle in ((11, 13, 15), (12, 14, 16)):
         d_ank = delta[:, hip].copy()
@@ -295,7 +327,7 @@ def body_3d(cam: Camera, kpts: np.ndarray, pos: np.ndarray, side: int, fps: floa
     body, arms = _odd(0.23 * fps), _odd(0.13 * fps)
     rel = _smooth(rel, body)
     rel[:, ARMS] = _smooth(_fill(flat - root[:, None])[:, ARMS], arms) if not never[ARMS].any() else rel[:, ARMS]
-    off = _smooth(_fill(root[:, :2] - pos), _odd(0.25 * fps))      # the pelvis follows the (steady) feet
+    off = _smooth(_fill(root[:, :2] - pos), _odd(0.25 * fps))  # the pelvis follows the (steady) feet
     height = _smooth(_fill(root[:, 2:3]), _odd(0.2 * fps))
     root = np.concatenate([pos + off, height], axis=1)
     joints = root[:, None] + rel
@@ -320,7 +352,7 @@ def build(job_dir: Path, stats: dict, t0: float, t1: float) -> dict:
     n = int(stats["n_frames"])
     t0 = max(0.0, t0)
     t1 = min(n / fps, max(t1, t0 + 0.5), t0 + MAX_SPAN_S)
-    step = max(1, int(round(fps / 30)))          # 60 fps videos are sent at 30 fps
+    step = max(1, int(round(fps / 30)))  # 60 fps videos are sent at 30 fps
     frames = np.arange(int(t0 * fps), min(n, int(t1 * fps) + 1), step)
     out_fps = fps / step
     # the bodies are rebuilt at the video's own rate, with a margin for the filters
@@ -335,12 +367,17 @@ def build(job_dir: Path, stats: dict, t0: float, t1: float) -> dict:
         joints, seen = body_3d(cam, tracks["kpts"][pid][lo:hi].astype(np.float64), pos, p["side"], fps)
         joints, seen, pos = joints[frames - lo], seen[frames - lo], pos[frames - lo]
         observed += int(seen.sum())
-        players.append({
-            "pid": pid, "name": p["name"], "side": p["side"], "color": p["color"],
-            "pos": [_r(v, 2) for v in pos],
-            # 17 x 3 values per frame; null when the player was never seen in this moment
-            "joints": [_flat(j) if np.isfinite(j).all() else None for j in joints],
-        })
+        players.append(
+            {
+                "pid": pid,
+                "name": p["name"],
+                "side": p["side"],
+                "color": p["color"],
+                "pos": [_r(v, 2) for v in pos],
+                # 17 x 3 values per frame; null when the player was never seen in this moment
+                "joints": [_flat(j) if np.isfinite(j).all() else None for j in joints],
+            }
+        )
     sh = scene["shuttle"][frames]
     src = scene["shuttle_src"][frames]
 
@@ -352,8 +389,24 @@ def build(job_dir: Path, stats: dict, t0: float, t1: float) -> dict:
         prev_score = r["score_after"]
         if r["end_t"] < t0 - 3 or r["start_t"] > t1 + 3:
             continue
-        rallies.append({k: r.get(k) for k in ("index", "key", "start_t", "end_t", "winner_side", "reason", "landing",
-                                              "landing_in", "landing_t", "score_after")} | {"score_before": before})
+        rallies.append(
+            {
+                k: r.get(k)
+                for k in (
+                    "index",
+                    "key",
+                    "start_t",
+                    "end_t",
+                    "winner_side",
+                    "reason",
+                    "landing",
+                    "landing_in",
+                    "landing_t",
+                    "score_after",
+                )
+            }
+            | {"score_before": before}
+        )
         for h in r["hits"]:
             if t0 - 1 <= h["t"] <= t1 + 1:
                 hits.append({k: h.get(k) for k in ("t", "pid", "side", "shot", "speed_kmh", "inferred", "contact_z")})
@@ -372,8 +425,13 @@ def build(job_dir: Path, stats: dict, t0: float, t1: float) -> dict:
         "n": int(len(frames)),
         "mode": stats.get("mode", "doubles"),
         "teams": stats.get("team_names") or [t["name"] for t in stats.get("teams", [])],
-        "court": {"width": COURT_WIDTH, "length": COURT_LENGTH, "net_y": NET_Y,
-                  "net_post_h": NET_POST_H, "net_center_h": NET_CENTER_H},
+        "court": {
+            "width": COURT_WIDTH,
+            "length": COURT_LENGTH,
+            "net_y": NET_Y,
+            "net_post_h": NET_POST_H,
+            "net_center_h": NET_CENTER_H,
+        },
         "camera": {
             "position": _r(centre, 2),
             "target": _r(centre + fwd * 10, 2),

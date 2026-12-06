@@ -11,6 +11,7 @@ Pipeline:
      ensemble of the 8 overlapping heatmaps of each frame,
   3. InpaintNet fills the frames where the shuttle was missed in mid-flight.
 """
+
 from __future__ import annotations
 
 import subprocess
@@ -154,8 +155,23 @@ def _low_res_frames(video: Path, step: int = 1):
     vf = f"scale={NET_W}:{NET_H}:flags=bicubic"
     if step > 1:
         vf = f"select='not(mod(n\\,{step}))',{vf}"
-    cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-i", str(video), "-vf", vf,
-           "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+    cmd = [
+        ffmpeg_bin(),
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        str(video),
+        "-vf",
+        vf,
+        "-fps_mode",
+        "passthrough",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-",
+    ]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE)
     size = NET_W * NET_H * 3
     try:
@@ -330,8 +346,10 @@ class ShuttleTracker:
         xy = self._inpaint(xy, vis, W, H, max_gap=max(3, int(0.6 * meta["fps"])))
         vis_out = ((xy[:, 0] > 0) | (xy[:, 1] > 0)).astype(np.float32)
         progress(1.0)
-        print(f"[nitobad] shuttle: {n} frames in {time.time() - t0:.1f}s, "
-              f"visible {vis.mean() * 100:.1f}% -> {vis_out.mean() * 100:.1f}% after inpainting")
+        print(
+            f"[nitobad] shuttle: {n} frames in {time.time() - t0:.1f}s, "
+            f"visible {vis.mean() * 100:.1f}% -> {vis_out.mean() * 100:.1f}% after inpainting"
+        )
         return np.concatenate([xy, vis_out[:, None]], axis=1)
 
     def _inpaint(self, xy: np.ndarray, vis: np.ndarray, W: int, H: int, max_gap: int) -> np.ndarray:
@@ -350,18 +368,18 @@ class ShuttleTracker:
         out = np.zeros((m, 2), np.float32)
         wsum = np.zeros(m, np.float32)
         for b0 in range(0, len(starts), 256):
-            ss = starts[b0:b0 + 256]
-            c = torch.from_numpy(np.stack([coor_p[s:s + L] for s in ss])).to(self.device)
-            mk = torch.from_numpy(np.stack([mask_p[s:s + L] for s in ss])[..., None]).to(self.device)
+            ss = starts[b0 : b0 + 256]
+            c = torch.from_numpy(np.stack([coor_p[s : s + L] for s in ss])).to(self.device)
+            mk = torch.from_numpy(np.stack([mask_p[s : s + L] for s in ss])[..., None]).to(self.device)
             with self.lock, torch.no_grad():
                 pred = self.inpaintnet(c, mk)
                 pred = (pred * mk + c * (1 - mk)).cpu().numpy()
             for j, s in enumerate(ss):
-                out[s:s + L] += pred[j] * weight[:, None]
-                wsum[s:s + L] += weight
+                out[s : s + L] += pred[j] * weight[:, None]
+                wsum[s : s + L] += weight
         out = out / np.maximum(wsum, 1e-6)[:, None]
         out = out[:n]
-        th = (1.0 / np.sqrt(NET_H ** 2 + NET_W ** 2)) * 50
+        th = (1.0 / np.sqrt(NET_H**2 + NET_W**2)) * 50
         out[(out[:, 0] < th) & (out[:, 1] < th)] = 0
         res = xy.copy()
         sel = mask[:n] > 0

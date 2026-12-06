@@ -23,12 +23,54 @@ export function courtLines(): [Point, Point][] {
   const ssB = NET_Y + SHORT_SERVICE
   const cx = w / 2
   return [
-    [[0, 0], [w, 0]], [[0, l], [w, l]],
-    [[0, 0], [0, l]], [[w, 0], [w, l]],
-    [[si, 0], [si, l]], [[w - si, 0], [w - si, l]],
-    [[0, LONG_SERVICE_DOUBLES], [w, LONG_SERVICE_DOUBLES]], [[0, l - LONG_SERVICE_DOUBLES], [w, l - LONG_SERVICE_DOUBLES]],
-    [[0, ssA], [w, ssA]], [[0, ssB], [w, ssB]],
-    [[cx, 0], [cx, ssA]], [[cx, ssB], [cx, l]],
+    [
+      [0, 0],
+      [w, 0],
+    ],
+    [
+      [0, l],
+      [w, l],
+    ],
+    [
+      [0, 0],
+      [0, l],
+    ],
+    [
+      [w, 0],
+      [w, l],
+    ],
+    [
+      [si, 0],
+      [si, l],
+    ],
+    [
+      [w - si, 0],
+      [w - si, l],
+    ],
+    [
+      [0, LONG_SERVICE_DOUBLES],
+      [w, LONG_SERVICE_DOUBLES],
+    ],
+    [
+      [0, l - LONG_SERVICE_DOUBLES],
+      [w, l - LONG_SERVICE_DOUBLES],
+    ],
+    [
+      [0, ssA],
+      [w, ssA],
+    ],
+    [
+      [0, ssB],
+      [w, ssB],
+    ],
+    [
+      [cx, 0],
+      [cx, ssA],
+    ],
+    [
+      [cx, ssB],
+      [cx, l],
+    ],
   ]
 }
 

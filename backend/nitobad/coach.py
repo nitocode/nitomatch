@@ -28,6 +28,7 @@ what to play against them) and a level per player (beginner / intermediate /
 advanced), estimated from the measures, which picks the advice that fits. The
 advice of the other levels is kept in the report, so the app can switch.
 """
+
 from __future__ import annotations
 
 import re
@@ -49,13 +50,13 @@ from .tactics import LEVELS, Tactics
 
 LANGS = ("fr", "en")
 L_WRI, R_WRI = 9, 10
-LIFTS = {"lift", "clear"}               # lifted in the rally (serves are judged apart)
+LIFTS = {"lift", "clear"}  # lifted in the rally (serves are judged apart)
 DEFENCE_TRIGGER = LIFTS | {"serve_long"}
 ATTACKS = {"smash", "drop", "net_kill"}
 NET_PLAY = {"net_shot", "push", "block"}
 SPEED_SHOTS = {"smash", "drive", "net_kill", "clear"}
 CONF_FACTOR = {"high": 1.0, "medium": 0.8, "low": 0.4}
-FRONT_NET_M = 2.2                       # closer than this to the net: at the net, whatever the formation
+FRONT_NET_M = 2.2  # closer than this to the net: at the net, whatever the formation
 
 
 def load_knowledge() -> dict:
@@ -68,6 +69,7 @@ def load_knowledge() -> dict:
 @dataclass
 class Num:
     """A number formatted per language: 0,45 m / 0.45 m, 45 % / 45%."""
+
     v: float
     unit: str = "m"
     nd: int = 2
@@ -76,7 +78,7 @@ class Num:
         if self.unit == "%":
             return f"{round(self.v * 100)} %" if lang == "fr" else f"{round(self.v * 100)}%"
         if self.unit == "cm":
-            if self.v < 0.05:   # within the measurement error
+            if self.v < 0.05:  # within the measurement error
                 return "moins de 5 cm" if lang == "fr" else "less than 5 cm"
             return f"{round(self.v * 100)} cm"
         s = f"{self.v:.{self.nd}f}"
@@ -108,8 +110,9 @@ def _elide(s: str) -> str:
 @dataclass
 class Item:
     """One piece of feedback for a player (pid) or a pair (side)."""
+
     id: str
-    kind: str                          # tip | good
+    kind: str  # tip | good
     side: int
     pid: int = -1
     title: dict = field(default_factory=dict)
@@ -118,17 +121,24 @@ class Item:
     confidence: str = "medium"
     score: float = 0.0
     value: float | None = None
-    evidence: list[float] = field(default_factory=list)   # moments (s)
-    rule: str = ""                     # key in the knowledge base (the id may be more specific)
-    variant: str | None = None         # which of the rule's cases (close / deep, front / rear...)
-    params: dict = field(default_factory=dict)            # what filled the text, for the advice and the game plan
+    evidence: list[float] = field(default_factory=list)  # moments (s)
+    rule: str = ""  # key in the knowledge base (the id may be more specific)
+    variant: str | None = None  # which of the rule's cases (close / deep, front / rear...)
+    params: dict = field(default_factory=dict)  # what filled the text, for the advice and the game plan
     advice_levels: dict | None = None  # the advice per level, when it differs
 
     def to_json(self) -> dict:
         return {
-            "id": self.id, "kind": self.kind, "side": self.side, "pid": self.pid,
-            "title": self.title, "text": self.text, "advice": self.advice, "advice_levels": self.advice_levels,
-            "confidence": self.confidence, "score": round(self.score, 2),
+            "id": self.id,
+            "kind": self.kind,
+            "side": self.side,
+            "pid": self.pid,
+            "title": self.title,
+            "text": self.text,
+            "advice": self.advice,
+            "advice_levels": self.advice_levels,
+            "confidence": self.confidence,
+            "score": round(self.score, 2),
             "value": None if self.value is None else round(float(self.value), 3),
             "evidence": [round(float(t), 2) for t in sorted(set(self.evidence))[:8]],
         }
@@ -142,8 +152,9 @@ def _nanmed(v) -> float:
 
 # ------------------------------------------------------------------ coach
 class Coach(Tactics):
-    def __init__(self, analysis: Analysis, rallies: list[Rally] | None, camera: Camera | None = None,
-                 kb: dict | None = None):
+    def __init__(
+        self, analysis: Analysis, rallies: list[Rally] | None, camera: Camera | None = None, kb: dict | None = None
+    ):
         self.a = analysis
         self.rallies = [r for r in (rallies or [])]
         self.kb = kb or load_knowledge()
@@ -156,7 +167,7 @@ class Coach(Tactics):
         # playing time: inside rallies (the whole video when the shuttle is not tracked)
         self.in_rally = np.zeros(self.n, bool) if rallies is not None else np.ones(self.n, bool)
         for r in self.rallies:
-            self.in_rally[r.start:min(self.n, r.end + 1)] = True
+            self.in_rally[r.start : min(self.n, r.end + 1)] = True
         self._posture()
 
     # ----------------------------------------------------------- helpers
@@ -211,7 +222,7 @@ class Coach(Tactics):
 
     @staticmethod
     def _win(arr: np.ndarray, f0: int, f1: int) -> np.ndarray:
-        return arr[max(0, f0):max(0, f1)]
+        return arr[max(0, f0) : max(0, f1)]
 
     # ----------------------------------------------------------- posture
     def _posture(self) -> None:
@@ -261,9 +272,11 @@ class Coach(Tactics):
     def _ready(self, pid: int, f: int) -> tuple[float, float, float]:
         """(hip lowering, ankle distance, racket up) just before frame f."""
         w0, w1 = f - max(2, int(0.15 * self.fps)), f + 1
-        return (_nanmed(self._win(self.flex[pid], w0, w1)),
-                _nanmed(self._win(self.stance[pid], w0, w1)),
-                _nanmed(self._win(self.racket[pid], w0, w1)))
+        return (
+            _nanmed(self._win(self.flex[pid], w0, w1)),
+            _nanmed(self._win(self.stance[pid], w0, w1)),
+            _nanmed(self._win(self.racket[pid], w0, w1)),
+        )
 
     def _split(self, pid: int, f: int) -> float:
         """Highest rise of the feet in the split-step window before frame f."""
@@ -279,7 +292,7 @@ class Coach(Tactics):
         f_end = min(f_end, self.n - 1)
         if f_end <= f + 1:
             return None
-        d = np.linalg.norm(p.pos[f + 1:f_end + 1] - p.pos[f], axis=1)
+        d = np.linalg.norm(p.pos[f + 1 : f_end + 1] - p.pos[f], axis=1)
         idx = np.nonzero(d >= self.th["first_step_m"])[0]
         return None if not len(idx) else float(idx[0] + 1) / self.fps
 
@@ -299,17 +312,29 @@ class Coach(Tactics):
         C = self.kb["points"]["causes"]
         if prev is not None and not prev.inferred:
             if prev.shot in ("smash", "net_kill") or prev.speed_kmh >= th["pressure_kmh"]:
-                out.append(self._cause("pressure_attack", C, -1, prev.pid, prev.frame,
-                                       shot=self.shot(prev.label), speed=self.speed_suffix(prev.speed_kmh),
-                                       player=self.name(prev.pid)))
+                out.append(
+                    self._cause(
+                        "pressure_attack",
+                        C,
+                        -1,
+                        prev.pid,
+                        prev.frame,
+                        shot=self.shot(prev.label),
+                        speed=self.speed_suffix(prev.speed_kmh),
+                        player=self.name(prev.pid),
+                    )
+                )
             gap = (h.frame - prev.frame) / self.fps
             if gap < th["pressure_gap_s"] and not h.inferred:
                 out.append(self._cause("pressure_rushed", C, -1, h.pid, h.frame, time=Num(gap, "s", 2)))
         if not h.inferred:
             v = float(self.players[h.pid].motion[h.frame])
             if v >= th["pressure_speed_ms"]:
-                out.append(self._cause("pressure_stretched", C, -1, h.pid, h.frame,
-                                       player=self.name(h.pid), speed=Num(v, "m/s", 1)))
+                out.append(
+                    self._cause(
+                        "pressure_stretched", C, -1, h.pid, h.frame, player=self.name(h.pid), speed=Num(v, "m/s", 1)
+                    )
+                )
         return out
 
     def _cause(self, cid: str, C: dict, against: int, pid: int, f: int, **params) -> dict:
@@ -328,15 +353,47 @@ class Coach(Tactics):
         setup = hits[k_atk - 1] if k_atk > 0 else None
         if setup is not None and setup.side == L and not setup.inferred:
             if setup.shot in LIFTS and 0 <= setup.target_depth < th["lift_short_m"] and atk.shot in ATTACKS:
-                out.append(self._cause("short_lift", C, L, setup.pid, setup.frame,
-                                       player=self.name(setup.pid), dist=Num(setup.target_depth, "m", 1)))
-            if (setup.shot in NET_PLAY or setup.shot == "serve_short") and setup.net_clear_m is not None \
-                    and setup.net_clear_m > th["net_high_m"] and atk.shot in ATTACKS | {"push", "drive"}:
-                out.append(self._cause("high_net", C, L, setup.pid, setup.frame, shot=self.shot(setup.label),
-                                       player=self.name(setup.pid), dist=Num(setup.net_clear_m, "cm")))
+                out.append(
+                    self._cause(
+                        "short_lift",
+                        C,
+                        L,
+                        setup.pid,
+                        setup.frame,
+                        player=self.name(setup.pid),
+                        dist=Num(setup.target_depth, "m", 1),
+                    )
+                )
+            if (
+                (setup.shot in NET_PLAY or setup.shot == "serve_short")
+                and setup.net_clear_m is not None
+                and setup.net_clear_m > th["net_high_m"]
+                and atk.shot in ATTACKS | {"push", "drive"}
+            ):
+                out.append(
+                    self._cause(
+                        "high_net",
+                        C,
+                        L,
+                        setup.pid,
+                        setup.frame,
+                        shot=self.shot(setup.label),
+                        player=self.name(setup.pid),
+                        dist=Num(setup.net_clear_m, "cm"),
+                    )
+                )
         if self.doubles and atk.shot == "smash" and self.formation(L, atk.frame) == 1:
-            out.append(self._cause("wrong_formation", C, L, -1, atk.frame, team=self.a.team_names[L],
-                                   formation=self.word("formation", "front_back")))
+            out.append(
+                self._cause(
+                    "wrong_formation",
+                    C,
+                    L,
+                    -1,
+                    atk.frame,
+                    team=self.a.team_names[L],
+                    formation=self.word("formation", "front_back"),
+                )
+            )
         return out
 
     def explain(self, r: Rally) -> dict | None:
@@ -354,7 +411,7 @@ class Coach(Tactics):
         reason = r.reason
         conf = "high" if r.confident and not last.inferred else "medium"
         if reason == "manual" and r.auto_winner == W and r.auto_reason in ("winner", "out", "net"):
-            reason = r.auto_reason   # the correction confirms the detection: keep its explanation
+            reason = r.auto_reason  # the correction confirms the detection: keep its explanation
         params = dict(player=self.name(last.pid), shot=self.shot(last.label), team=team[W], speed="", error="")
         if reason in ("out", "net"):
             params["error"] = self.word(reason)
@@ -373,32 +430,74 @@ class Coach(Tactics):
                 d = dists[near]
                 between = self._between(defenders, land, lf) if d >= th["open_court_m"] else None
                 if between is not None:
-                    causes.append(self._cause("between", C, L, -1, last.frame, a=self.name(between[0]),
-                                              b=self.name(between[1]), dist=Num(between[2], "m", 1)))
+                    causes.append(
+                        self._cause(
+                            "between",
+                            C,
+                            L,
+                            -1,
+                            last.frame,
+                            a=self.name(between[0]),
+                            b=self.name(between[1]),
+                            dist=Num(between[2], "m", 1),
+                        )
+                    )
                 elif d >= th["open_court_m"]:
-                    causes.append(self._cause("open_court", C, L, near, last.frame, dist=Num(d, "m", 1),
-                                              player=self.name(near)))
+                    causes.append(
+                        self._cause("open_court", C, L, near, last.frame, dist=Num(d, "m", 1), player=self.name(near))
+                    )
                 else:
-                    causes.append(self._cause("defender_beaten", C, -1, near, last.frame, dist=Num(d, "m", 1),
-                                              player=self.name(near), speed=self.speed_suffix(last.speed_kmh)
-                                              if last.speed_kmh >= th["pressure_kmh"] else ""))
+                    causes.append(
+                        self._cause(
+                            "defender_beaten",
+                            C,
+                            -1,
+                            near,
+                            last.frame,
+                            dist=Num(d, "m", 1),
+                            player=self.name(near),
+                            speed=self.speed_suffix(last.speed_kmh) if last.speed_kmh >= th["pressure_kmh"] else "",
+                        )
+                    )
                 # front court left open against a drop / net shot
-                if self.doubles and abs(land[1] - NET_Y) < 2.5 and \
-                        min(self.depth(pid, last.frame) for pid in defenders) > 3.0:
+                if (
+                    self.doubles
+                    and abs(land[1] - NET_Y) < 2.5
+                    and min(self.depth(pid, last.frame) for pid in defenders) > 3.0
+                ):
                     causes.append(self._cause("empty_front", C, L, -1, last.frame, team=team[L], dist=Num(3.0, "m", 0)))
                 if (lf - last.frame) / self.fps >= 0.6 and not last.inferred:
                     fs = self.first_step(near, last.frame, lf)
                     if fs is not None and fs > th["first_step_late_s"]:
-                        causes.append(self._cause("late_start", C, L, near, last.frame, player=self.name(near),
-                                                  time=Num(fs, "s", 2)))
+                        causes.append(
+                            self._cause(
+                                "late_start", C, L, near, last.frame, player=self.name(near), time=Num(fs, "s", 2)
+                            )
+                        )
                 flex = self._ready(near, last.frame)[0] if not last.inferred else np.nan
                 if np.isfinite(flex) and flex < th["flex_low"]:
-                    causes.append(self._cause("upright", C, L, near, last.frame, player=self.name(near),
-                                              pct=Num(max(flex, 0.0), "%")))
-                if self.doubles and last.shot == "smash" and not last.inferred \
-                        and self.depth(near, last.frame) < th["defence_close_m"]:
-                    causes.append(self._cause("defence_close", C, L, near, last.frame, player=self.name(near),
-                                              dist=Num(self.depth(near, last.frame), "m", 1)))
+                    causes.append(
+                        self._cause(
+                            "upright", C, L, near, last.frame, player=self.name(near), pct=Num(max(flex, 0.0), "%")
+                        )
+                    )
+                if (
+                    self.doubles
+                    and last.shot == "smash"
+                    and not last.inferred
+                    and self.depth(near, last.frame) < th["defence_close_m"]
+                ):
+                    causes.append(
+                        self._cause(
+                            "defence_close",
+                            C,
+                            L,
+                            near,
+                            last.frame,
+                            player=self.name(near),
+                            dist=Num(self.depth(near, last.frame), "m", 1),
+                        )
+                    )
         elif reason in ("out", "net") and last.side == L:
             if len(hits) == 1:
                 outcome = "service_fault"
@@ -406,7 +505,7 @@ class Coach(Tactics):
                 press = self._pressure(hits, k_last)
                 outcome = "forced_error" if press else "unforced_error"
                 if hits[-2].inferred and conf == "high":
-                    conf = "medium"   # the previous shot was not seen: the pressure is unknown
+                    conf = "medium"  # the previous shot was not seen: the pressure is unknown
                 causes += press
                 if not press:
                     causes.append(self._cause("unforced", C, L, last.pid, last.frame))
@@ -427,11 +526,11 @@ class Coach(Tactics):
                     causes += self._attack_context(r, k_last - 1, W, L)
             elif last.side == W:
                 causes += self._attack_context(r, k_last, W, L)
-        elif reason == "serve":   # end not seen; the winner is the side serving next
+        elif reason == "serve":  # end not seen; the winner is the side serving next
             outcome, conf = "serve", "medium"
             if last.side == W:
                 causes += self._attack_context(r, k_last, W, L)
-        else:   # undetermined: the end of the rally was not seen
+        else:  # undetermined: the end of the rally was not seen
             outcome, conf = "unknown", "low"
             if last.side == W:
                 causes += self._attack_context(r, k_last, W, L)
@@ -454,14 +553,34 @@ class Coach(Tactics):
             if hud_cause is not None:
                 hud = {lang: f"{hud[lang]}  ·  {hud_cause['hud'][lang]}" for lang in LANGS}
         return {
-            "rally": r.index, "key": str(r.start), "t": round(self.t(r.end), 2), "start_t": round(self.t(r.start), 2),
-            "winner_side": W, "loser_side": L, "outcome": outcome, "decider": last.pid,
-            "confidence": conf, "headline": headline, "hud": hud, "causes": causes,
+            "rally": r.index,
+            "key": str(r.start),
+            "t": round(self.t(r.end), 2),
+            "start_t": round(self.t(r.start), 2),
+            "winner_side": W,
+            "loser_side": L,
+            "outcome": outcome,
+            "decider": last.pid,
+            "confidence": conf,
+            "headline": headline,
+            "hud": hud,
+            "causes": causes,
         }
 
     # ------------------------------------------------------------ items
-    def _item(self, rid: str, kind: str, side: int, pid: int = -1, value=None, evidence=(), samples: int = 0,
-              severity: float = 1.0, variant: str | None = None, **params) -> Item:
+    def _item(
+        self,
+        rid: str,
+        kind: str,
+        side: int,
+        pid: int = -1,
+        value=None,
+        evidence=(),
+        samples: int = 0,
+        severity: float = 1.0,
+        variant: str | None = None,
+        **params,
+    ) -> Item:
         """`samples` = number of measures behind a median (0 for a count of events): few
         samples lower the confidence. `variant` picks one of the rule's cases."""
         rule = self.kb["rules"][rid]
@@ -473,8 +592,19 @@ class Coach(Tactics):
         node = (rule.get(f"{kind}_{variant}") if variant else None) or rule[kind]
         params = dict(params, value=value)
         # the advice is chosen in report(), once the player's level is known
-        it = Item(id=rid, kind=kind, side=side, pid=pid, title=rule["title"], text=self.say(node, **params),
-                  confidence=conf, evidence=list(evidence), rule=rid, variant=variant, params=params)
+        it = Item(
+            id=rid,
+            kind=kind,
+            side=side,
+            pid=pid,
+            title=rule["title"],
+            text=self.say(node, **params),
+            confidence=conf,
+            evidence=list(evidence),
+            rule=rid,
+            variant=variant,
+            params=params,
+        )
         it.value = value.v if isinstance(value, Num) else (float(value) if isinstance(value, (int, float)) else None)
         it.score = float(rule.get("weight", 1)) * CONF_FACTOR[conf] * float(np.clip(severity, 0.5, 2.0))
         return it
@@ -486,9 +616,22 @@ class Coach(Tactics):
             return rule.get("themes", {}).get(it.id.split(".", 1)[-1], it.id)
         return rule.get("theme", it.id)
 
-    def _judge(self, rid: str, side: int, pid: int, v: float, lo_bad: float | None, hi_bad: float | None,
-               good_lo: float | None, good_hi: float | None, unit: str, nd: int, evidence, samples: int,
-               **params) -> Item | None:
+    def _judge(
+        self,
+        rid: str,
+        side: int,
+        pid: int,
+        v: float,
+        lo_bad: float | None,
+        hi_bad: float | None,
+        good_lo: float | None,
+        good_hi: float | None,
+        unit: str,
+        nd: int,
+        evidence,
+        samples: int,
+        **params,
+    ) -> Item | None:
         """tip when v is beyond a bad threshold, good when inside the good range."""
         if not np.isfinite(v):
             return None
@@ -519,46 +662,112 @@ class Coach(Tactics):
             m["lift_depth_m"] = round(v, 2)
             share = len(bad) / len(lifts)
             if v < th["lift_short_m"] or share >= 0.4:
-                items.append(self._item("lift_depth", "tip", side, pid, Num(v, "m", 1), [self.t(h.frame) for h in bad],
-                                        len(lifts), 1 + share, bad=len(bad), n=len(lifts)))
+                items.append(
+                    self._item(
+                        "lift_depth",
+                        "tip",
+                        side,
+                        pid,
+                        Num(v, "m", 1),
+                        [self.t(h.frame) for h in bad],
+                        len(lifts),
+                        1 + share,
+                        bad=len(bad),
+                        n=len(lifts),
+                    )
+                )
             elif v >= th["lift_good_m"] and share < 0.2:
-                items.append(self._item("lift_depth", "good", side, pid, Num(v, "m", 1), (), len(lifts),
-                                        bad=len(bad), n=len(lifts)))
+                items.append(
+                    self._item(
+                        "lift_depth", "good", side, pid, Num(v, "m", 1), (), len(lifts), bad=len(bad), n=len(lifts)
+                    )
+                )
         net = [h for h in mine if h.shot in NET_PLAY and h.flight_ok and h.net_clear_m is not None]
         if len(net) >= 2:
             v = _nanmed([h.net_clear_m for h in net])
             m["net_clear_m"] = round(v, 2)
-            it = self._judge("net_tight", side, pid, v, None, th["net_high_m"], None, th["net_tight_m"], "cm", 0,
-                             [self.t(h.frame) for h in net if h.net_clear_m > th["net_high_m"]], len(net))
+            it = self._judge(
+                "net_tight",
+                side,
+                pid,
+                v,
+                None,
+                th["net_high_m"],
+                None,
+                th["net_tight_m"],
+                "cm",
+                0,
+                [self.t(h.frame) for h in net if h.net_clear_m > th["net_high_m"]],
+                len(net),
+            )
             items += [it] if it else []
         serves = [h for h in mine if h.shot == "serve_short" and h.flight_ok and h.net_clear_m is not None]
         if len(serves) >= 2:
             v = _nanmed([h.net_clear_m for h in serves])
             m["serve_clear_m"] = round(v, 2)
-            it = self._judge("serve_tight", side, pid, v, None, th["serve_high_m"], None, th["serve_tight_m"], "cm", 0,
-                             [self.t(h.frame) for h in serves if h.net_clear_m > th["serve_high_m"]], len(serves))
+            it = self._judge(
+                "serve_tight",
+                side,
+                pid,
+                v,
+                None,
+                th["serve_high_m"],
+                None,
+                th["serve_tight_m"],
+                "cm",
+                0,
+                [self.t(h.frame) for h in serves if h.net_clear_m > th["serve_high_m"]],
+                len(serves),
+            )
             items += [it] if it else []
         over = [h for h in mine if h.contact == "overhead" and h.flight_ok and h.contact_z > 0]
         if len(over) >= 2:
             v = _nanmed([h.contact_z for h in over])
             m["overhead_contact_m"] = round(v, 2)
-            it = self._judge("overhead_height", side, pid, v, th["overhead_low_m"], None, th["overhead_good_m"], None,
-                             "m", 2, [self.t(h.frame) for h in over if h.contact_z < th["overhead_low_m"]], len(over))
+            it = self._judge(
+                "overhead_height",
+                side,
+                pid,
+                v,
+                th["overhead_low_m"],
+                None,
+                th["overhead_good_m"],
+                None,
+                "m",
+                2,
+                [self.t(h.frame) for h in over if h.contact_z < th["overhead_low_m"]],
+                len(over),
+            )
             items += [it] if it else []
         rally_shots = [h for h in mine if not h.serve and h.shot != "unknown"]
         if len(rally_shots) >= 6:
             up = [h for h in rally_shots if h.shot in LIFTS]
             v = len(up) / len(rally_shots)
             m["lifts_share"] = round(v, 2)
-            it = self._judge("lifts_share", side, pid, v, None, th["lifts_share_high"], None, th["lifts_share_good"],
-                             "%", 0, [self.t(h.frame) for h in up], len(rally_shots))
+            it = self._judge(
+                "lifts_share",
+                side,
+                pid,
+                v,
+                None,
+                th["lifts_share_high"],
+                None,
+                th["lifts_share_good"],
+                "%",
+                0,
+                [self.t(h.frame) for h in up],
+                len(rally_shots),
+            )
             items += [it] if it else []
         smashes = [h.speed_kmh for h in mine if h.shot == "smash" and h.speed_kmh > 0]
         if smashes:
             m["smash_max_kmh"] = round(max(smashes), 0)
             if len(smashes) >= 2 and max(smashes) >= 200:
-                items.append(self._item("smash_power", "good", side, pid, Num(max(smashes), "km/h", 0), (), len(smashes),
-                                        n=len(smashes)))
+                items.append(
+                    self._item(
+                        "smash_power", "good", side, pid, Num(max(smashes), "km/h", 0), (), len(smashes), n=len(smashes)
+                    )
+                )
         # ---- points ended by this player
         ended = [pt for pt in points if pt["decider"] == pid and pt["outcome"] != "unknown"]
         winners = [pt for pt in ended if pt["outcome"] == "winner"]
@@ -571,12 +780,28 @@ class Coach(Tactics):
             reasons = {r.index: r.reason for r in self.rallies}
             how = [reasons.get(pt["rally"]) for pt in unforced]
             detail = {lang: "" for lang in LANGS}
-            for reason in ("net", "out"):   # most of them the same way: say which
+            for reason in ("net", "out"):  # most of them the same way: say which
                 if 2 * how.count(reason) > len(unforced):
-                    detail = {lang: self.word("including")[lang].replace(
-                        "{v}", f"{how.count(reason)} {self.word(reason)[lang]}") for lang in LANGS}
-            items.append(self._item("errors", "tip", side, pid, len(unforced), [pt["t"] for pt in unforced], 0,
-                                    1 + len(unforced) / 4, n=len(ended), detail=detail))
+                    detail = {
+                        lang: self.word("including")[lang].replace(
+                            "{v}", f"{how.count(reason)} {self.word(reason)[lang]}"
+                        )
+                        for lang in LANGS
+                    }
+            items.append(
+                self._item(
+                    "errors",
+                    "tip",
+                    side,
+                    pid,
+                    len(unforced),
+                    [pt["t"] for pt in unforced],
+                    0,
+                    1 + len(unforced) / 4,
+                    n=len(ended),
+                    detail=detail,
+                )
+            )
         if len(winners) >= 2:
             kinds: dict[str, int] = {}
             for pt in winners:
@@ -586,8 +811,10 @@ class Coach(Tactics):
             detail = {lang: "" for lang in LANGS}
             if kinds:
                 top = max(kinds, key=kinds.get)
-                detail = {lang: self.word("including")[lang].replace("{v}", f"{kinds[top]} × {self.shot(top)[lang]}")
-                          for lang in LANGS}
+                detail = {
+                    lang: self.word("including")[lang].replace("{v}", f"{kinds[top]} × {self.shot(top)[lang]}")
+                    for lang in LANGS
+                }
             items.append(self._item("winners", "good", side, pid, len(winners), (), 0, detail=detail))
         # ---- posture and movement at the opponent's hits
         opp = [h for h in all_hits if h.side != side and not h.inferred and p.observed[h.frame]]
@@ -597,25 +824,53 @@ class Coach(Tactics):
             v = _nanmed(flex)
             if np.isfinite(v):
                 m["hip_lowering"] = round(v, 3)
-                worst = [self.t(opp[i].frame) for i in np.argsort(np.nan_to_num(flex, nan=9))[:5]
-                         if np.isfinite(flex[i]) and flex[i] < th["flex_low"]]
-                it = self._judge("ready_stance", side, pid, v, th["flex_low"], None, th["flex_good"], None, "%", 0,
-                                 worst, int(np.isfinite(flex).sum()))
+                worst = [
+                    self.t(opp[i].frame)
+                    for i in np.argsort(np.nan_to_num(flex, nan=9))[:5]
+                    if np.isfinite(flex[i]) and flex[i] < th["flex_low"]
+                ]
+                it = self._judge(
+                    "ready_stance",
+                    side,
+                    pid,
+                    v,
+                    th["flex_low"],
+                    None,
+                    th["flex_good"],
+                    None,
+                    "%",
+                    0,
+                    worst,
+                    int(np.isfinite(flex).sum()),
+                )
                 items += [it] if it else []
             st = ready[:, 1]
             v = _nanmed(st)
             if np.isfinite(v):
                 m["stance_m"] = round(v, 2)
-                it = self._judge("stance_width", side, pid, v, th["stance_narrow_m"], None, th["stance_good_m"], None,
-                                 "m", 2, [self.t(opp[i].frame) for i in range(len(opp)) if st[i] < th["stance_narrow_m"]],
-                                 int(np.isfinite(st).sum()))
+                it = self._judge(
+                    "stance_width",
+                    side,
+                    pid,
+                    v,
+                    th["stance_narrow_m"],
+                    None,
+                    th["stance_good_m"],
+                    None,
+                    "m",
+                    2,
+                    [self.t(opp[i].frame) for i in range(len(opp)) if st[i] < th["stance_narrow_m"]],
+                    int(np.isfinite(st).sum()),
+                )
                 items += [it] if it else []
             hop = np.array([self._split(pid, h.frame) for h in opp])
             ok = np.isfinite(hop)
             if ok.sum() >= ms:
                 v = float(np.mean(hop[ok] >= th["split_hop"]))
                 m["split_step_rate"] = round(v, 2)
-                it = self._judge("split_step", side, pid, v, th["split_low"], None, 0.5, None, "%", 0, (), int(ok.sum()))
+                it = self._judge(
+                    "split_step", side, pid, v, th["split_low"], None, 0.5, None, "%", 0, (), int(ok.sum())
+                )
                 items += [it] if it else []
             if self.doubles:
                 # in side-by-side defence the racket is low on purpose: only the front player
@@ -625,21 +880,46 @@ class Coach(Tactics):
                 def in_front(f: int) -> bool:
                     d = self.depth(pid, f)
                     return d < FRONT_NET_M or (d < 3.0 and self.formation(side, f) == 1 and d < self.depth(mate, f))
+
                 front = [i for i, h in enumerate(opp) if in_front(h.frame) and np.isfinite(ready[i, 2])]
                 if len(front) >= 3:
                     v = float(np.mean(ready[front, 2]))
                     m["racket_up_rate"] = round(v, 2)
-                    it = self._judge("racket_up", side, pid, v, th["racket_low"], None, th["racket_good"], None, "%", 0,
-                                     [self.t(opp[i].frame) for i in front if ready[i, 2] < 0.5], len(front),
-                                     low=Num(1 - v, "%"))
+                    it = self._judge(
+                        "racket_up",
+                        side,
+                        pid,
+                        v,
+                        th["racket_low"],
+                        None,
+                        th["racket_good"],
+                        None,
+                        "%",
+                        0,
+                        [self.t(opp[i].frame) for i in front if ready[i, 2] < 0.5],
+                        len(front),
+                        low=Num(1 - v, "%"),
+                    )
                     items += [it] if it else []
             else:
                 base = np.array([COURT_WIDTH / 2, NET_Y + (-3.3 if side == 0 else 3.3)])
                 dist = [float(np.linalg.norm(p.pos[h.frame] - base)) for h in opp]
                 v = _nanmed(dist)
                 m["base_dist_m"] = round(v, 2)
-                it = self._judge("base_recovery", side, pid, v, None, th["base_far_m"], None, th["base_good_m"], "m", 1,
-                                 [self.t(opp[i].frame) for i in range(len(opp)) if dist[i] > th["base_far_m"]], len(opp))
+                it = self._judge(
+                    "base_recovery",
+                    side,
+                    pid,
+                    v,
+                    None,
+                    th["base_far_m"],
+                    None,
+                    th["base_good_m"],
+                    "m",
+                    1,
+                    [self.t(opp[i].frame) for i in range(len(opp)) if dist[i] > th["base_far_m"]],
+                    len(opp),
+                )
                 items += [it] if it else []
         # first step: only when this player plays the next shot
         steps, step_t = [], []
@@ -647,7 +927,15 @@ class Coach(Tactics):
             for h, nx in zip(r.hits, r.hits[1:]):
                 # a high shuttle leaves time to wait: only shots that do not go up, and
                 # only when the player had to move to reach it
-                if nx.pid == pid and not nx.inferred and not h.inferred and h.side != side                         and h.direction != "up" and h.shot not in DEFENCE_TRIGGER                         and np.linalg.norm(p.pos[nx.frame] - p.pos[h.frame]) >= 0.8:
+                if (
+                    nx.pid == pid
+                    and not nx.inferred
+                    and not h.inferred
+                    and h.side != side
+                    and h.direction != "up"
+                    and h.shot not in DEFENCE_TRIGGER
+                    and np.linalg.norm(p.pos[nx.frame] - p.pos[h.frame]) >= 0.8
+                ):
                     fs = self.first_step(pid, h.frame, nx.frame)
                     if fs is not None:
                         steps.append(fs)
@@ -655,8 +943,20 @@ class Coach(Tactics):
         if len(steps) >= 3:
             v = _nanmed(steps)
             m["first_step_s"] = round(v, 2)
-            it = self._judge("first_step", side, pid, v, None, th["first_step_late_s"], None, th["first_step_good_s"],
-                             "s", 2, [t for t, s in zip(step_t, steps) if s > th["first_step_late_s"]], len(steps))
+            it = self._judge(
+                "first_step",
+                side,
+                pid,
+                v,
+                None,
+                th["first_step_late_s"],
+                None,
+                th["first_step_good_s"],
+                "s",
+                2,
+                [t for t, s in zip(step_t, steps) if s > th["first_step_late_s"]],
+                len(steps),
+            )
             items += [it] if it else []
         tm, titems = self._tactics_player(pid)
         m.update(tm)
@@ -676,8 +976,12 @@ class Coach(Tactics):
                 for h, nx in zip(r.hits, r.hits[1:] + [None]):
                     if h.side != side or h.inferred:
                         continue
-                    if h.shot in DEFENCE_TRIGGER and nx is not None and not nx.inferred and \
-                            (nx.frame - h.frame) / fps >= 0.6:
+                    if (
+                        h.shot in DEFENCE_TRIGGER
+                        and nx is not None
+                        and not nx.inferred
+                        and (nx.frame - h.frame) / fps >= 0.6
+                    ):
                         n += 1
                         w = self._win(f_ok, nx.frame - int(0.2 * fps), nx.frame + int(0.1 * fps) + 1)
                         if (w == 2).any():
@@ -694,14 +998,42 @@ class Coach(Tactics):
             if n >= ms:
                 v = ok_n / n
                 m["rotation_defence"] = round(v, 2)
-                it = self._judge("rotation_defence", side, -1, v, th["rotation_low"], None, th["rotation_good"], None,
-                                 "%", 0, bad_t, n, bad=n - ok_n, n=n)
+                it = self._judge(
+                    "rotation_defence",
+                    side,
+                    -1,
+                    v,
+                    th["rotation_low"],
+                    None,
+                    th["rotation_good"],
+                    None,
+                    "%",
+                    0,
+                    bad_t,
+                    n,
+                    bad=n - ok_n,
+                    n=n,
+                )
                 items += [it] if it else []
             if att_n >= ms:
                 v = att_ok / att_n
                 m["rotation_attack"] = round(v, 2)
-                it = self._judge("rotation_attack", side, -1, v, th["rotation_low"], None, th["rotation_good"], None,
-                                 "%", 0, att_bad, att_n, bad=att_n - att_ok, n=att_n)
+                it = self._judge(
+                    "rotation_attack",
+                    side,
+                    -1,
+                    v,
+                    th["rotation_low"],
+                    None,
+                    th["rotation_good"],
+                    None,
+                    "%",
+                    0,
+                    att_bad,
+                    att_n,
+                    bad=att_n - att_ok,
+                    n=att_n,
+                )
                 items += [it] if it else []
             a, b = [self.players[pid] for pid in self.side_players(side)]
             dist = np.linalg.norm(a.pos - b.pos, axis=1)
@@ -711,9 +1043,21 @@ class Coach(Tactics):
                 v = float(close.sum() / live.sum())
                 m["overlap_share"] = round(v, 3)
                 starts = np.nonzero(np.diff(close.astype(np.int8)) == 1)[0]
-                ev = [self.t(f) for f in starts if close[f + 1:f + 1 + int(0.5 * fps)].all()]
-                it = self._judge("partner_overlap", side, -1, v, None, th["overlap_high"], None, th["overlap_good"],
-                                 "%", 0, ev, int(live.sum() / fps))
+                ev = [self.t(f) for f in starts if close[f + 1 : f + 1 + int(0.5 * fps)].all()]
+                it = self._judge(
+                    "partner_overlap",
+                    side,
+                    -1,
+                    v,
+                    None,
+                    th["overlap_high"],
+                    None,
+                    th["overlap_good"],
+                    "%",
+                    0,
+                    ev,
+                    int(live.sum() / fps),
+                )
                 items += [it] if it else []
                 sbs = (f_ok == 2) & live
                 if sbs.sum() > 2 * fps:
@@ -722,8 +1066,18 @@ class Coach(Tactics):
                     m["middle_gap_share"] = round(v, 3)
                     if v > th["middle_gap_high"]:
                         starts = np.nonzero(np.diff(gap.astype(np.int8)) == 1)[0]
-                        items.append(self._item("middle_gap", "tip", side, -1, Num(v, "%"),
-                                                [self.t(f) for f in starts], int(sbs.sum() / fps), 1 + v))
+                        items.append(
+                            self._item(
+                                "middle_gap",
+                                "tip",
+                                side,
+                                -1,
+                                Num(v, "%"),
+                                [self.t(f) for f in starts],
+                                int(sbs.sum() / fps),
+                                1 + v,
+                            )
+                        )
         # recurring reasons of lost points
         counts: dict[str, list[float]] = {}
         for pt in points:
@@ -735,8 +1089,20 @@ class Coach(Tactics):
         rule = self.kb["rules"]["loss_pattern"]
         for cid, ts in counts.items():
             if len(ts) >= 2:
-                items.append(self._item("loss_pattern", "tip", side, -1, len(ts), ts, 0, len(ts) / 2, variant=cid,
-                                        cause=rule["causes"][cid]))
+                items.append(
+                    self._item(
+                        "loss_pattern",
+                        "tip",
+                        side,
+                        -1,
+                        len(ts),
+                        ts,
+                        0,
+                        len(ts) / 2,
+                        variant=cid,
+                        cause=rule["causes"][cid],
+                    )
+                )
                 items[-1].id = f"loss_pattern.{cid}"
         tm, titems = self._tactics_team(side, points)
         m.update(tm)
@@ -773,8 +1139,11 @@ class Coach(Tactics):
             players[p.pid] = {
                 "metrics": players[p.pid]["metrics"],
                 # estimated: measured on this video; otherwise the default level (too few measures)
-                "level": {"value": lv["value"] if lv else cfg["default"], "estimated": lv is not None,
-                          "score": lv["score"] if lv else None},
+                "level": {
+                    "value": lv["value"] if lv else cfg["default"],
+                    "estimated": lv is not None,
+                    "score": lv["score"] if lv else None,
+                },
                 "items": [it.to_json() for it in players[p.pid]["items"]],
             }
         teams = []
@@ -795,6 +1164,7 @@ class Coach(Tactics):
                         out.append(it)
                         seen.add(theme)
                 return out[:3]
+
             tips, goods = top("tip"), top("good")
             won = [pt for pt in points if pt["winner_side"] == side]
             lost = [pt for pt in points if pt["loser_side"] == side]
@@ -807,14 +1177,21 @@ class Coach(Tactics):
                     o = o if o in out else "unknown"
                     out[o] += 1
                 return out
-            teams.append({
-                "side": side, "name": self.a.team_names[side], "metrics": metrics, "level": team_level[side],
-                "items": [it.to_json() for it in items],
-                "priorities": [it.to_json() for it in tips],
-                "strengths": [it.to_json() for it in goods],
-                "plan": self._plan(side, all_items),
-                "won": tally(won), "lost": tally(lost),
-            })
+
+            teams.append(
+                {
+                    "side": side,
+                    "name": self.a.team_names[side],
+                    "metrics": metrics,
+                    "level": team_level[side],
+                    "items": [it.to_json() for it in items],
+                    "priorities": [it.to_json() for it in tips],
+                    "strengths": [it.to_json() for it in goods],
+                    "plan": self._plan(side, all_items),
+                    "won": tally(won),
+                    "lost": tally(lost),
+                }
+            )
         return {"version": 2, "points": points, "teams": teams, "players": players}
 
 

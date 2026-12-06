@@ -6,7 +6,17 @@
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { COLORS, drawShape, drawShapes, hitShape, isEmpty, movedShape, TOOLS, type Shape, type Tool } from '../lib/annotate'
+import {
+  COLORS,
+  drawShape,
+  drawShapes,
+  hitShape,
+  isEmpty,
+  movedShape,
+  TOOLS,
+  type Shape,
+  type Tool,
+} from '../lib/annotate'
 
 const emit = defineEmits<{ close: []; download: [] }>()
 const { t } = useI18n()
@@ -51,13 +61,17 @@ function resize() {
 
 function at(e: PointerEvent): [number, number] {
   const r = canvas.value!.getBoundingClientRect()
-  return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]
+  return [
+    Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
+    Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
+  ]
 }
 
 function commitNote() {
   const n = note.value
   note.value = null
-  if (n?.text.trim()) shapes.value.push({ tool: 'text', color: color.value, width: width.value, pts: [[n.u, n.v]], text: n.text.trim() })
+  if (n?.text.trim())
+    shapes.value.push({ tool: 'text', color: color.value, width: width.value, pts: [[n.u, n.v]], text: n.text.trim() })
   redraw()
 }
 
@@ -65,7 +79,8 @@ function commitNote() {
 function shapeAt(p: [number, number]): number {
   const c = canvas.value!
   const x = c.getContext('2d')!
-  for (let k = shapes.value.length - 1; k >= 0; k--) if (hitShape(x, shapes.value[k], p[0], p[1], c.width, c.height)) return k
+  for (let k = shapes.value.length - 1; k >= 0; k--)
+    if (hitShape(x, shapes.value[k], p[0], p[1], c.width, c.height)) return k
   return -1
 }
 
@@ -182,15 +197,44 @@ defineExpose({ paint })
     />
     <div class="tools" role="toolbar" :aria-label="t('replay.draw.title')">
       <div class="group">
-        <button v-for="k in ALL_TOOLS" :key="k" :class="{ on: tool === k }" :title="t(`replay.draw.tool.${k}`)" :aria-label="t(`replay.draw.tool.${k}`)" @click="tool = k">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path v-if="k === 'move'" d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-.5v-6a1.5 1.5 0 0 1 3 0V11m0-4.5a1.5 1.5 0 0 1 3 0V12m0-2.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-5-2.7L4.6 14a1.5 1.5 0 0 1 2.5-1.6L8 13.5" />
+        <button
+          v-for="k in ALL_TOOLS"
+          :key="k"
+          :class="{ on: tool === k }"
+          :title="t(`replay.draw.tool.${k}`)"
+          :aria-label="t(`replay.draw.tool.${k}`)"
+          @click="tool = k"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path
+              v-if="k === 'move'"
+              d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-.5v-6a1.5 1.5 0 0 1 3 0V11m0-4.5a1.5 1.5 0 0 1 3 0V12m0-2.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-5-2.7L4.6 14a1.5 1.5 0 0 1 2.5-1.6L8 13.5"
+            />
             <path v-else-if="k === 'pen'" d="M4 19c3-1 3-6 6-6s2 5 5 3 2-9 5-10" />
             <path v-else-if="k === 'line'" d="M5 19 19 5" />
             <path v-else-if="k === 'arrow'" d="M5 19 19 5M10 5h9v9" />
             <rect v-else-if="k === 'rect'" x="4" y="6" width="16" height="12" rx="1" />
             <g v-else-if="k === 'zone'">
-              <rect x="4" y="6" width="16" height="12" rx="1" fill="currentColor" fill-opacity="0.35" stroke-dasharray="3 3" />
+              <rect
+                x="4"
+                y="6"
+                width="16"
+                height="12"
+                rx="1"
+                fill="currentColor"
+                fill-opacity="0.35"
+                stroke-dasharray="3 3"
+              />
             </g>
             <ellipse v-else-if="k === 'ellipse'" cx="12" cy="12" rx="8" ry="5.5" />
             <path v-else d="M6 6h12M12 6v13" />
@@ -198,15 +242,33 @@ defineExpose({ paint })
         </button>
       </div>
       <div class="group">
-        <button v-for="c in COLORS" :key="c" class="swatch" :class="{ on: color === c }" :style="{ '--c': c }" :aria-label="t('replay.draw.color')" :title="t('replay.draw.color')" @click="color = c" />
+        <button
+          v-for="c in COLORS"
+          :key="c"
+          class="swatch"
+          :class="{ on: color === c }"
+          :style="{ '--c': c }"
+          :aria-label="t('replay.draw.color')"
+          :title="t('replay.draw.color')"
+          @click="color = c"
+        />
       </div>
       <div class="group">
-        <button v-for="n in [1, 2, 3]" :key="n" :class="{ on: width === n }" :title="t('replay.draw.width')" :aria-label="t('replay.draw.width')" @click="width = n">
+        <button
+          v-for="n in [1, 2, 3]"
+          :key="n"
+          :class="{ on: width === n }"
+          :title="t('replay.draw.width')"
+          :aria-label="t('replay.draw.width')"
+          @click="width = n"
+        >
           <i class="dot" :style="{ width: `${3 + n * 3}px`, height: `${3 + n * 3}px` }" />
         </button>
       </div>
       <div class="group">
-        <button class="txt" :disabled="!shapes.length && !note" :title="t('replay.draw.undoHint')" @click="undo">{{ t('replay.draw.undo') }}</button>
+        <button class="txt" :disabled="!shapes.length && !note" :title="t('replay.draw.undoHint')" @click="undo">
+          {{ t('replay.draw.undo') }}
+        </button>
         <button class="txt" :disabled="!shapes.length" @click="clear">{{ t('replay.draw.clear') }}</button>
       </div>
       <div class="group">
@@ -253,7 +315,11 @@ canvas.move.grabbing {
   border-radius: 6px;
   border: 1px solid currentColor;
   background: rgba(8, 14, 20, 0.9);
-  font: 700 15px Bahnschrift, 'Segoe UI', system-ui, sans-serif;
+  font:
+    700 15px Bahnschrift,
+    'Segoe UI',
+    system-ui,
+    sans-serif;
 }
 .tools {
   position: absolute;

@@ -1,4 +1,5 @@
 """Video reading (OpenCV) and writing (ffmpeg pipe, keeps the source audio)."""
+
 from __future__ import annotations
 
 import functools
@@ -112,10 +113,37 @@ class VideoWriter:
     def __init__(self, path: str | Path, width: int, height: int, fps: float, audio_from: str | Path | None = None):
         # the graphics card's encoder when one works here (NVIDIA, AMD, Intel, Apple), else the CPU
         enc = encoders.pick(ffmpeg_bin(), settings.encoder, settings.crf)
-        cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y",
-               "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{width}x{height}", "-r", f"{fps:.6f}", "-i", "-"]
+        cmd = [
+            ffmpeg_bin(),
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "bgr24",
+            "-s",
+            f"{width}x{height}",
+            "-r",
+            f"{fps:.6f}",
+            "-i",
+            "-",
+        ]
         if audio_from:
-            cmd += ["-i", str(audio_from), "-map", "0:v:0", "-map", "1:a:0?", "-c:a", "aac", "-b:a", "160k", "-shortest"]
+            cmd += [
+                "-i",
+                str(audio_from),
+                "-map",
+                "0:v:0",
+                "-map",
+                "1:a:0?",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "160k",
+                "-shortest",
+            ]
         cmd += encoders.quality_args(enc, settings.crf)
         cmd += ["-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path)]
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)

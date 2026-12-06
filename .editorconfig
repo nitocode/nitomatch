@@ -16,3 +16,6 @@ trim_trailing_whitespace = false
 
 [*.ps1]
 end_of_line = crlf
+
+[*.{py,ts,vue,css,json}]
+max_line_length = 120

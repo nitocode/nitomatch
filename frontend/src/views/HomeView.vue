@@ -93,13 +93,26 @@ onUnmounted(() => {
     >
       <template v-if="uploading === null">
         <svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true" class="icon">
-          <path d="M12 16V4m0 0-5 5m5-5 5 5M4 20h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <path
+            d="M12 16V4m0 0-5 5m5-5 5 5M4 20h16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
         </svg>
         <div class="drop-title">{{ t('home.drop') }}</div>
         <div class="muted small">{{ t('home.or') }}</div>
         <button class="btn primary" @click="input?.click()">{{ t('home.browse') }}</button>
         <div class="muted small">{{ t('home.formats') }}</div>
-        <input ref="input" type="file" accept="video/*" hidden @change="handle(($event.target as HTMLInputElement).files)" />
+        <input
+          ref="input"
+          type="file"
+          accept="video/*"
+          hidden
+          @change="handle(($event.target as HTMLInputElement).files)"
+        />
       </template>
       <template v-else>
         <div class="drop-title">{{ t('home.uploading', { pct: Math.round(uploading * 100) }) }}</div>
@@ -115,7 +128,9 @@ onUnmounted(() => {
         <article v-for="job in jobs" :key="job.id" class="panel card" @click="open(job)">
           <div class="thumb">
             <img :src="api.thumbUrl(job.id)" alt="" loading="lazy" />
-            <span class="badge" :class="job.status">{{ t(`status.${job.cancelling ? 'cancelling' : job.status}`) }}</span>
+            <span class="badge" :class="job.status">{{
+              t(`status.${job.cancelling ? 'cancelling' : job.status}`)
+            }}</span>
             <div v-if="job.status === 'processing'" class="progress thin">
               <div :style="{ width: `${job.progress * 100}%` }" />
             </div>
@@ -163,7 +178,9 @@ onUnmounted(() => {
   padding: 40px 16px;
   text-align: center;
   border-style: dashed;
-  transition: border-color 0.15s, background 0.15s;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
 }
 .drop.dragging {
   border-color: var(--accent);

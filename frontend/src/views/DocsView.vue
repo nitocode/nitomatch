@@ -35,8 +35,12 @@ async function copy(code: string, key: string) {
     <div class="layout">
       <nav class="toc" :aria-label="t('docs.toc')">
         <div class="small muted label">{{ t('docs.toc') }}</div>
-        <a v-for="s in sections" :key="s.id" :href="`#${s.id}`" @click.prevent="router.push({ hash: `#${s.id}` })">{{ s.title }}</a>
-        <a class="small edit" :href="`${REPO_URL}/blob/main/docs/install.md`" target="_blank" rel="noopener">{{ t('docs.edit') }} ↗</a>
+        <a v-for="s in sections" :key="s.id" :href="`#${s.id}`" @click.prevent="router.push({ hash: `#${s.id}` })">{{
+          s.title
+        }}</a>
+        <a class="small edit" :href="`${REPO_URL}/blob/main/docs/install.md`" target="_blank" rel="noopener"
+          >{{ t('docs.edit') }} ↗</a
+        >
       </nav>
       <article class="content" @click="onClick">
         <section v-for="s in sections" :id="s.id" :key="s.id" class="sec">
@@ -57,7 +61,9 @@ async function copy(code: string, key: string) {
             <div v-else-if="'table' in b" class="table-wrap">
               <table>
                 <thead>
-                  <tr><th v-for="(c, j) in b.table[0]" :key="j" v-html="md(c)" /></tr>
+                  <tr>
+                    <th v-for="(c, j) in b.table[0]" :key="j" v-html="md(c)" />
+                  </tr>
                 </thead>
                 <tbody>
                   <tr v-for="(row, i) in b.table.slice(1)" :key="i">

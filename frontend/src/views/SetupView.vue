@@ -6,7 +6,14 @@ import CourtCanvas from '../components/CourtCanvas.vue'
 import HudDesigner from '../components/HudDesigner.vue'
 import HudPreview from '../components/HudPreview.vue'
 import {
-  api, type CameraInfo, type HudPreviewRequest, type HudSettings, type Job, type Mode, type Point, type PreviewPlayer,
+  api,
+  type CameraInfo,
+  type HudPreviewRequest,
+  type HudSettings,
+  type Job,
+  type Mode,
+  type Point,
+  type PreviewPlayer,
 } from '../lib/api'
 import { defaultHud, playerColors, withDefaults } from '../lib/hud'
 import { badStep, parseScores } from '../lib/score'
@@ -42,8 +49,8 @@ const scoreSequence = ref('')
 const overrides = ref<Record<string, -1 | 0 | 1>>({})
 const camera = ref<CameraInfo | null>(null)
 const cameraBusy = ref(false)
-const autoFocal = ref<number | null>(null)     // focal length found automatically
-const manualFocal = ref<number | null>(null)   // user adjustment (null = automatic)
+const autoFocal = ref<number | null>(null) // focal length found automatically
+const manualFocal = ref<number | null>(null) // user adjustment (null = automatic)
 const players = ref<PreviewPlayer[] | null>(null)
 const previewFailed = ref(false)
 const busy = ref<'snap' | 'detect' | 'start' | null>(null)
@@ -93,11 +100,14 @@ onMounted(async () => {
         scoreMode.value = 'final'
         scoreFinal.value = s.score_final
       }
-      visited.value = new Set<Step>(STEPS)   // settings of an earlier run: every step was done
+      visited.value = new Set<Step>(STEPS) // settings of an earlier run: every step was done
     }
     restoreDraft()
     draftReady = true
-    api.health().then((h) => (shuttleModel.value = h.shuttle_model)).catch(() => {})
+    api
+      .health()
+      .then((h) => (shuttleModel.value = h.shuttle_model))
+      .catch(() => {})
   } catch (e) {
     loadError.value = (e as Error).message
   }
@@ -151,16 +161,40 @@ function restoreDraft() {
   }
 }
 watch(
-  () => [step.value, time.value, corners.value, mode.value, teamNames.value, playerNames.value, { ...hud }, shuttle.value,
-    scoreStart.value, manualFocal.value, trim.value, scoreMode.value, scoreFinal.value, scoreSequence.value],
+  () => [
+    step.value,
+    time.value,
+    corners.value,
+    mode.value,
+    teamNames.value,
+    playerNames.value,
+    { ...hud },
+    shuttle.value,
+    scoreStart.value,
+    manualFocal.value,
+    trim.value,
+    scoreMode.value,
+    scoreFinal.value,
+    scoreSequence.value,
+  ],
   () => {
     if (!draftReady) return
     clearTimeout(draftTimer)
     draftTimer = window.setTimeout(() => {
       const d: Draft = {
-        step: step.value, time: time.value, corners: corners.value, mode: mode.value, teamNames: teamNames.value,
-        playerNames: playerNames.value, hud: { ...hud }, shuttle: shuttle.value, scoreStart: scoreStart.value,
-        focal: manualFocal.value, trim: trim.value, scoreMode: scoreMode.value, scoreFinal: scoreFinal.value,
+        step: step.value,
+        time: time.value,
+        corners: corners.value,
+        mode: mode.value,
+        teamNames: teamNames.value,
+        playerNames: playerNames.value,
+        hud: { ...hud },
+        shuttle: shuttle.value,
+        scoreStart: scoreStart.value,
+        focal: manualFocal.value,
+        trim: trim.value,
+        scoreMode: scoreMode.value,
+        scoreFinal: scoreFinal.value,
         scoreSequence: scoreSequence.value,
       }
       try {
@@ -334,6 +368,13 @@ async function snap() {
 /** Find the players on the current frame; if someone is hidden, try a little later
  * (then earlier) in the video and move the frame there. */
 const movedTo = ref<number | null>(null)
+// a function, not two statements in the template: written without semicolons (Prettier),
+// they would no longer parse there
+function retryDetect() {
+  previewFailed.value = false
+  detect()
+}
+
 async function detect() {
   if (corners.value.length !== 4 || busy.value) return
   busy.value = 'detect'
@@ -359,7 +400,7 @@ async function detect() {
     }
     // nobody found anywhere near: back to the frame chosen by the user
     time.value = frameTime.value = base
-    await nextTick()   // let the "frame changed" reset run first
+    await nextTick() // let the "frame changed" reset run first
     previewFailed.value = true
   } catch (e) {
     error.value = (e as Error).message
@@ -431,8 +472,9 @@ async function start() {
 
 const shownCount = computed(
   () =>
-    (['show_topbar', 'show_labels', 'show_cards', 'show_shuttle', 'show_events', 'show_map'] as const).filter((k) => hud[k])
-      .length,
+    (['show_topbar', 'show_labels', 'show_cards', 'show_shuttle', 'show_events', 'show_map'] as const).filter(
+      (k) => hud[k],
+    ).length,
 )
 </script>
 
@@ -509,15 +551,21 @@ const shownCount = computed(
               <div class="clip-row">
                 <span class="small">{{ t('setup.clip.start') }}</span>
                 <b>{{ fmt(trim ? trim[0] : 0) }}</b>
-                <button class="btn sm" @click="setTrim(0, time)">{{ t('setup.clip.startHere', { t: fmt(time) }) }}</button>
+                <button class="btn sm" @click="setTrim(0, time)">
+                  {{ t('setup.clip.startHere', { t: fmt(time) }) }}
+                </button>
               </div>
               <div class="clip-row">
                 <span class="small">{{ t('setup.clip.end') }}</span>
                 <b>{{ fmt(trim ? trim[1] : duration) }}</b>
-                <button class="btn sm" @click="setTrim(1, time)">{{ t('setup.clip.endHere', { t: fmt(time) }) }}</button>
+                <button class="btn sm" @click="setTrim(1, time)">
+                  {{ t('setup.clip.endHere', { t: fmt(time) }) }}
+                </button>
               </div>
               <p class="small" :class="trim ? 'ok' : 'muted'">
-                {{ trim ? t('setup.clip.kept', { d: fmt(trim[1] - trim[0]) }) : t('setup.clip.all', { d: fmt(duration) }) }}
+                {{
+                  trim ? t('setup.clip.kept', { d: fmt(trim[1] - trim[0]) }) : t('setup.clip.all', { d: fmt(duration) })
+                }}
               </p>
               <button v-if="trim" class="btn sm ghost" @click="trim = null">{{ t('setup.clip.reset') }}</button>
             </div>
@@ -545,7 +593,12 @@ const shownCount = computed(
                 <div class="small cam-title"><span class="net-swatch" />{{ t('setup.cam.title') }}</div>
                 <p class="small muted">{{ t('setup.cam.help') }}</p>
                 <p v-if="camera" class="small">
-                  {{ t('setup.cam.info', { h: n(camera.position[2], { maximumFractionDigits: 1 }), f: Math.round(camera.f) }) }}
+                  {{
+                    t('setup.cam.info', {
+                      h: n(camera.position[2], { maximumFractionDigits: 1 }),
+                      f: Math.round(camera.f),
+                    })
+                  }}
                   <span class="muted">· {{ t('setup.cam.src.' + camera.source) }}</span>
                 </p>
                 <p v-else-if="cameraBusy" class="small muted">{{ t('setup.cam.loading') }}</p>
@@ -573,14 +626,20 @@ const shownCount = computed(
               <div class="row between">
                 <span class="small muted">{{ t('setup.mode') }}</span>
                 <div class="seg">
-                  <button :class="{ on: mode === 'singles' }" @click="mode = 'singles'">{{ t('setup.singles') }}</button>
-                  <button :class="{ on: mode === 'doubles' }" @click="mode = 'doubles'">{{ t('setup.doubles') }}</button>
+                  <button :class="{ on: mode === 'singles' }" @click="mode = 'singles'">
+                    {{ t('setup.singles') }}
+                  </button>
+                  <button :class="{ on: mode === 'doubles' }" @click="mode = 'doubles'">
+                    {{ t('setup.doubles') }}
+                  </button>
                 </div>
               </div>
               <p v-if="busy === 'detect'" class="small muted">{{ t('setup.detecting') }}</p>
               <div v-else-if="previewFailed" class="error-box small">
                 {{ t('setup.detectFail') }}
-                <button class="btn sm" @click="previewFailed = false; detect()">{{ t('setup.detectRetry') }}</button>
+                <button class="btn sm" @click="retryDetect">
+                  {{ t('setup.detectRetry') }}
+                </button>
               </div>
               <template v-else-if="players">
                 <p class="small ok">{{ t('setup.detectOk', { n: players.length }) }}</p>
@@ -637,7 +696,12 @@ const shownCount = computed(
                 <div class="row between">
                   <span class="small">{{ t('setup.score.title') }}</span>
                   <div class="seg">
-                    <button v-for="k in ['none', 'final', 'sequence'] as const" :key="k" :class="{ on: scoreMode === k }" @click="scoreMode = k">
+                    <button
+                      v-for="k in ['none', 'final', 'sequence'] as const"
+                      :key="k"
+                      :class="{ on: scoreMode === k }"
+                      @click="scoreMode = k"
+                    >
                       {{ t(`setup.score.${k}`) }}
                     </button>
                   </div>
@@ -646,22 +710,47 @@ const shownCount = computed(
                 <div v-if="scoreMode === 'final'" class="row between">
                   <span class="small muted">{{ t('setup.score.finalLabel') }}</span>
                   <div class="score-in">
-                    <input v-model.number="scoreFinal[0]" type="number" min="0" max="30" :aria-label="t('setup.teamA')" />
+                    <input
+                      v-model.number="scoreFinal[0]"
+                      type="number"
+                      min="0"
+                      max="30"
+                      :aria-label="t('setup.teamA')"
+                    />
                     <span>-</span>
-                    <input v-model.number="scoreFinal[1]" type="number" min="0" max="30" :aria-label="t('setup.teamB')" />
+                    <input
+                      v-model.number="scoreFinal[1]"
+                      type="number"
+                      min="0"
+                      max="30"
+                      :aria-label="t('setup.teamB')"
+                    />
                   </div>
                 </div>
                 <template v-if="scoreMode === 'sequence'">
-                  <textarea v-model="scoreSequence" rows="5" :placeholder="t('setup.score.placeholder')" spellcheck="false" />
+                  <textarea
+                    v-model="scoreSequence"
+                    rows="5"
+                    :placeholder="t('setup.score.placeholder')"
+                    spellcheck="false"
+                  />
                   <p v-if="sequenceError" class="small error-text">{{ sequenceError }}</p>
                   <p v-else-if="parsedSequence.scores.length" class="small ok">
-                    {{ t('setup.score.parsed', { n: parsedSequence.scores.length, last: parsedSequence.scores[parsedSequence.scores.length - 1].join('-') }) }}
+                    {{
+                      t('setup.score.parsed', {
+                        n: parsedSequence.scores.length,
+                        last: parsedSequence.scores[parsedSequence.scores.length - 1].join('-'),
+                      })
+                    }}
                   </p>
                 </template>
               </div>
               <dl class="summary small">
                 <dt>{{ t('setup.sum.mode') }}</dt>
-                <dd>{{ t(`setup.${mode}`) }} · {{ teamNames[0] || t('setup.teamA') }} / {{ teamNames[1] || t('setup.teamB') }}</dd>
+                <dd>
+                  {{ t(`setup.${mode}`) }} · {{ teamNames[0] || t('setup.teamA') }} /
+                  {{ teamNames[1] || t('setup.teamB') }}
+                </dd>
                 <template v-if="trim">
                   <dt>{{ t('setup.sum.clip') }}</dt>
                   <dd>{{ fmt(trim[0]) }} → {{ fmt(trim[1]) }}</dd>
@@ -682,15 +771,15 @@ const shownCount = computed(
             <button class="btn" :class="{ hidden: stepIndex === 0 }" :disabled="stepIndex === 0" @click="prev">
               ← {{ t('setup.prev') }}
             </button>
-            <button
-              v-if="step !== 'run'"
-              class="btn primary"
-              :disabled="!canOpen(STEPS[stepIndex + 1])"
-              @click="next"
-            >
+            <button v-if="step !== 'run'" class="btn primary" :disabled="!canOpen(STEPS[stepIndex + 1])" @click="next">
               {{ corners.length !== 4 ? t('setup.needCorners') : t('setup.next') }} →
             </button>
-            <button v-else class="btn primary big" :disabled="corners.length !== 4 || !!busy || !!sequenceError" @click="start">
+            <button
+              v-else
+              class="btn primary big"
+              :disabled="corners.length !== 4 || !!busy || !!sequenceError"
+              @click="start"
+            >
               {{ busy === 'start' ? t('setup.starting') : t('setup.start') }}
             </button>
           </div>

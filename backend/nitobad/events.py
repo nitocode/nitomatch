@@ -26,6 +26,7 @@ Everything here is rule based and explainable on purpose (see knowledge/):
     of the last shot even when the landing is not visible, the height over
     the net, the apex and the true initial speed and elevation.
 """
+
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
@@ -39,46 +40,61 @@ from .detect import L_ANK, L_HIP, L_SHO, NOSE, R_ANK, R_HIP, R_SHO
 from .scoring import Candidate, decode, game_over
 from .trajectory import CONTACT_Z, Flight, FlightFitter, simulate
 
-L_WR, R_WR = 9, 10       # COCO wrists
+L_WR, R_WR = 9, 10  # COCO wrists
 
-DRAG_L = 4.6          # m, vt^2 / g for a feather/nylon shuttle (vt ~ 6.7 m/s)
+DRAG_L = 4.6  # m, vt^2 / g for a feather/nylon shuttle (vt ~ 6.7 m/s)
 # The six families of shots (a clear is a high lob, a net shot or a block a soft drop...):
 # what the smash radar and the smash speeds count.
-KIND = {"serve_short": "serve_short", "serve_long": "serve_long", "serve": "serve",
-        "smash": "smash", "net_kill": "smash", "drop": "drop", "net_shot": "drop", "block": "drop",
-        "lift": "lift", "clear": "lift", "drive": "drive", "push": "drive"}
+KIND = {
+    "serve_short": "serve_short",
+    "serve_long": "serve_long",
+    "serve": "serve",
+    "smash": "smash",
+    "net_kill": "smash",
+    "drop": "drop",
+    "net_shot": "drop",
+    "block": "drop",
+    "lift": "lift",
+    "clear": "lift",
+    "drive": "drive",
+    "push": "drive",
+}
 # What the app shows: the stroke the rules found (`Hit.shot`, which the coaching reasons on),
 # renamed when a finer reading of it (`Hit.variant`) is a shot of its own for players.
-VARIANT_LABEL = {("smash", "half"): "half_smash", ("drop", "slice"): "slice",
-                 ("drop", "reverse_slice"): "reverse_slice", ("net_shot", "spin"): "net_spin"}
-SMASH_KMH = 140       # an overhead shot leaving the racket faster than this is a smash
+VARIANT_LABEL = {
+    ("smash", "half"): "half_smash",
+    ("drop", "slice"): "slice",
+    ("drop", "reverse_slice"): "reverse_slice",
+    ("net_shot", "spin"): "net_spin",
+}
+SMASH_KMH = 140  # an overhead shot leaving the racket faster than this is a smash
 HALF_SMASH_KMH = 150  # a smash slower than this, or than HALF_SMASH_SHARE of the hitter's best, is a half smash
 HALF_SMASH_SHARE = 0.7
-STRAIGHT_M = 1.3      # a shot that moves less than this across the court is straight
-CROSS_M = 2.4         # one that moves more than this, or ends on a side of the court, is cross-court
-MIDDLE_M = 0.8        # ... unless it ends this close to the centre line: played to the middle
-TAPE_M = 1.5          # contact above this is above the net tape (1.524 m at the centre)
-SPIN_NET_M = 1.3      # a straight net shot that falls this close to the net is played tight: a spinning net shot
-DEPTH_SLACK_M = 0.8   # how far in front of or behind the body a racket meets the shuttle (see _lateral)
+STRAIGHT_M = 1.3  # a shot that moves less than this across the court is straight
+CROSS_M = 2.4  # one that moves more than this, or ends on a side of the court, is cross-court
+MIDDLE_M = 0.8  # ... unless it ends this close to the centre line: played to the middle
+TAPE_M = 1.5  # contact above this is above the net tape (1.524 m at the centre)
+SPIN_NET_M = 1.3  # a straight net shot that falls this close to the net is played tight: a spinning net shot
+DEPTH_SLACK_M = 0.8  # how far in front of or behind the body a racket meets the shuttle (see _lateral)
 MAX_RALLY_GAP_S = 2.6
-REACH = 0.55          # racket reach, in player heights, around the player's bbox
+REACH = 0.55  # racket reach, in player heights, around the player's bbox
 MIN_HIT_GAP_S = 0.3
 MAX_SHUTTLE_KMH = 350  # above this the estimate is a timing / position error
 SERVE_Z = (1.0, 0.25)  # m: the whole shuttle must be below 1.15 m at the serve
 MIN_SERVE_GAP_S = 4.0  # a new rally never starts (serve) sooner than this after a point
 MIN_POINT_GAP_S = 5.0  # two points are never given less than this apart
-GAME_BREAK_S = 30.0    # between two games players rest and change ends: no play this soon after
-SINGLES_SETUP_DEPTH_M = (1.2, 5.6)   # from the net: a singles receiver waits in the middle of his court
-SINGLES_SETUP_STILL_S = 1.0          # both players still this long before a singles serve
-CENTRE_DOUBT_M = 0.2                 # a player this close to the centre line may be in either service court
-LONELY_SINGLES_SETUP_P = 0.9         # a singles setup with no shuttle seen after it is a point this often
-LATE_FIRST_HIT_S = 1.2               # a first hit seen later than this after a singles serve says nothing of the server
-NEAR_NET_M = 0.6       # a shuttle at rest this close to the net line: which side it fell is unclear
+GAME_BREAK_S = 30.0  # between two games players rest and change ends: no play this soon after
+SINGLES_SETUP_DEPTH_M = (1.2, 5.6)  # from the net: a singles receiver waits in the middle of his court
+SINGLES_SETUP_STILL_S = 1.0  # both players still this long before a singles serve
+CENTRE_DOUBT_M = 0.2  # a player this close to the centre line may be in either service court
+LONELY_SINGLES_SETUP_P = 0.9  # a singles setup with no shuttle seen after it is a point this often
+LATE_FIRST_HIT_S = 1.2  # a first hit seen later than this after a singles serve says nothing of the server
+NEAR_NET_M = 0.6  # a shuttle at rest this close to the net line: which side it fell is unclear
 GRAVITY = 9.81
 PLAYER_HEIGHT_M = 1.7  # to turn a player's height on the image into a scale (px per metre)
-CONTACT_G = 3.0        # a change of speed that free flight cannot explain: racket or floor (see _contact_strength)
-CARRY_M = 3.5          # a shuttle that would come down further than this past the net carries to the mid / rear court
-RACKET_REACH_M = 1.4   # how far from his feet (on the floor plan) a player's racket gets
+CONTACT_G = 3.0  # a change of speed that free flight cannot explain: racket or floor (see _contact_strength)
+CARRY_M = 3.5  # a shuttle that would come down further than this past the net carries to the mid / rear court
+RACKET_REACH_M = 1.4  # how far from his feet (on the floor plan) a player's racket gets
 
 
 @dataclass
@@ -89,24 +105,24 @@ class Hit:
     score: float
     shot: str = ""
     speed_kmh: float = 0.0
-    contact: str = ""          # overhead | body | low
-    direction: str = ""        # up | flat | down
+    contact: str = ""  # overhead | body | low
+    direction: str = ""  # up | flat | down
     hitter_depth: float = 0.0  # m from the net
     target_depth: float = -1.0
     serve: bool = False
-    inferred: bool = False     # not seen: deduced from the alternation of sides
+    inferred: bool = False  # not seen: deduced from the alternation of sides
     # from the 3D flight fit (when reliable)
     flight_ok: bool = False
-    contact_z: float = -1.0    # m, height of the shuttle at contact
-    apex_m: float = -1.0       # m, highest point of the flight
+    contact_z: float = -1.0  # m, height of the shuttle at contact
+    apex_m: float = -1.0  # m, highest point of the flight
     net_clear_m: float | None = None  # m above the net tape when crossing it
     elevation_deg: float | None = None
     # how it was played (empty when the picture does not tell)
-    variant: str = ""          # half (smash) | slice | reverse_slice (drop) | spin (net shot)
-    stroke: str = ""           # forehand | backhand | around_head: the side of the body it was taken on
-    course: str = ""           # straight | middle | cross: where it was sent, across the court
-    height: str = ""           # high | mid | low | very_low: contact height against the net tape
-    jump_m: float = 0.0        # how high the hitter's feet were off the floor (overhead strokes)
+    variant: str = ""  # half (smash) | slice | reverse_slice (drop) | spin (net shot)
+    stroke: str = ""  # forehand | backhand | around_head: the side of the body it was taken on
+    course: str = ""  # straight | middle | cross: where it was sent, across the court
+    height: str = ""  # high | mid | low | very_low: contact height against the net tape
+    jump_m: float = 0.0  # how high the hitter's feet were off the floor (overhead strokes)
 
     @property
     def kind(self) -> str:
@@ -118,7 +134,7 @@ class Hit:
 
     def to_json(self, fps: float) -> dict:
         d = asdict(self)
-        d["shot"], d["detail"] = self.label, self.shot    # the name shown, and the stroke the rules reason on
+        d["shot"], d["detail"] = self.label, self.shot  # the name shown, and the stroke the rules reason on
         d["jump_m"] = round(self.jump_m, 2)
         d["t"] = round(self.frame / fps, 2)
         for k in ("contact_z", "apex_m", "net_clear_m", "elevation_deg"):
@@ -141,15 +157,15 @@ class Rally:
     landing_court: tuple[float, float] | None = None
     landing_in: bool | None = None
     winner_side: int = -1
-    reason: str = ""           # winner | out | net | serve (next server) | undetermined | cut | manual
+    reason: str = ""  # winner | out | net | serve (next server) | undetermined | cut | manual
     score_after: tuple[int, int] = (0, 0)
     confident: bool = True
-    landing_source: str = ""   # seen | 3d | serve (decided by the next serve) | "" (unknown)
-    auto_winner: int = -1      # what the detection said before a manual correction
+    landing_source: str = ""  # seen | 3d | serve (decided by the next serve) | "" (unknown)
+    auto_winner: int = -1  # what the detection said before a manual correction
     auto_reason: str = ""
-    floor_seen: bool = False   # the landing is the first touch of the floor (not where the shuttle came to rest)
-    server_side: int = -1      # who served, from the rules (winner of the previous point)
-    setup_seen: bool = False   # a point whose shuttle was never seen, only the serve setup
+    floor_seen: bool = False  # the landing is the first touch of the floor (not where the shuttle came to rest)
+    server_side: int = -1  # who served, from the rules (winner of the previous point)
+    setup_seen: bool = False  # a point whose shuttle was never seen, only the serve setup
 
     def to_json(self, fps: float) -> dict:
         return {
@@ -232,16 +248,23 @@ def initial_speed(dist_m: float, dt: float) -> float:
 
 # ----------------------------------------------------------------- analyser
 class EventAnalyzer:
-    def __init__(self, analysis: Analysis, shuttle_raw: np.ndarray, score_start=(0, 0),
-                 overrides: dict | None = None, camera: Camera | None = None,
-                 score_final: tuple[int, int] | None = None, score_sequence: list | None = None):
+    def __init__(
+        self,
+        analysis: Analysis,
+        shuttle_raw: np.ndarray,
+        score_start=(0, 0),
+        overrides: dict | None = None,
+        camera: Camera | None = None,
+        score_final: tuple[int, int] | None = None,
+        score_sequence: list | None = None,
+    ):
         self.a = analysis
         self.cam = camera
         self.fitter = FlightFitter(camera, analysis.fps) if camera is not None else None
-        self.flights: dict[int, Flight] = {}     # hit frame -> fitted flight
+        self.flights: dict[int, Flight] = {}  # hit frame -> fitted flight
         self._contacts: dict[int, str] = {}
-        self._feat: dict[int, dict] = {}         # hit frame -> shot features measured on its plane
-        self._opts: dict[int, dict] = {}         # hit frame -> {side: (pid, cost)} players within reach
+        self._feat: dict[int, dict] = {}  # hit frame -> shot features measured on its plane
+        self._opts: dict[int, dict] = {}  # hit frame -> {side: (pid, cost)} players within reach
         self.fps = analysis.fps
         self.n = analysis.n_frames
         raw = shuttle_raw[: self.n]
@@ -252,9 +275,9 @@ class EventAnalyzer:
         # Image speeds are compared in pixels per frame of a 1080p, 30 fps video, and
         # short windows are durations, so the rules do not depend on the resolution
         # or the frame rate of the video (they were tuned on 1080p30).
-        self.vs = (1080.0 / analysis.height) * (self.fps / 30.0)   # px/frame -> 1080p30 px/frame
-        self.k = max(3, int(round(0.1 * self.fps)))                # frames over which a direction is measured
-        self.rest_n = max(4, int(round(0.12 * self.fps)))          # frames that show a shuttle at rest
+        self.vs = (1080.0 / analysis.height) * (self.fps / 30.0)  # px/frame -> 1080p30 px/frame
+        self.k = max(3, int(round(0.1 * self.fps)))  # frames over which a direction is measured
+        self.rest_n = max(4, int(round(0.12 * self.fps)))  # frames that show a shuttle at rest
         self.score_start = tuple(int(v) for v in score_start)
         self.score_final = tuple(int(v) for v in score_final) if score_final else None
         self.score_sequence = [tuple(int(v) for v in sc) for sc in (score_sequence or [])] or None
@@ -270,13 +293,13 @@ class EventAnalyzer:
         p0, pf, pr = analysis.court.to_image(np.array([[3.05, 3.0], [3.05, 4.0], [4.05, 3.0]]))
         fwd = pf - p0
         self.x_right_a = bool(np.dot(pr - p0, np.array([-fwd[1], fwd[0]])) > 0)
-        self.handed: dict[int, str] = {}         # pid -> "right" | "left" (racket hand, see _handedness)
+        self.handed: dict[int, str] = {}  # pid -> "right" | "left" (racket hand, see _handedness)
         self.decoded = None
 
     # ------------------------------------------------------ other courts
     def _tracklets(self) -> list[np.ndarray]:
         """Continuous pieces of the shuttle track (small jumps, gaps under ~0.1 s)."""
-        step = 0.08 * self.a.height * 30.0 / self.fps      # max image move per frame
+        step = 0.08 * self.a.height * 30.0 / self.fps  # max image move per frame
         gap = max(3, int(round(0.1 * self.fps)))
         out, cur = [], []
         for f in np.nonzero(self.vis)[0]:
@@ -312,7 +335,7 @@ class EventAnalyzer:
                 continue
             # it left one of our rackets just before (or reaches one just after) the
             # frames where it is seen: follow its own motion a quarter of a second
-            for seg, sign, f0 in ((idx[:self.k], -1, idx[0]), (idx[-self.k:], 1, idx[-1])):
+            for seg, sign, f0 in ((idx[: self.k], -1, idx[0]), (idx[-self.k :], 1, idx[-1])):
                 if len(seg) < 3:
                     continue
                 v = (self.xy[seg[-1]] - self.xy[seg[0]]) / float(seg[-1] - seg[0])
@@ -324,7 +347,7 @@ class EventAnalyzer:
                 if ours[k]:
                     break
             if not ours[k] and len(idx) >= self.rest_n:
-                tail = self.xy[idx[-self.rest_n:]]
+                tail = self.xy[idx[-self.rest_n :]]
                 if np.max(np.linalg.norm(tail - tail[0], axis=1)) < 0.006 * self.a.height:
                     x, y = court.to_court(tail[-1])
                     ours[k] = bool(-1.0 <= x <= COURT_WIDTH + 1.0 and -1.0 <= y <= COURT_LENGTH + 1.0)
@@ -338,7 +361,7 @@ class EventAnalyzer:
         ends = np.array([t[-1] for t in tr])
 
         def vel(idx: np.ndarray, at_end: bool):
-            seg = idx[-self.k:] if at_end else idx[:self.k]
+            seg = idx[-self.k :] if at_end else idx[: self.k]
             if len(seg) < 3:
                 return None
             return (xy[seg[-1]] - xy[seg[0]]) / float(seg[-1] - seg[0])
@@ -397,9 +420,11 @@ class EventAnalyzer:
 
     def _side_evidence(self, vin: np.ndarray, vout: np.ndarray) -> float:
         """> 0: the shuttle came from side B and leaves towards B -> hit by side A; < 0: side B."""
+
         def comp(v):
             nv = np.linalg.norm(v)
             return 0.0 if nv * self.vs < 1.5 else float(np.dot(v, self.toward_b) / nv)
+
         return float(np.clip(comp(vout) - 0.5 * comp(vin), -1, 1))
 
     def _side_options(self, f: int, pt: np.ndarray, vin, vout, reach: float) -> dict[int, tuple[int, float]]:
@@ -456,7 +481,7 @@ class EventAnalyzer:
         seen = [u for u in range(t, min(self.n, t + span)) if self.vis[u]]
         if len(seen) < self.rest_n:
             return False
-        tail = self.xy[seen[-self.rest_n:]]
+        tail = self.xy[seen[-self.rest_n :]]
         return float(np.max(np.linalg.norm(tail - tail[0], axis=1))) < 0.006 * self.a.height
 
     def _px_per_m(self, f: int, pt: np.ndarray) -> float:
@@ -476,19 +501,19 @@ class EventAnalyzer:
         of a lob, however sharp it looks on the image, scores ~0-1.5 g; a racket or the
         floor score 5 g and (much) more. None when the frames around f were not all seen."""
         k = self.k
-        if f - k < 0 or f + k >= self.n or not self.vis[f - k:f + k + 1].all():
+        if f - k < 0 or f + k >= self.n or not self.vis[f - k : f + k + 1].all():
             return None
         fps = self.fps
-        vin = (self.xy[f] - self.xy[f - k]) * fps / k            # px/s
+        vin = (self.xy[f] - self.xy[f - k]) * fps / k  # px/s
         vout = (self.xy[f + k] - self.xy[f]) * fps / k
         s = self._px_per_m(f, self.xy[f])
-        acc = (vout - vin) / (k / fps) / s                       # m/s^2
+        acc = (vout - vin) / (k / fps) / s  # m/s^2
         acc[1] -= GRAVITY
         nin = float(np.linalg.norm(vin))
         u = vin / nin if nin > 1e-6 else np.array([0.0, 1.0])
         along = float(np.dot(acc, u))
         perp = float(np.linalg.norm(acc - along * u))
-        drag = 1.5 * (nin / s) ** 2 / DRAG_L                     # slowing down this much is the air
+        drag = 1.5 * (nin / s) ** 2 / DRAG_L  # slowing down this much is the air
         extra = along if along > 0 else min(0.0, along + drag)
         return float(np.hypot(perp, extra)) / GRAVITY
 
@@ -507,7 +532,7 @@ class EventAnalyzer:
         cands: list[Hit] = []
         runs = self._runs()
         # (a) sharp turns inside a visible stretch
-        for (s0, e0) in runs:
+        for s0, e0 in runs:
             for t in range(s0 + k, e0 - k + 1):
                 vin = (xy[t] - xy[t - k]) / k
                 vout = (xy[t + k] - xy[t]) / k
@@ -569,8 +594,11 @@ class EventAnalyzer:
         # hit (a late hit makes the flight shorter than it was, so the shot looks faster)
         for i, h in enumerate(kept):
             t = self._first_contact(h.frame)
-            if t < h.frame and (i == 0 or t - kept[i - 1].frame > gap) \
-                    and any(pid == h.pid for pid, _ in self._near(t, xy[t], REACH * 2)):
+            if (
+                t < h.frame
+                and (i == 0 or t - kept[i - 1].frame > gap)
+                and any(pid == h.pid for pid, _ in self._near(t, xy[t], REACH * 2))
+            ):
                 if h.frame in self._opts:
                     self._opts[t] = self._opts.pop(h.frame)
                 h.frame = t
@@ -580,8 +608,13 @@ class EventAnalyzer:
         """First of the contacts that follow one another closely (under 0.2 s) up to frame f."""
         lo = max(self.k, f - int(0.35 * self.fps))
         st = {u: self._contact_strength(u) for u in range(lo, f + 1)}
-        peaks = [u for u in range(lo + 1, f) if st[u] is not None and st[u] >= 2 * CONTACT_G
-                 and all(st.get(w) is None or st[w] <= st[u] for w in range(u - 3, u + 4))]
+        peaks = [
+            u
+            for u in range(lo + 1, f)
+            if st[u] is not None
+            and st[u] >= 2 * CONTACT_G
+            and all(st.get(w) is None or st[w] <= st[u] for w in range(u - 3, u + 4))
+        ]
         t = f
         for u in reversed(peaks):
             if t - u > int(0.2 * self.fps):
@@ -669,7 +702,7 @@ class EventAnalyzer:
             return None
         moved = float(np.linalg.norm(np.median(xy[late], axis=0) - pt)) / float(np.median(late) - t)
         if moved * vs > 0.6 * sin:
-            return None        # it is still travelling: hit, not landed
+            return None  # it is still travelling: hit, not landed
         near = min(range(max(0, t - k), t + k + 1), key=lambda u: float(np.linalg.norm(xy[u] - pt)))
         return int(near), pt
 
@@ -812,7 +845,7 @@ class EventAnalyzer:
         # best[(j, side)] = cost of the best sequence whose last kept hit is j, given to side
         best: dict[tuple[int, int], float] = {}
         back: dict[tuple[int, int], tuple[int, int] | None] = {}
-        dropped_before = np.concatenate([[0.0], np.cumsum(drop)])   # sum of drop[0:i]
+        dropped_before = np.concatenate([[0.0], np.cumsum(drop)])  # sum of drop[0:i]
         for j in range(n):
             for sj, (_, cj) in opts[j].items():
                 c_best, arg = dropped_before[j] + cj, None
@@ -846,7 +879,7 @@ class EventAnalyzer:
                 prev = out[-1]
                 mid = (prev.frame + h.frame) // 2
                 opp = [p for p in self.a.players if p.side != h.side]
-                who = max(opp, key=lambda p: float(p.motion[max(0, mid - 5):mid + 6].mean()))
+                who = max(opp, key=lambda p: float(p.motion[max(0, mid - 5) : mid + 6].mean()))
                 out.append(Hit(frame=mid, pid=who.pid, side=who.side, score=0.0, inferred=True))
             out.append(h)
         return out
@@ -876,10 +909,10 @@ class EventAnalyzer:
         away = (self.xy[seen] @ self.toward_b) * (1.0 if side == 0 else -1.0)
         away = away - away[0]
         top = float(away.max())
-        if top < 0.06 * self.a.height:          # it hardly left: nothing to conclude
+        if top < 0.06 * self.a.height:  # it hardly left: nothing to conclude
             return False
         # where it is when the second hit comes (the last frames before it)
-        end = float(np.median(away[-max(2, self.k // 2):]))
+        end = float(np.median(away[-max(2, self.k // 2) :]))
         return top - end <= max(0.25 * top, 0.02 * self.a.height)
 
     def _make_rally(self, g: list[Hit]) -> Rally | None:
@@ -891,10 +924,13 @@ class EventAnalyzer:
         floor = None
         if len(g) > 1 and not g[-1].inferred and self.cam is not None:
             spot = self._floor_contact_at(g[-1].frame)
-            if spot is not None and (0 if self.a.court.to_court(spot[1])[1] < NET_Y else 1) == g[-1].side \
-                    and not self._could_be_hit(spot[0], spot[1], [g[-1].pid]):
+            if (
+                spot is not None
+                and (0 if self.a.court.to_court(spot[1])[1] < NET_Y else 1) == g[-1].side
+                and not self._could_be_hit(spot[0], spot[1], [g[-1].pid])
+            ):
                 floor, g = spot, g[:-1]
-                while len(g) > 1 and g[-1].inferred:   # an unseen reply assumed between two hits of that side
+                while len(g) > 1 and g[-1].inferred:  # an unseen reply assumed between two hits of that side
                     g = g[:-1]
         last = g[-1]
         lf, lpt, conf = self._landing_after(last.frame, last.frame + int(3.0 * fps))
@@ -907,9 +943,13 @@ class EventAnalyzer:
             lf, lpt, conf = floor[0], floor[1], True
         # a "hit" followed at once by the shuttle dropping dead on the same
         # side is the landing bounce (or a frame next to the receiver), not a hit
-        while lpt is not None and len(g) > 1 and lf - last.frame < int(0.4 * fps) \
-                and self._direction(last.frame) != "up" \
-                and (0 if self.a.court.to_court(lpt)[1] < NET_Y else 1) == last.side:
+        while (
+            lpt is not None
+            and len(g) > 1
+            and lf - last.frame < int(0.4 * fps)
+            and self._direction(last.frame) != "up"
+            and (0 if self.a.court.to_court(lpt)[1] < NET_Y else 1) == last.side
+        ):
             g = g[:-1]
             # an unseen reply was only assumed to separate the two hits of that side
             while len(g) > 1 and g[-1].inferred:
@@ -957,8 +997,11 @@ class EventAnalyzer:
         # server between two points (tested: keeping them all adds more noise than points).
         # The return of a serve that was not seen itself (at a serve setup, the shuttle
         # comes from the other side) is a rally too: serve, return, an end that was missed.
-        if len(g) == 1 and not (r.landing_court is not None and r.reason in ("winner", "out")
-                                and (r.landing_source == "seen" or r.confident)):
+        if len(g) == 1 and not (
+            r.landing_court is not None
+            and r.reason in ("winner", "out")
+            and (r.landing_source == "seen" or r.confident)
+        ):
             if not (self._is_return(g[0]) and self._setup_before(g[0].frame) is not None):
                 return None
         return r
@@ -1018,7 +1061,7 @@ class EventAnalyzer:
             if len(idx) > 1:
                 doubles = True
                 staggered |= back - front > 0.5
-        if doubles:       # the partner behind on at least one side (the receiver's partner may stand beside)
+        if doubles:  # the partner behind on at least one side (the receiver's partner may stand beside)
             form &= staggered
         # everybody still, one player may still be drifting a little
         still = (speed < 0.8).sum(0) >= max(1, len(P) - 1)
@@ -1026,11 +1069,11 @@ class EventAnalyzer:
         w = max(1, int(0.4 * fps))
         out, f = [], 0
         while f < n:
-            if ok[f:f + w].all():
+            if ok[f : f + w].all():
                 e = f
                 while e < n and ok[e]:
                     e += 1
-                out.append((f, min(e, n - 1)))     # e: first frame after the setup
+                out.append((f, min(e, n - 1)))  # e: first frame after the setup
                 f = e + int(3 * fps)
             else:
                 f += 1
@@ -1062,7 +1105,7 @@ class EventAnalyzer:
             calm = form & (speed < 1.6).all(0)
             still = calm & (speed < 0.8).all(0)
         w = max(1, int(SINGLES_SETUP_STILL_S * fps))
-        self._setup_still = {}        # end of a setup -> last frame where both players were still
+        self._setup_still = {}  # end of a setup -> last frame where both players were still
         out, f = [], 0
         while f < n:
             if not calm[f]:
@@ -1098,8 +1141,8 @@ class EventAnalyzer:
     def _serve_frame(self, r: Rally) -> int:
         """The serve setup: last moment before the first hit where everybody stands
         (almost) still; a little before the first hit when there is none."""
-        still = getattr(self, "_setup_still", {})      # singles: where the players stood still in the setup
-        if not r.hits:                      # a setup with no rally seen after it
+        still = getattr(self, "_setup_still", {})  # singles: where the players stood still in the setup
+        if not r.hits:  # a setup with no rally seen after it
             return still.get(r.start, r.start)
         f1 = r.hits[0].frame
         setup = self._setup_before(f1)
@@ -1122,10 +1165,10 @@ class EventAnalyzer:
         first = r.hits[0] if r.hits else None
         f0 = self._serve_frame(r)
         votes = []
-        right_obs = [None, None]     # per side: which of its players (0 / 1, by id) is in its right court
+        right_obs = [None, None]  # per side: which of its players (0 / 1, by id) is in its right court
         for side in (0, 1):
             pids = sorted((p.pid for p in self.a.players if p.side == side), key=lambda q: self._depth(q, f0))
-            if len(pids) == 1:                  # singles: the player's own position
+            if len(pids) == 1:  # singles: the player's own position
                 x = self.a.players[pids[0]].pos[f0][0] - COURT_WIDTH / 2
                 if abs(x) > 0.3:
                     right = (x > 0) == (self.x_right_a if side == 0 else not self.x_right_a)
@@ -1133,7 +1176,7 @@ class EventAnalyzer:
                 continue
             front, back = pids[0], pids[1]
             if self._depth(back, f0) - self._depth(front, f0) < 0.6:
-                continue                        # not a serve formation on this side
+                continue  # not a serve formation on this side
             dx = self.a.players[front].pos[f0][0] - self.a.players[back].pos[f0][0]
             if abs(dx) < 0.15:
                 continue
@@ -1159,8 +1202,11 @@ class EventAnalyzer:
         # the serve nor its return, shots were missed before it (watched: the server told
         # right for 16 rallies of 17 within this delay, for 1 of 6 after it)
         setup = self._setup_before(first.frame)
-        if (setup is not None and setup[1] in getattr(self, "_setup_still", {})
-                and first.frame - setup[1] > LATE_FIRST_HIT_S * self.fps):
+        if (
+            setup is not None
+            and setup[1] in getattr(self, "_setup_still", {})
+            and first.frame - setup[1] > LATE_FIRST_HIT_S * self.fps
+        ):
             serve_p = 0.5
         return court, conf, serve_p, tuple(right_obs)
 
@@ -1181,7 +1227,7 @@ class EventAnalyzer:
         game: 27 right, 0 wrong, 7 without a clue out of 34 serves."""
         f0 = self._serve_frame(r)
         f1 = r.hits[0].frame - 2 if r.hits else r.start + int(1.5 * self.fps)
-        still = 0.006 * self.a.height * 30.0 / self.fps      # px per frame (~2 m/s)
+        still = 0.006 * self.a.height * 30.0 / self.fps  # px per frame (~2 m/s)
         near = [0, 0]
         for side in (0, 1):
             pids = sorted((p.pid for p in self.a.players if p.side == side), key=lambda q: self._depth(q, f0))
@@ -1195,7 +1241,7 @@ class EventAnalyzer:
                 if self.raw[f - 1, 2] > 0 and float(np.hypot(*(self.raw[f, :2] - self.raw[f - 1, :2]))) > still:
                     continue
                 k = K[f]
-                wrists = [j for j in (L_WR, R_WR) if k[j, 2] > 0.2]   # NaN (player not seen) fails the test
+                wrists = [j for j in (L_WR, R_WR) if k[j, 2] > 0.2]  # NaN (player not seen) fails the test
                 if not wrists:
                     continue
                 torso = max(8.0, float(k[L_HIP, 1] + k[R_HIP, 1] - k[L_SHO, 1] - k[R_SHO, 1]) / 2)
@@ -1208,7 +1254,7 @@ class EventAnalyzer:
 
     def _candidate(self, r: Rally, prev: Rally | None) -> Candidate:
         fps = self.fps
-        if not r.hits:   # a serve setup with no rally seen after it: a point whose shuttle was not seen?
+        if not r.hits:  # a serve setup with no rally seen after it: a point whose shuttle was not seen?
             court, court_p, _, right_obs = self._serve_clues(r)
             # a singles setup is told from the diagonal courts: almost always a serve (35 of 36 watched)
             real_p = LONELY_SINGLES_SETUP_P if r.start in getattr(self, "_setup_still", {}) else 0.55
@@ -1249,7 +1295,9 @@ class EventAnalyzer:
             # about the side it fell on, nor about in / out
             if r.floor_seen:
                 x, y = r.landing_court
-                x0, x1 = (0.0, COURT_WIDTH) if self.a.mode == "doubles" else (SINGLES_INSET, COURT_WIDTH - SINGLES_INSET)
+                x0, x1 = (
+                    (0.0, COURT_WIDTH) if self.a.mode == "doubles" else (SINGLES_INSET, COURT_WIDTH - SINGLES_INSET)
+                )
                 margin = min(abs(x - x0), abs(x - x1), abs(y), abs(y - COURT_LENGTH), abs(y - NET_Y))
                 q = 0.92 if margin >= 0.6 else 0.82 if margin >= 0.3 else q
         else:
@@ -1259,9 +1307,18 @@ class EventAnalyzer:
         missed_p = 0.25 if gap > 30 else 0.08 if gap > 18 else 0.02
         # a short exchange right after a rally: the shuttle sent back to the next server
         pass_to = 1 - r.hits[0].side if real <= 2 and gap < MIN_POINT_GAP_S else None
-        return Candidate(real_p=real_p, court=court, court_p=court_p, first_side=r.hits[0].side,
-                         first_is_serve_p=serve_p, win_p=win_p, missed_p=missed_p, pass_to=pass_to,
-                         right_obs=right_obs, holder=holder)
+        return Candidate(
+            real_p=real_p,
+            court=court,
+            court_p=court_p,
+            first_side=r.hits[0].side,
+            first_is_serve_p=serve_p,
+            win_p=win_p,
+            missed_p=missed_p,
+            pass_to=pass_to,
+            right_obs=right_obs,
+            holder=holder,
+        )
 
     def _decode_points(self, rallies: list[Rally]) -> list[Rally]:
         """Which rallies are points and who won them, decoded over the whole match
@@ -1273,9 +1330,12 @@ class EventAnalyzer:
         # (a singles setup seen while a rally is said to go on is the next serve: that rally was over)
         starts = [r.hits[0].frame for r in rallies]
         sure = getattr(self, "_setup_still", {})
-        lonely = [Rally(index=0, start=e, end=e, hits=[]) for f, e in self._serve_setups()
-                  if not any(self._from_setup(e, s0) for s0 in starts)
-                  and (e in sure or not any(r.start <= e <= r.end for r in rallies))]
+        lonely = [
+            Rally(index=0, start=e, end=e, hits=[])
+            for f, e in self._serve_setups()
+            if not any(self._from_setup(e, s0) for s0 in starts)
+            and (e in sure or not any(r.start <= e <= r.end for r in rallies))
+        ]
         rallies = sorted(rallies + lonely, key=lambda r: r.start)
         cands = [self._candidate(r, self._prev_with_hits(rallies, k)) for k, r in enumerate(rallies)]
         # a game never ends with play going on right after it (players change ends, rest)
@@ -1297,10 +1357,20 @@ class EventAnalyzer:
                 out.append(Rally(index=0, start=f, end=f, hits=[], winner_side=w, reason="missed", confident=False))
             if not dec.real[k]:
                 continue
-            if not r.hits:       # a point seen only through its serve setup
+            if not r.hits:  # a point seen only through its serve setup
                 end = r.start + int(4 * fps)
-                out.append(Rally(index=0, start=r.start, end=min(self.n - 1, end), hits=[],
-                                 winner_side=dec.winner[k], reason="missed", confident=False, setup_seen=True))
+                out.append(
+                    Rally(
+                        index=0,
+                        start=r.start,
+                        end=min(self.n - 1, end),
+                        hits=[],
+                        winner_side=dec.winner[k],
+                        reason="missed",
+                        confident=False,
+                        setup_seen=True,
+                    )
+                )
                 continue
             self._set_winner(r, dec.winner[k])
             r.server_side = int(dec.server[k])
@@ -1330,13 +1400,13 @@ class EventAnalyzer:
         if not seen_end:
             r.reason = "serve"
         elif w == last.side:
-            r.reason = "winner"            # it did land in (or the opponents could not return it)
+            r.reason = "winner"  # it did land in (or the opponents could not return it)
         elif self._near_net(r) or last.inferred or self._direction(last.frame) != "up":
-            r.reason = "net"               # an attack into the net, e.g. a smash
+            r.reason = "net"  # an attack into the net, e.g. a smash
         else:
             r.reason = "out"
         if seen_end and not (r.reason == "net" and self._near_net(r)):
-            r.landing_court, r.landing_in = None, None   # the landing that was read is not where it ended
+            r.landing_court, r.landing_in = None, None  # the landing that was read is not where it ended
         if r.landing_court is None:
             r.landing_source = "serve"
 
@@ -1366,7 +1436,7 @@ class EventAnalyzer:
         tol = 0.006 * self.a.height
         w = self.rest_n
         for j in range(w - 1, len(xy)):
-            if np.max(np.linalg.norm(xy[j - w + 1:j + 1] - xy[j - w + 1], axis=1)) < tol:
+            if np.max(np.linalg.norm(xy[j - w + 1 : j + 1] - xy[j - w + 1], axis=1)) < tol:
                 cut = j - w + 2
                 break
         return fr[:cut]
@@ -1387,13 +1457,12 @@ class EventAnalyzer:
         fl = None
         if i + 1 < len(hits):
             nx = hits[i + 1]
-            if not nx.inferred:   # an unseen next hit: its timing is a guess
+            if not nx.inferred:  # an unseen next hit: its timing is a guess
                 q = self.a.players[nx.pid]
                 ez = CONTACT_Z.get(self._contact_of(nx), CONTACT_Z[""])
                 end = (q.pos[nx.frame], ez[0], 1.0, max(ez[1], 0.5))
                 obs = self._flight_obs(h.frame + 2, nx.frame - 1)
-                fl = self.fitter.fit(h.frame, nx.frame, obs, self.xy[obs], start, end,
-                                     q.pos[nx.frame] - p.pos[h.frame])
+                fl = self.fitter.fit(h.frame, nx.frame, obs, self.xy[obs], start, end, q.pos[nx.frame] - p.pos[h.frame])
         else:
             obs = self._flight_obs(h.frame + 2, min(self.n, h.frame + int(3.0 * self.fps)))
             if len(obs) >= 2:
@@ -1667,7 +1736,7 @@ class EventAnalyzer:
         for p in self.a.players:
             v = sorted(h.speed_kmh for h in hits if h.pid == p.pid and h.shot == "smash" and h.speed_kmh > 0)
             if len(v) >= 3:
-                best[p.pid] = float(np.mean(v[-2:]))      # the fastest two: one reading alone may be an error
+                best[p.pid] = float(np.mean(v[-2:]))  # the fastest two: one reading alone may be an error
         for h in hits:
             f = self._feat.get(h.frame, {})
             if h.shot == "smash" and h.speed_kmh > 0:
@@ -1696,16 +1765,18 @@ class EventAnalyzer:
             if r.setup_seen:
                 f = min(self.n - 1, r.start + int(0.2 * self.fps))
                 server = self._front_player(r.server_side, f)
-                r.hits.append(Hit(frame=f, pid=server.pid, side=server.side, score=0.0, inferred=True, serve=True,
-                                  shot="serve"))
+                r.hits.append(
+                    Hit(frame=f, pid=server.pid, side=server.side, score=0.0, inferred=True, serve=True, shot="serve")
+                )
             return
         first = r.hits[0]
         if first.side == r.server_side:
             return
         f = max(0, first.frame - int(0.8 * self.fps))
         server = self._front_player(r.server_side, f)
-        r.hits.insert(0, Hit(frame=f, pid=server.pid, side=server.side, score=0.0, inferred=True, serve=True,
-                             shot="serve_short"))
+        r.hits.insert(
+            0, Hit(frame=f, pid=server.pid, side=server.side, score=0.0, inferred=True, serve=True, shot="serve_short")
+        )
 
     def _serve_length(self, r: Rally, h: Hit, nxt: Hit | None, f: dict) -> str:
         """Short or long serve. Its flight height when it was measured (a short serve skims the
@@ -1748,15 +1819,19 @@ class EventAnalyzer:
             return None
         P = np.array(pts)
         # isolated jumps (a bad detection) would bend the angle
-        med = np.array([np.median(P[max(0, i - 2):i + 3, 2]) for i in range(len(P))])
+        med = np.array([np.median(P[max(0, i - 2) : i + 3, 2]) for i in range(len(P))])
         P = P[np.abs(P[:, 2] - med) < 0.6]
         early = P[P[:, 0] <= 0.3]
         if len(P) < 3 or len(early) < 2 or np.ptp(early[:, 1]) < 0.4:
             return None
         slope = np.polyfit(early[:, 1], early[:, 2], 1)[0]
         z0 = np.polyfit(early[:, 0], early[:, 2], 1)[1] if len(early) >= 3 else early[0, 2]
-        out = {"elev": float(np.degrees(np.arctan(slope))), "z0": float(np.clip(z0, 0.0, 4.0)),
-               "apex": float(P[:, 2].max()), "src": "plane"}
+        out = {
+            "elev": float(np.degrees(np.arctan(slope))),
+            "z0": float(np.clip(z0, 0.0, 4.0)),
+            "apex": float(P[:, 2].max()),
+            "src": "plane",
+        }
         # speed at the end of the flight (last ~0.3 s seen before the reply / the floor): a
         # smash still flies fast when it is returned, a drop arrives slowly
         late = P[P[:, 0] >= P[-1, 0] - 0.3]
@@ -1781,7 +1856,9 @@ class EventAnalyzer:
                 out["v0"] = 0.5 * (lo + hi) * 3.6
         return out
 
-    def _free_landing(self, h: Hit, hp: np.ndarray, target: np.ndarray | None, feat: dict, fl: Flight | None) -> float | None:
+    def _free_landing(
+        self, h: Hit, hp: np.ndarray, target: np.ndarray | None, feat: dict, fl: Flight | None
+    ) -> float | None:
         """How far past the net the shuttle would come down if nobody touched it (m, negative
         when it would not cross). This is what tells a drive from a drop: a drop falls in the
         forecourt, a drive carries to the middle or the back of the court, also when the
@@ -1800,8 +1877,12 @@ class EventAnalyzer:
         if dist < 0.5:
             return None
         a = np.radians(el)
-        path = simulate(np.array([0.0, 0.0, max(z0, 0.05)]), v / 3.6 * np.array([np.cos(a), 0.0, np.sin(a)]),
-                        int(4.0 * self.fps), self.fps)[0]
+        path = simulate(
+            np.array([0.0, 0.0, max(z0, 0.05)]),
+            v / 3.6 * np.array([np.cos(a), 0.0, np.sin(a)]),
+            int(4.0 * self.fps),
+            self.fps,
+        )[0]
         below = np.nonzero(path[1:, 2] <= 0)[0]
         if not len(below):
             return None
@@ -1905,7 +1986,7 @@ class EventAnalyzer:
             if h.inferred:
                 if h.serve and nxt is not None:
                     h.shot = self._serve_length(r, h, nxt, {})
-                    if h.shot == "serve_long":   # a long serve flies longer before the return
+                    if h.shot == "serve_long":  # a long serve flies longer before the return
                         h.frame = max(0, nxt.frame - int(1.3 * fps))
                 elif not h.serve:
                     h.shot = self._rule_unseen(prev, nxt)
@@ -1923,12 +2004,12 @@ class EventAnalyzer:
         up, down = h.direction == "up", h.direction == "down"
         if h.serve:
             return self._serve_length(r, h, nxt, f)
-        measured = f.get("elev") is not None      # direction read in 3D, not on the image
+        measured = f.get("elev") is not None  # direction read in 3D, not on the image
         if h.contact == "overhead":
             if h.hitter_depth < 2.2 and not up:
                 return "net_kill"
             if nxt is None and r.reason == "net":
-                return "smash" if dt is None or dt <= 1.0 else "drop"   # an attack into the net
+                return "smash" if dt is None or dt <= 1.0 else "drop"  # an attack into the net
             # smash or drop: the cues of the whole flight vote (see _smash_score). A clear
             # also leaves the racket fast, but upwards.
             quick = (dt is not None and dt <= 0.62) or v >= 230
@@ -1959,11 +2040,17 @@ class EventAnalyzer:
             return "drop"
         # body / low contact: a soft reply to an attack, into the front court, is a block
         # (a lift after a smash flies high and deep, a drive fast and flat)
-        attack = prev is not None and (prev.shot in ("smash", "net_kill") or (prev.shot == "drop" and prev.speed_kmh >= 100))
+        attack = prev is not None and (
+            prev.shot in ("smash", "net_kill") or (prev.shot == "drop" and prev.speed_kmh >= 100)
+        )
         low_flight = apex is None or apex < 2.6
         if attack and nxt is None and r.winner_side == h.side and low_flight:
-            return "block"          # a winning reply to a smash: blocked into the front
-        if attack and low_flight and ((td is not None and td < 3.5 and v < 110) or (not up and dt is not None and dt >= 1.1)):
+            return "block"  # a winning reply to a smash: blocked into the front
+        if (
+            attack
+            and low_flight
+            and ((td is not None and td < 3.5 and v < 110) or (not up and dt is not None and dt >= 1.1))
+        ):
             return "block"
         if up:
             # a lift rises well above the net and goes deep. A fast shot that leaves slightly
@@ -2012,7 +2099,7 @@ class EventAnalyzer:
         if el is not None:
             s += 1 if el <= -4 else -1 if el >= 1 else 0
         if f.get("src") == "3d" and f.get("apex") is not None and f["apex"] - f["z0"] >= 0.05:
-            s -= 1      # it rose a little before falling: a drop's arch
+            s -= 1  # it rose a little before falling: a drop's arch
         return s
 
     def _rule_unseen(self, prev: Hit | None, nxt: Hit | None) -> str:
@@ -2022,13 +2109,13 @@ class EventAnalyzer:
             return "unknown"
         n_over = nxt is not None and not nxt.inferred and (nxt.contact == "overhead")
         n_front = nxt is not None and not nxt.inferred and nxt.hitter_depth < 3.2 and nxt.contact != "overhead"
-        if prev.shot in ("lift", "clear", "serve_long"):        # played from the back
+        if prev.shot in ("lift", "clear", "serve_long"):  # played from the back
             if n_front:
                 return "drop"
             return "clear" if n_over else "drop"
         if prev.shot in ("smash", "net_kill"):
             return "lift" if n_over else "block"
-        if prev.shot in ("drop", "net_shot", "block", "serve_short", "push"):   # played from the front
+        if prev.shot in ("drop", "net_shot", "block", "serve_short", "push"):  # played from the front
             if n_over:
                 return "lift"
             return "net_shot" if n_front else "push"
@@ -2041,27 +2128,27 @@ class EventAnalyzer:
         n, fps = self.n, self.fps
         rally_idx = np.full(n, -1, np.int32)
         shots = np.zeros(n, np.int32)
-        last_hit = np.full(n, -1, np.int32)        # index into flat hit list
+        last_hit = np.full(n, -1, np.int32)  # index into flat hit list
         score = np.zeros((n, 2), np.int32)
         flat: list[Hit] = []
         cur = list(self.score_start)
         f_prev = 0
         for r in rallies:
-            score[f_prev:r.start] = cur
+            score[f_prev : r.start] = cur
             for f in range(r.start, min(n, r.end + 1)):
                 rally_idx[f] = r.index
             for h in r.hits:
                 flat.append(h)
                 hi = len(flat) - 1
-                shots[h.frame:min(n, r.end + 1)] += 1
-                last_hit[h.frame:min(n, r.end + int(1.5 * fps))] = hi
-            score[r.start:min(n, r.end + 1)] = cur
+                shots[h.frame : min(n, r.end + 1)] += 1
+                last_hit[h.frame : min(n, r.end + int(1.5 * fps))] = hi
+            score[r.start : min(n, r.end + 1)] = cur
             cur = list(r.score_after)
             f_prev = min(n, r.end + 1)
         score[f_prev:] = cur
         # 3D shuttle position and predicted landing of the flight in progress
         pos3d = np.full((n, 3), np.nan, np.float32)
-        land = np.full((n, 3), np.nan, np.float32)     # x, y, 1 = in / 0 = out
+        land = np.full((n, 3), np.nan, np.float32)  # x, y, 1 = in / 0 = out
         for r in rallies:
             for i, h in enumerate(r.hits):
                 fl = self.flights.get(h.frame)
@@ -2072,7 +2159,7 @@ class EventAnalyzer:
                 stop = min(stop, h.frame + len(fl.path) - 1, n - 1)
                 if stop <= h.frame:
                     continue
-                pos3d[h.frame:stop + 1] = fl.path[: stop + 1 - h.frame]
+                pos3d[h.frame : stop + 1] = fl.path[: stop + 1 - h.frame]
                 # the landing is shown only when it is known: the rally's actual
                 # landing, or a flight whose descent was seen low enough
                 if last and r.landing_court is not None:
@@ -2083,14 +2170,27 @@ class EventAnalyzer:
                     tgt = None
                 if tgt is not None:
                     is_in = self._inside(np.array(tgt), serve=i == 0) and fl.crosses_net
-                    land[h.frame:stop + 1] = (tgt[0], tgt[1], 1.0 if is_in else 0.0)
-        return {"rally_idx": rally_idx, "shots": shots, "last_hit": last_hit, "score": score, "hits": flat,
-                "pos3d": pos3d, "landing3d": land}
+                    land[h.frame : stop + 1] = (tgt[0], tgt[1], 1.0 if is_in else 0.0)
+        return {
+            "rally_idx": rally_idx,
+            "shots": shots,
+            "last_hit": last_hit,
+            "score": score,
+            "hits": flat,
+            "pos3d": pos3d,
+            "landing3d": land,
+        }
 
 
-def analyze_events(analysis: Analysis, shuttle_raw: np.ndarray, score_start=(0, 0),
-                   overrides: dict | None = None, camera: Camera | None = None,
-                   score_final=None, score_sequence=None) -> tuple[EventAnalyzer, list[Rally], dict]:
+def analyze_events(
+    analysis: Analysis,
+    shuttle_raw: np.ndarray,
+    score_start=(0, 0),
+    overrides: dict | None = None,
+    camera: Camera | None = None,
+    score_final=None,
+    score_sequence=None,
+) -> tuple[EventAnalyzer, list[Rally], dict]:
     ev = EventAnalyzer(analysis, shuttle_raw, score_start, overrides, camera, score_final, score_sequence)
     rallies = ev.build()
     return ev, rallies, ev.timeline(rallies)
@@ -2098,9 +2198,19 @@ def analyze_events(analysis: Analysis, shuttle_raw: np.ndarray, score_start=(0, 
 
 def events_stats(analysis: Analysis, ev: EventAnalyzer, rallies: list[Rally]) -> dict:
     fps = analysis.fps
-    per_player = {p.pid: {"shots": 0, "by_type": {}, "by_stroke": {}, "smash_max_kmh": 0.0, "smash_speeds": [],
-                          "points_won": 0, "errors": 0, "handed": ev.handed.get(p.pid, "right")}
-                  for p in analysis.players}
+    per_player = {
+        p.pid: {
+            "shots": 0,
+            "by_type": {},
+            "by_stroke": {},
+            "smash_max_kmh": 0.0,
+            "smash_speeds": [],
+            "points_won": 0,
+            "errors": 0,
+            "handed": ev.handed.get(p.pid, "right"),
+        }
+        for p in analysis.players
+    }
     for r in rallies:
         for h in r.hits:
             s = per_player[h.pid]
@@ -2126,7 +2236,11 @@ def events_stats(analysis: Analysis, ev: EventAnalyzer, rallies: list[Rally]) ->
     ok3d = [h for h in real_hits if h.flight_ok]
     for pid, s in per_player.items():
         mine = [h for h in ok3d if h.pid == pid]
-        nc = [h.net_clear_m for h in mine if h.net_clear_m is not None and h.shot in ("net_shot", "drive", "push", "block")]
+        nc = [
+            h.net_clear_m
+            for h in mine
+            if h.net_clear_m is not None and h.shot in ("net_shot", "drive", "push", "block")
+        ]
         s["net_clear_avg_m"] = round(float(np.mean(nc)), 2) if nc else None
         cz = [h.contact_z for h in mine if h.contact == "overhead"]
         s["overhead_contact_avg_m"] = round(float(np.mean(cz)), 2) if cz else None

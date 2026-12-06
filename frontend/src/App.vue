@@ -40,7 +40,14 @@ onBeforeUnmount(() => clearTimeout(retry))
     <div class="topbar-inner">
       <RouterLink to="/" class="brand" :aria-label="t('nav.home')">
         <svg viewBox="0 0 64 64" width="28" height="28" aria-hidden="true">
-          <path d="M16 50 V20 L44 46 V24" fill="none" stroke="#4fd8ff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+          <path
+            d="M16 50 V20 L44 46 V24"
+            fill="none"
+            stroke="#4fd8ff"
+            stroke-width="6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
           <circle cx="46" cy="13" r="6" fill="#5cf2a6" />
         </svg>
         <span class="name">NITO<b>MATCH</b></span>
@@ -51,9 +58,19 @@ onBeforeUnmount(() => clearTimeout(retry))
         <RouterLink to="/#sports" class="hide-sm">{{ t('nav.sports') }}</RouterLink>
         <RouterLink to="/demo">{{ t('nav.demo') }}</RouterLink>
         <RouterLink to="/docs" class="hide-sm">{{ t('nav.docs') }}</RouterLink>
-        <a :href="REPO_URL" target="_blank" rel="noopener" class="gh":aria-label="t('nav.github')" :title="t('nav.github')">
+        <a
+          :href="REPO_URL"
+          target="_blank"
+          rel="noopener"
+          class="gh"
+          :aria-label="t('nav.github')"
+          :title="t('nav.github')"
+        >
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-            <path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z" />
+            <path
+              fill="currentColor"
+              d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"
+            />
           </svg>
         </a>
       </nav>
@@ -61,7 +78,9 @@ onBeforeUnmount(() => clearTimeout(retry))
         <span v-if="inApp && health" class="badge" :class="health.gpu ? 'done' : 'uploaded'" :title="health.device">
           {{ health.gpu ? `${t('app.gpu')} · ${health.device}` : t('app.cpu') }}
         </span>
-        <span v-else-if="inApp && offline" class="badge error" :title="t('app.offlineHint')">{{ t('app.offline') }}</span>
+        <span v-else-if="inApp && offline" class="badge error" :title="t('app.offlineHint')">{{
+          t('app.offline')
+        }}</span>
         <div class="seg" role="group" :aria-label="t('app.language')">
           <button v-for="l in LANGS" :key="l" :class="{ on: locale === l }" @click="setLang(l as Lang)">
             {{ l.toUpperCase() }}

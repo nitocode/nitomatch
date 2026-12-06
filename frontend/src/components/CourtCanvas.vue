@@ -9,7 +9,17 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Point, PreviewPlayer } from '../lib/api'
 import {
-  COURT_CORNERS, COURT_WIDTH, MARGINS, MAX_MARGIN, NET_Y, apply, clamp, courtLines, homography, marginFor, roundPx,
+  COURT_CORNERS,
+  COURT_WIDTH,
+  MARGINS,
+  MAX_MARGIN,
+  NET_Y,
+  apply,
+  clamp,
+  courtLines,
+  homography,
+  marginFor,
+  roundPx,
   withinMargin,
 } from '../lib/court'
 
@@ -70,7 +80,9 @@ const lines = computed(() => {
   if (!H.value) return []
   return courtLines().map(([a, b]) => [apply(H.value!, a), apply(H.value!, b)])
 })
-const net = computed(() => (H.value ? [apply(H.value, [-0.3, NET_Y]), apply(H.value, [COURT_WIDTH + 0.3, NET_Y])] : null))
+const net = computed(() =>
+  H.value ? [apply(H.value, [-0.3, NET_Y]), apply(H.value, [COURT_WIDTH + 0.3, NET_Y])] : null,
+)
 
 /** the image pixel under the pointer: outside the picture too, but within what is shown */
 function where(e: PointerEvent): Point | null {
@@ -84,13 +96,13 @@ const outside = ([u, v]: Point) => u < 0 || v < 0 || u > props.width || v > prop
 /** a label near the right edge of what is shown goes to the left of its point */
 const onLeft = (u: number) => u > view.value.x + view.value.w * 0.75
 
-const focus = ref<number | null>(null)       // the corner being adjusted
-const dragging = ref<number | null>(null)    // the corner following the pointer (magnifier)
+const focus = ref<number | null>(null) // the corner being adjusted
+const dragging = ref<number | null>(null) // the corner following the pointer (magnifier)
 
 // ------------------------------------------------------------- undo
 const history = ref<Point[][]>([])
-let mine = ''                      // the last corners emitted here (v-model gives them back)
-let nudging: number | null = null  // nudges of the same corner in a row are undone at once
+let mine = '' // the last corners emitted here (v-model gives them back)
+let nudging: number | null = null // nudges of the same corner in a row are undone at once
 const copy = (c: Point[]) => c.map((p) => [p[0], p[1]] as Point)
 function emitCorners(next: Point[]) {
   mine = JSON.stringify(next)
@@ -137,7 +149,7 @@ function onDown(e: PointerEvent) {
     remember()
     const next = [...props.corners, [roundPx(p[0]), roundPx(p[1])] as Point]
     emitCorners(next)
-    grab(e, next.length - 1, p, true)   // a new corner follows the pointer until the button is released
+    grab(e, next.length - 1, p, true) // a new corner follows the pointer until the button is released
   }
 }
 /** A tap on a corner only picks it (for the nudges); it moves once the pointer has moved 3 px, and
@@ -147,8 +159,14 @@ function grab(e: PointerEvent, i: number, p: Point, placed: boolean) {
   release()
   focus.value = i
   const c = placed ? p : props.corners[i]
-  drag = { i, id: e.pointerId, before: copy(props.corners), offset: [c[0] - p[0], c[1] - p[1]],
-    from: [e.clientX, e.clientY], moved: placed }
+  drag = {
+    i,
+    id: e.pointerId,
+    before: copy(props.corners),
+    offset: [c[0] - p[0], c[1] - p[1]],
+    from: [e.clientX, e.clientY],
+    moved: placed,
+  }
   if (placed) dragging.value = i
   try {
     svg.value?.setPointerCapture(e.pointerId)
@@ -202,8 +220,8 @@ function onHover(e: PointerEvent) {
 }
 
 // ------------------------------------------------------------- pixel by pixel
-const step = ref(1)   // pixels per button press
-const focusPx = computed<Point | null>(() => (focus.value !== null ? props.corners[focus.value] ?? null : null))
+const step = ref(1) // pixels per button press
+const focusPx = computed<Point | null>(() => (focus.value !== null ? (props.corners[focus.value] ?? null) : null))
 function setCorner(i: number, p: Point) {
   if (nudging !== i) remember()
   nudging = i
@@ -230,7 +248,11 @@ function onKey(e: KeyboardEvent) {
   const d = ARROWS[e.key]
   const target = e.target
   if (!props.adjust || !d || !focusPx.value || e.altKey || e.ctrlKey || e.metaKey) return
-  if (target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return
+  if (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+  )
+    return
   e.preventDefault()
   const n = e.shiftKey ? 10 : 1
   nudge(d[0] * n, d[1] * n)
@@ -265,9 +287,23 @@ const pts = (arr: Point[]) => arr.map((p) => p.join(',')).join(' ')
   <div class="court-canvas">
     <div v-if="adjust" class="tools">
       <div class="grp" :title="t('setup.canvas.marginHelp')">
-        <button class="btn sm" :disabled="shownMargin <= needed" :aria-label="t('setup.canvas.lessMargin')" @click="marginBy(-1)">−</button>
+        <button
+          class="btn sm"
+          :disabled="shownMargin <= needed"
+          :aria-label="t('setup.canvas.lessMargin')"
+          @click="marginBy(-1)"
+        >
+          −
+        </button>
         <span class="small val">{{ t('setup.canvas.margin', { n: Math.round(shownMargin * 100) }) }}</span>
-        <button class="btn sm" :disabled="shownMargin >= MAX_MARGIN" :aria-label="t('setup.canvas.moreMargin')" @click="marginBy(1)">+</button>
+        <button
+          class="btn sm"
+          :disabled="shownMargin >= MAX_MARGIN"
+          :aria-label="t('setup.canvas.moreMargin')"
+          @click="marginBy(1)"
+        >
+          +
+        </button>
       </div>
       <button class="btn sm ghost" :disabled="!history.length" @click="undo">↶ {{ t('setup.canvas.undo') }}</button>
     </div>
@@ -285,8 +321,14 @@ const pts = (arr: Point[]) => arr.map((p) => p.join(',')).join(' ')
       <rect v-if="shownMargin" :x="view.x" :y="view.y" :width="view.w" :height="view.h" class="outside" />
       <image :href="src" x="0" y="0" :width="width" :height="height" preserveAspectRatio="none" />
       <rect
-        v-if="shownMargin" x="0" y="0" :width="width" :height="height" class="edge"
-        :stroke-width="1.5 * k" :stroke-dasharray="`${6 * k} ${5 * k}`"
+        v-if="shownMargin"
+        x="0"
+        y="0"
+        :width="width"
+        :height="height"
+        class="edge"
+        :stroke-width="1.5 * k"
+        :stroke-dasharray="`${6 * k} ${5 * k}`"
       />
 
       <!-- players found by the preview -->
@@ -297,17 +339,49 @@ const pts = (arr: Point[]) => arr.map((p) => p.join(',')).join(' ')
         :class="{ dim: highlight != null && highlight !== pl.pid, on: highlight === pl.pid }"
       >
         <rect
-          :x="pl.bbox[0]" :y="pl.bbox[1]" :width="pl.bbox[2] - pl.bbox[0]" :height="pl.bbox[3] - pl.bbox[1]"
-          :fill="pl.color" fill-opacity="0.12" :stroke="pl.color" :stroke-width="(highlight === pl.pid ? 5 : 3) * k" rx="4"
+          :x="pl.bbox[0]"
+          :y="pl.bbox[1]"
+          :width="pl.bbox[2] - pl.bbox[0]"
+          :height="pl.bbox[3] - pl.bbox[1]"
+          :fill="pl.color"
+          fill-opacity="0.12"
+          :stroke="pl.color"
+          :stroke-width="(highlight === pl.pid ? 5 : 3) * k"
+          rx="4"
         />
-        <rect :x="pl.bbox[0]" :y="pl.bbox[1] - 26 * k" :width="Math.max(60, pl.name.length * 11) * k" :height="24 * k" :fill="pl.color" rx="3" />
-        <text :x="pl.bbox[0] + 6 * k" :y="pl.bbox[1] - 9 * k" :font-size="16 * k" fill="#04121c" font-weight="700">{{ pl.name }}</text>
+        <rect
+          :x="pl.bbox[0]"
+          :y="pl.bbox[1] - 26 * k"
+          :width="Math.max(60, pl.name.length * 11) * k"
+          :height="24 * k"
+          :fill="pl.color"
+          rx="3"
+        />
+        <text :x="pl.bbox[0] + 6 * k" :y="pl.bbox[1] - 9 * k" :font-size="16 * k" fill="#04121c" font-weight="700">
+          {{ pl.name }}
+        </text>
       </g>
 
       <!-- court model projected through the current corners -->
       <g v-if="lines.length" class="model">
-        <line v-for="(l, i) in lines" :key="i" :x1="l[0][0]" :y1="l[0][1]" :x2="l[1][0]" :y2="l[1][1]" :stroke-width="2 * k" />
-        <line v-if="net" class="net" :x1="net[0][0]" :y1="net[0][1]" :x2="net[1][0]" :y2="net[1][1]" :stroke-width="2.5 * k" />
+        <line
+          v-for="(l, i) in lines"
+          :key="i"
+          :x1="l[0][0]"
+          :y1="l[0][1]"
+          :x2="l[1][0]"
+          :y2="l[1][1]"
+          :stroke-width="2 * k"
+        />
+        <line
+          v-if="net"
+          class="net"
+          :x1="net[0][0]"
+          :y1="net[0][1]"
+          :x2="net[1][0]"
+          :y2="net[1][1]"
+          :stroke-width="2.5 * k"
+        />
       </g>
       <polyline v-else-if="corners.length > 1" class="partial" :points="pts(corners)" :stroke-width="2 * k" />
 
@@ -315,8 +389,13 @@ const pts = (arr: Point[]) => arr.map((p) => p.join(',')).join(' ')
       <g v-if="net3d && corners.length === 4" class="net3d">
         <polyline :points="pts(net3d.tape)" :stroke-width="2 * k" />
         <line
-          v-for="(p, i) in net3d.posts" :key="'p' + i"
-          :x1="p[0][0]" :y1="p[0][1]" :x2="p[1][0]" :y2="p[1][1]" :stroke-width="2 * k"
+          v-for="(p, i) in net3d.posts"
+          :key="'p' + i"
+          :x1="p[0][0]"
+          :y1="p[0][1]"
+          :x2="p[1][0]"
+          :y2="p[1][1]"
+          :stroke-width="2 * k"
         />
       </g>
 
@@ -329,7 +408,9 @@ const pts = (arr: Point[]) => arr.map((p) => p.join(',')).join(' ')
           :y="c[1] - 12 * k"
           :text-anchor="onLeft(c[0]) ? 'end' : 'start'"
           :font-size="17 * k"
-        >{{ i + 1 }} · {{ cornerLabels[i] }}</text>
+        >
+          {{ i + 1 }} · {{ cornerLabels[i] }}
+        </text>
       </g>
       <!-- the corner being adjusted: a cross on its exact pixel -->
       <g v-if="adjust && focusPx" class="aim">
@@ -345,7 +426,9 @@ const pts = (arr: Point[]) => arr.map((p) => p.join(',')).join(' ')
           :y="hover[1] - 12 * k"
           :text-anchor="onLeft(hover[0]) ? 'end' : 'start'"
           :font-size="17 * k"
-        >{{ corners.length + 1 }} · {{ cornerLabels[corners.length] }}</text>
+        >
+          {{ corners.length + 1 }} · {{ cornerLabels[corners.length] }}
+        </text>
       </g>
 
       <!-- magnifier while dragging -->
@@ -354,15 +437,37 @@ const pts = (arr: Point[]) => arr.map((p) => p.join(',')).join(' ')
           <clipPath id="loupe-clip"><circle :cx="loupe.lx" :cy="loupe.ly" :r="loupe.R" /></clipPath>
         </defs>
         <g clip-path="url(#loupe-clip)">
-          <rect :x="loupe.lx - loupe.R" :y="loupe.ly - loupe.R" :width="2 * loupe.R" :height="2 * loupe.R" class="outside" />
+          <rect
+            :x="loupe.lx - loupe.R"
+            :y="loupe.ly - loupe.R"
+            :width="2 * loupe.R"
+            :height="2 * loupe.R"
+            class="outside"
+          />
           <image
             :href="src"
-            :width="width * loupe.Z" :height="height * loupe.Z"
-            :x="loupe.lx - loupe.p[0] * loupe.Z" :y="loupe.ly - loupe.p[1] * loupe.Z"
+            :width="width * loupe.Z"
+            :height="height * loupe.Z"
+            :x="loupe.lx - loupe.p[0] * loupe.Z"
+            :y="loupe.ly - loupe.p[1] * loupe.Z"
             preserveAspectRatio="none"
           />
-          <line :x1="loupe.lx - loupe.R" :y1="loupe.ly" :x2="loupe.lx + loupe.R" :y2="loupe.ly" class="cross" :stroke-width="1.2 * k" />
-          <line :x1="loupe.lx" :y1="loupe.ly - loupe.R" :x2="loupe.lx" :y2="loupe.ly + loupe.R" class="cross" :stroke-width="1.2 * k" />
+          <line
+            :x1="loupe.lx - loupe.R"
+            :y1="loupe.ly"
+            :x2="loupe.lx + loupe.R"
+            :y2="loupe.ly"
+            class="cross"
+            :stroke-width="1.2 * k"
+          />
+          <line
+            :x1="loupe.lx"
+            :y1="loupe.ly - loupe.R"
+            :x2="loupe.lx"
+            :y2="loupe.ly + loupe.R"
+            class="cross"
+            :stroke-width="1.2 * k"
+          />
         </g>
         <circle :cx="loupe.lx" :cy="loupe.ly" :r="loupe.R" class="loupe-ring" :stroke-width="2.5 * k" />
       </g>
@@ -375,18 +480,34 @@ const pts = (arr: Point[]) => arr.map((p) => p.join(',')).join(' ')
           {{ t('setup.canvas.adjusting', { name: `${focus + 1} · ${cornerLabels[focus]}` }) }}
           <span v-if="outside(focusPx)" class="muted"> · {{ t('setup.canvas.outside') }}</span>
         </span>
-        <label class="coord small">x
-          <input type="number" step="any" :value="focusPx[0]" :aria-label="t('setup.canvas.xPx')" @change="setCoord(0, $event)" />
+        <label class="coord small"
+          >x
+          <input
+            type="number"
+            step="any"
+            :value="focusPx[0]"
+            :aria-label="t('setup.canvas.xPx')"
+            @change="setCoord(0, $event)"
+          />
         </label>
-        <label class="coord small">y
-          <input type="number" step="any" :value="focusPx[1]" :aria-label="t('setup.canvas.yPx')" @change="setCoord(1, $event)" />
+        <label class="coord small"
+          >y
+          <input
+            type="number"
+            step="any"
+            :value="focusPx[1]"
+            :aria-label="t('setup.canvas.yPx')"
+            @change="setCoord(1, $event)"
+          />
         </label>
         <div class="pad" role="group" :aria-label="t('setup.canvas.move')">
           <button class="btn sm" :aria-label="t('setup.canvas.left')" @click="nudge(-step, 0)">←</button>
           <button class="btn sm" :aria-label="t('setup.canvas.up')" @click="nudge(0, -step)">↑</button>
           <button class="btn sm" :aria-label="t('setup.canvas.down')" @click="nudge(0, step)">↓</button>
           <button class="btn sm" :aria-label="t('setup.canvas.right')" @click="nudge(step, 0)">→</button>
-          <button class="btn sm ghost" @click="step = step === 1 ? 10 : 1">{{ t('setup.canvas.step', { n: step }) }}</button>
+          <button class="btn sm ghost" @click="step = step === 1 ? 10 : 1">
+            {{ t('setup.canvas.step', { n: step }) }}
+          </button>
         </div>
       </template>
       <span v-else class="small muted">{{ t('setup.canvas.nudgeHint') }}</span>

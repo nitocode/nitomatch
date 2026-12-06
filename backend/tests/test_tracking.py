@@ -1,4 +1,5 @@
 """Tracking helpers: who is who between partners, feet hidden behind somebody, zoomed detections."""
+
 import numpy as np
 
 from nitobad.detect import L_ANK, L_HIP, L_KNEE, L_SHO, R_ANK, R_HIP, R_KNEE, R_SHO, Detection, foot_point
@@ -14,7 +15,9 @@ def outfit(k: int) -> np.ndarray:
 
 def det(x: float, y: float, app: np.ndarray | None, px: float | None = None) -> Detection:
     px = 100 * x if px is None else px
-    d = Detection(bbox=np.array([px, 100.0, px + 40, 200.0]), conf=0.9, kpts=np.zeros((17, 3), dtype=np.float32), app=app)
+    d = Detection(
+        bbox=np.array([px, 100.0, px + 40, 200.0]), conf=0.9, kpts=np.zeros((17, 3), dtype=np.float32), app=app
+    )
     d.court = np.array([x, y])
     return d
 
@@ -24,9 +27,13 @@ def two_partners(n: int, swapped: range, same_outfit: bool = False):
     their names exchanged over `swapped`."""
     all_dets, assign = [], np.full((4, n), -1, dtype=np.int32)
     for f in range(n):
-        gap = 3.0 if abs(f - n // 2) > 5 else 0.4          # they meet in the middle of the clip
-        dets = [det(1.5, 3.0, outfit(3)), det(1.5 + gap, 3.0, outfit(3 if same_outfit else 90)),
-                det(1.5, 10.0, outfit(20)), det(4.5, 10.0, outfit(60))]
+        gap = 3.0 if abs(f - n // 2) > 5 else 0.4  # they meet in the middle of the clip
+        dets = [
+            det(1.5, 3.0, outfit(3)),
+            det(1.5 + gap, 3.0, outfit(3 if same_outfit else 90)),
+            det(1.5, 10.0, outfit(20)),
+            det(4.5, 10.0, outfit(60)),
+        ]
         all_dets.append(dets)
         assign[:, f] = [1, 0, 2, 3] if f in swapped else [0, 1, 2, 3]
     return all_dets, assign
@@ -36,10 +43,10 @@ def test_partners_exchanged_after_crossing_get_their_names_back():
     n = 120
     all_dets, assign = two_partners(n, swapped=range(n // 2, n))
     fixed = fix_swaps(all_dets, assign, TrackerConfig(players_per_side=2), init_frame=0)
-    assert abs(fixed - n // 2) <= 6                                 # from where they met on
-    assert (assign[0, n // 2 + 6:] == 0).all() and (assign[1, n // 2 + 6:] == 1).all()
-    assert (assign[0, :n // 2 - 6] == 0).all()                      # what was right stays
-    assert (assign[2] == 2).all() and (assign[3] == 3).all()        # the other side was never wrong
+    assert abs(fixed - n // 2) <= 6  # from where they met on
+    assert (assign[0, n // 2 + 6 :] == 0).all() and (assign[1, n // 2 + 6 :] == 1).all()
+    assert (assign[0, : n // 2 - 6] == 0).all()  # what was right stays
+    assert (assign[2] == 2).all() and (assign[3] == 3).all()  # the other side was never wrong
 
 
 def test_partners_dressed_alike_are_left_alone():
@@ -82,8 +89,8 @@ def test_guessed_feet_are_ignored_between_two_sightings():
     foot = np.tile([100.0, 300.0], (n, 1))
     kpts = np.zeros((n, 17, 3), dtype=np.float32)
     kpts[:, [L_ANK, R_ANK], 2] = 0.9
-    kpts[30:45, [L_ANK, R_ANK], 2] = 0.0          # legs hidden for half a second
-    foot[30:45] = [100.0, 220.0]                  # ... and a guess that is far off
+    kpts[30:45, [L_ANK, R_ANK], 2] = 0.0  # legs hidden for half a second
+    foot[30:45] = [100.0, 220.0]  # ... and a guess that is far off
     out = _drop_hidden_feet(foot, kpts, fps)
     assert np.isnan(out[30:45]).all() and np.isfinite(out[:30]).all() and np.isfinite(out[45:]).all()
     # hidden until the end: a guess is better than nothing
@@ -98,4 +105,4 @@ def test_zoomed_detections_replace_the_same_player_and_add_the_missed_one():
     missed = det(4.0, 3.0, None, px=400)
     merged = merge_detections(first, {0: [better, missed]})
     assert len(merged[0]) == 2 and merged[0][0] is better and merged[0][1] is missed
-    assert len(first[0]) == 1                      # the cached first pass is left as it was
+    assert len(first[0]) == 1  # the cached first pass is left as it was

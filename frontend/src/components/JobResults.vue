@@ -6,7 +6,16 @@
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CourtHeatmap from './CourtHeatmap.vue'
-import { fmtDuration, type CoachItem, type CoachLevel, type CoachMetrics, type HitInfo, type RallyInfo, type Stats, type Text } from '../lib/api'
+import {
+  fmtDuration,
+  type CoachItem,
+  type CoachLevel,
+  type CoachMetrics,
+  type HitInfo,
+  type RallyInfo,
+  type Stats,
+  type Text,
+} from '../lib/api'
 import type { ReplayRequest, ReplayScene } from '../lib/replay'
 
 const ReplayPanel = defineAsyncComponent(() => import('./ReplayPanel.vue'))
@@ -26,7 +35,9 @@ const { t, n, locale } = useI18n()
 
 const stats = computed(() => props.stats)
 const tabs = computed(() =>
-  (['video', 'rallies', 'stats', 'coach', 'replay'] as const).filter((k) => k !== 'replay' || (props.loadReplay && stats.value.events)),
+  (['video', 'rallies', 'stats', 'coach', 'replay'] as const).filter(
+    (k) => k !== 'replay' || (props.loadReplay && stats.value.events),
+  ),
 )
 const overrides = ref<Record<string, -1 | 0 | 1>>({ ...(props.savedOverrides ?? {}) })
 watch(
@@ -58,7 +69,8 @@ function played(h: HitInfo): string {
   const parts: string[] = []
   if (h.stroke) parts.push(t('stroke.' + h.stroke))
   if (h.course) parts.push(t('course.' + h.course))
-  if (h.jump_m && (h.detail === 'smash' || h.detail === 'net_kill')) parts.push(t('rallies.jump', { cm: Math.round(h.jump_m * 100) }))
+  if (h.jump_m && (h.detail === 'smash' || h.detail === 'net_kill'))
+    parts.push(t('rallies.jump', { cm: Math.round(h.jump_m * 100) }))
   else if (h.height && h.contact !== 'overhead') parts.push(t('contactHeight.' + h.height))
   return parts.join(' · ')
 }
@@ -66,11 +78,13 @@ function chipTitle(h: HitInfo): string {
   const parts = [`${playerOf(h.pid)?.name ?? ''} · ${h.t.toFixed(1)} s`]
   if (!h.inferred && played(h)) parts.push(played(h))
   if (h.flight_ok) {
-    parts.push(t('rallies.chip3d', {
-      contact: metres(h.contact_z),
-      apex: metres(h.apex_m),
-      net: metres(h.net_clear_m, true),
-    }))
+    parts.push(
+      t('rallies.chip3d', {
+        contact: metres(h.contact_z),
+        apex: metres(h.apex_m),
+        net: metres(h.net_clear_m, true),
+      }),
+    )
   }
   return parts.join('\n')
 }
@@ -88,8 +102,23 @@ function setOverride(key: string, value: string) {
 }
 
 const SHOT_ORDER = [
-  'serve_short', 'serve_long', 'serve', 'smash', 'half_smash', 'net_kill', 'clear', 'drop', 'slice', 'reverse_slice',
-  'drive', 'push', 'block', 'lift', 'net_shot', 'net_spin', 'unknown',
+  'serve_short',
+  'serve_long',
+  'serve',
+  'smash',
+  'half_smash',
+  'net_kill',
+  'clear',
+  'drop',
+  'slice',
+  'reverse_slice',
+  'drive',
+  'push',
+  'block',
+  'lift',
+  'net_shot',
+  'net_spin',
+  'unknown',
 ] as const
 const STROKE_ORDER = ['forehand', 'backhand', 'around_head'] as const
 const playersOf = (side: number) => stats.value.players.filter((p) => p.side === side)
@@ -98,10 +127,10 @@ const strokeTotal = (pid: number) =>
 
 // ------------------------------------------------------------- coaching
 const coach = computed(() => stats.value.coach ?? null)
-const tx = (o: Text | null | undefined) => (o ? o[locale.value as 'fr' | 'en'] ?? o.en : '')
+const tx = (o: Text | null | undefined) => (o ? (o[locale.value as 'fr' | 'en'] ?? o.en) : '')
 const teamName = (side: number) => stats.value.teams.find((tm) => tm.side === side)?.name ?? ''
 /** who an item is about: a player's name, or the pair */
-const who = (it: CoachItem) => (it.pid >= 0 ? playerOf(it.pid)?.name ?? '' : t('coach.pair'))
+const who = (it: CoachItem) => (it.pid >= 0 ? (playerOf(it.pid)?.name ?? '') : t('coach.pair'))
 const playerItems = (pid: number) => {
   const items = coach.value?.players[pid]?.items ?? []
   return [...items].sort((a, b) => (a.kind === b.kind ? b.score - a.score : a.kind === 'tip' ? -1 : 1))
@@ -129,7 +158,10 @@ const hasLevels = computed(() => Object.values(coach.value?.players ?? {}).some(
 const levelOf = (pid: number) => coach.value?.players[pid]?.level
 const TEAM_METRICS = ['lifts_share', 'first_lift_share', 'serve_win_share'] as const
 const teamMetrics = (metrics: Record<string, number>) =>
-  TEAM_METRICS.filter((k) => typeof metrics[k] === 'number').map((k) => ({ key: k, value: fmtMetric(metrics[k], 'pct') }))
+  TEAM_METRICS.filter((k) => typeof metrics[k] === 'number').map((k) => ({
+    key: k,
+    value: fmtMetric(metrics[k], 'pct'),
+  }))
 
 type MetricUnit = 'pct' | 'm' | 'cm' | 's' | 'kmh'
 type MetricGroup = 'posture' | 'strokes' | 'tactics'
@@ -184,7 +216,6 @@ const metricsOf = (pid: number, group: MetricGroup) => {
       <slot name="video" />
     </section>
 
-
     <section v-if="tab === 'rallies' && stats" class="stats">
       <div v-if="!ev" class="panel muted">{{ t('rallies.noShuttle') }}</div>
       <template v-else>
@@ -198,13 +229,29 @@ const metricsOf = (pid: number, group: MetricGroup) => {
             </div>
             <div class="small muted">{{ stats.teams[0].name }} · {{ stats.teams[1].name }}</div>
           </div>
-          <div><div class="kpi">{{ ev.rally_count }}</div><div class="muted small">{{ t('rallies.rallies') }}</div></div>
-          <div><div class="kpi">{{ ev.shots_total }}</div><div class="muted small">{{ t('rallies.shots') }}</div></div>
-          <div><div class="kpi">{{ n(ev.avg_shots_per_rally, { maximumFractionDigits: 1 }) }}</div><div class="muted small">{{ t('rallies.avgShots') }}</div></div>
-          <div><div class="kpi">{{ ev.longest_rally_shots }}</div><div class="muted small">{{ t('rallies.longest') }}</div></div>
-          <div><div class="kpi">{{ pct(ev.shuttle_visible_pct) }}</div><div class="muted small">{{ t('rallies.shuttleSeen') }}</div></div>
+          <div>
+            <div class="kpi">{{ ev.rally_count }}</div>
+            <div class="muted small">{{ t('rallies.rallies') }}</div>
+          </div>
+          <div>
+            <div class="kpi">{{ ev.shots_total }}</div>
+            <div class="muted small">{{ t('rallies.shots') }}</div>
+          </div>
+          <div>
+            <div class="kpi">{{ n(ev.avg_shots_per_rally, { maximumFractionDigits: 1 }) }}</div>
+            <div class="muted small">{{ t('rallies.avgShots') }}</div>
+          </div>
+          <div>
+            <div class="kpi">{{ ev.longest_rally_shots }}</div>
+            <div class="muted small">{{ t('rallies.longest') }}</div>
+          </div>
+          <div>
+            <div class="kpi">{{ pct(ev.shuttle_visible_pct) }}</div>
+            <div class="muted small">{{ t('rallies.shuttleSeen') }}</div>
+          </div>
           <div v-if="ev.camera" :title="t('rallies.flights3dHint')">
-            <div class="kpi">{{ pct(ev.flights_3d_pct) }}</div><div class="muted small">{{ t('rallies.flights3d') }}</div>
+            <div class="kpi">{{ pct(ev.flights_3d_pct) }}</div>
+            <div class="muted small">{{ t('rallies.flights3d') }}</div>
           </div>
           <div v-if="ev.camera" :title="t('rallies.landingsHint')">
             <div class="kpi">{{ ev.landings_seen + ev.landings_3d }}</div>
@@ -215,7 +262,12 @@ const metricsOf = (pid: number, group: MetricGroup) => {
         <div class="panel">
           <div class="row between table-head">
             <h3>{{ t('rallies.table') }}</h3>
-            <button v-if="editable" class="btn primary sm" :disabled="!pending || applying" @click="emit('apply', overrides)">
+            <button
+              v-if="editable"
+              class="btn primary sm"
+              :disabled="!pending || applying"
+              @click="emit('apply', overrides)"
+            >
               {{ t('rallies.apply', { n: pending }) }}
             </button>
           </div>
@@ -238,8 +290,12 @@ const metricsOf = (pid: number, group: MetricGroup) => {
                   <td class="num">{{ r.index + 1 }}</td>
                   <td>
                     <div class="acts">
-                      <button class="btn sm ghost" :title="t('rallies.play')" @click="seek(r.start_t)">▶ {{ fmtDuration(r.start_t) }}</button>
-                      <button v-if="loadReplay" class="btn sm ghost b3d" :title="t('replay.open')" @click="replay(r)">3D</button>
+                      <button class="btn sm ghost" :title="t('rallies.play')" @click="seek(r.start_t)">
+                        ▶ {{ fmtDuration(r.start_t) }}
+                      </button>
+                      <button v-if="loadReplay" class="btn sm ghost b3d" :title="t('replay.open')" @click="replay(r)">
+                        3D
+                      </button>
                     </div>
                     <div class="small muted">{{ n(r.duration_s, { maximumFractionDigits: 1 }) }} s</div>
                   </td>
@@ -260,7 +316,11 @@ const metricsOf = (pid: number, group: MetricGroup) => {
                     </div>
                   </td>
                   <td>
-                    <span v-if="!editable" class="winner-ro" :style="{ borderLeftColor: r.winner_side >= 0 ? teamColor(r.winner_side) : undefined }">
+                    <span
+                      v-if="!editable"
+                      class="winner-ro"
+                      :style="{ borderLeftColor: r.winner_side >= 0 ? teamColor(r.winner_side) : undefined }"
+                    >
                       {{ r.winner_side >= 0 ? stats.teams[r.winner_side].name : t('rallies.none') }}
                     </span>
                     <select
@@ -270,7 +330,14 @@ const metricsOf = (pid: number, group: MetricGroup) => {
                       :style="{ borderLeftColor: r.winner_side >= 0 ? teamColor(r.winner_side) : undefined }"
                       @change="setOverride(r.key, ($event.target as HTMLSelectElement).value)"
                     >
-                      <option value="">{{ t('rallies.auto') }}{{ r.winner_side >= 0 && overrides[r.key] === undefined ? ' · ' + stats.teams[r.winner_side].name : '' }}</option>
+                      <option value="">
+                        {{ t('rallies.auto')
+                        }}{{
+                          r.winner_side >= 0 && overrides[r.key] === undefined
+                            ? ' · ' + stats.teams[r.winner_side].name
+                            : ''
+                        }}
+                      </option>
                       <option value="0">{{ stats.teams[0].name }}</option>
                       <option value="1">{{ stats.teams[1].name }}</option>
                       <option value="-1">{{ t('rallies.none') }}</option>
@@ -282,7 +349,8 @@ const metricsOf = (pid: number, group: MetricGroup) => {
                       v-if="r.landing_source === '3d' && r.reason !== 'manual'"
                       class="tag3d"
                       :title="t('rallies.land3dHint', { x: r.landing?.[0], y: r.landing?.[1] })"
-                    >3D</span>
+                      >3D</span
+                    >
                   </td>
                   <td class="num score-cell">
                     <span :style="{ color: teamColor(0) }">{{ r.score_after[0] }}</span> -
@@ -306,11 +374,25 @@ const metricsOf = (pid: number, group: MetricGroup) => {
               </span>
             </header>
             <div class="metrics">
-              <div><b>{{ ev.players[p.pid].shots }}</b><span>{{ t('rallies.shots') }}</span></div>
-              <div><b>{{ ev.players[p.pid].smash_max_kmh ? Math.round(ev.players[p.pid].smash_max_kmh) + ' km/h' : '—' }}</b><span>{{ t('rallies.smashMax') }}</span></div>
-              <div><b>{{ ev.players[p.pid].smash_avg_kmh ? Math.round(ev.players[p.pid].smash_avg_kmh) + ' km/h' : '—' }}</b><span>{{ t('rallies.smashAvg') }}</span></div>
-              <div><b>{{ ev.players[p.pid].points_won }}</b><span>{{ t('rallies.pointsWon') }}</span></div>
-              <div><b>{{ ev.players[p.pid].errors }}</b><span>{{ t('rallies.errors') }}</span></div>
+              <div>
+                <b>{{ ev.players[p.pid].shots }}</b><span>{{ t('rallies.shots') }}</span>
+              </div>
+              <div>
+                <b>{{
+                  ev.players[p.pid].smash_max_kmh ? Math.round(ev.players[p.pid].smash_max_kmh) + ' km/h' : '—'
+                }}</b><span>{{ t('rallies.smashMax') }}</span>
+              </div>
+              <div>
+                <b>{{
+                  ev.players[p.pid].smash_avg_kmh ? Math.round(ev.players[p.pid].smash_avg_kmh) + ' km/h' : '—'
+                }}</b><span>{{ t('rallies.smashAvg') }}</span>
+              </div>
+              <div>
+                <b>{{ ev.players[p.pid].points_won }}</b><span>{{ t('rallies.pointsWon') }}</span>
+              </div>
+              <div>
+                <b>{{ ev.players[p.pid].errors }}</b><span>{{ t('rallies.errors') }}</span>
+              </div>
               <div v-if="ev.camera" :title="t('rallies.netClearHint')">
                 <b>{{ metres(ev.players[p.pid].net_clear_avg_m, true) }}</b><span>{{ t('rallies.netClear') }}</span>
               </div>
@@ -322,7 +404,13 @@ const metricsOf = (pid: number, group: MetricGroup) => {
               <template v-for="s in SHOT_ORDER" :key="s">
                 <div v-if="ev.players[p.pid].by_type[s]" class="zone">
                   <span class="small">{{ t('shot.' + s) }}</span>
-                  <div class="zbar"><div :style="{ width: ((ev.players[p.pid].by_type[s] ?? 0) / Math.max(1, ev.players[p.pid].shots)) * 100 + '%' }" /></div>
+                  <div class="zbar">
+                    <div
+                      :style="{
+                        width: ((ev.players[p.pid].by_type[s] ?? 0) / Math.max(1, ev.players[p.pid].shots)) * 100 + '%',
+                      }"
+                    />
+                  </div>
                   <span class="small num">{{ ev.players[p.pid].by_type[s] }}</span>
                 </div>
               </template>
@@ -333,7 +421,11 @@ const metricsOf = (pid: number, group: MetricGroup) => {
                 <template v-for="s in STROKE_ORDER" :key="s">
                   <div v-if="ev.players[p.pid].by_stroke?.[s]" class="zone">
                     <span class="small">{{ t('stroke.' + s) }}</span>
-                    <div class="zbar"><div :style="{ width: ((ev.players[p.pid].by_stroke?.[s] ?? 0) / strokeTotal(p.pid)) * 100 + '%' }" /></div>
+                    <div class="zbar">
+                      <div
+                        :style="{ width: ((ev.players[p.pid].by_stroke?.[s] ?? 0) / strokeTotal(p.pid)) * 100 + '%' }"
+                      />
+                    </div>
                     <span class="small num">{{ ev.players[p.pid].by_stroke?.[s] }}</span>
                   </div>
                 </template>
@@ -384,12 +476,24 @@ const metricsOf = (pid: number, group: MetricGroup) => {
             <span class="muted small">{{ p.team }}</span>
           </header>
           <div class="metrics">
-            <div><b>{{ n(p.distance_m, { maximumFractionDigits: 0 }) }} m</b><span>{{ t('stats.distance') }}</span></div>
-            <div><b>{{ n(p.max_speed_kmh, { maximumFractionDigits: 1 }) }} km/h</b><span>{{ t('stats.maxSpeed') }}</span></div>
-            <div><b>{{ n(p.avg_speed_kmh, { maximumFractionDigits: 1 }) }} km/h</b><span>{{ t('stats.avgSpeed') }}</span></div>
-            <div><b>{{ pct(p.time_moving_pct) }}</b><span>{{ t('stats.moving') }}</span></div>
-            <div><b>{{ p.sprints }}</b><span>{{ t('stats.sprints') }}</span></div>
-            <div><b>{{ Math.round(p.energy_min) }}</b><span>{{ t('stats.energyMin') }}</span></div>
+            <div>
+              <b>{{ n(p.distance_m, { maximumFractionDigits: 0 }) }} m</b><span>{{ t('stats.distance') }}</span>
+            </div>
+            <div>
+              <b>{{ n(p.max_speed_kmh, { maximumFractionDigits: 1 }) }} km/h</b><span>{{ t('stats.maxSpeed') }}</span>
+            </div>
+            <div>
+              <b>{{ n(p.avg_speed_kmh, { maximumFractionDigits: 1 }) }} km/h</b><span>{{ t('stats.avgSpeed') }}</span>
+            </div>
+            <div>
+              <b>{{ pct(p.time_moving_pct) }}</b><span>{{ t('stats.moving') }}</span>
+            </div>
+            <div>
+              <b>{{ p.sprints }}</b><span>{{ t('stats.sprints') }}</span>
+            </div>
+            <div>
+              <b>{{ Math.round(p.energy_min) }}</b><span>{{ t('stats.energyMin') }}</span>
+            </div>
           </div>
           <div class="zones">
             <div class="small muted">{{ t('stats.zones') }}</div>
@@ -421,24 +525,44 @@ const metricsOf = (pid: number, group: MetricGroup) => {
         </div>
         <!-- per pair: balance of the points, priorities, strengths, game plan -->
         <div class="teams">
-          <div v-for="team in coach.teams" :key="team.side" class="panel hud cteam" :style="{ '--c': teamColor(team.side) }">
+          <div
+            v-for="team in coach.teams"
+            :key="team.side"
+            class="panel hud cteam"
+            :style="{ '--c': teamColor(team.side) }"
+          >
             <div class="kicker">{{ team.name }}</div>
             <div class="balance">
               <div>
                 <div class="small muted">{{ t('coach.won') }}</div>
                 <ul class="tally">
-                  <li><b>{{ team.won.winner }}</b> {{ t('coach.tally.winners', team.won.winner) }}</li>
-                  <li><b>{{ team.won.unforced_error + team.won.forced_error }}</b> {{ t('coach.tally.oppErrors', team.won.unforced_error + team.won.forced_error) }}</li>
-                  <li v-if="team.won.unknown" class="muted"><b>{{ team.won.unknown }}</b> {{ t('coach.tally.unknown', team.won.unknown) }}</li>
+                  <li>
+                    <b>{{ team.won.winner }}</b> {{ t('coach.tally.winners', team.won.winner) }}
+                  </li>
+                  <li>
+                    <b>{{ team.won.unforced_error + team.won.forced_error }}</b>
+                    {{ t('coach.tally.oppErrors', team.won.unforced_error + team.won.forced_error) }}
+                  </li>
+                  <li v-if="team.won.unknown" class="muted">
+                    <b>{{ team.won.unknown }}</b> {{ t('coach.tally.unknown', team.won.unknown) }}
+                  </li>
                 </ul>
               </div>
               <div>
                 <div class="small muted">{{ t('coach.lost') }}</div>
                 <ul class="tally">
-                  <li><b>{{ team.lost.winner }}</b> {{ t('coach.tally.oppWinners', team.lost.winner) }}</li>
-                  <li><b>{{ team.lost.unforced_error }}</b> {{ t('coach.tally.unforced', team.lost.unforced_error) }}</li>
-                  <li><b>{{ team.lost.forced_error }}</b> {{ t('coach.tally.forced', team.lost.forced_error) }}</li>
-                  <li v-if="team.lost.unknown" class="muted"><b>{{ team.lost.unknown }}</b> {{ t('coach.tally.unknown', team.lost.unknown) }}</li>
+                  <li>
+                    <b>{{ team.lost.winner }}</b> {{ t('coach.tally.oppWinners', team.lost.winner) }}
+                  </li>
+                  <li>
+                    <b>{{ team.lost.unforced_error }}</b> {{ t('coach.tally.unforced', team.lost.unforced_error) }}
+                  </li>
+                  <li>
+                    <b>{{ team.lost.forced_error }}</b> {{ t('coach.tally.forced', team.lost.forced_error) }}
+                  </li>
+                  <li v-if="team.lost.unknown" class="muted">
+                    <b>{{ team.lost.unknown }}</b> {{ t('coach.tally.unknown', team.lost.unknown) }}
+                  </li>
                 </ul>
               </div>
             </div>
@@ -455,12 +579,20 @@ const metricsOf = (pid: number, group: MetricGroup) => {
                 <div class="item-head">
                   <span class="who">{{ who(it) }}</span>
                   <b>{{ tx(it.title) }}</b>
-                  <span :class="['conf', it.confidence]" :title="t('coach.confHint')">{{ t(`coach.conf.${it.confidence}`) }}</span>
+                  <span :class="['conf', it.confidence]" :title="t('coach.confHint')">{{
+                    t(`coach.conf.${it.confidence}`)
+                  }}</span>
                 </div>
                 <p>{{ tx(it.text) }}</p>
                 <p v-if="adviceOf(it)" class="advice">{{ tx(adviceOf(it)) }}</p>
                 <div v-if="it.evidence.length" class="ev">
-                  <button v-for="s in it.evidence.slice(0, 5)" :key="s" class="seek" :title="t('coach.see')" @click="seek(s)">
+                  <button
+                    v-for="s in it.evidence.slice(0, 5)"
+                    :key="s"
+                    class="seek"
+                    :title="t('coach.see')"
+                    @click="seek(s)"
+                  >
                     ▶ {{ fmtDuration(s) }}
                   </button>
                 </div>
@@ -474,11 +606,19 @@ const metricsOf = (pid: number, group: MetricGroup) => {
                 <li v-for="pl in team.plan" :key="pl.kind + pl.id + pl.pid" :class="['item', 'plan', pl.kind]">
                   <div class="item-head">
                     <span class="who">{{ t(`coach.planKind.${pl.kind}`) }}</span>
-                    <span :class="['conf', pl.confidence]" :title="t('coach.confHint')">{{ t(`coach.conf.${pl.confidence}`) }}</span>
+                    <span :class="['conf', pl.confidence]" :title="t('coach.confHint')">{{
+                      t(`coach.conf.${pl.confidence}`)
+                    }}</span>
                   </div>
                   <p>{{ tx(pl.text) }}</p>
                   <div v-if="pl.evidence.length" class="ev">
-                    <button v-for="s in pl.evidence.slice(0, 4)" :key="s" class="seek" :title="t('coach.see')" @click="seek(s)">
+                    <button
+                      v-for="s in pl.evidence.slice(0, 4)"
+                      :key="s"
+                      class="seek"
+                      :title="t('coach.see')"
+                      @click="seek(s)"
+                    >
                       ▶ {{ fmtDuration(s) }}
                     </button>
                   </div>
@@ -493,7 +633,9 @@ const metricsOf = (pid: number, group: MetricGroup) => {
                 <div class="item-head">
                   <span class="who">{{ who(it) }}</span>
                   <b>{{ tx(it.title) }}</b>
-                  <span :class="['conf', it.confidence]" :title="t('coach.confHint')">{{ t(`coach.conf.${it.confidence}`) }}</span>
+                  <span :class="['conf', it.confidence]" :title="t('coach.confHint')">{{
+                    t(`coach.conf.${it.confidence}`)
+                  }}</span>
                 </div>
                 <p>{{ tx(it.text) }}</p>
               </li>
@@ -509,17 +651,30 @@ const metricsOf = (pid: number, group: MetricGroup) => {
           <ol class="points">
             <li v-for="pt in coach.points" :key="pt.key" :class="['pt', pt.confidence]">
               <span class="acts">
-                <button class="seek" :title="t('coach.see')" @click="seek(pt.start_t)">▶ {{ fmtDuration(pt.start_t) }}</button>
-                <button v-if="loadReplay && rallyOf(pt.rally)" class="seek" :title="t('replay.open')" @click="replay(rallyOf(pt.rally)!)">3D</button>
+                <button class="seek" :title="t('coach.see')" @click="seek(pt.start_t)">
+                  ▶ {{ fmtDuration(pt.start_t) }}
+                </button>
+                <button
+                  v-if="loadReplay && rallyOf(pt.rally)"
+                  class="seek"
+                  :title="t('replay.open')"
+                  @click="replay(rallyOf(pt.rally)!)"
+                >
+                  3D
+                </button>
               </span>
               <span class="win" :style="{ '--c': teamColor(pt.winner_side) }">{{ teamName(pt.winner_side) }}</span>
               <div class="pt-body">
                 <div class="pt-head">
                   {{ tx(pt.headline) }}
-                  <span :class="['conf', pt.confidence]" :title="t('coach.confHint')">{{ t(`coach.conf.${pt.confidence}`) }}</span>
+                  <span :class="['conf', pt.confidence]" :title="t('coach.confHint')">{{
+                    t(`coach.conf.${pt.confidence}`)
+                  }}</span>
                 </div>
                 <ul v-if="pt.causes.length" class="causes">
-                  <li v-for="(c, k) in pt.causes" :key="k" :class="{ against: c.against === pt.loser_side }">{{ tx(c.text) }}</li>
+                  <li v-for="(c, k) in pt.causes" :key="k" :class="{ against: c.against === pt.loser_side }">
+                    {{ tx(c.text) }}
+                  </li>
                 </ul>
               </div>
             </li>
@@ -538,7 +693,11 @@ const metricsOf = (pid: number, group: MetricGroup) => {
                 class="level"
                 :title="t(levelOf(p.pid)!.estimated ? 'coach.level.estimatedHint' : 'coach.level.assumedHint')"
               >
-                {{ t(levelOf(p.pid)!.estimated ? 'coach.level.estimated' : 'coach.level.assumed', { level: t(`coach.level.${levelOf(p.pid)!.value}`) }) }}
+                {{
+                  t(levelOf(p.pid)!.estimated ? 'coach.level.estimated' : 'coach.level.assumed', {
+                    level: t(`coach.level.${levelOf(p.pid)!.value}`),
+                  })
+                }}
               </span>
             </header>
             <div v-for="g in GROUPS" :key="g">
@@ -555,12 +714,20 @@ const metricsOf = (pid: number, group: MetricGroup) => {
               <li v-for="it in playerItems(p.pid)" :key="it.id" :class="['item', it.kind]">
                 <div class="item-head">
                   <b>{{ tx(it.title) }}</b>
-                  <span :class="['conf', it.confidence]" :title="t('coach.confHint')">{{ t(`coach.conf.${it.confidence}`) }}</span>
+                  <span :class="['conf', it.confidence]" :title="t('coach.confHint')">{{
+                    t(`coach.conf.${it.confidence}`)
+                  }}</span>
                 </div>
                 <p>{{ tx(it.text) }}</p>
                 <p v-if="adviceOf(it)" class="advice">{{ tx(adviceOf(it)) }}</p>
                 <div v-if="it.evidence.length" class="ev">
-                  <button v-for="s in it.evidence.slice(0, 5)" :key="s" class="seek" :title="t('coach.see')" @click="seek(s)">
+                  <button
+                    v-for="s in it.evidence.slice(0, 5)"
+                    :key="s"
+                    class="seek"
+                    :title="t('coach.see')"
+                    @click="seek(s)"
+                  >
                     ▶ {{ fmtDuration(s) }}
                   </button>
                 </div>

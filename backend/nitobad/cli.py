@@ -15,6 +15,7 @@ added to the web app's list, where rallies can be corrected by hand.
 The web interface remains the complete tool (HUD designer, 3D replay, corrections); this
 is the quick way, with the default HUD.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -29,8 +30,10 @@ import numpy as np
 from .court import COURT_WIDTH, NET_Y, Court, court_lines
 
 STAGES = {"detect": "Players", "shuttle": "Shuttle", "track": "Rallies and score", "render": "HUD video"}
-CORNERS_HELP = ("the 4 corners of the court (outer lines), in pixels: the two corners of one baseline, then the two "
-                'of the other, as "x,y;x,y;x,y;x,y". The first baseline is side A.')
+CORNERS_HELP = (
+    "the 4 corners of the court (outer lines), in pixels: the two corners of one baseline, then the two "
+    'of the other, as "x,y;x,y;x,y;x,y". The first baseline is side A.'
+)
 
 
 class Stop(Exception):
@@ -162,13 +165,16 @@ def corner_window(frame: np.ndarray) -> list[list[float]] | None:
             return
         state["points"].append([event.x / scale, event.y / scale])
         canvas.create_oval(event.x - 5, event.y - 5, event.x + 5, event.y + 5, fill="#ff00ff", outline="white")
-        canvas.create_text(event.x + 12, event.y - 12, text=str(len(state["points"])), fill="#ff00ff",
-                           font=("Segoe UI", 13, "bold"))
+        canvas.create_text(
+            event.x + 12, event.y - 12, text=str(len(state["points"])), fill="#ff00ff", font=("Segoe UI", 13, "bold")
+        )
         if len(state["points"]) == 4:
             try:
                 state["corners"] = snapped(frame, state["points"])
                 show(draw_court(frame, Court(np.array(state["corners"]))))
-                info.config(text="Red lines on the court lines, yellow line on the net tape? Enter = OK, R = start again.")
+                info.config(
+                    text="Red lines on the court lines, yellow line on the net tape? Enter = OK, R = start again."
+                )
             except Exception:
                 restart()
                 info.config(text="These 4 points do not make a court. Click the corners again.")
@@ -248,7 +254,8 @@ class Progress:
 # ------------------------------------------------------------------ main
 def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        prog="analyse", description="NitoMatch: analyse a badminton video from the command line.",
+        prog="analyse",
+        description="NitoMatch: analyse a badminton video from the command line.",
         epilog="Anything not given is asked, unless --yes is set. " + CORNERS_HELP.capitalize(),
     )
     ap.add_argument("video", nargs="?", type=Path, help="the video file (MP4, MOV, MKV, WEBM)")
@@ -261,7 +268,9 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--start", type=float, help="analyse from this time (s)")
     ap.add_argument("--end", type=float, help="analyse up to this time (s)")
     ap.add_argument("--score-start", type=parse_score, help='score when the video starts, e.g. "0-0"')
-    ap.add_argument("--final-score", type=parse_score, help="final score if you know it: it makes the points more reliable")
+    ap.add_argument(
+        "--final-score", type=parse_score, help="final score if you know it: it makes the points more reliable"
+    )
     ap.add_argument("--no-shuttle", action="store_true", help="players only: no shuttle, rallies or score")
     ap.add_argument("--skeleton", action="store_true", help="draw the players' skeletons on the HUD video")
     ap.add_argument("--out", type=Path, help="results folder (default: <video name>-nitomatch next to the video)")
@@ -291,8 +300,11 @@ def collect(args: argparse.Namespace, console: Console) -> tuple[Path, Path, dic
     console.write(f"{video.name}: {meta['width']}x{meta['height']}, {meta['fps']:.0f} fps, {meta['duration_s']:.0f} s")
 
     mode = args.mode or console.choose("Singles or doubles", ["singles", "doubles"], "doubles")
-    init_time = args.init_time if args.init_time is not None else console.ask(
-        "A moment (seconds) when every player is on court and visible", str(args.start or 0), float)
+    init_time = (
+        args.init_time
+        if args.init_time is not None
+        else console.ask("A moment (seconds) when every player is on court and visible", str(args.start or 0), float)
+    )
 
     out = args.out or video.with_name(f"{video.stem}-nitomatch")
     out.mkdir(parents=True, exist_ok=True)
@@ -307,8 +319,13 @@ def collect(args: argparse.Namespace, console: Console) -> tuple[Path, Path, dic
         corners = ask_corners(console, frame, out, window=not args.no_window)
 
     players = 2 if mode == "singles" else 4
-    names = args.names if args.names is not None else console.ask(
-        f"Names of the {players} players, side A then side B, comma separated (Enter to skip)", "", parse_names)
+    names = (
+        args.names
+        if args.names is not None
+        else console.ask(
+            f"Names of the {players} players, side A then side B, comma separated (Enter to skip)", "", parse_names
+        )
+    )
     lang = args.lang or console.choose("Language of the HUD and of the coaching", ["en", "fr"], "en")
 
     trim = None
@@ -317,9 +334,15 @@ def collect(args: argparse.Namespace, console: Console) -> tuple[Path, Path, dic
         if trim[1] - trim[0] < 1:
             raise Stop("--start / --end: less than one second of video left")
     settings = {
-        "corners": corners, "mode": mode, "init_time": init_time, "player_names": names[:players],
-        "team_names": (args.teams or ["", ""])[:2], "hud": {"lang": lang, "show_skeleton": args.skeleton},
-        "shuttle": not args.no_shuttle, "score_start": args.score_start or [0, 0], "score_final": args.final_score,
+        "corners": corners,
+        "mode": mode,
+        "init_time": init_time,
+        "player_names": names[:players],
+        "team_names": (args.teams or ["", ""])[:2],
+        "hud": {"lang": lang, "show_skeleton": args.skeleton},
+        "shuttle": not args.no_shuttle,
+        "score_start": args.score_start or [0, 0],
+        "score_final": args.final_score,
         "trim": trim,
     }
     return video, out, settings, corners
@@ -327,12 +350,16 @@ def collect(args: argparse.Namespace, console: Console) -> tuple[Path, Path, dic
 
 def summary(stats: dict, lang: str, write) -> None:
     for player in stats.get("players", []):
-        write(f"  {player['name']:12s} {player.get('distance_m', 0):6.0f} m   max {player.get('max_speed_kmh', 0):4.1f} km/h")
+        write(
+            f"  {player['name']:12s} {player.get('distance_m', 0):6.0f} m   max {player.get('max_speed_kmh', 0):4.1f} km/h"
+        )
     events = stats.get("events")
     if events:
         start, end = events.get("score_start") or [0, 0], events.get("score_end") or [0, 0]
-        write(f"  {events.get('rally_count', 0)} rallies, {events.get('shots_total', 0)} shots. "
-              f"Score read from the video: {start[0]}-{start[1]} -> {end[0]}-{end[1]}")
+        write(
+            f"  {events.get('rally_count', 0)} rallies, {events.get('shots_total', 0)} shots. "
+            f"Score read from the video: {start[0]}-{start[1]} -> {end[0]}-{end[1]}"
+        )
     for team in (stats.get("coach") or {}).get("teams", []):
         priorities = team.get("priorities") or []
         if priorities:
@@ -372,9 +399,13 @@ def analyse(video: Path, out: Path, settings: dict, library: bool, console: Cons
         chosen = device.current()
     except ValueError as exc:  # NITOMATCH_DEVICE asks for a card this PyTorch cannot use
         raise Stop(str(exc)) from exc
-    console.write(f"Analysis on: {chosen.name if chosen.accelerated else 'the CPU (several times slower than a graphics card)'}")
+    console.write(
+        f"Analysis on: {chosen.name if chosen.accelerated else 'the CPU (several times slower than a graphics card)'}"
+    )
     if job_settings.shuttle and not ShuttleTracker.available():
-        console.write("Shuttle weights not found (python scripts/download_models.py): players only, no rallies or score.")
+        console.write(
+            "Shuttle weights not found (python scripts/download_models.py): players only, no rallies or score."
+        )
 
     job = None
     if library:
@@ -398,8 +429,10 @@ def analyse(video: Path, out: Path, settings: dict, library: bool, console: Cons
         if isinstance(exc, KeyboardInterrupt):
             raise
         if is_out_of_memory(exc):
-            raise Stop("out of memory. Close other programs that use the graphics card, or analyse a shorter "
-                       "part (--start / --end), or lower NITOMATCH_BATCH_SIZE.") from exc
+            raise Stop(
+                "out of memory. Close other programs that use the graphics card, or analyse a shorter "
+                "part (--start / --end), or lower NITOMATCH_BATCH_SIZE."
+            ) from exc
         raise
     progress.close()
     if job is not None:

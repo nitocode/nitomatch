@@ -32,6 +32,7 @@ at once (dynamic programming, the most likely sequence of points):
 
 All costs are negative log-probabilities.
 """
+
 from __future__ import annotations
 
 import math
@@ -49,30 +50,31 @@ def nlog(p: float) -> float:
 @dataclass
 class Candidate:
     """What was observed for one detected rally."""
-    real_p: float                  # probability that it is a real point
-    court: str | None = None       # service court seen at the start: "right" | "left" | None
-    court_p: float = 0.5           # confidence in that court
+
+    real_p: float  # probability that it is a real point
+    court: str | None = None  # service court seen at the start: "right" | "left" | None
+    court_p: float = 0.5  # confidence in that court
     first_side: int | None = None  # side of the first hit seen
     first_is_serve_p: float = 0.5  # probability that this first hit is the serve (else the return)
     win_p: tuple[float, float] = (0.5, 0.5)  # P(evidence | side 0 won), P(evidence | side 1 won)
-    missed_p: float = 0.03         # probability that a whole point was missed just before this rally
-    pass_to: int | None = None     # if it is not a point: the shuttle sent back to this side (the winner serves)
+    missed_p: float = 0.03  # probability that a whole point was missed just before this rally
+    pass_to: int | None = None  # if it is not a point: the shuttle sent back to this side (the winner serves)
     right_obs: tuple = (None, None)  # per side: which of its two players (0 / 1) stands in its right court
     right_p: float = 0.9
-    holder: int | None = None      # side whose front player was seen with the shuttle in hand (the server)
+    holder: int | None = None  # side whose front player was seen with the shuttle in hand (the server)
     holder_p: float = 0.92
-    game_end_p: float = 1.0        # can a game end with this point? (no: play goes on at once after it)
-    break_before_p: float = 1.0    # can a game have ended (on missed points) just before this rally?
+    game_end_p: float = 1.0  # can a game end with this point? (no: play goes on at once after it)
+    break_before_p: float = 1.0  # can a game have ended (on missed points) just before this rally?
 
 
 @dataclass
 class Decoded:
     real: list[bool] = field(default_factory=list)
-    winner: list[int] = field(default_factory=list)       # -1 for rallies that are not points
+    winner: list[int] = field(default_factory=list)  # -1 for rallies that are not points
     server: list[int] = field(default_factory=list)
     missed_before: list[list[int]] = field(default_factory=list)  # winners of points missed before rally i
-    missed_after: list[int] = field(default_factory=list)          # winners of points missed after the last rally
-    scores: list[tuple[int, int]] = field(default_factory=list)    # score after rally i (current game)
+    missed_after: list[int] = field(default_factory=list)  # winners of points missed after the last rally
+    scores: list[tuple[int, int]] = field(default_factory=list)  # score after rally i (current game)
     cost: float = 0.0
 
 
@@ -109,9 +111,9 @@ def _pass_cost(c: Candidate, last_winner: int) -> float:
 
 
 PASS_P = 0.85
-SWAP_P = 0.04     # a side's players swap courts against the rules (and keep it so) at a point
-BEAM = 25.0       # hypotheses this much less likely than the best one are dropped (e^-25)
-START_P = 0.15    # the score at the start was left at 0-0 but the video may start during a game
+SWAP_P = 0.04  # a side's players swap courts against the rules (and keep it so) at a point
+BEAM = 25.0  # hypotheses this much less likely than the best one are dropped (e^-25)
+START_P = 0.15  # the score at the start was left at 0-0 but the video may start during a game
 
 
 def _swaps(bits: tuple[int, int]):
@@ -124,9 +126,15 @@ def _swaps(bits: tuple[int, int]):
     yield (1 - ra, 1 - rb), 2 * nlog(SWAP_P)
 
 
-def decode(cands: list[Candidate], start: tuple[int, int] = (0, 0), first_server: int | None = None,
-           final: tuple[int, int] | None = None, sequence: list[tuple[int, int]] | None = None,
-           max_missed: int = 2, start_known: bool = False) -> Decoded:
+def decode(
+    cands: list[Candidate],
+    start: tuple[int, int] = (0, 0),
+    first_server: int | None = None,
+    final: tuple[int, int] | None = None,
+    sequence: list[tuple[int, int]] | None = None,
+    max_missed: int = 2,
+    start_known: bool = False,
+) -> Decoded:
     """Most likely points. `sequence`: every score of the game (after each point), in order."""
     if sequence:
         return _decode_sequence(cands, start, sequence, max_missed)
@@ -148,15 +156,17 @@ def decode(cands: list[Candidate], start: tuple[int, int] = (0, 0), first_server
     State = tuple[int, int, int, int, int]
     srv0 = 2 if first_server is None else first_server
     layers: list[dict[State, tuple[float, tuple | None]]] = [
-        {(start[0], start[1], srv0, ra, rb): (0.0, None) for ra in (0, 1) for rb in (0, 1)}]
+        {(start[0], start[1], srv0, ra, rb): (0.0, None) for ra in (0, 1) for rb in (0, 1)}
+    ]
 
-    def play(state: State, server: int, winner: int, swaps: bool = True,
-             end_cost: float = 0.0) -> list[tuple[State, float]]:
+    def play(
+        state: State, server: int, winner: int, swaps: bool = True, end_cost: float = 0.0
+    ) -> list[tuple[State, float]]:
         a, b, _, ra, rb = state
-        if winner == server:            # the serving side scores: its two players swap courts
+        if winner == server:  # the serving side scores: its two players swap courts
             ra, rb = (1 - ra, rb) if winner == 0 else (ra, 1 - rb)
         a, b = (a + 1, b) if winner == 0 else (a, b + 1)
-        if game_over(a, b):             # next game: score restarts, players may stand anyhow
+        if game_over(a, b):  # next game: score restarts, players may stand anyhow
             return [((0, 0, winner, x, y), end_cost) for x in (0, 1) for y in (0, 1)]
         if not swaps:
             return [((a, b, winner, ra, rb), 0.0)]
@@ -178,7 +188,7 @@ def decode(cands: list[Candidate], start: tuple[int, int] = (0, 0), first_server
             for k in range(max_missed + 1):
                 new_frontier = []
                 for s0, c0, missed in frontier:
-                    for srv in ((0, 1) if s0[2] == 2 else (s0[2],)):
+                    for srv in (0, 1) if s0[2] == 2 else (s0[2],):
                         sc = s0[0] if srv == 0 else s0[1]
                         o = _obs_cost(c, srv, sc, (s0[3], s0[4]))
                         for w in (0, 1):
@@ -209,15 +219,22 @@ def decode(cands: list[Candidate], start: tuple[int, int] = (0, 0), first_server
         extra = (need[0] + need[1]) * (nlog(0.05) + nlog(0.5))
         if cost + extra < best_cost:
             best_cost, best_state, tail = cost + extra, st, (0,) * need[0] + (1,) * need[1]
-    if best_state is None:   # the final score cannot be reached: ignore it
+    if best_state is None:  # the final score cannot be reached: ignore it
         return decode(cands, start, first_server, None, None, max_missed, start_known)
     return _backtrack(layers, best_state, best_cost, list(tail), start)
 
 
 def _backtrack(layers, state, cost, tail, start) -> Decoded:
     n = len(layers) - 1
-    out = Decoded(real=[False] * n, winner=[-1] * n, server=[-1] * n, missed_before=[[] for _ in range(n)],
-                  missed_after=tail, scores=[(0, 0)] * n, cost=cost)
+    out = Decoded(
+        real=[False] * n,
+        winner=[-1] * n,
+        server=[-1] * n,
+        missed_before=[[] for _ in range(n)],
+        missed_after=tail,
+        scores=[(0, 0)] * n,
+        cost=cost,
+    )
     st = state
     for i in range(n, 0, -1):
         _, back = layers[i][st]
@@ -247,8 +264,9 @@ def _backtrack(layers, state, cost, tail, start) -> Decoded:
     return out
 
 
-def _decode_sequence(cands: list[Candidate], start: tuple[int, int], seq: list[tuple[int, int]],
-                     max_missed: int) -> Decoded:
+def _decode_sequence(
+    cands: list[Candidate], start: tuple[int, int], seq: list[tuple[int, int]], max_missed: int
+) -> Decoded:
     """Align the rallies with a known list of scores (one per point, in order)."""
     winners, prev = [], start
     for s in seq:
@@ -256,14 +274,14 @@ def _decode_sequence(cands: list[Candidate], start: tuple[int, int], seq: list[t
             winners.append(0)
         elif s[1] == prev[1] + 1 and s[0] == prev[0]:
             winners.append(1)
-        elif s in ((1, 0), (0, 1)):          # a new game
+        elif s in ((1, 0), (0, 1)):  # a new game
             winners.append(0 if s == (1, 0) else 1)
         else:
             raise ValueError(f"score {s} cannot follow {prev}")
         prev = s
     before = [start] + list(seq[:-1])
     best = None
-    for first in (0, 1):              # the server of the first point is unknown: both are tried
+    for first in (0, 1):  # the server of the first point is unknown: both are tried
         servers = [first] + winners[:-1]
         out = _align(cands, winners, servers, before, max_missed)
         if best is None or out.cost < best.cost:
@@ -278,8 +296,9 @@ def _decode_sequence(cands: list[Candidate], start: tuple[int, int], seq: list[t
     return best
 
 
-def _align(cands: list[Candidate], winners: list[int], servers: list[int], before: list[tuple[int, int]],
-           max_missed: int) -> Decoded:
+def _align(
+    cands: list[Candidate], winners: list[int], servers: list[int], before: list[tuple[int, int]], max_missed: int
+) -> Decoded:
     """Best assignment of the rallies to the known points: dynamic programming over
     (rally, points played, where the players of each side stand)."""
     m, n = len(winners), len(cands)
@@ -313,8 +332,13 @@ def _align(cands: list[Candidate], winners: list[int], servers: list[int], befor
         for j in range(m + 1):
             for bits, v0 in dp[i][j].items():
                 # not a point
-                relax(i + 1, j, bits, v0 + nlog(1 - c.real_p) + _pass_cost(c, winners[j - 1] if j > 0 else 2),
-                      ("skip", j, bits))
+                relax(
+                    i + 1,
+                    j,
+                    bits,
+                    v0 + nlog(1 - c.real_p) + _pass_cost(c, winners[j - 1] if j > 0 else 2),
+                    ("skip", j, bits),
+                )
                 # point j + k, after k points missed entirely
                 frontier = [(j, bits, v0)]
                 for k in range(max_missed + 1):
@@ -340,8 +364,15 @@ def _align(cands: list[Candidate], winners: list[int], servers: list[int], befor
             v2 = v + (m - j) * miss
             if v2 < best:
                 best, end = v2, (j, bits)
-    out = Decoded(real=[False] * n, winner=[-1] * n, server=[-1] * n, missed_before=[[] for _ in range(n)],
-                  missed_after=winners[end[0]:] if end else [], scores=[(0, 0)] * n, cost=best)
+    out = Decoded(
+        real=[False] * n,
+        winner=[-1] * n,
+        server=[-1] * n,
+        missed_before=[[] for _ in range(n)],
+        missed_after=winners[end[0] :] if end else [],
+        scores=[(0, 0)] * n,
+        cost=best,
+    )
     if end is None:
         return out
     j, bits = end
@@ -369,8 +400,7 @@ def check_sequence(seq: list[tuple[int, int]], start: tuple[int, int] = (0, 0)) 
     """Each score must follow the previous one by exactly one point (or start a new game)."""
     prev = start
     for s in seq:
-        ok = (s == (prev[0] + 1, prev[1]) or s == (prev[0], prev[1] + 1)
-              or (game_over(*prev) and s in ((1, 0), (0, 1))))
+        ok = s == (prev[0] + 1, prev[1]) or s == (prev[0], prev[1] + 1) or (game_over(*prev) and s in ((1, 0), (0, 1)))
         if not ok:
             raise ValueError(f"{s[0]}-{s[1]} cannot follow {prev[0]}-{prev[1]}")
         prev = s

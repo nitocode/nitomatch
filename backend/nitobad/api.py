@@ -1,4 +1,5 @@
 """HTTP API (FastAPI). Run with:  uvicorn nitobad.api:app --port 8000"""
+
 from __future__ import annotations
 
 import hashlib
@@ -57,6 +58,7 @@ Corner = Literal["TL", "TR", "BL", "BR"]
 
 class HudSettings(BaseModel):
     """Mirror of hud.HudOptions (same names and defaults)."""
+
     lang: Literal["fr", "en"] = "fr"
     # style
     theme: Literal["esport", "broadcast", "minimal"] = "esport"
@@ -227,8 +229,9 @@ def court_camera(job_id: str, req: CameraRequest) -> dict:
     given), camera position and the projected net, to check the calibration."""
     job = _job(job_id)
     meta = job.get("meta") or {}
-    cam = calibrate_camera(store.video_path(job_id), req.corners, int(meta["width"]), int(meta["height"]),
-                           req.focal, store.dir(job_id))
+    cam = calibrate_camera(
+        store.video_path(job_id), req.corners, int(meta["width"]), int(meta["height"]), req.focal, store.dir(job_id)
+    )
     return cam.to_json()
 
 
@@ -237,8 +240,17 @@ def hud_preview_frame(job_id: str, req: HudPreviewRequest):
     """The real HUD drawn on a frame of the video, with a simulated rally (live preview)."""
     job = _job(job_id)
     fps = float((job.get("meta") or {}).get("fps") or 30.0)
-    img = hud_preview.render(store.video_path(job_id), fps, req.corners, req.mode, req.t, req.team_names,
-                             req.player_names, req.hud.model_dump(), req.scene)
+    img = hud_preview.render(
+        store.video_path(job_id),
+        fps,
+        req.corners,
+        req.mode,
+        req.t,
+        req.team_names,
+        req.player_names,
+        req.hud.model_dump(),
+        req.scene,
+    )
     ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])
     if not ok:
         raise HTTPException(500, "encoding failed")

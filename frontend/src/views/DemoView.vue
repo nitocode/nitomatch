@@ -31,7 +31,12 @@ const seed = ref(7)
 const playing = ref(true)
 
 // ---- court: corners clicked "by hand", then snapped
-const CLICK_ERR: V2[] = [[-9, 7], [11, -6], [-7, -9], [8, 10]]
+const CLICK_ERR: V2[] = [
+  [-9, 7],
+  [11, -6],
+  [-7, -9],
+  [8, 10],
+]
 const snapK = ref(1)
 let anim = 0
 function snap() {
@@ -92,7 +97,9 @@ const phase = ref<'setup' | 'results'>('setup')
 const resultsTab = ref<'video' | 'rallies' | 'stats' | 'coach' | 'replay'>('video')
 const resultPlayer = ref<InstanceType<typeof SimPlayer>>()
 const colors = computed(() => playerColors(hud, mode.value))
-const stats = computed(() => (phase.value === 'results' ? simStats(match.value, slotNames.value, teams.value, colors.value) : null))
+const stats = computed(() =>
+  phase.value === 'results' ? simStats(match.value, slotNames.value, teams.value, colors.value) : null,
+)
 const loadReplay = (t0: number, t1: number) =>
   new Promise<ReplayScene>((ok) =>
     setTimeout(() => ok(simReplay(match.value, t0, t1, slotNames.value, teams.value, colors.value, camera.value)), 400),
@@ -130,140 +137,164 @@ const prev = () => go(STEPS[Math.max(0, stepIndex.value - 1)])
     </header>
 
     <template v-if="phase === 'setup'">
-    <ol class="stepper">
-      <li v-for="(s, k) in STEPS" :key="s">
-        <button :class="{ on: step === s, done: k < stepIndex }" :aria-current="step === s ? 'step' : undefined" @click="go(s)">
-          <span class="num">{{ k < stepIndex ? '✓' : k + 1 }}</span>
-          <span class="lbl">{{ t(`demo.steps.${s}`) }}</span>
-        </button>
-      </li>
-    </ol>
+      <ol class="stepper">
+        <li v-for="(s, k) in STEPS" :key="s">
+          <button
+            :class="{ on: step === s, done: k < stepIndex }"
+            :aria-current="step === s ? 'step' : undefined"
+            @click="go(s)"
+          >
+            <span class="num">{{ k < stepIndex ? '✓' : k + 1 }}</span>
+            <span class="lbl">{{ t(`demo.steps.${s}`) }}</span>
+          </button>
+        </li>
+      </ol>
 
-    <div class="layout" :class="{ wide: step === 'hud' }">
-      <section class="stage">
-        <div class="panel hud stage-panel">
-          <SimPlayer
-            v-model:playing="playing"
-            :mode="mode"
-            :seed="seed"
-            :level="level"
-            :camera="camera"
-            :hud="hud"
-            :names="slotNames"
-            :teams="teams"
-            :overlay="overlay"
-            :corner-offset="cornerOffset"
-            :logo="hud.logo"
-            controls
-          />
-          <div v-if="step === 'run' && running" class="busy">
-            <div class="kicker">{{ t(`demo.run.stages.${STAGES[progress]}`) }}</div>
-            <div class="progress"><div :style="{ width: `${(progress / STAGES.length) * 100}%` }" /></div>
-          </div>
-        </div>
-      </section>
-
-      <aside class="side">
-        <!-- 1. video -->
-        <div v-if="step === 'video'" class="panel step">
-          <h3>{{ t('demo.video.title') }}</h3>
-          <p class="small muted">{{ t('demo.video.help') }}</p>
-          <div class="field">
-            <span class="label">{{ t('demo.video.camera') }}</span>
-            <div class="cams">
-              <button v-for="c in ['broadcast', 'corner', 'side'] as const" :key="c" :class="['cam', { on: camera === c }]" @click="camera = c">
-                <svg viewBox="0 0 60 34" width="60" height="34" aria-hidden="true">
-                  <polygon v-if="c === 'broadcast'" points="16,30 44,30 37,6 23,6" />
-                  <polygon v-else-if="c === 'corner'" points="6,28 40,31 55,8 26,5" />
-                  <polygon v-else points="4,30 56,30 46,8 14,8" />
-                  <line v-if="c === 'broadcast'" x1="19" y1="17" x2="41" y2="17" />
-                  <line v-else-if="c === 'corner'" x1="17" y1="17" x2="47" y2="19" />
-                  <line v-else x1="30" y1="8" x2="30" y2="30" />
-                </svg>
-                <span class="small">{{ t(`demo.video.cameras.${c}`) }}</span>
-              </button>
+      <div class="layout" :class="{ wide: step === 'hud' }">
+        <section class="stage">
+          <div class="panel hud stage-panel">
+            <SimPlayer
+              v-model:playing="playing"
+              :mode="mode"
+              :seed="seed"
+              :level="level"
+              :camera="camera"
+              :hud="hud"
+              :names="slotNames"
+              :teams="teams"
+              :overlay="overlay"
+              :corner-offset="cornerOffset"
+              :logo="hud.logo"
+              controls
+            />
+            <div v-if="step === 'run' && running" class="busy">
+              <div class="kicker">{{ t(`demo.run.stages.${STAGES[progress]}`) }}</div>
+              <div class="progress"><div :style="{ width: `${(progress / STAGES.length) * 100}%` }" /></div>
             </div>
           </div>
-          <div class="row between">
-            <span class="label">{{ t('demo.video.mode') }}</span>
-            <div class="seg">
-              <button :class="{ on: mode === 'singles' }" @click="mode = 'singles'">{{ t('setup.singles') }}</button>
-              <button :class="{ on: mode === 'doubles' }" @click="mode = 'doubles'">{{ t('setup.doubles') }}</button>
+        </section>
+
+        <aside class="side">
+          <!-- 1. video -->
+          <div v-if="step === 'video'" class="panel step">
+            <h3>{{ t('demo.video.title') }}</h3>
+            <p class="small muted">{{ t('demo.video.help') }}</p>
+            <div class="field">
+              <span class="label">{{ t('demo.video.camera') }}</span>
+              <div class="cams">
+                <button
+                  v-for="c in ['broadcast', 'corner', 'side'] as const"
+                  :key="c"
+                  :class="['cam', { on: camera === c }]"
+                  @click="camera = c"
+                >
+                  <svg viewBox="0 0 60 34" width="60" height="34" aria-hidden="true">
+                    <polygon v-if="c === 'broadcast'" points="16,30 44,30 37,6 23,6" />
+                    <polygon v-else-if="c === 'corner'" points="6,28 40,31 55,8 26,5" />
+                    <polygon v-else points="4,30 56,30 46,8 14,8" />
+                    <line v-if="c === 'broadcast'" x1="19" y1="17" x2="41" y2="17" />
+                    <line v-else-if="c === 'corner'" x1="17" y1="17" x2="47" y2="19" />
+                    <line v-else x1="30" y1="8" x2="30" y2="30" />
+                  </svg>
+                  <span class="small">{{ t(`demo.video.cameras.${c}`) }}</span>
+                </button>
+              </div>
+            </div>
+            <div class="row between">
+              <span class="label">{{ t('demo.video.mode') }}</span>
+              <div class="seg">
+                <button :class="{ on: mode === 'singles' }" @click="mode = 'singles'">{{ t('setup.singles') }}</button>
+                <button :class="{ on: mode === 'doubles' }" @click="mode = 'doubles'">{{ t('setup.doubles') }}</button>
+              </div>
+            </div>
+            <div class="row between">
+              <span class="label">{{ t('demo.video.level') }}</span>
+              <div class="seg">
+                <button :class="{ on: level === 'club' }" @click="level = 'club'">{{ t('demo.video.club') }}</button>
+                <button :class="{ on: level === 'pro' }" @click="level = 'pro'">{{ t('demo.video.pro') }}</button>
+              </div>
+            </div>
+            <button class="btn" @click="seed = seed * 31 + 11">↻ {{ t('demo.video.another') }}</button>
+          </div>
+
+          <!-- 2. court -->
+          <div v-if="step === 'court'" class="panel step">
+            <h3>{{ t('demo.court.title') }}</h3>
+            <p class="small muted">{{ t('demo.court.help') }}</p>
+            <div class="row">
+              <button class="btn primary" :disabled="snapped" @click="snap">{{ t('demo.court.snap') }}</button>
+              <button class="btn ghost" :disabled="!snapped" @click="snapK = 1">{{ t('demo.court.reset') }}</button>
+            </div>
+            <p v-if="snapped" class="small ok">✓ {{ t('demo.court.snapped') }}</p>
+            <p class="small muted">{{ t('demo.court.why') }}</p>
+          </div>
+
+          <!-- 3. players -->
+          <div v-if="step === 'players'" class="panel step">
+            <h3>{{ t('demo.players.title') }}</h3>
+            <p class="small muted">{{ t('demo.players.help') }}</p>
+            <span class="label">{{ t('demo.players.teams') }}</span>
+            <div class="pairs">
+              <label class="small muted"
+                >{{ t('demo.players.teamA') }}<input v-model="teams[0]" type="text" maxlength="16"
+              /></label>
+              <label class="small muted"
+                >{{ t('demo.players.teamB') }}<input v-model="teams[1]" type="text" maxlength="16"
+              /></label>
+            </div>
+            <span class="label">{{ t('demo.players.names') }}</span>
+            <div class="pairs">
+              <input
+                v-for="k in slots"
+                :key="k"
+                v-model="names[k]"
+                type="text"
+                maxlength="14"
+                :aria-label="`${t('demo.players.names')} ${k + 1}`"
+              />
             </div>
           </div>
-          <div class="row between">
-            <span class="label">{{ t('demo.video.level') }}</span>
-            <div class="seg">
-              <button :class="{ on: level === 'club' }" @click="level = 'club'">{{ t('demo.video.club') }}</button>
-              <button :class="{ on: level === 'pro' }" @click="level = 'pro'">{{ t('demo.video.pro') }}</button>
-            </div>
-          </div>
-          <button class="btn" @click="seed = seed * 31 + 11">↻ {{ t('demo.video.another') }}</button>
-        </div>
 
-        <!-- 2. court -->
-        <div v-if="step === 'court'" class="panel step">
-          <h3>{{ t('demo.court.title') }}</h3>
-          <p class="small muted">{{ t('demo.court.help') }}</p>
-          <div class="row">
-            <button class="btn primary" :disabled="snapped" @click="snap">{{ t('demo.court.snap') }}</button>
-            <button class="btn ghost" :disabled="!snapped" @click="snapK = 1">{{ t('demo.court.reset') }}</button>
+          <!-- 4. HUD -->
+          <div v-if="step === 'hud'" class="panel step">
+            <h3>{{ t('demo.hud.title') }}</h3>
+            <p class="small muted">{{ t('demo.hud.help') }}</p>
+            <HudDesigner v-model="hud" :mode="mode" :team-names="teams" :player-names="slotNames" demo />
+            <p class="small muted">{{ t('demo.hud.note') }}</p>
           </div>
-          <p v-if="snapped" class="small ok">✓ {{ t('demo.court.snapped') }}</p>
-          <p class="small muted">{{ t('demo.court.why') }}</p>
-        </div>
 
-        <!-- 3. players -->
-        <div v-if="step === 'players'" class="panel step">
-          <h3>{{ t('demo.players.title') }}</h3>
-          <p class="small muted">{{ t('demo.players.help') }}</p>
-          <span class="label">{{ t('demo.players.teams') }}</span>
-          <div class="pairs">
-            <label class="small muted">{{ t('demo.players.teamA') }}<input v-model="teams[0]" type="text" maxlength="16" /></label>
-            <label class="small muted">{{ t('demo.players.teamB') }}<input v-model="teams[1]" type="text" maxlength="16" /></label>
-          </div>
-          <span class="label">{{ t('demo.players.names') }}</span>
-          <div class="pairs">
-            <input v-for="k in slots" :key="k" v-model="names[k]" type="text" maxlength="14" :aria-label="`${t('demo.players.names')} ${k + 1}`" />
-          </div>
-        </div>
-
-        <!-- 4. HUD -->
-        <div v-if="step === 'hud'" class="panel step">
-          <h3>{{ t('demo.hud.title') }}</h3>
-          <p class="small muted">{{ t('demo.hud.help') }}</p>
-          <HudDesigner v-model="hud" :mode="mode" :team-names="teams" :player-names="slotNames" demo />
-          <p class="small muted">{{ t('demo.hud.note') }}</p>
-        </div>
-
-        <!-- 5. analysis -->
-        <div v-if="step === 'run'" class="panel step">
-          <h3>{{ t('demo.run.title') }}</h3>
-          <p class="small muted">{{ t('demo.run.help') }}</p>
-          <label class="check"><input v-model="withShuttle" type="checkbox" :disabled="running" />{{ t('demo.run.shuttle') }}</label>
-          <ol class="stages">
-            <li
-              v-for="(s, k) in STAGES"
-              :key="s"
-              :class="{ done: progress > k || finished, now: progress === k, skip: s === 'shuttle' && !withShuttle }"
+          <!-- 5. analysis -->
+          <div v-if="step === 'run'" class="panel step">
+            <h3>{{ t('demo.run.title') }}</h3>
+            <p class="small muted">{{ t('demo.run.help') }}</p>
+            <label class="check"
+              ><input v-model="withShuttle" type="checkbox" :disabled="running" />{{ t('demo.run.shuttle') }}</label
             >
-              {{ t(`demo.run.stages.${s}`) }}
-            </li>
-          </ol>
-          <button class="btn primary" :disabled="running" @click="run">{{ finished ? t('demo.run.again') : t('demo.run.start') }}</button>
-          <template v-if="finished">
-            <h4 class="ok">✓ {{ t('demo.run.done') }}</h4>
-            <button class="btn primary" @click="showResults">{{ t('demo.seeResults') }} →</button>
-          </template>
-        </div>
+            <ol class="stages">
+              <li
+                v-for="(s, k) in STAGES"
+                :key="s"
+                :class="{ done: progress > k || finished, now: progress === k, skip: s === 'shuttle' && !withShuttle }"
+              >
+                {{ t(`demo.run.stages.${s}`) }}
+              </li>
+            </ol>
+            <button class="btn primary" :disabled="running" @click="run">
+              {{ finished ? t('demo.run.again') : t('demo.run.start') }}
+            </button>
+            <template v-if="finished">
+              <h4 class="ok">✓ {{ t('demo.run.done') }}</h4>
+              <button class="btn primary" @click="showResults">{{ t('demo.seeResults') }} →</button>
+            </template>
+          </div>
 
-        <div class="nav">
-          <button v-if="stepIndex > 0" class="btn" @click="prev">← {{ t('demo.prev') }}</button>
-          <span />
-          <button v-if="step !== 'run'" class="btn primary" @click="next">{{ t('demo.next') }} →</button>
-        </div>
-      </aside>
-    </div>
+          <div class="nav">
+            <button v-if="stepIndex > 0" class="btn" @click="prev">← {{ t('demo.prev') }}</button>
+            <span />
+            <button v-if="step !== 'run'" class="btn primary" @click="next">{{ t('demo.next') }} →</button>
+          </div>
+        </aside>
+      </div>
     </template>
 
     <template v-else-if="stats">

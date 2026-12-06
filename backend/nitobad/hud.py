@@ -4,6 +4,7 @@ Everything is drawn with OpenCV primitives and alpha blending restricted to
 small regions of interest, plus cached Pillow text sprites, so a 1080p frame
 renders in a few milliseconds.
 """
+
 from __future__ import annotations
 
 import math
@@ -24,14 +25,14 @@ from .events import shuttle_speed
 from .i18n import shot_details, shot_label, strings
 
 # BGR colours
-BG = (34, 24, 14)            # dark navy panel background
+BG = (34, 24, 14)  # dark navy panel background
 BG_LIGHT = (70, 52, 34)
 WHITE = (245, 245, 245)
 MUTED = (190, 175, 160)
 DIM = (120, 105, 90)
-ACCENT = (255, 210, 80)      # cyan accent
+ACCENT = (255, 210, 80)  # cyan accent
 WARN = (80, 90, 255)
-SHUTTLE = (90, 255, 220)    # lime-yellow reticle
+SHUTTLE = (90, 255, 220)  # lime-yellow reticle
 IN_COLOR = (120, 230, 90)
 OUT_COLOR = (70, 70, 255)
 
@@ -71,6 +72,7 @@ def _rel_lum(c) -> float:
     def lin(v):
         v = v / 255
         return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
     b, g, r = c
     return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
 
@@ -79,6 +81,7 @@ def contrast(c1, c2) -> float:
     """WCAG contrast ratio (1 .. 21)."""
     l1, l2 = sorted((_rel_lum(c1), _rel_lum(c2)), reverse=True)
     return (l1 + 0.05) / (l2 + 0.05)
+
 
 FONT_CANDIDATES = [
     env_raw("FONT") or "",
@@ -105,8 +108,9 @@ class TextRenderer:
                 f = ImageFont.truetype(self.path, size)
                 try:  # Bahnschrift is a variable font
                     names = [n.decode() if isinstance(n, bytes) else n for n in f.get_variation_names()]
-                    want = {"bold": "Bold", "semi": "SemiBold", "regular": "Regular",
-                            "cond": "SemiBold Condensed"}[weight]
+                    want = {"bold": "Bold", "semi": "SemiBold", "regular": "Regular", "cond": "SemiBold Condensed"}[
+                        weight
+                    ]
                     if want in names:
                         f.set_variation_by_name(want)
                 except Exception:
@@ -130,7 +134,7 @@ class TextRenderer:
         h = asc + desc + pad
         im = Image.new("L", (w, h), 0)
         ImageDraw.Draw(im).text((-min(0, x0) + 1, pad), text, font=f, fill=255)
-        arr = np.asarray(im, dtype=np.float32)[pad // 2:] / 255.0
+        arr = np.asarray(im, dtype=np.float32)[pad // 2 :] / 255.0
         self.cache[key] = arr
         if len(self.cache) > 3000:
             self.cache.popitem(last=False)
@@ -140,8 +144,18 @@ class TextRenderer:
         a = self.sprite(text, size, weight)
         return a.shape[1], a.shape[0]
 
-    def draw(self, img: np.ndarray, text: str, x: float, y: float, size: int, color, weight: str = "bold",
-             anchor: str = "lt", opacity: float = 1.0) -> tuple[int, int]:
+    def draw(
+        self,
+        img: np.ndarray,
+        text: str,
+        x: float,
+        y: float,
+        size: int,
+        color,
+        weight: str = "bold",
+        anchor: str = "lt",
+        opacity: float = 1.0,
+    ) -> tuple[int, int]:
         """anchor: horizontal l/m/r + vertical t/m/b."""
         mask = self.sprite(text, size, weight)
         h, w = mask.shape
@@ -159,7 +173,7 @@ def blend_mask(img: np.ndarray, mask: np.ndarray, x: int, y: int, color, opacity
     if x1 <= x0 or y1 <= y0:
         return
     # per-pixel blend in OpenCV (C), ~5x faster than float numpy arithmetic
-    m = mask[y0 - y:y1 - y, x0 - x:x1 - x]
+    m = mask[y0 - y : y1 - y, x0 - x : x1 - x]
     if opacity != 1.0:
         m = m * np.float32(opacity)
     m = np.ascontiguousarray(m, dtype=np.float32)
@@ -183,8 +197,9 @@ def blend_rect(img: np.ndarray, x: int, y: int, w: int, h: int, color, alpha: fl
     img[y0:y1, x0:x1] = cv2.addWeighted(roi, 1.0 - alpha, solid, alpha, 0.0)
 
 
-def blend_round_rect(img: np.ndarray, x: int, y: int, w: int, h: int, r: int, color, alpha: float,
-                     top_only: bool = False) -> None:
+def blend_round_rect(
+    img: np.ndarray, x: int, y: int, w: int, h: int, r: int, color, alpha: float, top_only: bool = False
+) -> None:
     """Translucent rectangle with rounded corners (only the top ones with top_only)."""
     if alpha <= 0 or w <= 0 or h <= 0:
         return
@@ -208,8 +223,15 @@ def aa_poly(img, pts, color, thickness=1, closed=False) -> None:
 
 
 def aa_line(img, p0, p1, color, thickness=1) -> None:
-    cv2.line(img, tuple(np.round(np.asarray(p0) * 16).astype(int)), tuple(np.round(np.asarray(p1) * 16).astype(int)),
-             color, max(1, int(round(thickness))), cv2.LINE_AA, shift=4)
+    cv2.line(
+        img,
+        tuple(np.round(np.asarray(p0) * 16).astype(int)),
+        tuple(np.round(np.asarray(p1) * 16).astype(int)),
+        color,
+        max(1, int(round(thickness))),
+        cv2.LINE_AA,
+        shift=4,
+    )
 
 
 def fill_poly(img, pts, color) -> None:
@@ -221,7 +243,7 @@ def fmt_time(t: float) -> str:
     return f"{int(m):02d}:{s:05.2f}"
 
 
-SMASH_RADAR_S = 2.0        # how long the smash radar shows a speed (never under a second)
+SMASH_RADAR_S = 2.0  # how long the smash radar shows a speed (never under a second)
 SMASH_RADAR_MAX_KMH = 400  # full scale of its gauge
 
 
@@ -240,17 +262,18 @@ def radar_smash(smashes: list, i: int, fps: float):
 @dataclass
 class HudOptions:
     """Everything the user can customise in the HUD (the web UI has a live preview)."""
+
     lang: str = "fr"
     # ---- style
-    theme: str = "esport"            # esport (brackets, neon) | broadcast (TV, rounded) | minimal
-    accent: str = "#4fd8ff"          # panel frames and titles
-    panel: str = "#0e1822"           # panel background
+    theme: str = "esport"  # esport (brackets, neon) | broadcast (TV, rounded) | minimal
+    accent: str = "#4fd8ff"  # panel frames and titles
+    panel: str = "#0e1822"  # panel background
     text: str = "#f5f5f5"
     shuttle_color: str = "#dcff5a"
-    opacity: float = 0.8             # panel opacity
-    scale: float = 1.0               # HUD size
-    color_by: str = "player"         # player: one colour per player | team: the pair shares its team colour
-    player_colors: list = field(default_factory=list)   # '#rrggbb' in slot order (empty: defaults)
+    opacity: float = 0.8  # panel opacity
+    scale: float = 1.0  # HUD size
+    color_by: str = "player"  # player: one colour per player | team: the pair shares its team colour
+    player_colors: list = field(default_factory=list)  # '#rrggbb' in slot order (empty: defaults)
     team_colors: list = field(default_factory=lambda: ["#4fd8ff", "#ffb547"])
     # ---- layers
     show_labels: bool = True
@@ -260,31 +283,31 @@ class HudOptions:
     show_map: bool = True
     show_cards: bool = True
     show_topbar: bool = True
-    show_shuttle: bool = False       # shuttle reticle + trail (phase 2), off by default
-    show_events: bool = True         # shot pop-ups, landing marker, point banner (phase 2)
-    show_3d: bool = False            # shuttle shadow, height and predicted landing (phase 2b), off by default
+    show_shuttle: bool = False  # shuttle reticle + trail (phase 2), off by default
+    show_events: bool = True  # shot pop-ups, landing marker, point banner (phase 2)
+    show_3d: bool = False  # shuttle shadow, height and predicted landing (phase 2b), off by default
     # ---- details
-    show_rally_time: bool = True     # top bar panels
+    show_rally_time: bool = True  # top bar panels
     show_shot_count: bool = True
     show_shuttle_panel: bool = True
     show_score: bool = True
-    show_energy: bool = True         # energy gauge in name tags and cards
-    show_card_stats: bool = True     # speed / distance row of the cards
-    show_shot_labels: bool = True    # shot type flashing above the hitter
+    show_energy: bool = True  # energy gauge in name tags and cards
+    show_card_stats: bool = True  # speed / distance row of the cards
+    show_shot_labels: bool = True  # shot type flashing above the hitter
     show_shot_speed: bool = True
     show_landing: bool = True
-    show_smash_radar: bool = True    # speed of the last smash, bottom right, for a couple of seconds
-    show_banner: bool = True         # "POINT" banner at the end of a rally
-    show_reason: bool = True         # why the point was won, in the banner (phase 3)
-    show_formation: bool = True      # doubles formation under the map
-    show_rally_path: bool = True     # map: numbered dot per shot of the point + arrow of the shot in flight
+    show_smash_radar: bool = True  # speed of the last smash, bottom right, for a couple of seconds
+    show_banner: bool = True  # "POINT" banner at the end of a rally
+    show_reason: bool = True  # why the point was won, in the banner (phase 3)
+    show_formation: bool = True  # doubles formation under the map
+    show_rally_path: bool = True  # map: numbered dot per shot of the point + arrow of the shot in flight
     # ---- layout
-    topbar_pos: str = "left"         # left | center
-    map_pos: str = "auto"            # auto | TL | TR | BL | BR
+    topbar_pos: str = "left"  # left | center
+    map_pos: str = "auto"  # auto | TL | TR | BL | BR
     cards_pos: str = "auto"
     # ---- club
     club_name: str = ""
-    logo: str = ""                   # asset id (data/assets/<id>.png)
+    logo: str = ""  # asset id (data/assets/<id>.png)
     logo_pos: str = "TR"
 
     @classmethod
@@ -309,6 +332,7 @@ def player_colors(o: HudOptions, mode: str) -> list[tuple[int, int, int]]:
 
 def logo_path(asset_id: str) -> Path | None:
     from .config import DATA_DIR
+
     if not asset_id or any(c not in "0123456789abcdef" for c in asset_id):
         return None
     p = DATA_DIR / "assets" / f"{asset_id}.png"
@@ -317,8 +341,9 @@ def logo_path(asset_id: str) -> Path | None:
 
 # ------------------------------------------------------------------ renderer
 class HudRenderer:
-    def __init__(self, analysis: Analysis, options: HudOptions | None = None,
-                 text: "TextRenderer | None" = None) -> None:
+    def __init__(
+        self, analysis: Analysis, options: HudOptions | None = None, text: "TextRenderer | None" = None
+    ) -> None:
         self.a = analysis
         self.o = o = options or HudOptions()
         self.t = strings(o.lang)
@@ -342,8 +367,10 @@ class HudRenderer:
             # where a shot was played, when it is not the hitter's position (HUD preview)
             self.hit_pos = analysis.timeline.get("hit_pos") or {}
             # what the smash radar reads: smashes whose speed was measured
-            self.smashes = sorted((h for h in self.hits if h.kind == "smash" and h.speed_kmh > 0 and not h.inferred),
-                                  key=lambda h: h.frame)
+            self.smashes = sorted(
+                (h for h in self.hits if h.kind == "smash" and h.speed_kmh > 0 and not h.inferred),
+                key=lambda h: h.frame,
+            )
         self.cam = getattr(analysis, "camera", None)
         self.pos3d = analysis.timeline.get("pos3d") if self.has_events else None
         self.land3d = analysis.timeline.get("landing3d") if self.has_events else None
@@ -424,7 +451,7 @@ class HudRenderer:
             if w > self.S(240):
                 w, h = self.S(240), max(1, int(round(im.height * self.S(240) / max(im.width, 1))))
             arr = np.asarray(im.resize((w, h), Image.LANCZOS), dtype=np.float32)
-            self.logo_img = (arr[..., 2::-1].copy(), arr[..., 3] / 255.0)   # BGR, alpha
+            self.logo_img = (arr[..., 2::-1].copy(), arr[..., 3] / 255.0)  # BGR, alpha
         name = (self.o.club_name or "").strip()
         lw = self.logo_img[0].shape[1] if self.logo_img is not None else 0
         tw = self.text.size(name, self.S(22), "bold")[0] if name else 0
@@ -451,7 +478,7 @@ class HudRenderer:
                 if np.isnan(b).any():
                     continue
                 x1, y1, x2, y2 = (b / f).astype(int)
-                mask[max(0, y1):y2 + 1, max(0, x1):x2 + 1] = 1
+                mask[max(0, y1) : y2 + 1, max(0, x1) : x2 + 1] = 1
         return mask
 
     def _top_panels(self) -> list[str]:
@@ -459,8 +486,12 @@ class HudRenderer:
         if not o.show_topbar:
             return []
         if self.has_events:
-            keys = (("rally_time", o.show_rally_time), ("shots", o.show_shot_count),
-                    ("shuttle", o.show_shuttle_panel), ("score", o.show_score))
+            keys = (
+                ("rally_time", o.show_rally_time),
+                ("shots", o.show_shot_count),
+                ("shuttle", o.show_shuttle_panel),
+                ("score", o.show_score),
+            )
         else:
             keys = (("time", o.show_rally_time), ("mode", o.show_shot_count), ("peak", o.show_shuttle_panel))
         return [k for k, on in keys if on]
@@ -530,7 +561,7 @@ class HudRenderer:
 
         def overlap(x, y, w, h) -> float:
             f = 8
-            sub = mask[max(0, y // f):(y + h) // f + 1, max(0, x // f):(x + w) // f + 1]
+            sub = mask[max(0, y // f) : (y + h) // f + 1, max(0, x // f) : (x + w) // f + 1]
             return float(sub.mean()) if sub.size else 1.0
 
         def best(order, w, h, exclude=()):
@@ -555,8 +586,9 @@ class HudRenderer:
         # smash radar: bottom right, above whatever already sits in that corner
         rw, rh = (S(270), S(104)) if W >= H else (int(W * 0.5) - m, S(104))
         rx, ry = spot("BR", rw, rh)
-        taken = ([(self.map_pos, self.map_w, self.map_h)] if o.show_map else []) + \
-                ([(self.cards_pos, self.card_w, self.cards_h)] if o.show_cards else [])
+        taken = ([(self.map_pos, self.map_w, self.map_h)] if o.show_map else []) + (
+            [(self.cards_pos, self.card_w, self.cards_h)] if o.show_cards else []
+        )
         for _ in taken:
             for (ex, ey), ew, eh in taken:
                 if rx < ex + ew and rx + rw > ex and ry < ey + eh and ry + rh > ey:
@@ -581,9 +613,10 @@ class HudRenderer:
         off = np.array([x0, y0], np.float64)
         court = np.array([[0, 0], [COURT_WIDTH, 0], [COURT_WIDTH, COURT_LENGTH], [0, COURT_LENGTH]])
         fill_poly(layer, self._map_xy(court) - off, (52, 70, 40))
-        for (p0, p1) in court_lines():
-            aa_line(layer, self._map_xy(np.array(p0)) - off, self._map_xy(np.array(p1)) - off, (150, 160, 150),
-                    self.S(1.2))
+        for p0, p1 in court_lines():
+            aa_line(
+                layer, self._map_xy(np.array(p0)) - off, self._map_xy(np.array(p1)) - off, (150, 160, 150), self.S(1.2)
+            )
         n0 = self._map_xy(np.array([-0.3, NET_Y])) - off
         n1 = self._map_xy(np.array([COURT_WIDTH + 0.3, NET_Y])) - off
         steps = 14
@@ -594,7 +627,7 @@ class HudRenderer:
                 aa_line(layer, a, b, (230, 230, 230), self.S(2))
         alpha = np.full((h, w), self.alpha, np.float32)
         alpha[np.any(layer != np.array(self.BG, np.uint8), axis=2)] = 0.92
-        if self.theme == "broadcast":   # rounded corners
+        if self.theme == "broadcast":  # rounded corners
             r = self.S(10)
             mk = np.zeros((h, w), np.uint8)
             cv2.rectangle(mk, (r, 0), (w - 1 - r, h - 1), 255, -1)
@@ -639,7 +672,7 @@ class HudRenderer:
             blend_rect(img, x, y, w, h, self.BG, alpha)
             cv2.rectangle(img, (x, y), (x + w, y + h), self.BG_LIGHT, 1, cv2.LINE_AA)
         L = S(12)
-        for (cx, cy, dx, dy) in ((x, y, 1, 1), (x + w, y, -1, 1), (x, y + h, 1, -1), (x + w, y + h, -1, -1)):
+        for cx, cy, dx, dy in ((x, y, 1, 1), (x + w, y, -1, 1), (x, y + h, 1, -1), (x + w, y + h, -1, -1)):
             cv2.line(img, (cx, cy), (cx + dx * L, cy), accent, max(1, S(2)), cv2.LINE_AA)
             cv2.line(img, (cx, cy), (cx, cy + dy * L), accent, max(1, S(2)), cv2.LINE_AA)
         if title:
@@ -661,9 +694,9 @@ class HudRenderer:
             H, W = img.shape[:2]
             x0, y0, x1, y1 = max(0, cx), max(0, ly), min(W, cx + lw), min(H, ly + lh)
             if x1 > x0 and y1 > y0:
-                a = al[y0 - ly:y1 - ly, x0 - cx:x1 - cx, None]
+                a = al[y0 - ly : y1 - ly, x0 - cx : x1 - cx, None]
                 roi = img[y0:y1, x0:x1].astype(np.float32)
-                img[y0:y1, x0:x1] = (roi * (1 - a) + rgb[y0 - ly:y1 - ly, x0 - cx:x1 - cx] * a).astype(np.uint8)
+                img[y0:y1, x0:x1] = (roi * (1 - a) + rgb[y0 - ly : y1 - ly, x0 - cx : x1 - cx] * a).astype(np.uint8)
             cx += lw + pad
         name = (self.o.club_name or "").strip()
         if name:
@@ -703,7 +736,7 @@ class HudRenderer:
         img = frame
         o = self.o
         if self.a.on_air is not None and not self.a.on_air[min(i, len(self.a.on_air) - 1)]:
-            return img      # another camera (a replay, a close-up): nothing of the analysis is on this picture
+            return img  # another camera (a replay, a close-up): nothing of the analysis is on this picture
         ev = self.has_events and o.show_events
         if o.show_trails or o.show_rings:
             self._ground_layer(img, i)
@@ -738,7 +771,7 @@ class HudRenderer:
     def _ground_layer(self, img, i) -> None:
         """Translucent things lying on the floor (trails, ring fills), blended in one pass."""
         a = self.a
-        pts_all = np.concatenate([p.view_img[max(0, i - int(a.fps * 1.2)):i + 1] for p in a.players])
+        pts_all = np.concatenate([p.view_img[max(0, i - int(a.fps * 1.2)) : i + 1] for p in a.players])
         x0, y0 = np.floor(pts_all.min(axis=0) - self.S(120)).astype(int)
         x1, y1 = np.ceil(pts_all.max(axis=0) + self.S(120)).astype(int)
         x0, y0, x1, y1 = max(0, x0), max(0, y0), min(self.W, x1), min(self.H, y1)
@@ -750,7 +783,7 @@ class HudRenderer:
         for p in a.players:
             if self.o.show_trails:
                 n = int(a.fps * 1.2)
-                tr = p.view[max(0, i - n):i + 1:2]
+                tr = p.view[max(0, i - n) : i + 1 : 2]
                 if len(tr) > 1:
                     pts = a.court.to_image(tr) - off
                     for k in range(1, len(pts)):
@@ -789,7 +822,7 @@ class HudRenderer:
             k = p.kpts[i]
             if np.isnan(k).any():
                 continue
-            for (u, v) in SKELETON:
+            for u, v in SKELETON:
                 if k[u, 2] > 0.35 and k[v, 2] > 0.35:
                     aa_line(img, k[u, :2], k[v, :2], p.color, self.S(2))
             for j in range(5, 17):
@@ -826,8 +859,16 @@ class HudRenderer:
             if energy:
                 e = p.energy[i]
                 T.draw(img, p.name, bx + S(12), by + S(4), S(17), self.WHITE, "semi")
-                T.draw(img, f"{int(round(e))}", bx + w - S(8), by + S(4), S(17), self._energy_color(e, p.color),
-                       "bold", "rt")
+                T.draw(
+                    img,
+                    f"{int(round(e))}",
+                    bx + w - S(8),
+                    by + S(4),
+                    S(17),
+                    self._energy_color(e, p.color),
+                    "bold",
+                    "rt",
+                )
                 self.bar(img, bx + S(12), by + h - S(10), w - S(22), S(5), e / 100, self._energy_color(e, p.color))
             else:
                 T.draw(img, p.name, bx + S(12), by + h / 2, S(17), self.WHITE, "semi", "lm")
@@ -843,8 +884,9 @@ class HudRenderer:
     def _value(self, img, x, y, ph, text, color=None) -> int:
         """Big value at the bottom-left of a top bar panel."""
         S = self.S
-        return self.text.draw(img, text, x + S(12), y + ph - S(8), S(30), self.WHITE if color is None else color,
-                              "bold", "lb")[0]
+        return self.text.draw(
+            img, text, x + S(12), y + ph - S(8), S(30), self.WHITE if color is None else color, "bold", "lb"
+        )[0]
 
     # top bar without the shuttle: video time, mode, peak speed
     def _top_time(self, img, i, x, y, pw, ph) -> None:
@@ -880,8 +922,16 @@ class HudRenderer:
             T.draw(img, p.name, x + S(14), cy + S(5), S(19), self.readable(p.color), "bold")
             if o.show_energy:
                 e = p.energy[i]
-                ew, _ = T.draw(img, f"{int(round(e))}", x + w - S(10), cy + S(5), S(19), self._energy_color(e, self.WHITE),
-                               "bold", "rt")
+                ew, _ = T.draw(
+                    img,
+                    f"{int(round(e))}",
+                    x + w - S(10),
+                    cy + S(5),
+                    S(19),
+                    self._energy_color(e, self.WHITE),
+                    "bold",
+                    "rt",
+                )
                 T.draw(img, t["energy"], x + w - S(16) - ew, cy + S(9), S(13), self.MUTED, "semi", "rt")
                 self.bar(img, x + S(14), cy + S(31), w - S(26), S(6), e / 100, self._energy_color(e, p.color))
             if o.show_card_stats:
@@ -900,14 +950,15 @@ class HudRenderer:
         if cx1 > cx0 and cy1 > cy0:
             sl = (slice(cy0 - y0, cy1 - y0), slice(cx0 - x0, cx1 - x0))
             al = np.ascontiguousarray(self.map_alpha[sl])
-            img[cy0:cy1, cx0:cx1] = cv2.blendLinear(img[cy0:cy1, cx0:cx1], np.ascontiguousarray(self.map_layer[sl]),
-                                                    1.0 - al, al)
+            img[cy0:cy1, cx0:cx1] = cv2.blendLinear(
+                img[cy0:cy1, cx0:cx1], np.ascontiguousarray(self.map_layer[sl]), 1.0 - al, al
+            )
         self.panel(img, x0, y0, w, h, alpha=0.0)
         T.draw(img, t["court_map"], x0 + S(12), y0 + S(8), S(17), self.WHITE, "bold")
         T.draw(img, t["positions"], x0 + w - S(12), y0 + S(10), S(13), self.MUTED, "semi", "rt")
         # trails + dots
         for p in a.players:
-            tr = self._map_xy(p.view[max(0, i - int(a.fps * 1.5)):i + 1:3])
+            tr = self._map_xy(p.view[max(0, i - int(a.fps * 1.5)) : i + 1 : 3])
             if len(tr) > 1:
                 aa_poly(img, tr, p.color, S(1.5))
         if self.has_events and self.o.show_rally_path:
@@ -938,8 +989,14 @@ class HudRenderer:
                 land = self.land3d[i]
                 if not np.isnan(land).any() and -1.3 < land[1] < COURT_LENGTH + 1.3:
                     lc = self._map_xy(land[:2].astype(np.float64))
-                    cv2.circle(img, tuple(np.round(lc).astype(int)), S(5),
-                               IN_COLOR if land[2] > 0.5 else OUT_COLOR, max(1, S(1.5)), cv2.LINE_AA)
+                    cv2.circle(
+                        img,
+                        tuple(np.round(lc).astype(int)),
+                        S(5),
+                        IN_COLOR if land[2] > 0.5 else OUT_COLOR,
+                        max(1, S(1.5)),
+                        cv2.LINE_AA,
+                    )
                 c = self._map_xy(p3[:2])
                 cv2.circle(img, tuple(np.round(c).astype(int)), S(4), self.SHUTTLE, -1, cv2.LINE_AA)
                 cv2.circle(img, tuple(np.round(c).astype(int)), S(4), self.BG, 1, cv2.LINE_AA)
@@ -954,7 +1011,7 @@ class HudRenderer:
                     aa_line(img, c + np.array([d, -d]), c + np.array([-d, d]), col, S(2.5))
 
     # ------------------------------------------------------------ rally path
-    PATH_HOLD_S = 3.0      # the path of a point stays this long after it ends (then fades)
+    PATH_HOLD_S = 3.0  # the path of a point stays this long after it ends (then fades)
 
     def _path_rally(self, i: int):
         """The point whose path is shown at frame i (with its fade), or (None, 0)."""
@@ -965,7 +1022,7 @@ class HudRenderer:
             nxt = self.rallies[k + 1].start if k + 1 < len(self.rallies) else None
             stop = r.end + int(self.PATH_HOLD_S * fps)
             if nxt is not None and nxt <= stop:
-                stop = nxt            # the next point starts: reset
+                stop = nxt  # the next point starts: reset
             if i >= stop:
                 continue
             fade = int(0.5 * fps)
@@ -1062,12 +1119,12 @@ class HudRenderer:
             rad = S(8)
             for k, (h, c) in enumerate(zip(hs, pts)):
                 c = c - off
-                col = self.a.players[h.pid].color     # the team colour when coloured by team
+                col = self.a.players[h.pid].color  # the team colour when coloured by team
                 grow = min(1.0, 0.5 + (i - h.frame) / max(1.0, 0.15 * self.a.fps))
                 rr = max(2, int(round(rad * grow)))
                 ci = tuple(np.round(c).astype(int))
                 cv2.circle(cv, ci, rr + max(1, S(1.5)), self.BG, -1, cv2.LINE_AA)
-                if h.inferred:      # deduced, not seen: hollow
+                if h.inferred:  # deduced, not seen: hollow
                     cv2.circle(cv, ci, rr, col, max(1, S(1.5)), cv2.LINE_AA)
                     tcol = self.readable(col)
                 else:
@@ -1108,8 +1165,9 @@ class HudRenderer:
         self.panel(img, x, y, pw, ph, title=t["rally"])
         n = int(self.a.timeline["shots"][i]) if r is not None else (len(last.hits) if last is not None else 0)
         w = self._value(img, x, y, ph, str(n), self.WHITE if r is not None else self.DIM)
-        self.text.draw(img, t["shots"] if n != 1 else t["shot"], x + S(20) + w, y + ph - S(12), S(16), self.MUTED,
-                       "semi", "lb")
+        self.text.draw(
+            img, t["shots"] if n != 1 else t["shot"], x + S(20) + w, y + ph - S(12), S(16), self.MUTED, "semi", "lb"
+        )
 
     def _top_shuttle(self, img, i, x, y, pw, ph) -> None:
         """Last shot type + its speed off the racket."""
@@ -1149,10 +1207,10 @@ class HudRenderer:
         xy = self.sxy
         if xy is None or np.isnan(xy[i]).any():
             return
-        if self._current_rally(i) is None:   # between points: not our game (or a shuttle being picked up)
+        if self._current_rally(i) is None:  # between points: not our game (or a shuttle being picked up)
             return
         # a shuttle at rest (on the floor, in a hand) is not "locked"
-        back = xy[max(0, i - 5):i + 1]
+        back = xy[max(0, i - 5) : i + 1]
         back = back[~np.isnan(back).any(axis=1)]
         if len(back) >= 5 and np.max(np.linalg.norm(back - back[-1], axis=1)) < 0.006 * a.height:
             return
@@ -1179,8 +1237,11 @@ class HudRenderer:
         speed = self.o.show_shot_speed
         if p3 is not None and self._pos3d(i - 1) is not None and self._pos3d(i + 1) is not None:
             v = float(np.linalg.norm(self._pos3d(i + 1) - self._pos3d(i - 1))) * a.fps / 2 * 3.6
-            label = (f"{self.t['lock_on']}  {v:.0f} {self.t['speed_unit']}  ·  {p3[2]:.1f} m" if speed
-                     else f"{self.t['lock_on']}  ·  {p3[2]:.1f} m")
+            label = (
+                f"{self.t['lock_on']}  {v:.0f} {self.t['speed_unit']}  ·  {p3[2]:.1f} m"
+                if speed
+                else f"{self.t['lock_on']}  ·  {p3[2]:.1f} m"
+            )
         elif hi >= 0 and r_now is not None and speed:
             h = self.hits[hi]
             if not h.inferred and h.speed_kmh > 0 and (r_now.landing_frame < 0 or i < r_now.landing_frame):
@@ -1270,9 +1331,17 @@ class HudRenderer:
             # climb above any other label stacked over this one
             tw = T.size(txt, size, "bold")[0]
             for _ in range(4):
-                hit_rect = next((r for r in getattr(self, "_label_rects", [])
-                                 if r[1] < y - S(4) and r[1] + r[3] > y - size - S(4)
-                                 and r[0] < x + tw / 2 and r[0] + r[2] > x - tw / 2), None)
+                hit_rect = next(
+                    (
+                        r
+                        for r in getattr(self, "_label_rects", [])
+                        if r[1] < y - S(4)
+                        and r[1] + r[3] > y - size - S(4)
+                        and r[0] < x + tw / 2
+                        and r[0] + r[2] > x - tw / 2
+                    ),
+                    None,
+                )
                 if hit_rect is None:
                     break
                 y = hit_rect[1]
@@ -1282,8 +1351,17 @@ class HudRenderer:
             # the speed off the racket, for every shot it was measured on
             top = y - size - S(2)
             if self.o.show_shot_speed and h.speed_kmh > 0 and not h.inferred:
-                T.draw(img, f"{h.speed_kmh:.0f} {self.t['speed_unit']}", x, top, S(19), self.WHITE, "bold",
-                       "mb", opacity=alpha)
+                T.draw(
+                    img,
+                    f"{h.speed_kmh:.0f} {self.t['speed_unit']}",
+                    x,
+                    top,
+                    S(19),
+                    self.WHITE,
+                    "bold",
+                    "mb",
+                    opacity=alpha,
+                )
                 top -= S(21)
             # how it was played: side of the stroke, where it went, contact height or jump
             details = "" if h.inferred else shot_details(h, self.o.lang)
@@ -1303,7 +1381,7 @@ class HudRenderer:
         if alpha <= 0:
             return
         x, y, w, ph = self.radar_rect
-        pad = S(4)      # the frame of the panel is drawn on its edge
+        pad = S(4)  # the frame of the panel is drawn on its edge
         y0, y1, x0, x1 = max(0, y - pad), min(self.H, y + ph + pad), max(0, x - pad), min(self.W, x + w + pad)
         before = img[y0:y1, x0:x1].copy()
         p = a.players[h.pid]
@@ -1312,9 +1390,20 @@ class HudRenderer:
         vw = T.draw(img, f"{h.speed_kmh:.0f}", x + S(12), y + ph - S(26), S(46), self.WHITE, "bold", "lb")[0]
         T.draw(img, self.t["speed_unit"], x + S(18) + vw, y + ph - S(32), S(17), self.MUTED, "semi", "lb")
         T.draw(img, p.name[:14], x + w - S(12), y + ph - S(32), S(17), col, "bold", "rb")
-        if any(o.frame < h.frame for o in self.smashes) and all(o.speed_kmh <= h.speed_kmh for o in self.smashes if o.frame < h.frame):
+        if any(o.frame < h.frame for o in self.smashes) and all(
+            o.speed_kmh <= h.speed_kmh for o in self.smashes if o.frame < h.frame
+        ):
             T.draw(img, self.t["record"], x + w - S(12), y + S(8), S(13), self.SHUTTLE, "bold", "rt")
-        self.bar(img, x + S(12), y + ph - S(18), w - S(24), S(8), h.speed_kmh / SMASH_RADAR_MAX_KMH, self.SHUTTLE, segments=24)
+        self.bar(
+            img,
+            x + S(12),
+            y + ph - S(18),
+            w - S(24),
+            S(8),
+            h.speed_kmh / SMASH_RADAR_MAX_KMH,
+            self.SHUTTLE,
+            segments=24,
+        )
         if alpha < 1:
             img[y0:y1, x0:x1] = cv2.addWeighted(img[y0:y1, x0:x1], alpha, before, 1 - alpha, 0)
 
@@ -1331,8 +1420,9 @@ class HudRenderer:
             c = np.array(r.landing_court)
             pulse = 1 + 0.25 * math.sin(age * math.pi * 6)
             for rad, thick in ((0.45 * pulse, 2.5), (0.28, 1.5)):
-                diamond = np.array([c + rad * np.array([math.cos(k * math.pi / 2), math.sin(k * math.pi / 2)])
-                                    for k in range(4)])
+                diamond = np.array(
+                    [c + rad * np.array([math.cos(k * math.pi / 2), math.sin(k * math.pi / 2)]) for k in range(4)]
+                )
                 aa_poly(img, a.court.to_image(diamond), col, S(thick), closed=True)
             aa_poly(img, a.court.circle(c, 0.7, 40), col, S(1.2), closed=True)
             p = a.court.to_image(c)

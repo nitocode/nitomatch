@@ -4,6 +4,7 @@ Jobs are analysed one at a time, in the order they were started. The user can ca
 at any moment: a job that waits leaves the queue at once, the one being analysed is asked
 to stop (see cancel.py) and the worker moves on to the next.
 """
+
 from __future__ import annotations
 
 import json
@@ -51,13 +52,23 @@ def new_job(root: Path, filename: str, src_stream) -> dict:
     thumb = read_frame(video, min(1.0, meta["duration_s"] / 2))
     h, w = thumb.shape[:2]
     scale = 480 / max(w, h)
-    cv2.imwrite(str(d / "thumb.jpg"), cv2.resize(thumb, (int(w * scale), int(h * scale))),
-                [cv2.IMWRITE_JPEG_QUALITY, 85])
+    cv2.imwrite(
+        str(d / "thumb.jpg"), cv2.resize(thumb, (int(w * scale), int(h * scale))), [cv2.IMWRITE_JPEG_QUALITY, 85]
+    )
     now = time.time()
     job = {
-        "id": job_id, "filename": filename, "video": video.name, "created_at": now, "updated_at": now,
-        "status": "uploaded", "stage": None, "progress": 0.0, "error": None, "meta": meta,
-        "settings": None, "has_output": False,
+        "id": job_id,
+        "filename": filename,
+        "video": video.name,
+        "created_at": now,
+        "updated_at": now,
+        "status": "uploaded",
+        "stage": None,
+        "progress": 0.0,
+        "error": None,
+        "meta": meta,
+        "settings": None,
+        "has_output": False,
     }
     write_job(root, job)
     return job
@@ -178,9 +189,20 @@ class JobStore:
             # A finished result stays on disk until the new one is complete (see outputs.py).
             # The settings that made it are kept: they come back with it if this run is cancelled.
             shown = job["settings"] if job["status"] == "done" else None
-            job = self.update(job_id, settings=settings, result_settings=shown, status="queued", stage=None,
-                              progress=0.0, error=None, error_memory=None, queued_at=time.time(),
-                              cancelling=False, cancelled_at=None, cancelled_settings=None)
+            job = self.update(
+                job_id,
+                settings=settings,
+                result_settings=shown,
+                status="queued",
+                stage=None,
+                progress=0.0,
+                error=None,
+                error_memory=None,
+                queued_at=time.time(),
+                cancelling=False,
+                cancelled_at=None,
+                cancelled_settings=None,
+            )
             self.pending.append(job_id)
             self.wake.notify()
             return job
@@ -220,8 +242,15 @@ class JobStore:
         The caches of the steps that had finished stay in both cases."""
         with self.lock:
             job = self.get(job_id)
-            fields = dict(status="cancelled", stage=None, progress=0.0, cancelling=False, cancelled_at=time.time(),
-                          cancelled_settings=job["settings"], result_settings=None)
+            fields = dict(
+                status="cancelled",
+                stage=None,
+                progress=0.0,
+                cancelling=False,
+                cancelled_at=time.time(),
+                cancelled_settings=job["settings"],
+                result_settings=None,
+            )
             if job.get("result_settings") is not None:
                 fields.update(status="done", stage="done", progress=1.0, settings=job["result_settings"])
             return self.update(job_id, **fields)

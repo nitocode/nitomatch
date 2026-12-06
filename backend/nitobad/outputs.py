@@ -6,6 +6,7 @@ once the last one, the video, is complete. An analysis that is cancelled or fail
 job already had a result leaves that result whole, instead of new statistics next to the
 old video, or half a video.
 """
+
 from __future__ import annotations
 
 import shutil

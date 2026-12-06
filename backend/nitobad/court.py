@@ -6,6 +6,7 @@ Court coordinate system (metres, BWF dimensions):
 The net is at y = 6.70. Side A (y < 6.70) is the half whose baseline was
 clicked first during calibration (usually the camera side).
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -16,9 +17,9 @@ import numpy as np
 COURT_LENGTH = 13.40
 COURT_WIDTH = 6.10
 NET_Y = COURT_LENGTH / 2
-SINGLES_INSET = 0.46          # singles sideline is 0.46 m inside the doubles one
+SINGLES_INSET = 0.46  # singles sideline is 0.46 m inside the doubles one
 SHORT_SERVICE_FROM_NET = 1.98
-LONG_SERVICE_DOUBLES = 0.76   # doubles long service line, from the back boundary
+LONG_SERVICE_DOUBLES = 0.76  # doubles long service line, from the back boundary
 
 # Order expected from the UI: the 4 outer corners, going around the court,
 # starting with the two corners of side A's baseline.
@@ -38,12 +39,18 @@ def court_lines() -> list[tuple[tuple[float, float], tuple[float, float]]]:
     ls_b = l - LONG_SERVICE_DOUBLES
     cx = w / 2
     return [
-        ((0, 0), (w, 0)), ((0, l), (w, l)),            # baselines
-        ((0, 0), (0, l)), ((w, 0), (w, l)),            # doubles sidelines
-        ((si, 0), (si, l)), ((w - si, 0), (w - si, l)),  # singles sidelines
-        ((0, ls_a), (w, ls_a)), ((0, ls_b), (w, ls_b)),  # doubles long service lines
-        ((0, ss_a), (w, ss_a)), ((0, ss_b), (w, ss_b)),  # short service lines
-        ((cx, 0), (cx, ss_a)), ((cx, ss_b), (cx, l)),    # centre lines
+        ((0, 0), (w, 0)),
+        ((0, l), (w, l)),  # baselines
+        ((0, 0), (0, l)),
+        ((w, 0), (w, l)),  # doubles sidelines
+        ((si, 0), (si, l)),
+        ((w - si, 0), (w - si, l)),  # singles sidelines
+        ((0, ls_a), (w, ls_a)),
+        ((0, ls_b), (w, ls_b)),  # doubles long service lines
+        ((0, ss_a), (w, ss_a)),
+        ((0, ss_b), (w, ss_b)),  # short service lines
+        ((cx, 0), (cx, ss_a)),
+        ((cx, ss_b), (cx, l)),  # centre lines
     ]
 
 

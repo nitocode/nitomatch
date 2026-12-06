@@ -170,8 +170,23 @@ export interface PlayerStats {
 
 /** shots shown; `detail` keeps the stroke the rules reason on (a half smash is a smash, a slice a drop...) */
 export type Shot =
-  | 'serve_short' | 'serve_long' | 'serve' | 'smash' | 'half_smash' | 'net_kill' | 'clear' | 'drop' | 'slice'
-  | 'reverse_slice' | 'drive' | 'push' | 'block' | 'lift' | 'net_shot' | 'net_spin' | 'unknown'
+  | 'serve_short'
+  | 'serve_long'
+  | 'serve'
+  | 'smash'
+  | 'half_smash'
+  | 'net_kill'
+  | 'clear'
+  | 'drop'
+  | 'slice'
+  | 'reverse_slice'
+  | 'drive'
+  | 'push'
+  | 'block'
+  | 'lift'
+  | 'net_shot'
+  | 'net_spin'
+  | 'unknown'
 /** how a shot was played; '' when the picture does not tell */
 export type Stroke = 'forehand' | 'backhand' | 'around_head' | ''
 export type Course = 'straight' | 'middle' | 'cross' | ''
@@ -235,19 +250,22 @@ export interface EventStats {
   avg_shots_per_rally: number
   longest_rally_shots: number
   points: [number, number]
-  players: Record<string, {
-    shots: number
-    by_type: Partial<Record<Shot, number>>
-    by_stroke?: Partial<Record<Exclude<Stroke, ''>, number>>
-    /** racket hand, read from the wrist nearest to the shuttle on the player's hits */
-    handed?: 'right' | 'left'
-    smash_max_kmh: number
-    smash_avg_kmh: number
-    points_won: number
-    errors: number
-    net_clear_avg_m: number | null
-    overhead_contact_avg_m: number | null
-  }>
+  players: Record<
+    string,
+    {
+      shots: number
+      by_type: Partial<Record<Shot, number>>
+      by_stroke?: Partial<Record<Exclude<Stroke, ''>, number>>
+      /** racket hand, read from the wrist nearest to the shuttle on the player's hits */
+      handed?: 'right' | 'left'
+      smash_max_kmh: number
+      smash_avg_kmh: number
+      points_won: number
+      errors: number
+      net_clear_avg_m: number | null
+      overhead_contact_avg_m: number | null
+    }
+  >
 }
 
 /** Text in both UI languages (the coaching texts come from knowledge/coaching.yaml). */
@@ -290,7 +308,8 @@ export interface CoachPoint {
   start_t: number
   winner_side: number
   loser_side: number
-  outcome: 'winner' | 'winner_unseen' | 'forced_error' | 'unforced_error' | 'service_fault' | 'serve' | 'unknown' | 'manual'
+  outcome:
+    'winner' | 'winner_unseen' | 'forced_error' | 'unforced_error' | 'service_fault' | 'serve' | 'unknown' | 'manual'
   decider: number
   confidence: Confidence
   headline: Text
@@ -359,12 +378,15 @@ export interface CoachReport {
     won: CoachTally
     lost: CoachTally
   }[]
-  players: Record<string, {
-    metrics: CoachMetrics
-    /** estimated: from this player's measures; otherwise the pair's level */
-    level?: { value: CoachLevel; estimated: boolean; score: number | null }
-    items: CoachItem[]
-  }>
+  players: Record<
+    string,
+    {
+      metrics: CoachMetrics
+      /** estimated: from this player's measures; otherwise the pair's level */
+      level?: { value: CoachLevel; estimated: boolean; score: number | null }
+      items: CoachItem[]
+    }
+  >
 }
 
 export interface Stats {

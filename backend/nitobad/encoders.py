@@ -7,6 +7,7 @@ second of black video and the first one that works is used. `libx264` (CPU) alwa
 
 ``NITOMATCH_ENCODER`` forces one of them; ``auto`` is the default.
 """
+
 from __future__ import annotations
 
 import functools
@@ -46,9 +47,24 @@ def works(ffmpeg: str, encoder: str, crf: int = 20) -> bool:
     """Does this encoder really encode on this machine, with the arguments we give it?"""
     try:
         test = subprocess.run(
-            [ffmpeg, "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=black:s=256x256:d=0.1",
-             *quality_args(encoder, crf), "-pix_fmt", "yuv420p", "-f", "null", "-"],
-            capture_output=True, timeout=30,
+            [
+                ffmpeg,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=black:s=256x256:d=0.1",
+                *quality_args(encoder, crf),
+                "-pix_fmt",
+                "yuv420p",
+                "-f",
+                "null",
+                "-",
+            ],
+            capture_output=True,
+            timeout=30,
         )
         return test.returncode == 0
     except Exception:
@@ -64,7 +80,9 @@ def pick(ffmpeg: str, wanted: str = "auto", crf: int = 20) -> str:
             raise RuntimeError(f"NITOMATCH_ENCODER={wanted}: ffmpeg cannot encode with it on this machine")
         return wanted
     try:
-        listed = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=20).stdout
+        listed = subprocess.run(
+            [ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=20
+        ).stdout
     except Exception:
         return SOFTWARE
     for encoder in candidates():

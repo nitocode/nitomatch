@@ -13,8 +13,17 @@ export type V2 = [number, number]
 export type V3 = [number, number, number]
 
 export type ShotType =
-  | 'serve_short' | 'serve_long' | 'clear' | 'drop' | 'smash' | 'drive'
-  | 'push' | 'lift' | 'net_shot' | 'net_kill' | 'block'
+  | 'serve_short'
+  | 'serve_long'
+  | 'clear'
+  | 'drop'
+  | 'smash'
+  | 'drive'
+  | 'push'
+  | 'lift'
+  | 'net_shot'
+  | 'net_kill'
+  | 'block'
 export type Ending = 'winner' | 'out' | 'net'
 
 /** BWF court, metres. x along the court (net at 6.7), y across, z up. Side 0 is x < 6.7. */
@@ -120,54 +129,157 @@ function pick<T extends string>(r: () => number, table: [T, number][]): T {
 }
 
 const NEXT: Record<ShotType, [ShotType, number][]> = {
-  serve_short: [['net_shot', 0.35], ['push', 0.3], ['lift', 0.35]],
-  serve_long: [['clear', 0.3], ['smash', 0.35], ['drop', 0.35]],
-  clear: [['smash', 0.45], ['clear', 0.2], ['drop', 0.35]],
-  lift: [['smash', 0.5], ['clear', 0.15], ['drop', 0.35]],
-  smash: [['block', 0.45], ['lift', 0.35], ['drive', 0.2]],
-  drop: [['net_shot', 0.4], ['lift', 0.45], ['push', 0.15]],
-  net_shot: [['net_shot', 0.3], ['lift', 0.5], ['net_kill', 0.2]],
-  push: [['drive', 0.4], ['lift', 0.3], ['drop', 0.3]],
-  drive: [['drive', 0.45], ['push', 0.3], ['drop', 0.25]],
-  block: [['net_shot', 0.35], ['lift', 0.4], ['push', 0.25]],
-  net_kill: [['block', 0.5], ['lift', 0.5]],
+  serve_short: [
+    ['net_shot', 0.35],
+    ['push', 0.3],
+    ['lift', 0.35],
+  ],
+  serve_long: [
+    ['clear', 0.3],
+    ['smash', 0.35],
+    ['drop', 0.35],
+  ],
+  clear: [
+    ['smash', 0.45],
+    ['clear', 0.2],
+    ['drop', 0.35],
+  ],
+  lift: [
+    ['smash', 0.5],
+    ['clear', 0.15],
+    ['drop', 0.35],
+  ],
+  smash: [
+    ['block', 0.45],
+    ['lift', 0.35],
+    ['drive', 0.2],
+  ],
+  drop: [
+    ['net_shot', 0.4],
+    ['lift', 0.45],
+    ['push', 0.15],
+  ],
+  net_shot: [
+    ['net_shot', 0.3],
+    ['lift', 0.5],
+    ['net_kill', 0.2],
+  ],
+  push: [
+    ['drive', 0.4],
+    ['lift', 0.3],
+    ['drop', 0.3],
+  ],
+  drive: [
+    ['drive', 0.45],
+    ['push', 0.3],
+    ['drop', 0.25],
+  ],
+  block: [
+    ['net_shot', 0.35],
+    ['lift', 0.4],
+    ['push', 0.25],
+  ],
+  net_kill: [
+    ['block', 0.5],
+    ['lift', 0.5],
+  ],
 }
 
 /** racket height at contact */
 const CONTACT_Z: Record<ShotType, [number, number]> = {
-  serve_short: [0.95, 1.05], serve_long: [0.9, 1.05], clear: [2.3, 2.6], drop: [2.3, 2.6], smash: [2.5, 2.8],
-  drive: [1.2, 1.5], push: [0.85, 1.1], lift: [0.3, 0.6], net_shot: [0.8, 1.2], net_kill: [1.4, 1.7], block: [0.6, 0.9],
+  serve_short: [0.95, 1.05],
+  serve_long: [0.9, 1.05],
+  clear: [2.3, 2.6],
+  drop: [2.3, 2.6],
+  smash: [2.5, 2.8],
+  drive: [1.2, 1.5],
+  push: [0.85, 1.1],
+  lift: [0.3, 0.6],
+  net_shot: [0.8, 1.2],
+  net_kill: [1.4, 1.7],
+  block: [0.6, 0.9],
 }
 /** where the shot goes: distance from the net on the other side */
 const DEPTH: Record<ShotType, [number, number]> = {
-  serve_short: [COURT.SHORT + 0.15, COURT.SHORT + 0.5], serve_long: [5.4, 6.1], clear: [5.2, 6.2], lift: [5.0, 6.1],
-  smash: [2.5, 4.8], drop: [1.0, 2.3], drive: [2.8, 4.5], push: [2.2, 3.6], net_shot: [0.4, 1.3], net_kill: [1.2, 3.0],
+  serve_short: [COURT.SHORT + 0.15, COURT.SHORT + 0.5],
+  serve_long: [5.4, 6.1],
+  clear: [5.2, 6.2],
+  lift: [5.0, 6.1],
+  smash: [2.5, 4.8],
+  drop: [1.0, 2.3],
+  drive: [2.8, 4.5],
+  push: [2.2, 3.6],
+  net_shot: [0.4, 1.3],
+  net_kill: [1.2, 3.0],
   block: [0.6, 1.7],
 }
 /** flight time, s */
 const DURATION: Record<ShotType, [number, number]> = {
-  serve_short: [0.75, 0.9], serve_long: [1.35, 1.6], clear: [1.45, 1.8], lift: [1.3, 1.6], smash: [0.42, 0.58],
-  drop: [0.95, 1.2], drive: [0.5, 0.68], push: [0.6, 0.8], net_shot: [0.8, 1.0], net_kill: [0.32, 0.42],
+  serve_short: [0.75, 0.9],
+  serve_long: [1.35, 1.6],
+  clear: [1.45, 1.8],
+  lift: [1.3, 1.6],
+  smash: [0.42, 0.58],
+  drop: [0.95, 1.2],
+  drive: [0.5, 0.68],
+  push: [0.6, 0.8],
+  net_shot: [0.8, 1.0],
+  net_kill: [0.32, 0.42],
   block: [0.7, 0.9],
 }
 /** bump of the flight above the straight line, m */
 const APEX: Record<ShotType, [number, number]> = {
-  serve_short: [0.3, 0.45], serve_long: [3.2, 4.2], clear: [3.0, 4.4], lift: [3.2, 4.4], smash: [0, 0.15],
-  drop: [0.5, 0.9], drive: [0.1, 0.25], push: [0.25, 0.45], net_shot: [0.3, 0.5], net_kill: [0, 0.1],
+  serve_short: [0.3, 0.45],
+  serve_long: [3.2, 4.2],
+  clear: [3.0, 4.4],
+  lift: [3.2, 4.4],
+  smash: [0, 0.15],
+  drop: [0.5, 0.9],
+  drive: [0.1, 0.25],
+  push: [0.25, 0.45],
+  net_shot: [0.3, 0.5],
+  net_kill: [0, 0.1],
   block: [0.35, 0.6],
 }
 const EASE: Record<ShotType, number> = {
-  serve_short: 1.2, serve_long: 3.5, clear: 5, lift: 4.5, smash: 5, drop: 3, drive: 2.5, push: 2,
-  net_shot: 1.2, net_kill: 3, block: 1.5,
+  serve_short: 1.2,
+  serve_long: 3.5,
+  clear: 5,
+  lift: 4.5,
+  smash: 5,
+  drop: 3,
+  drive: 2.5,
+  push: 2,
+  net_shot: 1.2,
+  net_kill: 3,
+  block: 1.5,
 }
 /** speed off the racket, km/h, for a club player (pro: x1.3) */
 const SPEED: Record<ShotType, [number, number]> = {
-  serve_short: [30, 45], serve_long: [90, 120], clear: [140, 190], lift: [90, 130], smash: [170, 250],
-  drop: [60, 90], drive: [110, 160], push: [50, 80], net_shot: [15, 30], net_kill: [150, 210], block: [40, 60],
+  serve_short: [30, 45],
+  serve_long: [90, 120],
+  clear: [140, 190],
+  lift: [90, 130],
+  smash: [170, 250],
+  drop: [60, 90],
+  drive: [110, 160],
+  push: [50, 80],
+  net_shot: [15, 30],
+  net_kill: [150, 210],
+  block: [40, 60],
 }
 const WIN_P: Record<ShotType, number> = {
-  smash: 0.75, net_kill: 0.85, drop: 0.6, drive: 0.55, push: 0.5, clear: 0.35, lift: 0.3,
-  net_shot: 0.5, block: 0.4, serve_short: 0.3, serve_long: 0.35,
+  smash: 0.75,
+  net_kill: 0.85,
+  drop: 0.6,
+  drive: 0.55,
+  push: 0.5,
+  clear: 0.35,
+  lift: 0.3,
+  net_shot: 0.5,
+  block: 0.4,
+  serve_short: 0.3,
+  serve_long: 0.35,
 }
 const ATTACK = new Set<ShotType>(['smash', 'drop', 'net_kill', 'push', 'drive', 'net_shot', 'serve_short'])
 
@@ -262,11 +374,17 @@ export function buildMatch(o: MatchOptions): Match {
 
     // ---- shot types
     const len = 1 + Math.floor(Math.pow(r(), 1.15) * 11) + (r() < 0.25 ? 0 : 2)
-    const types: ShotType[] = [doubles ? (r() < 0.8 ? 'serve_short' : 'serve_long') : r() < 0.7 ? 'serve_long' : 'serve_short']
+    const types: ShotType[] = [
+      doubles ? (r() < 0.8 ? 'serve_short' : 'serve_long') : r() < 0.7 ? 'serve_long' : 'serve_short',
+    ]
     for (let k = 1; k < len; k++) types.push(pick(r, NEXT[types[k - 1]]))
     const lastType = types[types.length - 1]
     const ending: Ending =
-      r() < WIN_P[lastType] ? 'winner' : ['net_shot', 'drop', 'block', 'serve_short', 'smash', 'drive'].includes(lastType) && r() < 0.6 ? 'net' : 'out'
+      r() < WIN_P[lastType]
+        ? 'winner'
+        : ['net_shot', 'drop', 'block', 'serve_short', 'smash', 'drive'].includes(lastType) && r() < 0.6
+          ? 'net'
+          : 'out'
 
     // ---- geometry
     const shots: Shot[] = []
@@ -345,7 +463,8 @@ export function buildMatch(o: MatchOptions): Match {
               target = [xAt(sd, 3.4), lane === 0 ? 1.55 : COURT.W - 1.55]
             }
           }
-          if (p === hitter) key(p, Math.max(t0 + 0.15, mid), lerp(last(p).x, target[0], 0.4), lerp(last(p).y, target[1], 0.4))
+          if (p === hitter)
+            key(p, Math.max(t0 + 0.15, mid), lerp(last(p).x, target[0], 0.4), lerp(last(p).y, target[1], 0.4))
           key(p, isLast ? t1 : Math.min(t1 - 0.05, mid + 0.35), target[0], target[1])
         }
       }
@@ -378,8 +497,18 @@ export function buildMatch(o: MatchOptions): Match {
     } else serving = winner
     score[winner]++
     rallies.push({
-      index: ri, setup, serve: serveT, end, shots, winner, ending, landing, netFall, server,
-      scoreBefore: before, scoreAfter: [score[0], score[1]],
+      index: ri,
+      setup,
+      serve: serveT,
+      end,
+      shots,
+      winner,
+      ending,
+      landing,
+      netFall,
+      server,
+      scoreBefore: before,
+      scoreAfter: [score[0], score[1]],
     })
     t = end + 2.6
     // the game is over: the "video" ends here

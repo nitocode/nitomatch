@@ -1,0 +1,6 @@
+# build output and files written by tools
+dist/
+dist-site/
+package-lock.json
+# static files served as they are
+public/

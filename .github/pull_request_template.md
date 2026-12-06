@@ -4,8 +4,8 @@
 
 ## How it was checked
 
-- [ ] `npm run build` and `npm run build:site` (frontend)
-- [ ] `ruff check .` and `python -m pytest -q tests` (backend)
+- [ ] `npm run format`, `npm run build` and `npm run build:site` (frontend)
+- [ ] `ruff format .`, `ruff check .` and `python -m pytest -q tests` (backend)
 - [ ] Tried in the app (describe the video / steps), or not needed
 - [ ] Detection or scoring change: results on test videos before / after (rallies, score edits)
 

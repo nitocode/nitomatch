@@ -1,13 +1,23 @@
 """Shot type rules (EventAnalyzer._rule): what a flight looks like for each stroke."""
+
 from nitobad.events import EventAnalyzer, Hit, Rally
 
 R = Rally(index=0, start=0, end=100)
-EV = EventAnalyzer.__new__(EventAnalyzer)   # the rules need no video
+EV = EventAnalyzer.__new__(EventAnalyzer)  # the rules need no video
 
 
 def shot(contact, direction, f, prev=None, td=4.0, v=0.0, depth=4.0, last=False, rally=R):
-    h = Hit(frame=10, pid=0, side=0, score=1.0, contact=contact, direction=direction, target_depth=td,
-            speed_kmh=v, hitter_depth=depth)
+    h = Hit(
+        frame=10,
+        pid=0,
+        side=0,
+        score=1.0,
+        contact=contact,
+        direction=direction,
+        target_depth=td,
+        speed_kmh=v,
+        hitter_depth=depth,
+    )
     nxt = None if last else Hit(frame=40, pid=2, side=1, score=1.0)
     return EV._rule(h, prev, nxt, rally, f)
 
@@ -34,26 +44,76 @@ def test_drive_cut_off_at_the_net_is_still_a_drive():
     # measured (reviewed by players): a return of serve hit flat at head height from 2.9 m, 132 km/h,
     # cut off by the server 2.6 m from the net half a second later. Left alone it would have
     # come down in the rear court: where it was taken does not make it a drop.
-    f = {"dt": 0.53, "elev": -1.2, "z0": 2.0, "apex": 2.0, "v_fit": 132, "v_end": 29, "reply": True, "src": "3d", "land": 5.4}
+    f = {
+        "dt": 0.53,
+        "elev": -1.2,
+        "z0": 2.0,
+        "apex": 2.0,
+        "v_fit": 132,
+        "v_end": 29,
+        "reply": True,
+        "src": "3d",
+        "land": 5.4,
+    }
     assert shot("overhead", "flat", f, v=132, td=2.64, depth=2.9) == "drive"
 
 
 def test_fast_drop_from_the_rear_court_falls_in_the_forecourt():
     # measured: 118 km/h off the racket from the rear court, taken 3 m from the net 0.83 s later;
     # it slows down and would come down by the short service line: a (fast) drop, not a drive
-    f = {"dt": 0.83, "elev": -2.8, "z0": 2.69, "apex": 2.69, "v_fit": 118, "v_end": 23, "reply": True, "src": "3d", "land": 2.4}
+    f = {
+        "dt": 0.83,
+        "elev": -2.8,
+        "z0": 2.69,
+        "apex": 2.69,
+        "v_fit": 118,
+        "v_end": 23,
+        "reply": True,
+        "src": "3d",
+        "land": 2.4,
+    }
     assert shot("overhead", "flat", f, v=118, td=3.0, depth=5.9) == "drop"
     # as fast and flat as a drive, but short of the middle of the court: a drop
-    f = {"dt": 0.53, "elev": -1.4, "z0": 2.0, "apex": 2.0, "v_fit": 125, "v_end": 28, "reply": True, "src": "3d", "land": 1.8}
+    f = {
+        "dt": 0.53,
+        "elev": -1.4,
+        "z0": 2.0,
+        "apex": 2.0,
+        "v_fit": 125,
+        "v_end": 28,
+        "reply": True,
+        "src": "3d",
+        "land": 1.8,
+    }
     assert shot("overhead", "flat", f, v=125, td=2.6) == "drop"
 
 
 def test_soft_shot_falling_in_the_forecourt_is_not_a_drive():
-    f = {"dt": 0.9, "elev": 4.0, "z0": 1.3, "apex": 1.6, "v_fit": 55, "v_end": 20, "reply": True, "src": "3d", "land": 1.5}
+    f = {
+        "dt": 0.9,
+        "elev": 4.0,
+        "z0": 1.3,
+        "apex": 1.6,
+        "v_fit": 55,
+        "v_end": 20,
+        "reply": True,
+        "src": "3d",
+        "land": 1.5,
+    }
     assert shot("body", "flat", f, v=55, td=3.2, depth=4.5) == "drop"
     assert shot("body", "flat", f, v=55, td=3.2, depth=2.8) == "net_shot"
     # the same contact, fast: it carries, a drive
-    f = {"dt": 0.5, "elev": 4.0, "z0": 1.3, "apex": 1.6, "v_fit": 120, "v_end": 30, "reply": True, "src": "3d", "land": 5.0}
+    f = {
+        "dt": 0.5,
+        "elev": 4.0,
+        "z0": 1.3,
+        "apex": 1.6,
+        "v_fit": 120,
+        "v_end": 30,
+        "reply": True,
+        "src": "3d",
+        "land": 5.0,
+    }
     assert shot("body", "flat", f, v=120, td=4.4, depth=4.5) == "drive"
 
 
@@ -108,18 +168,31 @@ def test_unseen_shot_between_a_lift_and_a_reply_at_the_net_is_a_drop():
 
 
 def test_the_app_shows_the_stroke_and_keeps_the_six_families():
-    for detail, kind in (("clear", "lift"), ("lift", "lift"), ("net_shot", "drop"), ("block", "drop"),
-                         ("drop", "drop"), ("net_kill", "smash"), ("push", "drive"), ("serve_short", "serve_short")):
+    for detail, kind in (
+        ("clear", "lift"),
+        ("lift", "lift"),
+        ("net_shot", "drop"),
+        ("block", "drop"),
+        ("drop", "drop"),
+        ("net_kill", "smash"),
+        ("push", "drive"),
+        ("serve_short", "serve_short"),
+    ):
         h = Hit(frame=30, pid=0, side=0, score=1.0, shot=detail)
-        assert h.kind == kind                       # what the smash radar and the smash speeds count
+        assert h.kind == kind  # what the smash radar and the smash speeds count
         d = h.to_json(30.0)
         assert d["shot"] == detail and d["detail"] == detail
 
 
 def test_a_variant_renames_the_stroke_shown_not_the_one_the_rules_use():
-    for stroke, variant, shown in (("smash", "half", "half_smash"), ("drop", "slice", "slice"),
-                                   ("drop", "reverse_slice", "reverse_slice"), ("net_shot", "spin", "net_spin"),
-                                   ("lift", "spin", "lift"), ("smash", "", "smash")):
+    for stroke, variant, shown in (
+        ("smash", "half", "half_smash"),
+        ("drop", "slice", "slice"),
+        ("drop", "reverse_slice", "reverse_slice"),
+        ("net_shot", "spin", "net_spin"),
+        ("lift", "spin", "lift"),
+        ("smash", "", "smash"),
+    ):
         h = Hit(frame=30, pid=0, side=0, score=1.0, shot=stroke, variant=variant)
         d = h.to_json(30.0)
         assert h.label == shown and d["shot"] == shown and d["detail"] == stroke and h.shot == stroke

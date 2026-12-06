@@ -19,7 +19,10 @@ export default {
     openApp: 'Open Badminton',
   },
   sports: {
-    badminton: { name: 'Badminton', desc: 'Players, 3D shuttle, shots, decoded score, stats and coaching. Singles and doubles.' },
+    badminton: {
+      name: 'Badminton',
+      desc: 'Players, 3D shuttle, shots, decoded score, stats and coaching. Singles and doubles.',
+    },
     tennis: { name: 'Tennis', desc: 'Ball and bounces, games, sets and tie-breaks.' },
     padel: { name: 'Padel', desc: 'Bounces off the glass, doubles, tennis scoring.' },
     squash: { name: 'Squash', desc: 'Fast ball on four walls, point-a-rally to 11.' },
@@ -40,7 +43,8 @@ export default {
     caption: 'Match and HUD simulated in your browser: no real video is used.',
     sportsKicker: 'Sports',
     sportsTitle: 'One engine, many sports',
-    sportsLead: 'Badminton is ready. Other sports are coming: they will share player tracking, court calibration and the HUD, with their own rules, ball and shots.',
+    sportsLead:
+      'Badminton is ready. Other sports are coming: they will share player tracking, court calibration and the HUD, with their own rules, ball and shots.',
     available: 'Available',
     soon: 'Coming soon',
     sportsHelp: 'Want to help add a sport?',
@@ -49,23 +53,51 @@ export default {
     howTitle: 'From raw video to HUD in four steps',
     how: {
       film: { title: 'Film', text: 'A phone on a tripod, up high, the whole court in frame. 1080p is enough.' },
-      calibrate: { title: 'Calibrate', text: 'Click the 4 court corners: NitoMatch snaps them to the lines and works out the 3D camera.' },
-      analyse: { title: 'Analyse', text: 'Player poses (YOLO11), shuttle (TrackNetV3), hits, rallies and score, on your graphics card.' },
-      share: { title: 'Share', text: 'A video with a HUD in your colours, per-player stats and coaching, all correctable by hand.' },
+      calibrate: {
+        title: 'Calibrate',
+        text: 'Click the 4 court corners: NitoMatch snaps them to the lines and works out the 3D camera.',
+      },
+      analyse: {
+        title: 'Analyse',
+        text: 'Player poses (YOLO11), shuttle (TrackNetV3), hits, rallies and score, on your graphics card.',
+      },
+      share: {
+        title: 'Share',
+        text: 'A video with a HUD in your colours, per-player stats and coaching, all correctable by hand.',
+      },
     },
     featKicker: 'Features',
     featTitle: 'Everything the video says about your game',
     feat: {
-      players: { title: 'Players and posture', text: 'Every player tracked with a skeleton: movement, speed, distance, knee bend, doubles formations.' },
-      shuttle: { title: '3D shuttle', text: 'Trajectory rebuilt with gravity and drag: speed, net clearance, landing spot even when it is not seen.' },
-      score: { title: 'Automatic score', text: 'The whole match is decoded with the rules: the winner serves, service courts, doubles rotation.' },
-      stats: { title: 'Statistics', text: 'Fifteen shot types with the speed of every hit and how it was played, heatmaps, rally lengths, per player and per team.' },
-      coach: { title: 'Coaching', text: 'Why each point was won or lost, team priorities, links to the moments in the video.' },
-      hud: { title: 'Custom HUD', text: 'Themes, colours, elements, club logo, court map with the rally path, live preview and ready-made templates.' },
+      players: {
+        title: 'Players and posture',
+        text: 'Every player tracked with a skeleton: movement, speed, distance, knee bend, doubles formations.',
+      },
+      shuttle: {
+        title: '3D shuttle',
+        text: 'Trajectory rebuilt with gravity and drag: speed, net clearance, landing spot even when it is not seen.',
+      },
+      score: {
+        title: 'Automatic score',
+        text: 'The whole match is decoded with the rules: the winner serves, service courts, doubles rotation.',
+      },
+      stats: {
+        title: 'Statistics',
+        text: 'Fifteen shot types with the speed of every hit and how it was played, heatmaps, rally lengths, per player and per team.',
+      },
+      coach: {
+        title: 'Coaching',
+        text: 'Why each point was won or lost, team priorities, links to the moments in the video.',
+      },
+      hud: {
+        title: 'Custom HUD',
+        text: 'Themes, colours, elements, club logo, court map with the rally path, live preview and ready-made templates.',
+      },
     },
     replayKicker: '3D replay',
     replayTitle: 'Replay every point in 3D',
-    replayText: 'After the analysis any point is rebuilt in 3D from the video: players’ positions and postures, the shuttle’s path, the landing. Coaches orbit the scene, stand behind a player and take captures.',
+    replayText:
+      'After the analysis any point is rebuilt in 3D from the video: players’ positions and postures, the shuttle’s path, the landing. Coaches orbit the scene, stand behind a player and take captures.',
     replayList: [
       'Original camera, TV, side or top view, or a free camera',
       'Slow motion and frame by frame',
@@ -120,7 +152,8 @@ export default {
       title: '2. Court',
       help: 'In the app you click the 4 court corners in order. Here they are already placed, slightly off, as after clicking by hand.',
       snap: 'Snap to lines',
-      snapped: 'Corners snapped to the lines. The dashed blue net (3D model) follows the net tape: the camera is calibrated.',
+      snapped:
+        'Corners snapped to the lines. The dashed blue net (3D model) follows the net tape: the camera is calibrated.',
       reset: 'Start over',
       why: 'The 4 corners map the court to the image, then give the 3D camera (focal length and position) thanks to the known net height.',
     },
@@ -258,7 +291,8 @@ export default {
     steps: { clip: 'Clip', court: 'Court', players: 'Players', hud: 'HUD', run: 'Analysis' },
     prev: 'Back',
     next: 'Next',
-    detectOptional: 'Optional: detection checks that every player is visible at this moment. You can already name them.',
+    detectOptional:
+      'Optional: detection checks that every player is visible at this moment. You can already name them.',
     sum: { clip: 'Clip', mode: 'Match', hud: 'HUD', elements: '{n} blocks shown', edit: 'edit' },
     title: 'Setup',
     frameAt: 'Frame at {t}',
@@ -273,7 +307,8 @@ export default {
     snapping: 'Snapping…',
     snapDone: 'Snapped: line match {before}% → {after}%',
     reset: 'Start over',
-    dragHint: 'Drag the points to fix them, past the edge of the picture too. The red lines should cover the painted lines.',
+    dragHint:
+      'Drag the points to fix them, past the edge of the picture too. The red lines should cover the painted lines.',
     canvas: {
       margin: 'margin {n} %',
       marginHelp: 'Room around the picture, for a corner the camera does not see',
@@ -299,7 +334,7 @@ export default {
     detect: 'Detect players',
     detecting: 'Detecting…',
     detectFail:
-      "Could not find every player on this frame nor in the seconds around it. Pick another moment (slider) or check the court corners.",
+      'Could not find every player on this frame nor in the seconds around it. Pick another moment (slider) or check the court corners.',
     detectOk: '{n} players identified: each coloured box on the image matches the field of the same colour below.',
     teamA: 'Team A',
     teamB: 'Team B',
@@ -342,7 +377,8 @@ export default {
   },
   hud: {
     intro: 'Choose what is shown and how it looks. The preview is the real render of the video, on the chosen frame.',
-    frameHint: 'The preview uses the frame chosen with the slider and simulates a rally (smash in flight) or the end of a point.',
+    frameHint:
+      'The preview uses the frame chosen with the slider and simulates a rally (smash in flight) or the end of a point.',
     previewAlt: 'HUD preview',
     previewFirst: 'Preparing the preview (loading the detection model)…',
     previewBusy: 'Updating…',
@@ -455,10 +491,15 @@ export default {
     cancelOther: 'Cancel that other analysis',
     confirmCancelOther: 'Cancel the analysis of "{name}"?',
     download: 'Download video',
-    tabs: { video: 'HUD video', rallies: 'Rallies & score', stats: 'Statistics', coach: 'Coaching', replay: '3D replay' },
+    tabs: {
+      video: 'HUD video',
+      rallies: 'Rallies & score',
+      stats: 'Statistics',
+      coach: 'Coaching',
+      replay: '3D replay',
+    },
     skip: { group: '10 second jumps', back: 'Back 10 seconds (J key)', forward: 'Forward 10 seconds (K key)' },
-    rerenderHint:
-      'Detections are cached: changing names or HUD options only re-renders the video.',
+    rerenderHint: 'Detections are cached: changing names or HUD options only re-renders the video.',
     memory: {
       system:
         'Windows is out of memory (RAM + page file): the graphics card cannot get any more, even though it still has some free.',
@@ -558,7 +599,8 @@ export default {
     fullscreen: 'Full screen',
     toggle: { names: 'Names', path: 'Shuttle path', trails: 'Trail', height: 'Height and shadow' },
     quality: 'Players seen on {joints}% of frames · shuttle in 3D measured {fit}%, estimated {est}%.',
-    qualityHow: 'One camera: bodies are true as seen from the camera; what it sees edge-on (shoulders, hips) is given its depth back as for a player facing the net, and the pose is carried on while a player is hidden. The shuttle follows the fitted 3D flights (solid line); elsewhere, a free flight computed between two hits (light line).',
+    qualityHow:
+      'One camera: bodies are true as seen from the camera; what it sees edge-on (shoulders, hips) is given its depth back as for a player facing the net, and the pose is carried on while a player is hidden. The shuttle follows the fitted 3D flights (solid line); elsewhere, a free flight computed between two hits (light line).',
     qualitySim: 'Demo: scene built from the simulated match.',
     simulated: 'Simulated demo',
   },
@@ -571,17 +613,29 @@ export default {
     longest: 'Longest rally',
     shuttleSeen: 'Shuttle detected',
     flights3d: '3D trajectories',
-    flights3dHint: 'Share of shots whose flight could be rebuilt reliably in 3D (height, clearance over the net, true speed).',
+    flights3dHint:
+      'Share of shots whose flight could be rebuilt reliably in 3D (height, clearance over the net, true speed).',
     landings: 'Landings: {seen} seen, {d3} in 3D',
-    landingsHint: 'Rallies whose final landing spot is known: seen on the floor, or computed by extending the 3D trajectory of the last shot down to the floor.',
+    landingsHint:
+      'Rallies whose final landing spot is known: seen on the floor, or computed by extending the 3D trajectory of the last shot down to the floor.',
     land3dHint: 'Landing computed in 3D (the shuttle was not seen on the floor): x = {x} m, y = {y} m.',
     chip3d: 'Contact at {contact} · apex {apex} · over the net {net}',
     netClear: 'Net clearance',
-    netClearHint: 'Average height above the net tape of their flat shots (net shots, drives, pushes, blocks). The lower, the harder to attack.',
+    netClearHint:
+      'Average height above the net tape of their flat shots (net shots, drives, pushes, blocks). The lower, the harder to attack.',
     overhead: 'Overhead contact',
     overheadHint: 'Average height of the shuttle at contact on their overhead shots. Hitting higher gives more angle.',
     table: 'Rally log',
-    col: { n: '#', time: 'Start', duration: 'Duration', shots: 'Shots', winner: 'Point to', reason: 'End', score: 'Score', sequence: 'Shots played' },
+    col: {
+      n: '#',
+      time: 'Start',
+      duration: 'Duration',
+      shots: 'Shots',
+      winner: 'Point to',
+      reason: 'End',
+      score: 'Score',
+      sequence: 'Shots played',
+    },
     reason: {
       winner: 'Winner',
       out: 'Fault: out',
@@ -600,10 +654,13 @@ export default {
     perPlayer: 'Shots per player',
     jump: '{cm} cm jump',
     handed: { right: 'Right-handed', left: 'Left-handed' },
-    handedHint: 'Racket hand, read from the wrist nearest to the shuttle on this player’s hits. Forehand and backhand depend on it.',
+    handedHint:
+      'Racket hand, read from the wrist nearest to the shuttle on this player’s hits. Forehand and backhand depend on it.',
     strokes: 'Side of the stroke',
-    strokesHint: 'Forehand, backhand or around the head: read where the camera sees left and right (behind a baseline) or the 3D flight is reliable. Shots it could not tell are not counted.',
-    shotsHint: 'Half smash, slices and spin net are read from the flight of the shuttle (speed, direction, where it falls): the racket face is not visible on video.',
+    strokesHint:
+      'Forehand, backhand or around the head: read where the camera sees left and right (behind a baseline) or the 3D flight is reliable. Shots it could not tell are not counted.',
+    shotsHint:
+      'Half smash, slices and spin net are read from the flight of the shuttle (speed, direction, where it falls): the racket face is not visible on video.',
     smashMax: 'Top smash',
     smashAvg: 'Avg smash',
     pointsWon: 'Winners',
@@ -674,12 +731,14 @@ export default {
       assumedHint: 'Too few measures for this player on this video: intermediate by default.',
     },
     plan: 'Game plan against {team}',
-    planHint: 'The weaknesses measured on the other side, turned into what to play against it, then one of the pair’s own strengths to use.',
+    planHint:
+      'The weaknesses measured on the other side, turned into what to play against it, then one of the pair’s own strengths to use.',
     planKind: { exploit: 'Play this', use: 'Your weapon' },
     planNone: 'Nothing clear to play on against these opponents in this video.',
     tm: { lifts_share: 'Shots lifted', first_lift_share: 'Lifts first', serve_win_share: 'Points won on serve' },
     tmh: {
-      lifts_share: 'Share of the pair’s shots (serves apart) played as a lift or a clear. Lifting hands the attack to the opponents.',
+      lifts_share:
+        'Share of the pair’s shots (serves apart) played as a lift or a clear. Lifting hands the attack to the opponents.',
       first_lift_share: 'Share of the rallies in which this side is the first to lift the shuttle.',
       serve_win_share: 'Share of the points won when this side serves.',
     },
@@ -706,10 +765,12 @@ export default {
       front_depth_m: 'Front player',
     },
     mh: {
-      hip_lowering: "Hip lowering when the opponent hits, against the player's standing height (measured in metres with the 3D camera). Good above 9 %, straight legs below 5 %.",
+      hip_lowering:
+        "Hip lowering when the opponent hits, against the player's standing height (measured in metres with the 3D camera). Good above 9 %, straight legs below 5 %.",
       stance_m: 'Distance between the ankles on the floor when the opponent hits. Good above 0.55 m.',
       first_step_s: "Time to move 30 cm after the opponent's hit, on fast shuttles that force a move.",
-      split_step_rate: "Share of the opponent's hits preceded by a small balancing hop (feet leaving the floor). Indicative measure.",
+      split_step_rate:
+        "Share of the opponent's hits preceded by a small balancing hop (feet leaving the floor). Indicative measure.",
       racket_up_rate: "Share of the opponent's hits where the player, near the net, holds the racket above the chest.",
       base_dist_m: "Distance to the centre of one's half when the opponent hits (singles).",
       lift_depth_m: 'Distance from the net at which the opponent takes your lifts and clears. Short below 4.6 m.',
@@ -717,17 +778,24 @@ export default {
       serve_clear_m: 'Height over the tape of your short serves (3D flight).',
       overhead_contact_m: 'Height of the shuttle at overhead contacts (3D flight).',
       lifts_share: 'Share of your shots (serves apart) played as a lift or a clear.',
-      drop_depth_m: 'Distance from the net at which the opponent takes your drops. Short below 2.4 m, too long beyond 3.2 m.',
-      front_contact_m: 'Height of the shuttle when you play it within 3.2 m of the net, overhead shots apart (3D trajectory). The tape is at 1.55 m: the higher you take it, the more choices you have.',
-      return_lift_share: 'Share of your returns of a low serve played as a lift. Lifting the return gives the attack away on the third shot.',
-      high_attack_share: 'Share of the high shuttles (lift or clear from the opponents) you attack with a smash or a drop instead of clearing them.',
+      drop_depth_m:
+        'Distance from the net at which the opponent takes your drops. Short below 2.4 m, too long beyond 3.2 m.',
+      front_contact_m:
+        'Height of the shuttle when you play it within 3.2 m of the net, overhead shots apart (3D trajectory). The tape is at 1.55 m: the higher you take it, the more choices you have.',
+      return_lift_share:
+        'Share of your returns of a low serve played as a lift. Lifting the return gives the attack away on the third shot.',
+      high_attack_share:
+        'Share of the high shuttles (lift or clear from the opponents) you attack with a smash or a drop instead of clearing them.',
       smash_cross_share: 'Share of your smashes arriving more than 2.4 m sideways from where you hit.',
-      serve_depth_m: 'Distance of your feet from the net when you serve (doubles). The short service line is at 1.98 m.',
-      receive_depth_m: 'Distance of your feet from the net when the opponent serves (doubles). The short service line is at 1.98 m.',
+      serve_depth_m:
+        'Distance of your feet from the net when you serve (doubles). The short service line is at 1.98 m.',
+      receive_depth_m:
+        'Distance of your feet from the net when the opponent serves (doubles). The short service line is at 1.98 m.',
       defence_depth_m: 'Distance from the net when the opponent smashes (doubles). Good between 3.4 and 4.9 m.',
-      front_depth_m: 'Distance from the net while your partner attacks from the rear court (doubles). Good between 1.7 and 3 m.',
+      front_depth_m:
+        'Distance from the net while your partner attacks from the rear court (doubles). Good between 1.7 and 3 m.',
     },
     method:
-      'Method: every measure is compared with the thresholds of the knowledge base (knowledge/coaching.yaml, editable) and explained with its video moments. Posture comes from the skeleton keypoints around the opponent\'s hit; knee bend is measured in metres through the 3D camera, because a knee angle measured on the image is distorted by perspective. Tactics (return of serve, who lifts first, high shuttles, positions when serving, attacking and defending) count precise situations, to be reviewed on their video moments. The game plan takes up the weaknesses measured on the other side; the level of each player is estimated from this video alone. Limits: one video gives few cases per player, and points whose end is not seen are only partly explained.',
+      "Method: every measure is compared with the thresholds of the knowledge base (knowledge/coaching.yaml, editable) and explained with its video moments. Posture comes from the skeleton keypoints around the opponent's hit; knee bend is measured in metres through the 3D camera, because a knee angle measured on the image is distorted by perspective. Tactics (return of serve, who lifts first, high shuttles, positions when serving, attacking and defending) count precise situations, to be reviewed on their video moments. The game plan takes up the weaknesses measured on the other side; the level of each player is estimated from this video alone. Limits: one video gives few cases per player, and points whose end is not seen are only partly explained.",
   },
 }

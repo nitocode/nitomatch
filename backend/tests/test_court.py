@@ -1,4 +1,5 @@
 """Court orientation (nitobad/court.py): the click order of the corners must not mirror the court."""
+
 import numpy as np
 
 from nitobad.court import Court
@@ -8,7 +9,7 @@ PROPER = np.array([[400.0, 900.0], [1500.0, 900.0], [1250.0, 300.0], [650.0, 300
 
 
 def test_reversed_click_order_is_not_a_mirror():
-    mirrored = PROPER[[1, 0, 3, 2]]          # each baseline clicked right -> left
+    mirrored = PROPER[[1, 0, 3, 2]]  # each baseline clicked right -> left
     a, b = Court(PROPER), Court(mirrored)
     px = np.array([[700.0, 800.0], [1300.0, 450.0]])
     assert np.allclose(a.to_court(px), b.to_court(px))
@@ -29,8 +30,10 @@ def test_players_keep_their_numbers_when_clicked_the_other_way():
     def people(court):
         feet = np.array([[500.0, 850.0], [1300.0, 850.0], [800.0, 350.0], [1100.0, 350.0]])
         pts = court.to_court(feet)
-        return [SimpleNamespace(court=p, conf=0.9, bbox=np.array([f[0] - 40, f[1] - 200, f[0] + 40, f[1]]))
-                for p, f in zip(pts, feet)]
+        return [
+            SimpleNamespace(court=p, conf=0.9, bbox=np.array([f[0] - 40, f[1] - 200, f[0] + 40, f[1]]))
+            for p, f in zip(pts, feet)
+        ]
 
     proper, mirrored = Court(PROPER), Court(PROPER[[1, 0, 3, 2]])
     assert not proper.mirrored and mirrored.mirrored

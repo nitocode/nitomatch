@@ -20,6 +20,7 @@ NitoMatch works; follow AMD's guide, then run the setup again with the variant "
 
 Standard library only: it runs before anything else is installed.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -36,7 +37,9 @@ INDEX = "https://download.pytorch.org/whl/"
 # when pip finds nothing, pick the current names on https://pytorch.org/get-started/locally/
 CUDA = "cu126"
 ROCM = "rocm7.2"
-AMD_WINDOWS_GUIDE = "https://rocm.docs.amd.com/projects/radeon-ryzen/en/latest/docs/install/installrad/windows/install-pytorch.html"
+AMD_WINDOWS_GUIDE = (
+    "https://rocm.docs.amd.com/projects/radeon-ryzen/en/latest/docs/install/installrad/windows/install-pytorch.html"
+)
 VARIANTS = ("auto", "cuda", "rocm", "xpu", "mps", "cpu", "skip")
 PACKAGES = ["torch", "torchvision"]
 
@@ -68,11 +71,15 @@ def plan(system: str, machine: str, cards: list[str], variant: str = "auto") -> 
         elif intel:
             variant = "xpu"
         elif amd:
-            return Plan("cpu", _indexed("cpu"), (
-                "AMD graphics card on Windows: PyTorch's index has no build for it, so the CPU build is "
-                f"installed for now. AMD publishes a build for its recent cards: {AMD_WINDOWS_GUIDE}\n"
-                "Install it in backend/.venv, then run the setup again with the PyTorch variant \"skip\"."
-            ))
+            return Plan(
+                "cpu",
+                _indexed("cpu"),
+                (
+                    "AMD graphics card on Windows: PyTorch's index has no build for it, so the CPU build is "
+                    f"installed for now. AMD publishes a build for its recent cards: {AMD_WINDOWS_GUIDE}\n"
+                    'Install it in backend/.venv, then run the setup again with the PyTorch variant "skip".'
+                ),
+            )
         else:
             variant = "cpu"
 
@@ -103,16 +110,18 @@ def graphics_cards(system: str) -> list[str]:
     system does not say)."""
     try:
         if system == "Windows":
-            out = _run(["powershell", "-NoProfile", "-Command",
-                        "(Get-CimInstance Win32_VideoController).Name"])
+            out = _run(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_VideoController).Name"])
             return [line.strip() for line in out.splitlines() if line.strip()]
         if system == "Linux":
             cards = []
             if shutil.which("nvidia-smi") and _run(["nvidia-smi", "-L"]).strip():
                 cards.append("NVIDIA")
             if shutil.which("lspci"):
-                cards += [line.split(": ", 1)[-1] for line in _run(["lspci"]).splitlines()
-                          if re.search(r"VGA|3D controller|Display controller", line)]
+                cards += [
+                    line.split(": ", 1)[-1]
+                    for line in _run(["lspci"]).splitlines()
+                    if re.search(r"VGA|3D controller|Display controller", line)
+                ]
             else:
                 # PCI vendor ids of the display devices: no card name, enough to tell the maker
                 makers = {"0x10de": "NVIDIA", "0x1002": "AMD Radeon", "0x8086": "Intel"}

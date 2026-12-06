@@ -1,5 +1,6 @@
 """What a contact is (EventAnalyzer._contact_strength): free flight scores about 0 g, however
 sharp the top of a lob looks on the image; a racket or the floor score several g."""
+
 from types import SimpleNamespace
 
 import numpy as np
@@ -8,7 +9,7 @@ from nitobad.events import CONTACT_G, EventAnalyzer
 from nitobad.trajectory import simulate
 
 FPS = 60.0
-PX_PER_M = 60.0     # the scale assumed when no player is near (1080p)
+PX_PER_M = 60.0  # the scale assumed when no player is near (1080p)
 
 
 def side_view(path: np.ndarray) -> np.ndarray:
@@ -32,7 +33,7 @@ def test_top_of_a_steep_lob_is_free_flight():
     lob = simulate(np.array([0.0, 0.0, 0.5]), np.array([1.5, 0.0, 14.0]), 110, FPS)[0]
     xy = side_view(lob)
     top = int(np.argmin(xy[:, 1]))
-    assert 10 < top < 100                       # the lob does turn around on the image
+    assert 10 < top < 100  # the lob does turn around on the image
     assert strengths(analyzer(xy)).max() < 0.5 * CONTACT_G
 
 
@@ -50,6 +51,6 @@ def test_racket_and_floor_are_contacts():
     xy = side_view(np.vstack([lob, smash[1:], slide]))
     st = strengths(analyzer(xy))
     hit, floor = len(lob) - 1, len(lob) + len(smash) - 2
-    assert st[hit - 2:hit + 3].max() >= CONTACT_G
-    assert st[floor - 2:floor + 3].max() >= CONTACT_G
-    assert st[10:40].max() < 0.5 * CONTACT_G     # the lob in between
+    assert st[hit - 2 : hit + 3].max() >= CONTACT_G
+    assert st[floor - 2 : floor + 3].max() >= CONTACT_G
+    assert st[10:40].max() < 0.5 * CONTACT_G  # the lob in between

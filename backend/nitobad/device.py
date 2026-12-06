@@ -14,6 +14,7 @@ The first one available is used, in that order. ``NITOMATCH_DEVICE`` forces a ch
 `choose` is pure so that it can be tested without PyTorch; everything else imports it
 only when called.
 """
+
 from __future__ import annotations
 
 import functools
@@ -66,8 +67,8 @@ def available() -> list[str]:
 
 @dataclass(frozen=True)
 class Device:
-    spec: str     # PyTorch device string: "cuda:0", "xpu", "mps", "cpu"
-    name: str     # for people: "NVIDIA GeForce RTX 4060", "Apple GPU (Metal)", "CPU"
+    spec: str  # PyTorch device string: "cuda:0", "xpu", "mps", "cpu"
+    name: str  # for people: "NVIDIA GeForce RTX 4060", "Apple GPU (Metal)", "CPU"
 
     @property
     def kind(self) -> str:

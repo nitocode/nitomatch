@@ -34,8 +34,7 @@ const THEMES: HudTheme[] = ['esport', 'broadcast', 'minimal']
 const CORNERS: Corner[] = ['TL', 'TR', 'BL', 'BR']
 const pps = computed(() => (props.mode === 'singles' ? 1 : 2))
 const colors = computed(() => playerColors(hud.value, props.mode))
-const slotName = (k: number) =>
-  props.playerNames[k]?.trim() || (k < pps.value ? `A${k + 1}` : `B${k - pps.value + 1}`)
+const slotName = (k: number) => props.playerNames[k]?.trim() || (k < pps.value ? `A${k + 1}` : `B${k - pps.value + 1}`)
 const teamLabel = (side: number) => props.teamNames[side]?.trim() || t(side === 0 ? 'setup.teamA' : 'setup.teamB')
 
 function applyPreset(key: string) {
@@ -112,7 +111,13 @@ const pct = (v: number) => `${Math.round(v * 100)} %`
 <template>
   <div class="designer">
     <nav class="dtabs" role="tablist">
-      <button v-for="k in ['models', 'style', 'elements', 'club'] as const" :key="k" role="tab" :class="{ on: tab === k }" @click="tab = k">
+      <button
+        v-for="k in ['models', 'style', 'elements', 'club'] as const"
+        :key="k"
+        role="tab"
+        :class="{ on: tab === k }"
+        @click="tab = k"
+      >
         {{ t(`hud.tab.${k}`) }}
       </button>
     </nav>
@@ -127,23 +132,38 @@ const pct = (v: number) => `${Math.round(v * 100)} %`
         </button>
       </div>
       <template v-if="!demo">
-      <h4>{{ t('hud.myTemplates') }}</h4>
-      <ul v-if="templates.length" class="tpls">
-        <li v-for="tpl in templates" :key="tpl.name">
-          <span class="tpl-swatch" :style="{ background: tpl.hud.panel, borderColor: tpl.hud.accent }">
-            <img v-if="tpl.hud.logo" :src="api.assetUrl(tpl.hud.logo)" alt="" />
-          </span>
-          <span class="tpl-name">{{ tpl.name }}</span>
-          <button class="btn sm" @click="applyTemplate(tpl)">{{ t('hud.apply') }}</button>
-          <button class="btn sm ghost danger" :aria-label="t('hud.delete')" :title="t('hud.delete')" @click="removeTemplate(tpl.name)">✕</button>
-        </li>
-      </ul>
-      <p v-else class="small muted">{{ t('hud.noTemplates') }}</p>
-      <div class="save">
-        <input v-model="templateName" type="text" maxlength="40" :placeholder="t('hud.templateName')" @keyup.enter="saveTemplate" />
-        <button class="btn sm" :disabled="!templateName.trim() || busy" @click="saveTemplate">{{ t('hud.save') }}</button>
-      </div>
-      <p v-if="savedMsg" class="small ok">{{ savedMsg }}</p>
+        <h4>{{ t('hud.myTemplates') }}</h4>
+        <ul v-if="templates.length" class="tpls">
+          <li v-for="tpl in templates" :key="tpl.name">
+            <span class="tpl-swatch" :style="{ background: tpl.hud.panel, borderColor: tpl.hud.accent }">
+              <img v-if="tpl.hud.logo" :src="api.assetUrl(tpl.hud.logo)" alt="" />
+            </span>
+            <span class="tpl-name">{{ tpl.name }}</span>
+            <button class="btn sm" @click="applyTemplate(tpl)">{{ t('hud.apply') }}</button>
+            <button
+              class="btn sm ghost danger"
+              :aria-label="t('hud.delete')"
+              :title="t('hud.delete')"
+              @click="removeTemplate(tpl.name)"
+            >
+              ✕
+            </button>
+          </li>
+        </ul>
+        <p v-else class="small muted">{{ t('hud.noTemplates') }}</p>
+        <div class="save">
+          <input
+            v-model="templateName"
+            type="text"
+            maxlength="40"
+            :placeholder="t('hud.templateName')"
+            @keyup.enter="saveTemplate"
+          />
+          <button class="btn sm" :disabled="!templateName.trim() || busy" @click="saveTemplate">
+            {{ t('hud.save') }}
+          </button>
+        </div>
+        <p v-if="savedMsg" class="small ok">{{ savedMsg }}</p>
       </template>
     </section>
 
@@ -152,7 +172,12 @@ const pct = (v: number) => `${Math.round(v * 100)} %`
       <div class="field">
         <span class="label">{{ t('hud.theme') }}</span>
         <div class="themes">
-          <button v-for="th in THEMES" :key="th" :class="['theme', th, { on: hud.theme === th }]" @click="hud.theme = th">
+          <button
+            v-for="th in THEMES"
+            :key="th"
+            :class="['theme', th, { on: hud.theme === th }]"
+            @click="hud.theme = th"
+          >
             <span class="thumb" :style="{ '--a': hud.accent, '--p': hud.panel, '--x': hud.text }"><i /><i /><i /></span>
             <span class="small">{{ t(`hud.themes.${th}`) }}</span>
           </button>
@@ -170,7 +195,9 @@ const pct = (v: number) => `${Math.round(v * 100)} %`
             :aria-label="t(`hud.palettes.${p.key}`)"
             :style="{ background: p.panel, borderColor: p.accent }"
             @click="usePalette(p)"
-          ><i :style="{ background: p.accent }" /></button>
+          >
+            <i :style="{ background: p.accent }" />
+          </button>
         </div>
       </div>
       <div class="colors">
@@ -180,19 +207,27 @@ const pct = (v: number) => `${Math.round(v * 100)} %`
         </label>
       </div>
       <div class="field">
-        <span class="label">{{ t('hud.opacity') }} <span class="muted">{{ pct(hud.opacity) }}</span></span>
+        <span class="label"
+          >{{ t('hud.opacity') }} <span class="muted">{{ pct(hud.opacity) }}</span></span
+        >
         <input v-model.number="hud.opacity" type="range" min="0.2" max="1" step="0.05" />
       </div>
       <div class="field">
-        <span class="label">{{ t('hud.size') }} <span class="muted">{{ pct(hud.scale) }}</span></span>
+        <span class="label"
+          >{{ t('hud.size') }} <span class="muted">{{ pct(hud.scale) }}</span></span
+        >
         <input v-model.number="hud.scale" type="range" min="0.6" max="1.6" step="0.05" />
       </div>
       <div class="field">
         <div class="row between">
           <span class="label">{{ t('hud.playerColors') }}</span>
           <div class="seg">
-            <button :class="{ on: hud.color_by === 'player' }" @click="hud.color_by = 'player'">{{ t('hud.byPlayer') }}</button>
-            <button :class="{ on: hud.color_by === 'team' }" @click="hud.color_by = 'team'">{{ t('hud.byTeam') }}</button>
+            <button :class="{ on: hud.color_by === 'player' }" @click="hud.color_by = 'player'">
+              {{ t('hud.byPlayer') }}
+            </button>
+            <button :class="{ on: hud.color_by === 'team' }" @click="hud.color_by = 'team'">
+              {{ t('hud.byTeam') }}
+            </button>
           </div>
         </div>
         <div v-if="hud.color_by === 'player'" class="colors">
@@ -203,7 +238,11 @@ const pct = (v: number) => `${Math.round(v * 100)} %`
         </div>
         <div v-else class="colors">
           <label v-for="side in [0, 1]" :key="side" class="color">
-            <input type="color" :value="hud.team_colors[side]" @input="setTeamColor(side, ($event.target as HTMLInputElement).value)" />
+            <input
+              type="color"
+              :value="hud.team_colors[side]"
+              @input="setTeamColor(side, ($event.target as HTMLInputElement).value)"
+            />
             <span class="small">{{ teamLabel(side) }}</span>
           </label>
         </div>
@@ -238,8 +277,12 @@ const pct = (v: number) => `${Math.round(v * 100)} %`
       <div class="row between">
         <span class="small">{{ t('hud.topbarPos') }}</span>
         <div class="seg">
-          <button :class="{ on: hud.topbar_pos === 'left' }" @click="hud.topbar_pos = 'left'">{{ t('hud.left') }}</button>
-          <button :class="{ on: hud.topbar_pos === 'center' }" @click="hud.topbar_pos = 'center'">{{ t('hud.center') }}</button>
+          <button :class="{ on: hud.topbar_pos === 'left' }" @click="hud.topbar_pos = 'left'">
+            {{ t('hud.left') }}
+          </button>
+          <button :class="{ on: hud.topbar_pos === 'center' }" @click="hud.topbar_pos = 'center'">
+            {{ t('hud.center') }}
+          </button>
         </div>
       </div>
       <div v-for="key in ['map_pos', 'cards_pos'] as const" :key="key" class="row between">
@@ -275,7 +318,9 @@ const pct = (v: number) => `${Math.round(v * 100)} %`
             <span v-else class="small muted">{{ t('hud.noLogo') }}</span>
           </span>
           <div class="logo-actions">
-            <button class="btn sm" :disabled="busy" @click="logoInput?.click()">{{ hud.logo ? t('hud.changeLogo') : t('hud.addLogo') }}</button>
+            <button class="btn sm" :disabled="busy" @click="logoInput?.click()">
+              {{ hud.logo ? t('hud.changeLogo') : t('hud.addLogo') }}
+            </button>
             <button v-if="hud.logo" class="btn sm ghost" @click="hud.logo = ''">{{ t('hud.removeLogo') }}</button>
           </div>
           <input ref="logoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="onLogo" />

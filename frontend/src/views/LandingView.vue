@@ -32,15 +32,29 @@ const replayBox = ref<HTMLElement>()
 const replayScene = shallowRef<ReplayScene | null>(null)
 let io: IntersectionObserver | null = null
 onMounted(() => {
-  io = new IntersectionObserver(async (es) => {
-    if (!es.some((e) => e.isIntersecting) || replayScene.value) return
-    io?.disconnect()
-    const [{ buildMatch }, { simReplay }] = await Promise.all([import('../lib/sim/match'), import('../lib/sim/replay')])
-    const m = buildMatch({ mode: 'doubles', seed: 21, level: 'pro', startScore: [14, 13], rallies: 7 })
-    const r = m.rallies[1] ?? m.rallies[0]
-    const names = ['Léa', 'Malik', 'Inès', 'Tom']
-    replayScene.value = simReplay(m, r.serve - 1, r.end + 1.5, names, ['Volants', 'Smash Club'], playerColors(defaultHud(), 'doubles'), 'broadcast')
-  }, { rootMargin: '200px' })
+  io = new IntersectionObserver(
+    async (es) => {
+      if (!es.some((e) => e.isIntersecting) || replayScene.value) return
+      io?.disconnect()
+      const [{ buildMatch }, { simReplay }] = await Promise.all([
+        import('../lib/sim/match'),
+        import('../lib/sim/replay'),
+      ])
+      const m = buildMatch({ mode: 'doubles', seed: 21, level: 'pro', startScore: [14, 13], rallies: 7 })
+      const r = m.rallies[1] ?? m.rallies[0]
+      const names = ['Léa', 'Malik', 'Inès', 'Tom']
+      replayScene.value = simReplay(
+        m,
+        r.serve - 1,
+        r.end + 1.5,
+        names,
+        ['Volants', 'Smash Club'],
+        playerColors(defaultHud(), 'doubles'),
+        'broadcast',
+      )
+    },
+    { rootMargin: '200px' },
+  )
   if (replayBox.value) io.observe(replayBox.value)
 })
 onBeforeUnmount(() => io?.disconnect())
@@ -76,15 +90,29 @@ cd nitomatch
             <RouterLink to="/docs" class="btn lg">{{ t('landing.ctaInstall') }}</RouterLink>
           </div>
           <ul class="facts">
-            <li><b>17</b><span>{{ t('landing.fact1') }}</span></li>
-            <li><b>3D</b><span>{{ t('landing.fact2') }}</span></li>
-            <li><b>0</b><span>{{ t('landing.fact3') }}</span></li>
+            <li>
+              <b>17</b><span>{{ t('landing.fact1') }}</span>
+            </li>
+            <li>
+              <b>3D</b><span>{{ t('landing.fact2') }}</span>
+            </li>
+            <li>
+              <b>0</b><span>{{ t('landing.fact3') }}</span>
+            </li>
           </ul>
         </div>
         <div class="hero-visual">
           <div class="frame">
             <span class="corner tl" /><span class="corner br" />
-            <SimPlayer :hud="heroHud" camera="broadcast" :seed="21" level="pro" :start-score="[14, 13]" :rallies="7" :teams="['Volants', 'Smash Club']" />
+            <SimPlayer
+              :hud="heroHud"
+              camera="broadcast"
+              :seed="21"
+              level="pro"
+              :start-score="[14, 13]"
+              :rallies="7"
+              :teams="['Volants', 'Smash Club']"
+            />
             <span class="live"><i />{{ t('landing.live') }}</span>
           </div>
           <p class="caption small muted">{{ t('landing.caption') }}</p>
@@ -104,7 +132,9 @@ cd nitomatch
           <RouterLink v-if="s.status === 'available'" :to="s.route!" class="sport on">
             <SportIcon :id="s.id" :size="44" />
             <div class="s-body">
-              <div class="s-name">{{ t(`sports.${s.id}.name`) }} <span class="badge done">{{ t('landing.available') }}</span></div>
+              <div class="s-name">
+                {{ t(`sports.${s.id}.name`) }} <span class="badge done">{{ t('landing.available') }}</span>
+              </div>
               <p class="small muted">{{ t(`sports.${s.id}.desc`) }}</p>
               <span class="s-meta small">{{ s.formats }}</span>
             </div>
@@ -113,7 +143,9 @@ cd nitomatch
           <div v-else class="sport off" :aria-disabled="true">
             <SportIcon :id="s.id" :size="44" />
             <div class="s-body">
-              <div class="s-name">{{ t(`sports.${s.id}.name`) }} <span class="badge">{{ t('landing.soon') }}</span></div>
+              <div class="s-name">
+                {{ t(`sports.${s.id}.name`) }} <span class="badge">{{ t('landing.soon') }}</span>
+              </div>
               <p class="small muted">{{ t(`sports.${s.id}.desc`) }}</p>
               <span class="s-meta small">{{ s.formats }}</span>
             </div>
@@ -122,7 +154,9 @@ cd nitomatch
       </div>
       <p class="small muted center">
         {{ t('landing.sportsHelp') }}
-        <a :href="`${REPO_URL}/blob/main/docs/architecture.md`" target="_blank" rel="noopener">{{ t('landing.sportsHelpLink') }}</a>
+        <a :href="`${REPO_URL}/blob/main/docs/architecture.md`" target="_blank" rel="noopener">{{
+          t('landing.sportsHelpLink')
+        }}</a>
       </p>
     </section>
 
@@ -167,7 +201,7 @@ cd nitomatch
         <h2>{{ t('landing.replayTitle') }}</h2>
         <p class="muted">{{ t('landing.replayText') }}</p>
         <ul class="checks">
-          <li v-for="(item, k) in (tm('landing.replayList') as string[])" :key="k">{{ item }}</li>
+          <li v-for="(item, k) in tm('landing.replayList') as string[]" :key="k">{{ item }}</li>
         </ul>
         <RouterLink to="/demo" class="btn primary">{{ t('landing.replayCta') }} →</RouterLink>
       </div>
@@ -183,7 +217,9 @@ cd nitomatch
         </ul>
         <div class="ctas">
           <a :href="REPO_URL" target="_blank" rel="noopener" class="btn">{{ t('landing.ctaRepo') }}</a>
-          <a :href="`${REPO_URL}/blob/main/CONTRIBUTING.md`" target="_blank" rel="noopener" class="btn ghost">{{ t('landing.ctaContribute') }}</a>
+          <a :href="`${REPO_URL}/blob/main/CONTRIBUTING.md`" target="_blank" rel="noopener" class="btn ghost">{{
+            t('landing.ctaContribute')
+          }}</a>
         </div>
       </div>
       <div class="panel hud install">
@@ -332,7 +368,9 @@ h1 {
   padding: 8px;
   border-radius: 12px;
   background: linear-gradient(160deg, rgba(79, 216, 255, 0.35), rgba(92, 242, 166, 0.12) 40%, rgba(34, 56, 76, 0.6));
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(79, 216, 255, 0.15);
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(79, 216, 255, 0.15);
   transform: perspective(1400px) rotateY(-6deg) rotateX(2deg);
   transform-origin: left center;
 }
@@ -432,7 +470,9 @@ h1 {
 .sport.on {
   border-color: rgba(92, 242, 166, 0.45);
   background: linear-gradient(150deg, rgba(92, 242, 166, 0.12), rgba(79, 216, 255, 0.06) 50%, var(--panel));
-  transition: transform 0.15s, border-color 0.15s;
+  transition:
+    transform 0.15s,
+    border-color 0.15s;
 }
 .sport.on:hover {
   transform: translateY(-2px);
@@ -563,7 +603,9 @@ h1 {
   width: 16px;
   height: 16px;
   border-radius: 4px;
-  background: rgba(92, 242, 166, 0.15) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5' fill='none' stroke='%235cf2a6' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / 14px no-repeat;
+  background: rgba(92, 242, 166, 0.15)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.5 2.5L12 5' fill='none' stroke='%235cf2a6' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E")
+    center / 14px no-repeat;
 }
 .replay-box {
   padding: 8px;

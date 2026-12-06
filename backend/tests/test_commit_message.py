@@ -1,4 +1,5 @@
 """The commit convention checked in CI (scripts/check_commit_message.py)."""
+
 import importlib.util
 from pathlib import Path
 

@@ -10,6 +10,7 @@ plane and a colour-appearance cue. Tracking runs forward and backward from an
 initialisation frame where every player is clearly visible. A last pass over the
 whole video (fix_swaps) puts the names back when two partners were exchanged.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -27,11 +28,11 @@ INF = 1e6
 class TrackerConfig:
     players_per_side: int = 2
     fps: float = 30.0
-    net_tolerance: float = 0.5   # metres a foot projection may spill over the net
+    net_tolerance: float = 0.5  # metres a foot projection may spill over the net
     lateral_margin: float = 1.5  # metres outside the sidelines still tracked (next courts start ~2 m away)
-    back_margin: float = 3.5     # metres behind the baselines still tracked
-    gate_base: float = 1.4       # max jump (m) between consecutive matches
-    gate_growth: float = 0.15    # extra metres allowed per missed frame
+    back_margin: float = 3.5  # metres behind the baselines still tracked
+    gate_base: float = 1.4  # max jump (m) between consecutive matches
+    gate_growth: float = 0.15  # extra metres allowed per missed frame
     gate_max: float = 4.5
     app_weight: float = 1.6
     reacquire_after_s: float = 1.5
@@ -54,7 +55,7 @@ class _Slot:
     def update(self, det: Detection, update_app: bool) -> None:
         new = det.court
         step = new - self.pos
-        self.vel = 0.55 * self.vel * (0.85 ** self.missed) + 0.45 * step / (self.missed + 1)
+        self.vel = 0.55 * self.vel * (0.85**self.missed) + 0.45 * step / (self.missed + 1)
         speed = np.linalg.norm(self.vel)
         if speed > 0.3:  # ~9 m/s at 30 fps: physical limit for a sprinting player
             self.vel *= 0.3 / speed
@@ -113,7 +114,7 @@ def _drop_hidden_feet(foot: np.ndarray, kpts: np.ndarray, fps: float, max_gap_s:
     out = foot.copy()
     for a, b in zip(idx, idx[1:]):
         if 1 < b - a <= max_gap_s * fps:
-            out[a + 1:b] = np.nan
+            out[a + 1 : b] = np.nan
     return out
 
 
@@ -153,8 +154,13 @@ def initial_players(dets: list[Detection], players_per_side: int, flip_x: bool =
     return chosen
 
 
-def find_init_frame(all_dets: list[list[Detection]], players_per_side: int, preferred: int = 0,
-                    search: int | None = None, flip_x: bool = False) -> int | None:
+def find_init_frame(
+    all_dets: list[list[Detection]],
+    players_per_side: int,
+    preferred: int = 0,
+    search: int | None = None,
+    flip_x: bool = False,
+) -> int | None:
     """Closest frame to `preferred` where every player is clearly detected."""
     n = len(all_dets)
     search = n if search is None else search
@@ -176,8 +182,9 @@ def find_init_frame(all_dets: list[list[Detection]], players_per_side: int, pref
     return best
 
 
-def _run(all_dets: list[list[Detection]], order: range, slots: list[_Slot], cfg: TrackerConfig,
-         assign: np.ndarray) -> None:
+def _run(
+    all_dets: list[list[Detection]], order: range, slots: list[_Slot], cfg: TrackerConfig, assign: np.ndarray
+) -> None:
     reacquire = int(cfg.reacquire_after_s * cfg.fps)
     for f in order:
         dets = all_dets[f]
@@ -215,9 +222,9 @@ def _run(all_dets: list[list[Detection]], order: range, slots: list[_Slot], cfg:
                     s.miss()
 
 
-MIN_OUTFIT_GAP = 0.3     # Hellinger distance between two partners' outfits below which they look alike
-SWAP_NEAR, SWAP_FAR = 3.0, 60.0   # cost of changing who is who: where partners meet / anywhere else
-MEET_M = 1.5             # partners closer than this can be mistaken for one another
+MIN_OUTFIT_GAP = 0.3  # Hellinger distance between two partners' outfits below which they look alike
+SWAP_NEAR, SWAP_FAR = 3.0, 60.0  # cost of changing who is who: where partners meet / anywhere else
+MEET_M = 1.5  # partners closer than this can be mistaken for one another
 
 
 def _hellinger(x: np.ndarray, c: np.ndarray) -> np.ndarray:
@@ -246,9 +253,9 @@ def fix_swaps(all_dets: list[list[Detection]], assign: np.ndarray, cfg: TrackerC
     fixed = 0
     for side in (0, 1):
         a, b = 2 * side, 2 * side + 1
-        frames, da, db = [], [], []          # both partners clearly apart: their outfits are learnt here
-        lone: list[tuple[int, int, np.ndarray]] = []   # (frame, 0 = track a / 1 = track b, outfit seen)
-        near = np.ones(n, bool)              # frames where a swap is physically possible
+        frames, da, db = [], [], []  # both partners clearly apart: their outfits are learnt here
+        lone: list[tuple[int, int, np.ndarray]] = []  # (frame, 0 = track a / 1 = track b, outfit seen)
+        near = np.ones(n, bool)  # frames where a swap is physically possible
         for f in range(n):
             i, j = assign[a, f], assign[b, f]
             dets = all_dets[f]
@@ -264,8 +271,11 @@ def fix_swaps(all_dets: list[list[Detection]], assign: np.ndarray, cfg: TrackerC
             # one partner hidden or the two close together: a box that touches no other
             # one still shows who it is
             for which, k in ((0, i), (1, j)):
-                if k >= 0 and dets[k].app is not None and \
-                        all(_iou(dets[k].bbox, d.bbox) == 0.0 for m, d in enumerate(dets) if m != k):
+                if (
+                    k >= 0
+                    and dets[k].app is not None
+                    and all(_iou(dets[k].bbox, d.bbox) == 0.0 for m, d in enumerate(dets) if m != k)
+                ):
                     lone.append((f, which, dets[k].app))
         if len(frames) < 20:
             continue
@@ -273,7 +283,7 @@ def fix_swaps(all_dets: list[list[Detection]], assign: np.ndarray, cfg: TrackerC
         da, db = np.array(da, dtype=np.float64), np.array(db, dtype=np.float64)
         # each partner's outfit: from the frames around the initialisation frame (where the
         # names are right by definition), then refined on the whole video
-        order = np.argsort(np.abs(frames - init_frame))[:max(20, int(2 * cfg.fps))]
+        order = np.argsort(np.abs(frames - init_frame))[: max(20, int(2 * cfg.fps))]
         ca, cb = da[order].mean(axis=0), db[order].mean(axis=0)
         x = np.concatenate([da, db])
         for _ in range(5):
@@ -312,8 +322,9 @@ def fix_swaps(all_dets: list[list[Detection]], assign: np.ndarray, cfg: TrackerC
     return fixed
 
 
-def track(all_dets: list[list[Detection]], cfg: TrackerConfig, init_frame: int,
-          init: list[tuple[int, int]] | None = None) -> np.ndarray:
+def track(
+    all_dets: list[list[Detection]], cfg: TrackerConfig, init_frame: int, init: list[tuple[int, int]] | None = None
+) -> np.ndarray:
     """Return assign[pid, frame] = detection index (or -1).
 
     `init`: who is who on the initialisation frame, as (side, detection index) per player,

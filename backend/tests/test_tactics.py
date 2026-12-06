@@ -1,4 +1,5 @@
 """Tactical coaching rules (nitobad/tactics.py) and the knowledge base that words them."""
+
 from types import SimpleNamespace
 
 import numpy as np
@@ -22,10 +23,16 @@ def coach(rallies, doubles=True) -> Coach:
 
     def player(pid, name, y):
         pos = np.tile([1.5 + 3.0 * (pid % 2), y], (N, 1)).astype(float)
-        return SimpleNamespace(pid=pid, side=pid // 2, name=name, pos=pos, observed=np.ones(N, bool), motion=np.zeros(N))
+        return SimpleNamespace(
+            pid=pid, side=pid // 2, name=name, pos=pos, observed=np.ones(N, bool), motion=np.zeros(N)
+        )
 
-    players = [player(0, "Ana", NET_Y - 2.3), player(1, "Bob", NET_Y - 5.0),
-               player(2, "Cleo", NET_Y + 3.6), player(3, "Dan", NET_Y + 5.0)]
+    players = [
+        player(0, "Ana", NET_Y - 2.3),
+        player(1, "Bob", NET_Y - 5.0),
+        player(2, "Cleo", NET_Y + 3.6),
+        player(3, "Dan", NET_Y + 5.0),
+    ]
     c.a = SimpleNamespace(players=players, team_names=["Team A", "Team B"], formations=None, mode="doubles")
     c.players = {p.pid: p for p in players}
     return c
@@ -47,19 +54,24 @@ def ids(items, kind):
 
 # ------------------------------------------------------------------ start of the rally
 def test_lifting_the_return_of_a_low_serve_is_a_tip():
-    rallies = [rally(0, [(0, "serve_short"), (2, "lift"), (1, "smash")], 0),
-               rally(1, [(0, "serve_short"), (2, "lift"), (1, "smash")], 0),
-               rally(2, [(0, "serve_short"), (2, "net_shot"), (0, "lift")], 1)]
+    rallies = [
+        rally(0, [(0, "serve_short"), (2, "lift"), (1, "smash")], 0),
+        rally(1, [(0, "serve_short"), (2, "lift"), (1, "smash")], 0),
+        rally(2, [(0, "serve_short"), (2, "net_shot"), (0, "lift")], 1),
+    ]
     m, items = coach(rallies)._tactics_player(2)
     assert "serve_return" in ids(items, "tip")
     it = next(it for it in items if it.id == "serve_return")
     assert it.params["bad"] == 2 and it.params["n"] == 3
-    assert len(it.evidence) == 2            # the two lifted returns, to watch again
+    assert len(it.evidence) == 2  # the two lifted returns, to watch again
     assert m["return_lift_share"] == 0.67
 
 
 def test_returns_kept_low_are_a_strength_and_a_long_serve_does_not_count():
-    rallies = [rally(i, [(0, "serve_short"), (2, shot), (1, "lift")], 1) for i, shot in enumerate(["push", "net_shot", "drive"])]
+    rallies = [
+        rally(i, [(0, "serve_short"), (2, shot), (1, "lift")], 1)
+        for i, shot in enumerate(["push", "net_shot", "drive"])
+    ]
     rallies.append(rally(3, [(0, "serve_long"), (2, "clear", {"hitter_depth": 5.5}), (1, "clear")], 1))
     m, items = coach(rallies)._tactics_player(2)
     assert "serve_return" in ids(items, "good")
@@ -68,10 +80,10 @@ def test_returns_kept_low_are_a_strength_and_a_long_serve_does_not_count():
 
 def test_receiver_standing_far_behind_the_service_line():
     rallies = [rally(i, [(0, "serve_short"), (2, "push"), (1, "lift")], 1) for i in range(3)]
-    m, items = coach(rallies)._tactics_player(2)      # Cleo waits 3.6 m from the net
+    m, items = coach(rallies)._tactics_player(2)  # Cleo waits 3.6 m from the net
     assert "receive_position" in ids(items, "tip")
     assert m["receive_depth_m"] == 3.6
-    m, items = coach(rallies)._tactics_player(0)      # Ana serves 2.3 m from the net: at the line
+    m, items = coach(rallies)._tactics_player(0)  # Ana serves 2.3 m from the net: at the line
     assert "serve_position" in ids(items, "good")
 
 
@@ -87,9 +99,11 @@ def test_error_on_the_return_and_lifted_return_explain_the_point():
 
 # ------------------------------------------------------------------ initiative
 def test_the_side_that_lifts_first_and_loses():
-    rallies = [rally(0, [(0, "serve_short"), (2, "lift"), (1, "smash")], 0),
-               rally(1, [(0, "serve_short"), (3, "push"), (0, "net_shot"), (2, "lift"), (1, "smash")], 0),
-               rally(2, [(2, "serve_short"), (0, "lift"), (3, "smash")], 1)]
+    rallies = [
+        rally(0, [(0, "serve_short"), (2, "lift"), (1, "smash")], 0),
+        rally(1, [(0, "serve_short"), (3, "push"), (0, "net_shot"), (2, "lift"), (1, "smash")], 0),
+        rally(2, [(2, "serve_short"), (0, "lift"), (3, "smash")], 1),
+    ]
     c = coach(rallies)
     m, items = c._tactics_team(1, [])
     assert "first_lift" in ids(items, "tip") and m["first_lift_share"] == 0.67
@@ -100,7 +114,9 @@ def test_the_side_that_lifts_first_and_loses():
 
 def test_clearing_high_shuttles_instead_of_attacking():
     up = {"contact": "overhead"}
-    rallies = [rally(i, [(0, "serve_short"), (2, "push"), (0, "lift"), (3, "clear", up), (1, "smash")], 0) for i in range(2)]
+    rallies = [
+        rally(i, [(0, "serve_short"), (2, "push"), (0, "lift"), (3, "clear", up), (1, "smash")], 0) for i in range(2)
+    ]
     m, items = coach(rallies)._tactics_player(3)
     assert "attack_choice" in ids(items, "tip") and m["high_attack_share"] == 0.0
     # in singles the clear builds the rally: two of two is not enough to say anything
@@ -123,7 +139,7 @@ def test_level_from_the_measures():
     assert c._level(weak)["value"] == "beginner"
     assert c._level(strong)["value"] == "advanced"
     assert c._level({**weak, "smash_max_kmh": 280, "lift_depth_m": 5.6})["value"] == "intermediate"
-    assert c._level({"smash_max_kmh": 280}) is None          # one measure says too little
+    assert c._level({"smash_max_kmh": 280}) is None  # one measure says too little
 
 
 def test_advice_follows_the_level():
@@ -134,7 +150,7 @@ def test_advice_follows_the_level():
         assert advice == levels[level] and set(levels) == set(LEVELS)
     assert len({c._advice(rule, level, None, {})[0]["fr"] for level in LEVELS}) == 3
     advice, levels = c._advice(KB["rules"]["stance_width"], "beginner", None, {})
-    assert advice and levels is None                          # one advice for everybody
+    assert advice and levels is None  # one advice for everybody
 
 
 def test_game_plan_plays_on_the_opponents_weaknesses():
@@ -144,10 +160,10 @@ def test_game_plan_plays_on_the_opponents_weaknesses():
     plan = c._plan(0, items)
     assert plan and plan[0]["kind"] == "exploit"
     text = " ".join(p["text"]["en"] for p in plan)
-    assert "Cleo" in text and "{" not in text                 # names the player, every placeholder filled
+    assert "Cleo" in text and "{" not in text  # names the player, every placeholder filled
     # lifted returns and "lifts first" are one theme: said once
     assert len([p for p in plan if p["id"] in ("serve_return", "first_lift")]) == 1
-    assert c._plan(1, items) == []                            # nothing measured against side A
+    assert c._plan(1, items) == []  # nothing measured against side A
 
 
 # ------------------------------------------------------------------ knowledge base
@@ -182,6 +198,7 @@ def test_every_rule_is_worded_in_both_languages_and_for_every_level():
 
 def test_no_key_is_written_twice_in_the_knowledge_base():
     """YAML keeps the last of two equal keys without a word: a threshold would silently change."""
+
     class Strict(yaml.SafeLoader):
         pass
 
@@ -194,4 +211,4 @@ def test_no_key_is_written_twice_in_the_knowledge_base():
     Strict.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, mapping)
     for name in ("coaching.yaml", "positioning.yaml", "shots.yaml"):
         with open(KNOWLEDGE_DIR / name, encoding="utf-8") as fh:
-            yaml.load(fh, Loader=Strict)   # noqa: S506 (a SafeLoader subclass)
+            yaml.load(fh, Loader=Strict)  # noqa: S506 (a SafeLoader subclass)

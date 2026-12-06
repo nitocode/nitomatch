@@ -5,7 +5,16 @@
  * and projected with a pinhole camera, so the HUD can use the same projection.
  */
 import {
-  COURT, playerPos, rallyAt, sampleAt, shuttleAt, type Match, type Shot, type ShuttleState, type V2, type V3,
+  COURT,
+  playerPos,
+  rallyAt,
+  sampleAt,
+  shuttleAt,
+  type Match,
+  type Shot,
+  type ShuttleState,
+  type V2,
+  type V3,
 } from './match'
 
 export const VW = 1280
@@ -33,7 +42,11 @@ const norm = (a: V3): V3 => {
 }
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 const mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k]
-const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+const lerp3 = (a: V3, b: V3, t: number): V3 => [
+  a[0] + (b[0] - a[0]) * t,
+  a[1] + (b[1] - a[1]) * t,
+  a[2] + (b[2] - a[2]) * t,
+]
 const smooth = (u: number) => {
   const v = Math.min(1, Math.max(0, u))
   return v * v * (3 - 2 * v)
@@ -119,7 +132,14 @@ export function groundCircle(v: View, c: V2, r: number, z = 0, n = 32): V2[] {
 
 export function courtCorners(v: View): V2[] {
   const { L, W } = COURT
-  return ([[0, 0, 0], [L, 0, 0], [L, W, 0], [0, W, 0]] as V3[]).map((p) => {
+  return (
+    [
+      [0, 0, 0],
+      [L, 0, 0],
+      [L, W, 0],
+      [0, W, 0],
+    ] as V3[]
+  ).map((p) => {
     const q = v.project(p)
     return q ? ([q[0], q[1]] as V2) : ([0, 0] as V2)
   })
@@ -127,8 +147,22 @@ export function courtCorners(v: View): V2[] {
 
 // ------------------------------------------------------------------ poses (COCO 17)
 export const BONES: [number, number][] = [
-  [5, 6], [5, 7], [7, 9], [6, 8], [8, 10], [5, 11], [6, 12], [11, 12], [11, 13], [13, 15], [12, 14], [14, 16],
-  [0, 1], [0, 2], [1, 3], [2, 4],
+  [5, 6],
+  [5, 7],
+  [7, 9],
+  [6, 8],
+  [8, 10],
+  [5, 11],
+  [6, 12],
+  [11, 12],
+  [11, 13],
+  [13, 15],
+  [12, 14],
+  [14, 16],
+  [0, 1],
+  [0, 2],
+  [1, 3],
+  [2, 4],
 ]
 
 export interface Pose {
@@ -139,17 +173,78 @@ export interface Pose {
 
 type Key3 = [V3, V3] // wrist offset (forward, right, up) from the right shoulder, racket direction
 const SWINGS: Record<'over' | 'side' | 'under' | 'kill', Key3[]> = {
-  over: [[[-0.22, 0.14, 0.28], [-0.2, 0.1, -1]], [[0.15, 0.06, 0.56], [0.35, 0, 1]], [[0.32, -0.4, -0.12], [0.6, -0.4, -0.7]]],
-  side: [[[-0.12, 0.5, -0.02], [-0.5, 0.6, 0.4]], [[0.42, 0.42, -0.04], [0.6, 0.5, 0.3]], [[0.36, -0.26, 0.04], [0.4, -0.7, 0.3]]],
-  under: [[[0.05, 0.36, -0.42], [-0.3, 0.3, -0.6]], [[0.46, 0.26, -0.52], [0.8, 0.1, -0.2]], [[0.46, 0.1, -0.04], [0.5, 0, 0.8]]],
-  kill: [[[0.2, 0.2, 0.36], [0, 0.2, 1]], [[0.46, 0.15, 0.3], [0.8, 0, 0.2]], [[0.4, -0.1, 0], [0.5, 0, -0.6]]],
+  over: [
+    [
+      [-0.22, 0.14, 0.28],
+      [-0.2, 0.1, -1],
+    ],
+    [
+      [0.15, 0.06, 0.56],
+      [0.35, 0, 1],
+    ],
+    [
+      [0.32, -0.4, -0.12],
+      [0.6, -0.4, -0.7],
+    ],
+  ],
+  side: [
+    [
+      [-0.12, 0.5, -0.02],
+      [-0.5, 0.6, 0.4],
+    ],
+    [
+      [0.42, 0.42, -0.04],
+      [0.6, 0.5, 0.3],
+    ],
+    [
+      [0.36, -0.26, 0.04],
+      [0.4, -0.7, 0.3],
+    ],
+  ],
+  under: [
+    [
+      [0.05, 0.36, -0.42],
+      [-0.3, 0.3, -0.6],
+    ],
+    [
+      [0.46, 0.26, -0.52],
+      [0.8, 0.1, -0.2],
+    ],
+    [
+      [0.46, 0.1, -0.04],
+      [0.5, 0, 0.8],
+    ],
+  ],
+  kill: [
+    [
+      [0.2, 0.2, 0.36],
+      [0, 0.2, 1],
+    ],
+    [
+      [0.46, 0.15, 0.3],
+      [0.8, 0, 0.2],
+    ],
+    [
+      [0.4, -0.1, 0],
+      [0.5, 0, -0.6],
+    ],
+  ],
 }
-const READY: Key3 = [[0.32, 0.16, -0.1], [0.25, 0.15, 1]]
-const SERVE_WAIT: Key3 = [[0.28, 0.12, -0.36], [0.3, -0.25, -0.6]]
+const READY: Key3 = [
+  [0.32, 0.16, -0.1],
+  [0.25, 0.15, 1],
+]
+const SERVE_WAIT: Key3 = [
+  [0.28, 0.12, -0.36],
+  [0.3, -0.25, -0.6],
+]
 const swingOf = (s: Shot): keyof typeof SWINGS =>
-  s.type === 'smash' || s.type === 'clear' || s.type === 'drop' ? 'over'
-    : s.type === 'drive' || s.type === 'push' ? 'side'
-      : s.type === 'net_kill' ? 'kill'
+  s.type === 'smash' || s.type === 'clear' || s.type === 'drop'
+    ? 'over'
+    : s.type === 'drive' || s.type === 'push'
+      ? 'side'
+      : s.type === 'net_kill'
+        ? 'kill'
         : 'under'
 
 function mixKey(a: Key3, b: Key3, u: number): Key3 {
@@ -195,7 +290,10 @@ export function poseOf(m: Match, pi: number, t: number, sh: ShuttleState | null)
   const env = swing ? smooth((1 - Math.abs(q)) / 0.4) : 0
   const low = swing && swing.p0[2] < 1.15 && swing.type !== 'serve_short' && swing.type !== 'serve_long'
   const lunge = low ? env : 0
-  const jump = swing && swing.type === 'smash' && swing.p0[2] > 2.6 ? Math.max(0, Math.sin(((q + 0.6) / 1.2) * Math.PI)) * 0.22 * env : 0
+  const jump =
+    swing && swing.type === 'smash' && swing.p0[2] > 2.6
+      ? Math.max(0, Math.sin(((q + 0.6) / 1.2) * Math.PI)) * 0.22 * env
+      : 0
   const ready = rally && t > rally.serve - 0.3 && t < rally.end ? 1 : 0.4
 
   // legs: running stride from the distance covered
@@ -229,7 +327,13 @@ export function poseOf(m: Match, pi: number, t: number, sh: ShuttleState | null)
   if (rally && t < rally.serve && rally.server === pi) k = SERVE_WAIT
   if (swing) {
     const ks = SWINGS[swingOf(swing)]
-    const seq: [number, Key3][] = [[-1, READY], [-0.55, ks[0]], [0, ks[1]], [0.55, ks[2]], [1, READY]]
+    const seq: [number, Key3][] = [
+      [-1, READY],
+      [-0.55, ks[0]],
+      [0, ks[1]],
+      [0.55, ks[2]],
+      [1, READY],
+    ]
     for (let i = 0; i < seq.length - 1; i++) {
       if (q >= seq[i][0] && q <= seq[i + 1][0]) {
         k = mixKey(seq[i][1], seq[i + 1][1], (q - seq[i][0]) / (seq[i + 1][0] - seq[i][0]))
@@ -253,7 +357,18 @@ export function poseOf(m: Match, pi: number, t: number, sh: ShuttleState | null)
     add(add(head, mul(f, 0.08)), add(mul(r, 0.035), [0, 0, 0.03])),
     add(head, mul(r, -0.075)),
     add(head, mul(r, 0.075)),
-    shoL, shoR, elbL, elbR, wrL, wrR, hipL, hipR, kneeL, kneeR, ankL, ankR,
+    shoL,
+    shoR,
+    elbL,
+    elbR,
+    wrL,
+    wrR,
+    hipL,
+    hipR,
+    kneeL,
+    kneeR,
+    ankL,
+    ankR,
   ]
   const n = norm(cross(d, f))
   return { joints, racket: { grip: wrR, head: add(wrR, mul(d, 0.5)), d, n }, facing: [f[0], f[1]] }
@@ -284,7 +399,10 @@ export class SceneRenderer {
   private grain: HTMLCanvasElement | null = null
   private cacheKey = ''
 
-  constructor(camera: CameraKey = 'broadcast', public look: Look = DEFAULT_LOOK) {
+  constructor(
+    camera: CameraKey = 'broadcast',
+    public look: Look = DEFAULT_LOOK,
+  ) {
     this.view = new View(camera)
   }
 
@@ -339,24 +457,106 @@ export class SceneRenderer {
     ctx.fillRect(0, 0, VW, VH)
     // walls, ceiling, floor of a convex room: seen from inside, faces never overlap
     const wall = '#27466b'
-    fillPoly(ctx, v.poly([[X0, Y0, 0], [X1, Y0, 0], [X1, Y0, Z], [X0, Y0, Z]]), '#22405f')
-    fillPoly(ctx, v.poly([[X0, Y1, 0], [X1, Y1, 0], [X1, Y1, Z], [X0, Y1, Z]]), wall)
-    fillPoly(ctx, v.poly([[X1, Y0, 0], [X1, Y1, 0], [X1, Y1, Z], [X1, Y0, Z]]), '#2c4f78')
-    fillPoly(ctx, v.poly([[X0, Y0, 0], [X0, Y1, 0], [X0, Y1, Z], [X0, Y0, Z]]), '#2c4f78')
-    fillPoly(ctx, v.poly([[X0, Y0, Z], [X1, Y0, Z], [X1, Y1, Z], [X0, Y1, Z]]), '#16222e')
+    fillPoly(
+      ctx,
+      v.poly([
+        [X0, Y0, 0],
+        [X1, Y0, 0],
+        [X1, Y0, Z],
+        [X0, Y0, Z],
+      ]),
+      '#22405f',
+    )
+    fillPoly(
+      ctx,
+      v.poly([
+        [X0, Y1, 0],
+        [X1, Y1, 0],
+        [X1, Y1, Z],
+        [X0, Y1, Z],
+      ]),
+      wall,
+    )
+    fillPoly(
+      ctx,
+      v.poly([
+        [X1, Y0, 0],
+        [X1, Y1, 0],
+        [X1, Y1, Z],
+        [X1, Y0, Z],
+      ]),
+      '#2c4f78',
+    )
+    fillPoly(
+      ctx,
+      v.poly([
+        [X0, Y0, 0],
+        [X0, Y1, 0],
+        [X0, Y1, Z],
+        [X0, Y0, Z],
+      ]),
+      '#2c4f78',
+    )
+    fillPoly(
+      ctx,
+      v.poly([
+        [X0, Y0, Z],
+        [X1, Y0, Z],
+        [X1, Y1, Z],
+        [X0, Y1, Z],
+      ]),
+      '#16222e',
+    )
     // dark lower band and advertising boards along the walls
     const boards = ['#0f2a44', '#16385a', '#0f2a44', '#c7472f', '#0f2a44', '#16385a']
-    for (const [a, b, fixed, axis] of [[X0, X1, Y1, 'x'], [Y0, Y1, X1, 'y'], [X0, X1, Y0, 'x'], [Y0, Y1, X0, 'y']] as const) {
-      fillPoly(ctx, v.poly(axis === 'x'
-        ? [[a, fixed, 0], [b, fixed, 0], [b, fixed, 1.3], [a, fixed, 1.3]]
-        : [[fixed, a, 0], [fixed, b, 0], [fixed, b, 1.3], [fixed, a, 1.3]]), '#152a40')
+    for (const [a, b, fixed, axis] of [
+      [X0, X1, Y1, 'x'],
+      [Y0, Y1, X1, 'y'],
+      [X0, X1, Y0, 'x'],
+      [Y0, Y1, X0, 'y'],
+    ] as const) {
+      fillPoly(
+        ctx,
+        v.poly(
+          axis === 'x'
+            ? [
+                [a, fixed, 0],
+                [b, fixed, 0],
+                [b, fixed, 1.3],
+                [a, fixed, 1.3],
+              ]
+            : [
+                [fixed, a, 0],
+                [fixed, b, 0],
+                [fixed, b, 1.3],
+                [fixed, a, 1.3],
+              ],
+        ),
+        '#152a40',
+      )
       const n = 6
       for (let i = 0; i < n; i++) {
         const s0 = a + ((b - a) * i) / n + 0.15
         const s1 = a + ((b - a) * (i + 1)) / n - 0.15
-        fillPoly(ctx, v.poly(axis === 'x'
-          ? [[s0, fixed, 0.1], [s1, fixed, 0.1], [s1, fixed, 0.9], [s0, fixed, 0.9]]
-          : [[fixed, s0, 0.1], [fixed, s1, 0.1], [fixed, s1, 0.9], [fixed, s0, 0.9]]), boards[i % boards.length])
+        fillPoly(
+          ctx,
+          v.poly(
+            axis === 'x'
+              ? [
+                  [s0, fixed, 0.1],
+                  [s1, fixed, 0.1],
+                  [s1, fixed, 0.9],
+                  [s0, fixed, 0.9],
+                ]
+              : [
+                  [fixed, s0, 0.1],
+                  [fixed, s1, 0.1],
+                  [fixed, s1, 0.9],
+                  [fixed, s0, 0.9],
+                ],
+          ),
+          boards[i % boards.length],
+        )
       }
     }
     // ceiling lights
@@ -365,12 +565,30 @@ export class SceneRenderer {
     ctx.shadowBlur = 18
     for (let x = X0 + 2; x < X1 - 1; x += 4.2) {
       for (let y = Y0 + 3; y < Y1 - 2; y += 5.5) {
-        fillPoly(ctx, v.poly([[x, y, Z - 0.05], [x + 1.6, y, Z - 0.05], [x + 1.6, y + 0.5, Z - 0.05], [x, y + 0.5, Z - 0.05]]), '#fdfbea')
+        fillPoly(
+          ctx,
+          v.poly([
+            [x, y, Z - 0.05],
+            [x + 1.6, y, Z - 0.05],
+            [x + 1.6, y + 0.5, Z - 0.05],
+            [x, y + 0.5, Z - 0.05],
+          ]),
+          '#fdfbea',
+        )
       }
     }
     ctx.restore()
     // wooden floor with planks
-    fillPoly(ctx, v.poly([[X0, Y0, 0], [X1, Y0, 0], [X1, Y1, 0], [X0, Y1, 0]]), '#a8703f')
+    fillPoly(
+      ctx,
+      v.poly([
+        [X0, Y0, 0],
+        [X1, Y0, 0],
+        [X1, Y1, 0],
+        [X0, Y1, 0],
+      ]),
+      '#a8703f',
+    )
     ctx.strokeStyle = 'rgba(70,40,20,0.22)'
     ctx.lineWidth = 1
     for (let y = Y0; y <= Y1; y += 0.6) {
@@ -383,8 +601,26 @@ export class SceneRenderer {
     }
     // court mat and its lines
     const { L, W, NET, SHORT, LONG_D, SINGLES } = COURT
-    fillPoly(ctx, v.poly([[-1.7, -1.4, 0], [L + 1.7, -1.4, 0], [L + 1.7, W + 1.4, 0], [-1.7, W + 1.4, 0]]), '#1c7049')
-    fillPoly(ctx, v.poly([[0, 0, 0], [L, 0, 0], [L, W, 0], [0, W, 0]]), '#20794f')
+    fillPoly(
+      ctx,
+      v.poly([
+        [-1.7, -1.4, 0],
+        [L + 1.7, -1.4, 0],
+        [L + 1.7, W + 1.4, 0],
+        [-1.7, W + 1.4, 0],
+      ]),
+      '#1c7049',
+    )
+    fillPoly(
+      ctx,
+      v.poly([
+        [0, 0, 0],
+        [L, 0, 0],
+        [L, W, 0],
+        [0, W, 0],
+      ]),
+      '#20794f',
+    )
     const line = (a: V3, b: V3) => {
       const pa = v.project(a)
       const pb = v.project(b)
@@ -408,7 +644,16 @@ export class SceneRenderer {
     const { W, NET } = COURT
     const top = 1.55
     const bot = 0.79
-    fillPoly(ctx, v.poly([[NET, 0, bot], [NET, W, bot], [NET, W, top], [NET, 0, top]]), 'rgba(15,18,22,0.28)')
+    fillPoly(
+      ctx,
+      v.poly([
+        [NET, 0, bot],
+        [NET, W, bot],
+        [NET, W, top],
+        [NET, 0, top],
+      ]),
+      'rgba(15,18,22,0.28)',
+    )
     ctx.strokeStyle = 'rgba(10,12,14,0.45)'
     ctx.lineWidth = 0.7
     const seg = (a: V3, b: V3) => {

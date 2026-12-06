@@ -167,7 +167,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           <div class="kicker">{{ t(`status.${job.cancelling ? 'cancelling' : job.status}`) }}</div>
           <h1 class="title" :title="job.filename">{{ job.filename }}</h1>
         </div>
-        <RouterLink v-if="!running" :to="{ name: 'setup', params: { id } }" class="btn sm">{{ t('job.settings') }}</RouterLink>
+        <RouterLink v-if="!running" :to="{ name: 'setup', params: { id } }" class="btn sm">{{
+          t('job.settings')
+        }}</RouterLink>
       </div>
 
       <!-- progress -->
@@ -184,7 +186,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           </li>
         </ol>
         <p v-if="blocking" class="waiting small">
-          <span class="muted">{{ t('job.waiting', { name: blocking.filename, pct: Math.round(blocking.progress * 100) }) }}</span>
+          <span class="muted">{{
+            t('job.waiting', { name: blocking.filename, pct: Math.round(blocking.progress * 100) })
+          }}</span>
           <button class="btn sm ghost danger" :disabled="blocking.cancelling" @click="cancelBlocking">
             {{ blocking.cancelling ? t('status.cancelling') : t('job.cancelOther') }}
           </button>
@@ -210,10 +214,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         <template v-if="memory">
           <p v-if="memory.system">
             {{ t('job.memory.system') }}
-            <template v-if="memory.disk_low">{{ t('job.memory.disk', { gb: memory.disk_free_gb, drive: memory.drive }) }}</template>
+            <template v-if="memory.disk_low">{{
+              t('job.memory.disk', { gb: memory.disk_free_gb, drive: memory.drive })
+            }}</template>
           </p>
           <p v-else>{{ t('job.memory.gpu') }}</p>
-          <p class="fix">{{ memory.system ? t('job.memory.systemFix', { drive: memory.drive }) : t('job.memory.gpuFix') }}</p>
+          <p class="fix">
+            {{ memory.system ? t('job.memory.systemFix', { drive: memory.drive }) : t('job.memory.gpuFix') }}
+          </p>
           <details>
             <summary class="small muted">{{ t('job.memory.details') }}</summary>
             <pre class="error-box err">{{ job.error }}</pre>
@@ -241,16 +249,51 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         @apply="applyCorrections"
       >
         <template #video>
-          <video ref="videoEl" :src="api.videoUrl(id, videoVersion)" controls playsinline preload="metadata" class="video" />
+          <video
+            ref="videoEl"
+            :src="api.videoUrl(id, videoVersion)"
+            controls
+            playsinline
+            preload="metadata"
+            class="video"
+          />
           <div class="row between">
             <div class="skip" role="group" :aria-label="t('job.skip.group')">
-              <button class="btn sm" :title="t('job.skip.back')" :aria-label="t('job.skip.back')" @click="skip(-SKIP_S)">
-                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M11 6 5 12l6 6M18 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <button
+                class="btn sm"
+                :title="t('job.skip.back')"
+                :aria-label="t('job.skip.back')"
+                @click="skip(-SKIP_S)"
+              >
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <path
+                    d="M11 6 5 12l6 6M18 6l-6 6 6 6"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
                 10 s <kbd>J</kbd>
               </button>
-              <button class="btn sm" :title="t('job.skip.forward')" :aria-label="t('job.skip.forward')" @click="skip(SKIP_S)">
+              <button
+                class="btn sm"
+                :title="t('job.skip.forward')"
+                :aria-label="t('job.skip.forward')"
+                @click="skip(SKIP_S)"
+              >
                 10 s
-                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="m6 6 6 6-6 6M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <path
+                    d="m6 6 6 6-6 6M13 6l6 6-6 6"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
                 <kbd>K</kbd>
               </button>
             </div>

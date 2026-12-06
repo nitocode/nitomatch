@@ -53,7 +53,13 @@ const canvas = ref<HTMLCanvasElement>()
 // starts just after the fade-in, so a paused or off-screen player never shows a black frame
 const time = ref(0.6)
 const match = computed(() =>
-  buildMatch({ mode: props.mode, seed: props.seed, level: props.level, startScore: props.startScore, rallies: props.rallies }),
+  buildMatch({
+    mode: props.mode,
+    seed: props.seed,
+    level: props.level,
+    startScore: props.startScore,
+    rallies: props.rallies,
+  }),
 )
 const duration = computed(() => match.value.duration)
 const renderer = new SceneRenderer(props.camera)
@@ -148,7 +154,16 @@ onBeforeUnmount(() => {
 })
 // redraw on any change while paused
 watch(
-  () => [props.hud, props.overlay, props.camera, props.names, props.teams, props.cornerOffset, logoImg.value, match.value],
+  () => [
+    props.hud,
+    props.overlay,
+    props.camera,
+    props.names,
+    props.teams,
+    props.cornerOffset,
+    logoImg.value,
+    match.value,
+  ],
   () => paint(),
   { deep: true },
 )
@@ -166,7 +181,12 @@ function skip(seconds: number) {
 function onKey(e: KeyboardEvent) {
   if (!visible.value || !wrap.value?.offsetParent || e.ctrlKey || e.metaKey || e.altKey) return
   const el = e.target as HTMLElement | null
-  if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) && (el as HTMLInputElement).type !== 'range') return
+  if (
+    el &&
+    (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) &&
+    (el as HTMLInputElement).type !== 'range'
+  )
+    return
   const k = e.key.toLowerCase()
   if (k !== 'j' && k !== 'k') return
   e.preventDefault()
@@ -181,17 +201,49 @@ defineExpose({ match, time })
     <div ref="wrap" class="screen">
       <canvas ref="canvas" role="img" :aria-label="t('demo.videoAlt')" />
       <button v-if="!playing && !controls" class="big-play" :aria-label="t('demo.play')" @click="playing = true">
-        <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
+        <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+          <path d="M8 5v14l11-7z" fill="currentColor" />
+        </svg>
       </button>
     </div>
     <div v-if="controls" class="controls">
-      <button class="btn sm ghost icon" :aria-label="playing ? t('demo.pause') : t('demo.play')" @click="playing = !playing">
-        <svg v-if="playing" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor" /></svg>
-        <svg v-else viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor" /></svg>
+      <button
+        class="btn sm ghost icon"
+        :aria-label="playing ? t('demo.pause') : t('demo.play')"
+        @click="playing = !playing"
+      >
+        <svg v-if="playing" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path d="M7 5h4v14H7zm6 0h4v14h-4z" fill="currentColor" />
+        </svg>
+        <svg v-else viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path d="M8 5v14l11-7z" fill="currentColor" />
+        </svg>
       </button>
-      <button class="btn sm ghost skip" :title="t('job.skip.back')" :aria-label="t('job.skip.back')" @click="skip(-SKIP_S)">−10 s <kbd>J</kbd></button>
-      <button class="btn sm ghost skip" :title="t('job.skip.forward')" :aria-label="t('job.skip.forward')" @click="skip(SKIP_S)">+10 s <kbd>K</kbd></button>
-      <input type="range" min="0" :max="duration" step="0.05" :value="time" :aria-label="t('demo.seek')" @input="seek" />
+      <button
+        class="btn sm ghost skip"
+        :title="t('job.skip.back')"
+        :aria-label="t('job.skip.back')"
+        @click="skip(-SKIP_S)"
+      >
+        −10 s <kbd>J</kbd>
+      </button>
+      <button
+        class="btn sm ghost skip"
+        :title="t('job.skip.forward')"
+        :aria-label="t('job.skip.forward')"
+        @click="skip(SKIP_S)"
+      >
+        +10 s <kbd>K</kbd>
+      </button>
+      <input
+        type="range"
+        min="0"
+        :max="duration"
+        step="0.05"
+        :value="time"
+        :aria-label="t('demo.seek')"
+        @input="seek"
+      />
       <span class="small muted time">{{ fmt(time) }} / {{ fmt(duration) }}</span>
     </div>
   </div>

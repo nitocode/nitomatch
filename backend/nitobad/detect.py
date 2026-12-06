@@ -1,4 +1,5 @@
 """Person + pose detection (YOLO pose, runs locally on the graphics card when there is one)."""
+
 from __future__ import annotations
 
 import threading
@@ -12,20 +13,32 @@ from .config import MODELS_DIR, settings
 
 # COCO keypoint indices
 NOSE, L_SHO, R_SHO, L_HIP, R_HIP, L_KNEE, R_KNEE, L_ANK, R_ANK = 0, 5, 6, 11, 12, 13, 14, 15, 16
-LEG_TORSO = 1.85    # hip-to-floor over shoulder-to-hip, standing
+LEG_TORSO = 1.85  # hip-to-floor over shoulder-to-hip, standing
 SKELETON = [
-    (5, 6), (5, 7), (7, 9), (6, 8), (8, 10), (5, 11), (6, 12), (11, 12),
-    (11, 13), (13, 15), (12, 14), (14, 16), (0, 5), (0, 6),
+    (5, 6),
+    (5, 7),
+    (7, 9),
+    (6, 8),
+    (8, 10),
+    (5, 11),
+    (6, 12),
+    (11, 12),
+    (11, 13),
+    (13, 15),
+    (12, 14),
+    (14, 16),
+    (0, 5),
+    (0, 6),
 ]
 
 
 @dataclass
 class Detection:
-    bbox: np.ndarray            # (4,) x1, y1, x2, y2 in pixels
+    bbox: np.ndarray  # (4,) x1, y1, x2, y2 in pixels
     conf: float
-    kpts: np.ndarray            # (17, 3) x, y, confidence
+    kpts: np.ndarray  # (17, 3) x, y, confidence
     foot_img: np.ndarray = field(default_factory=lambda: np.zeros(2))  # ground contact point (px)
-    court: np.ndarray = field(default_factory=lambda: np.zeros(2))     # ground contact point (m)
+    court: np.ndarray = field(default_factory=lambda: np.zeros(2))  # ground contact point (m)
     app: np.ndarray | None = None  # appearance descriptor (colour histogram)
 
     def to_json(self) -> dict:
@@ -87,7 +100,7 @@ def appearance(frame: np.ndarray, bbox: np.ndarray, kpts: np.ndarray) -> np.ndar
         ty1, ty2 = y1 + 0.2 * h, y1 + 0.5 * h
         ly2 = y1 + 0.68 * h
     hists = []
-    for (ax1, ay1, ax2, ay2) in ((tx1, ty1, tx2, ty2), (tx1, ty2, tx2, ly2)):
+    for ax1, ay1, ax2, ay2 in ((tx1, ty1, tx2, ty2), (tx1, ty2, tx2, ly2)):
         ix1, iy1 = int(max(0, ax1)), int(max(0, ay1))
         ix2, iy2 = int(min(W, ax2)), int(min(H, ay2))
         if ix2 - ix1 < 3 or iy2 - iy1 < 3:
@@ -141,8 +154,13 @@ class PoseDetector:
         with self.infer_lock:
             # quantize=16: half precision (Ultralytics' name for it since `half` was deprecated)
             results = self.model.predict(
-                frames, imgsz=self.imgsz, conf=self.conf, device=self.device, quantize=16 if self.half else None,
-                classes=[0], verbose=False,
+                frames,
+                imgsz=self.imgsz,
+                conf=self.conf,
+                device=self.device,
+                quantize=16 if self.half else None,
+                classes=[0],
+                verbose=False,
             )
         out: list[list[Detection]] = []
         for frame, res in zip(frames, results):
