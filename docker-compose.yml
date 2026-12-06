@@ -1,6 +1,8 @@
 # NitoMatch with Docker. Open http://localhost:8000 once it is up.
-#   GPU (NVIDIA):  docker compose up -d --build
-#   CPU only:      docker compose --profile cpu up -d --build app-cpu
+#   NVIDIA GPU:    docker compose --profile nvidia up -d --build
+#   AMD GPU:       docker compose --profile rocm   up -d --build
+#   CPU only:      docker compose --profile cpu    up -d --build
+# Every service has its own profile, so a profile only ever starts its own image.
 x-app: &app
   ports:
     - "8000:8000"
@@ -14,6 +16,7 @@ services:
     <<: *app
     build: .
     image: nitomatch:gpu
+    profiles: [nvidia]
     deploy:
       resources:
         reservations:
@@ -21,6 +24,27 @@ services:
             - driver: nvidia
               count: all
               capabilities: [gpu]
+
+  app-rocm:
+    <<: *app
+    profiles: [rocm]
+    build:
+      context: .
+      args:
+        TORCH_INDEX: https://download.pytorch.org/whl/rocm7.2
+    image: nitomatch:rocm
+    # AMD GPUs are passed through as devices; the host only needs the amdgpu driver.
+    devices:
+      - /dev/kfd
+      - /dev/dri
+    # run as root, so no --group-add needed; "video" keeps non-root setups working
+    group_add:
+      - video
+    cap_add:
+      - SYS_PTRACE
+    security_opt:
+      - seccomp=unconfined
+    ipc: host
 
   app-cpu:
     <<: *app

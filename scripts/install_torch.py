@@ -86,7 +86,10 @@ def plan(system: str, machine: str, cards: list[str], variant: str = "auto") -> 
     if variant == "rocm":
         if system != "Linux":
             raise ValueError(f"the ROCm build on PyTorch's index is for Linux; on Windows see {AMD_WINDOWS_GUIDE}")
-        return Plan("rocm", _indexed(ROCM))
+        return Plan("rocm", _indexed(ROCM), (
+            "AMD ROCm needs the amdgpu driver on the host and your user in the render/video group, "
+            "so PyTorch can open the card (see docs/install.md)."
+        ))
     if variant == "xpu":
         return Plan("xpu", _indexed("xpu"))
     if variant == "cpu":
