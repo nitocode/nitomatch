@@ -21,6 +21,9 @@ Notable changes, newest first. The format follows
   page asks again until the server answers, `start.ps1` opens it once the server is ready (it takes
   several seconds to load), and a video that cannot be sent says what to check instead of
   "network error".
+- The server no longer answers every request with an error (and the app no longer shows "Server
+  offline") on an install made with OpenTelemetry 1.46.0, a library FastAPI uses: FastAPI is
+  updated to 0.165.2, which works with it.
 
 ## [0.1.0-beta] - 2026-12-02
 
