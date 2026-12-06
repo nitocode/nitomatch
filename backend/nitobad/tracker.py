@@ -42,6 +42,9 @@ class TrackerConfig:
     reacquire_after_s: float = 1.5
     # players are numbered left to right as the corners were clicked (court.mirrored)
     flip_x: bool = False
+    # ignore the people who stand still just outside the lines for most of the video (line
+    # judges, service judge): off by default, see static_spots
+    ignore_static_officials: bool = False
 
 
 class _Slot:
@@ -322,12 +325,72 @@ def fix_swaps(all_dets: list[list[Detection]], assign: np.ndarray, cfg: TrackerC
     return fixed
 
 
+STATIC_SHARE = 0.5       # an official's spot is occupied in more than this share of the frames
+STATIC_OUT_M = 0.2       # ... and lies at least this far outside the court lines
+STATIC_RADIUS_M = 0.7    # detections this close to a spot are ignored
+_GRID_M, _CELL_HALF_M = 0.2, 0.4
+
+
+def static_spots(all_dets: list[list[Detection]], cfg: TrackerConfig) -> list[tuple[float, float]]:
+    """Where officials stand: spots outside the court lines (by STATIC_OUT_M) that somebody
+    occupies in more than STATIC_SHARE of the frames of the video. Players do not stand on
+    one spot outside the lines for half a match; a line judge or a service judge does, and
+    when a player is not detected the tracker can take the official instead. Searched where
+    detections can be candidates (the court and the tracker's margins)."""
+    from scipy import ndimage
+
+    xs = np.arange(-cfg.lateral_margin, cfg.court_width + cfg.lateral_margin + 1e-9, _GRID_M)
+    ys = np.arange(-cfg.back_margin, cfg.court_length + cfg.back_margin + 1e-9, _GRID_M)
+    share = np.zeros((len(ys), len(xs)))
+    for dets in all_dets:
+        hit = np.zeros_like(share, dtype=bool)
+        for d in dets:
+            hit |= np.outer(np.abs(ys - d.court[1]) < _CELL_HALF_M, np.abs(xs - d.court[0]) < _CELL_HALF_M)
+        share += hit
+    share /= max(1, len(all_dets))
+    X, Y = np.meshgrid(xs, ys)
+    m = STATIC_OUT_M
+    outside = (X < -m) | (X > cfg.court_width + m) | (Y < -m) | (Y > cfg.court_length + m)
+    labels, n = ndimage.label((share > STATIC_SHARE) & outside)
+    spots = []
+    for k in range(1, n + 1):
+        w = np.where(labels == k, share, 0.0)                     # the spot: centre of the patch
+        spots.append((round(float((w * X).sum() / w.sum()), 2), round(float((w * Y).sum() / w.sum()), 2)))
+    return spots
+
+
 def track(all_dets: list[list[Detection]], cfg: TrackerConfig, init_frame: int,
           init: list[tuple[int, int]] | None = None) -> np.ndarray:
     """Return assign[pid, frame] = detection index (or -1).
 
     `init`: who is who on the initialisation frame, as (side, detection index) per player,
-    when it is already known (a second tracking of the same video); found otherwise."""
+    when it is already known (a second tracking of the same video); found otherwise.
+    With cfg.ignore_static_officials the detections near static_spots are left out of the
+    tracking; the indices returned are still those of all_dets."""
+    if cfg.ignore_static_officials:
+        spots = static_spots(all_dets, cfg)
+        if spots:
+            r = STATIC_RADIUS_M
+            keep = [[i for i, d in enumerate(dets) if all(np.hypot(*(d.court - s)) >= r for s in spots)]
+                    for dets in all_dets]
+            print(f"[nitobad] tracking: officials' spots ignored {spots}")
+            sub = [[all_dets[f][i] for i in k] for f, k in enumerate(keep)]
+            if init is not None:
+                pos = {i: j for j, i in enumerate(keep[init_frame])}
+                if any(i not in pos for _, i in init):
+                    raise ValueError("a player given on the initialisation frame stands on an official's spot")
+                init = [(side, pos[i]) for side, i in init]
+            sub_assign = _track(sub, cfg, init_frame, init)
+            out = np.full_like(sub_assign, -1)
+            for f, k in enumerate(keep):
+                held = sub_assign[:, f] >= 0
+                out[held, f] = np.asarray(k, dtype=np.int32)[sub_assign[held, f]]
+            return out
+    return _track(all_dets, cfg, init_frame, init)
+
+
+def _track(all_dets: list[list[Detection]], cfg: TrackerConfig, init_frame: int,
+           init: list[tuple[int, int]] | None) -> np.ndarray:
     n = len(all_dets)
     n_players = 2 * cfg.players_per_side
     assign = np.full((n_players, n), -1, dtype=np.int32)

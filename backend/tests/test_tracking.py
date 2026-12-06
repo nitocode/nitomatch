@@ -11,6 +11,7 @@ from nitobad.tracker import (
     fix_swaps,
     initial_players,
     merge_detections,
+    static_spots,
     track,
 )
 
@@ -150,3 +151,28 @@ def test_the_tracker_follows_four_players_on_a_beach_court():
     assign = track(all_dets, TrackerConfig(players_per_side=2, **BEACH), init_frame=0)
     # everyone kept, on their own side, also when the near player stands at the net
     assert (assign == np.array([[0], [1], [2], [3]])).all()
+
+
+def test_a_line_judge_standing_still_is_ignored_when_asked():
+    """A line judge sits just outside side B's sideline all match; B's left player goes
+    undetected for a while near him. With ignore_static_officials the slot waits for its
+    player instead of taking the judge; by default nothing changes."""
+    n = 60
+    judge = (-1.0, 9.0)
+    all_dets = []
+    for f in range(n):
+        dets = [det(1.5, 2.0, outfit(5)), det(4.5, 2.0, outfit(7)), det(*judge, outfit(40)),
+                det(4.5, 11.0, outfit(60))]
+        if not 20 <= f < 35:
+            dets.append(det(0.3, 9.6, outfit(20)))           # B's left player, near the judge
+        all_dets.append(dets)
+    cfg = TrackerConfig(players_per_side=2, fps=25)
+    (spot,) = static_spots(all_dets, cfg)
+    assert np.hypot(spot[0] - judge[0], spot[1] - judge[1]) < 0.15
+    plain = track(all_dets, cfg, init_frame=0)
+    assert (plain[2, 20:35] == 2).any()                       # the judge taken for the player
+    cfg.ignore_static_officials = True
+    ruled = track(all_dets, cfg, init_frame=0)
+    assert not (ruled == 2).any()                             # never the judge
+    assert (ruled[2, 35:] == 4).all()                         # the player again once seen
+    assert (ruled[[0, 1, 3]] == plain[[0, 1, 3]]).all()       # nobody else moves
