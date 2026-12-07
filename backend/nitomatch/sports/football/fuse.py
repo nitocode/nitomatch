@@ -285,10 +285,15 @@ class Fused:
     names: dict[str, str | None]                              # camera -> name given in that camera
     views: dict[str, str] = field(default_factory=dict)       # camera -> the player id there it was paired with
     pieces: dict[str, Pieces] = field(default_factory=dict)   # camera -> pieces of track
+    numbers: dict[str, int | None] = field(default_factory=dict)   # camera -> the shirt number read in that camera
 
     @property
     def name(self) -> str | None:
         return next((n for n in self.names.values() if n), None)
+
+    @property
+    def number(self) -> int | None:
+        return next((n for n in self.numbers.values() if n is not None), None)
 
 
 def pair(views: list[View], times: np.ndarray) -> tuple[list[Fused], list[tuple[str, str]]]:
@@ -297,7 +302,8 @@ def pair(views: list[View], times: np.ndarray) -> tuple[list[Fused], list[tuple[
     MIN_TOGETHER_S, one each). Returns the fused players and the (camera, id) left alone."""
     first = views[0]
     fused = [Fused(pid, p.get("team"), p.get("role", "player"), {first.camera: p.get("name")}, {first.camera: pid},
-                   {first.camera: [tuple(x) for x in p["pieces"]]}) for pid, p in first.players.items()]
+                   {first.camera: [tuple(x) for x in p["pieces"]]}, {first.camera: p.get("number")})
+             for pid, p in first.players.items()]
     alone = []
     for view in views[1:]:
         ids = list(view.players)
@@ -321,6 +327,7 @@ def pair(views: list[View], times: np.ndarray) -> tuple[list[Fused], list[tuple[
                 continue
             f.views[view.camera] = pid
             f.names[view.camera] = view.players[pid].get("name")
+            f.numbers[view.camera] = view.players[pid].get("number")
             f.pieces[view.camera] = [tuple(x) for x in view.players[pid]["pieces"]]
             taken_f.add(fid)
             taken_v.add(pid)
@@ -695,20 +702,22 @@ def steady(path: np.ndarray) -> np.ndarray:
 
 
 def goalkeepers_by_goal(fused: list["Fused"], where: dict, ball: np.ndarray | None, length_m: float,
-                        width_m: float, team_of=None) -> list[tuple[str, str | None, str]]:
+                        width_m: float, team_of=None, game=None) -> list[tuple[str, str | None, str]]:
     """A player who stands in a goal zone most of the time (KEEPER_SHARE) is a goalkeeper, of the team that defends
     that goal: a goalkeeper often wears no bib (or another shirt) and the colours put him in the other team. Which
     goal each team defends comes from the outfield players and the kick-offs (events.team_sides). A player named
-    after someone of the match file keeps that person's team (`team_of(name)`): the owner knows better. Returns the
-    players moved: (id, team by colour, team by goal)."""
-    from .events import in_goal_zone, team_sides
+    after someone of the match file keeps that person's team (`team_of(name)`): the owner knows better. `game`: the
+    game played (formats.Format: its goal zone; None: five-a-side). Returns the players moved: (id, team by colour,
+    team by goal)."""
+    from .events import DEFINITIONS, in_goal_zone, team_sides
     if not fused:
         return []
+    d = game.event_definitions(DEFINITIONS) if game else DEFINITIONS
     players = np.stack([where[f.id] for f in fused])
-    sides = team_sides(players, [f.team for f in fused], ball, length_m, width_m)
+    sides = team_sides(players, [f.team for f in fused], ball, length_m, width_m, d)
     if len(sides) != 2:
         return []
-    zone = in_goal_zone(players, length_m, width_m)
+    zone = in_goal_zone(players, length_m, width_m, d)
     moved = []
     for k, f in enumerate(fused):
         seen = ~np.isnan(players[k, :, 0])
@@ -1163,10 +1172,12 @@ def read_positions(path: Path, ball: bool = False) -> dict[str, dict]:
 
 
 def mark_goalkeepers(fused: list[Fused], where: dict, times: np.ndarray, config, length_m: float, width_m: float,
-                     share: float = 0.5):
+                     share: float = 0.5, game=None):
     """A team with a fixed goalkeeper in its own shirt colour: its goalkeeper is the player who spends most of the
-    time in a goal zone (more than `share` of the time seen)."""
-    from .stats import in_goal
+    time in a goal zone (more than `share` of the time seen). `game`: the game played (formats.Format: its goal
+    zone; None: five-a-side)."""
+    from .stats import DEFINITIONS, in_goal
+    definitions = game.keeper_definitions(DEFINITIONS) if game else DEFINITIONS
     for team in config.teams:
         mine = [f for f in fused if f.team == team.id]
         if team.goalkeeper != "fixed" or not mine or any(f.role == "goalkeeper" for f in mine):
@@ -1176,7 +1187,7 @@ def mark_goalkeepers(fused: list[Fused], where: dict, times: np.ndarray, config,
             ok = ~np.isnan(where[f.id][:, 0])
             if ok.sum() < 10:
                 continue
-            s = float(in_goal(times[ok], where[f.id][ok], length_m, width_m).mean())
+            s = float(in_goal(times[ok], where[f.id][ok], length_m, width_m, definitions).mean())
             if s > best_share:
                 best, best_share = f, s
         if best is not None:
@@ -1252,8 +1263,10 @@ def run(run_dir: Path, config) -> dict:
         counts["ball in the air"] = int((ball_height >= 0.4).sum())
     ball = carry(ball, where)   # the instants filled name no camera
     ball = coast(ball, where, calib.length_m, calib.width_m)
-    mark_goalkeepers(fused, where, times, config, calib.length_m, calib.width_m)
-    keepers = goalkeepers_by_goal(fused, where, ball, calib.length_m, calib.width_m, config.team_of)
+    from .formats import of as game_of
+    game = game_of(config, calib.goal_width_m)
+    mark_goalkeepers(fused, where, times, config, calib.length_m, calib.width_m, game=game)
+    keepers = goalkeepers_by_goal(fused, where, ball, calib.length_m, calib.width_m, config.team_of, game)
     counts["ball"] = int((~np.isnan(ball[:, 0])).sum())
     counts["ball by camera"] = {c: len({int(round(t * RATE)) for t in rows[(rows[:, 8] > 0) if rows.shape[1] > 8
                                                                          else slice(None), 0]})
@@ -1262,7 +1275,8 @@ def run(run_dir: Path, config) -> dict:
     offsets = {c.id: round(c.offset_s + sync.get(c.id, 0.0), 3) for c in config.cameras}
     document = {"format": "nitofoot.players", "version": 1, "cameras": [v.camera for v in views],
                 "offsets_s": {v.camera: offsets[v.camera] for v in views},
-                "players": [{"id": f.id, "name": f.name, "team": f.team, "role": f.role, "paired": f.views,
+                "players": [{"id": f.id, "name": f.name, "number": f.number, "team": f.team, "role": f.role,
+                             "paired": f.views,
                              "pieces": {c: [list(p) for p in sorted(ps, key=lambda p: p[1])]
                                         for c, ps in f.pieces.items()}} for f in fused],
                 "left_alone": [list(a) for a in alone], "moved_pieces": moved,

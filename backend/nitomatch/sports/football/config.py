@@ -41,6 +41,9 @@ class Camera:
     # the colours of each team as THIS camera sees them (light and white balance change them: a fluo yellow bib can
     # look grey), given in the interface: team id, or "other" (not a player), -> ["#rrggbb", ...]
     colours: dict[str, list[str]] = field(default_factory=dict)
+    # does this camera follow play (it turns and zooms from one place, the usual way to film a full-size pitch)?
+    # True or False: said by the owner (the calibration page); None: the video tells (`football drift`)
+    follows: bool | None = None
 
 
 @dataclass
@@ -117,6 +120,17 @@ class MatchConfig:
     path: Path | None = None
     referee_colour: str | None = None   # a referee on the pitch, and their shirt colour: not a player
     runs: Path | None = None            # where the results go (default: runs/<match folder name>)
+    # how many players each team has ON THE PITCH at one time, goalkeeper included: 5 to 11 (`teams[].size` is the
+    # squad, substitutes included). None = not said: five-a-side, as before this key existed (formats.py)
+    players_per_side: int | None = None
+    # is there a referee on the pitch? None = not said: there is one when `referee_colour` is given
+    referee: bool | None = None
+
+    @property
+    def has_referee(self) -> bool:
+        """Somebody referees on the pitch: said (`referee`), or a referee's colour is given. `referee: false`
+        wins over a colour left in the file."""
+        return self.referee_colour is not None if self.referee is None else self.referee
 
     def team(self, team_id: str) -> Team:
         return next(t for t in self.teams if t.id == team_id)
@@ -197,6 +211,16 @@ def from_dict(data: dict, base: Path | None = None) -> MatchConfig:
         return p if p.is_absolute() else base / p
 
     match = data.get("match") or {}
+    per_side = match.get("players_per_side")
+    if per_side is not None:
+        from .formats import MAX_PLAYERS, MIN_PLAYERS
+        if isinstance(per_side, bool) or not isinstance(per_side, int) or not MIN_PLAYERS <= per_side <= MAX_PLAYERS:
+            raise ConfigError(f"match.players_per_side: {per_side!r} must be a whole number from {MIN_PLAYERS} to "
+                              f"{MAX_PLAYERS} (the players of a team on the pitch, goalkeeper included)")
+    referee = match.get("referee")
+    if referee is not None and not isinstance(referee, bool):
+        raise ConfigError(f"match.referee: {referee!r} must be true or false (their colour goes in "
+                          f"match.referee_colour)")
     pitch_data = data.get("pitch") or {}
     pitch = Pitch(**{k: _number(pitch_data[k], f"pitch.{k}") for k in ("length_m", "width_m", "goal_width_m")
                      if pitch_data.get(k) is not None})
@@ -211,7 +235,8 @@ def from_dict(data: dict, base: Path | None = None) -> MatchConfig:
             calibration=path_of(c.get("calibration")),
             height_m=None if c.get("height_m") is None else _number(c["height_m"], f"{where}.height_m"),
             note=c.get("note"), source=path_of(c.get("source")), cut=_cut(c.get("cut"), where),
-            colours=_colours(c.get("colours"), where)))
+            colours=_colours(c.get("colours"), where),
+            follows=None if c.get("follows") is None else bool(c["follows"])))
     if not cameras:
         raise ConfigError("cameras: at least one camera (video file) is needed")
     _unique([c.id for c in cameras], "cameras: two cameras have the same id")
@@ -339,8 +364,8 @@ def from_dict(data: dict, base: Path | None = None) -> MatchConfig:
                        date=None if match.get("date") is None else str(match["date"]),
                        pitch=pitch, cameras=cameras, teams=teams, players=players,
                        known=Known(score=score, goals=goals, corrections=corrections, start=start, end=end),
-                       referee_colour=match.get("referee_colour"),
-                       runs=path_of(match.get("runs")))
+                       referee_colour=match.get("referee_colour") or None,
+                       runs=path_of(match.get("runs")), players_per_side=per_side, referee=referee)
 
 
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -442,6 +467,13 @@ def summary(config: MatchConfig) -> str:
     known = (f"pitch {size.length_m:g} x {size.width_m:g} m" if size.length_m and size.width_m else
              "pitch size not given: calibrate will estimate it (measure it to be sure)")
     lines = [f"{config.name} ({config.date or 'no date'}) - {known}"]
+    if config.players_per_side is not None or config.referee is not None:
+        from .formats import of
+        game = of(config)
+        referee = ("no referee" if not game.referee else f"a referee in {game.referee_colour}"
+                   if game.referee_colour else "a referee (colour not given: not set aside)")
+        lines.append(f"  {game.players}-a-side" + ("" if game.said else " (not said)")
+                     + f", {game.pitch.name} pitch, {referee}")
     for c in config.cameras:
         offset = "to compute (football sync)" if c.offset_s is None else f"{c.offset_s:+.2f} s"
         state = "" if c.file.exists() else "  [file not found]"

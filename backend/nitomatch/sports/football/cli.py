@@ -154,24 +154,32 @@ def cmd_calibrate(a):
         camera = next((c for c in config.cameras if c.id == a.camera), None)
         if camera is None:
             raise SystemExit(f"camera {a.camera!r} is not in {a.match} ({', '.join(c.id for c in config.cameras)})")
-        size = PitchSize(config.pitch.length_m, config.pitch.width_m, config.pitch.goal_width_m)
+        size = PitchSize.of_match(config)
         video = video or camera.file
         output = output or camera.calibration or Path(a.match).parent / "calib" / f"{a.camera}.json"
         height = camera.height_m
-    size = PitchSize(a.length or size.length_m, a.width or size.width_m, a.goal_width or size.goal_width_m)
+    size = size.sized(a.length or size.length_m, a.width or size.width_m, a.goal_width or size.goal_width_m)
     if not video:
         raise SystemExit("which video? give it, or --match with a camera that has a file")
     output = Path(output or Path("data/calib") / f"{a.camera}.json")
+    motion = None
+    if a.match and camera.follows is not False:   # a camera that follows play, once its movement is measured
+        from .review import run_dir_of
+        from .track import camera_motion
+        motion = camera_motion(run_dir_of(config) / a.camera)
+        if motion is None and camera.follows:
+            raise SystemExit(f"calibrate: the match file says {a.camera} follows play: measure its movement first "
+                             "(`football detect`, then `football drift`)")
     try:
         done = calibrate(Path(video), a.camera, output, size, at_s=a.at,
                          points_path=Path(a.points) if a.points else None, window=not a.no_window,
-                         camera_height=height)
+                         camera_height=height, motion=motion)
     except ValueError as error:
         raise SystemExit(f"calibrate: {error}") from None
     if done is None:
         print("closed without saving the calibration (the clicks are kept for next time)")
         return
-    for line in report(done[1], None if done[0].estimate else height, done[2]):
+    for line in report(done[1], None if done[0].estimate else height, done[2], follows=done[0].reference is not None):
         print(line)
     print(f"saved {output}; check the images {output.stem}.check.jpg (lines on the video) and "
           f"{output.stem}.top.jpg (seen from above)")
@@ -205,7 +213,8 @@ def _track(detections: Path, output: Path, lost_s: float, conf: float):
         raise SystemExit(f"{output} would overwrite the detections: name the output tracks.csv")
     done = track_file(detections, output, lost_s=lost_s, keep_conf=conf)
     print(f"{output}: {done['tracks']} tracks over {done['frames']} frames (a hidden player is waited for "
-          f"{lost_s:g} s = {done['lost_frames']} frames), {done['balls']} ball boxes")
+          f"{lost_s:g} s = {done['lost_frames']} frames), {done['balls']} ball boxes"
+          + (", following the camera's movement" if done.get("followed") else ""))
 
 
 def cmd_track(a):
@@ -217,8 +226,9 @@ def cmd_track(a):
         print(f"preview: {preview(Path(a.video), Path(a.output), Path(a.preview))}")
 
 
-def _match_camera(match: str, camera_id: str):
-    """The match file, one of its cameras, and that camera's calibration (loaded)."""
+def _match_camera(match: str, camera_id: str, calibrated: bool = True):
+    """The match file, one of its cameras, and that camera's calibration (loaded). `calibrated` False: None for a
+    camera not calibrated yet, instead of stopping."""
     from .config import ConfigError, load
     from .pitch import Calibration
     try:
@@ -229,6 +239,8 @@ def _match_camera(match: str, camera_id: str):
     if camera is None:
         raise SystemExit(f"camera {camera_id!r} is not in {match} ({', '.join(c.id for c in config.cameras)})")
     path = camera.calibration or Path(match).parent / "calib" / f"{camera_id}.json"
+    if not path.exists() and not calibrated:
+        return config, camera, None
     if not path.exists():
         raise SystemExit(f"{path} not found: run `football calibrate --match {match} --camera {camera_id}` first")
     try:
@@ -239,11 +251,26 @@ def _match_camera(match: str, camera_id: str):
 
 def cmd_drift(a):
     from .drift import MOVED_PX, run
-    config, camera, calibration = _match_camera(a.match, a.camera)
+    config, camera, calibration = _match_camera(a.match, a.camera, calibrated=False)
     path = camera.calibration or Path(a.match).parent / "calib" / f"{a.camera}.json"
     output = Path(a.output) if a.output else Path(a.tracks).with_name("drift.json")
-    done = run(Path(camera.file), calibration, output, Path(path), every_s=a.every, log=print)
+    try:
+        done = run(Path(camera.file), calibration, output, Path(path), every_s=a.every, log=print,
+                   follows=camera.follows)
+    except ValueError as error:
+        raise SystemExit(f"drift: {error} (`football calibrate --match {a.match} --camera {a.camera}`)") from None
     looks = len(done["drift"].times)
+    if done.get("follows"):
+        print(f"{output}: this camera follows play: where it looks is known for each of its {looks} frames "
+              f"({done['keyframes']} keyframes)")
+        detections = Path(a.tracks).with_name("detections.csv")
+        if detections.exists():   # the players are followed again, the camera's movement taken off
+            from .track import KEEP_CONF, LOST_S
+            _track(detections, Path(a.tracks), LOST_S, KEEP_CONF)
+        if calibration is None:
+            print(f"next: its marks, clicked on several frames, then `football calibrate --match {a.match} "
+                  f"--camera {a.camera} --no-window`")
+        return
     if done["note"]:
         print(f"{output}: the camera's movement could not be measured ({done['note']}): the calibration is used "
               f"as it is")
@@ -266,8 +293,10 @@ def cmd_drift(a):
 def cmd_teams(a):
     from .teams import run
     config, camera, calibration = _match_camera(a.match, a.camera)
-    done = run(Path(a.tracks), camera.file, calibration, config.teams, referee_colour=config.referee_colour,
-               seen=camera.colours, team_of=config.team_of, play=config.play_of(camera.id))
+    from .formats import of as game_of
+    game = game_of(config, calibration.goal_width_m)   # no referee said: their colour is not looked for
+    done = run(Path(a.tracks), camera.file, calibration, config.teams, referee_colour=game.referee_colour,
+               seen=camera.colours, team_of=config.team_of, play=config.play_of(camera.id), game=game)
     names = {t.id: t.name for t in config.teams}
     print(f"{done['path']}: {done['tracks']} tracks on the pitch, {done['cut']} cut where the colour changes "
           f"(the tracker jumped to another player)")
@@ -301,12 +330,25 @@ def cmd_identify(a):
               + (f", {len(done['tags']['none'])} not players" if done["tags"].get("none") else ""))
     for name, track, at in done["missing"]:
         print(f"  !! {name}: track {track}{'' if at is None else f'@{at:g}'} matches no piece (run detect again?)")
-    print("    id           name        team  pieces   seen   height")
+    numbers = done["numbers"]
+    if numbers["numbered"]:
+        print(f"shirt numbers: read on {numbers['numbered']} of {numbers['pieces']} pieces ({numbers['views']} views "
+              f"big enough to read)")
+    print("    id           name        number  team  pieces   seen   height")
     for p in done["players"]:
         height = f"{p.height:.2f} m" if p.height else "  ?"
-        print(f"  {p.id:<12} {p.name or '-':<12} {p.team or '-':>3}  {len(p.pieces):>6}  {p.seen_s:>4.0f} s  {height}")
+        print(f"  {p.id:<12} {p.name or '-':<12} {'-' if p.number is None else p.number:>5}  {p.team or '-':>3}  "
+              f"{len(p.pieces):>6}  {p.seen_s:>4.0f} s  {height}")
     if not done["names"]:
         print("next: `football name` to put a first name on each player")
+
+
+def cmd_numbers_train(a):
+    from .numbers import reader_path
+    from .numbers_train import train
+    out = Path(a.output) if a.output else reader_path()
+    train(out, a.thousands, a.workers)
+    print(f"{out}: the reader of shirt numbers; `football identify` uses it from now on")
 
 
 def cmd_name(a):
@@ -554,14 +596,22 @@ def cmd_stats(a):
         calibration = Calibration.load(Path(a.calib))
     except ValueError as error:
         raise SystemExit(str(error)) from None
+    from .formats import of as game_of
     from .identify import read as read_players
     from .stats import compute_players
     from .teams import main_team, read
+    config = None
+    if a.match:
+        from .config import load
+        config = load(Path(a.match))
+    game = game_of(config, calibration.goal_width_m)
+    definitions = game.stat_definitions(DEFINITIONS)   # "in goal" is that of the game played
     tracks = Path(a.tracks)
     sources = [{"camera": calibration.camera, "file": tracks.name, "offset_s": 0.0}]
     found = read_players(tracks.with_name("players.json"))   # written by `football identify`, if run
     fused = tracks.open(encoding="utf-8").readline().startswith("time,player")   # positions.csv from `fuse`
-    stats, counts = ({}, {}) if fused else compute(tracks, calibration, min_seen_s=a.min_seen)
+    stats, counts = ({}, {}) if fused else compute(tracks, calibration, min_seen_s=a.min_seen,
+                                                   definitions=definitions)
     identified = None
     if fused:
         from .fuse import read_positions
@@ -569,14 +619,15 @@ def cmd_stats(a):
         offsets = (found or {}).get("offsets_s", {})
         sources = [{"camera": c, "file": f"{c}/tracks.csv", "offset_s": float(offsets.get(c) or 0.0)}
                    for c in (found or {}).get("cameras", [])]
-        identified = [{"id": pid, "name": p["name"], "team": p["team"], "track_ids": [],
+        worn = {p["id"]: p.get("number") for p in (found or {}).get("players", [])}   # the shirt numbers read
+        identified = [{"id": pid, "name": p["name"], "number": worn.get(pid), "team": p["team"], "track_ids": [],
                        "stats": track_stats(p["rows"][:, 0], p["rows"][:, 1:3], calibration.length_m,
-                                            calibration.width_m)}
+                                            calibration.width_m, definitions)}
                       for pid, p in sorted(read_positions(tracks).items(), key=lambda kv: (kv[1]["team"] or "~",
                                                                                           kv[0]))]
     elif found:
-        per_player = compute_players(tracks, calibration, found["players"])
-        identified = [{"id": p["id"], "name": p.get("name"), "team": p.get("team"),
+        per_player = compute_players(tracks, calibration, found["players"], definitions)
+        identified = [{"id": p["id"], "name": p.get("name"), "number": p.get("number"), "team": p.get("team"),
                        "track_ids": sorted({tid for tid, *_ in p["pieces"]}), "stats": per_player[p["id"]]}
                       for p in found["players"] if p["id"] in per_player]
     pieces = read(tracks.with_name("teams.csv"))   # written by `football teams`, if run
@@ -584,14 +635,12 @@ def cmd_stats(a):
     actions_path = tracks.with_name("events.json")   # written by `football events`, if run (after fuse)
     actions = json.loads(actions_path.read_text(encoding="utf-8")) if fused and actions_path.exists() else None
     team_names, match_date = None, None
-    if a.match:
-        from .config import load
-        config = load(Path(a.match))
+    if config:
         team_names, match_date = {t.id: t.name for t in config.teams}, config.date   # the day it was played
-    document = match_document(stats, calibration.length_m, calibration.width_m, sources, definitions=DEFINITIONS,
+    document = match_document(stats, calibration.length_m, calibration.width_m, sources, definitions=definitions,
                               goal_width_m=calibration.goal_width_m, size_estimated=bool(calibration.estimate),
                               teams=teams, identified=identified, actions=actions, team_names=team_names,
-                              match_date=match_date)
+                              match_date=match_date, game=game.public())
     output = write(document, Path(a.output))
     if actions:
         print(f"actions from {actions_path.name}: " + ", ".join(
@@ -734,6 +783,13 @@ def main(argv=None):
     p.add_argument("--match", required=True, help="match.yaml: players per team, the camera's calibration")
     p.add_argument("--camera", required=True, help="camera id, as in the match file")
     p.set_defaults(run=cmd_identify)
+
+    p = sub.add_parser("numbers-train", help="teach the reader of shirt numbers, on drawn shirts (a few minutes on "
+                                             "a graphics card; `identify` then reads the numbers)")
+    p.add_argument("--output", help="where to write the weights (default: shirt-numbers.pt in the models folder)")
+    p.add_argument("--thousands", type=int, default=600, help="thousands of drawn shirts to learn from (default 600)")
+    p.add_argument("--workers", type=int, default=6, help="processes drawing the shirts (default 6)")
+    p.set_defaults(run=cmd_numbers_train)
 
     p = sub.add_parser("name", help="pictures of each player found and names.yaml to give them their first names")
     p.add_argument("tracks", help="tracks.csv (players.json must be next to it)")

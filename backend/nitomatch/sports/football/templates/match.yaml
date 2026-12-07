@@ -8,7 +8,12 @@
 match:
   name: thursday-five
   date: 2026-11-20
-  referee_colour:    # if a referee is on the pitch, the colour of their shirt (e.g. yellow); empty otherwise
+  players_per_side:  # players of a team ON THE PITCH at one time, goalkeeper included: any number from 5 to 11
+                     # (6 = six-a-side indoors, 7, 8... 11); empty = five-a-side. Not the squad: see teams[].size
+  referee:           # true = a referee is on the pitch, false = nobody referees; empty = there is one when
+                     # referee_colour is given
+  referee_colour:    # the colour of the referee's shirt (e.g. yellow), to set them aside; empty = not known (they
+                     # are then not told from the players) or no referee
 
 pitch:              # measured, or given by the venue; leave empty if unknown: `calibrate` estimates it
   length_m: 30       # length of the pitch (along the long sides)
@@ -23,6 +28,8 @@ cameras:             # one or more cameras filming the SAME match
     calibration: calib/cam1.json   # written by `football calibrate` (optional: this is the default)
     colours:         # optional, given in the interface (Players > Teams badly split?): the colours THIS camera
       A: ["#e8e6df"] # sees for each team (a fluo bib may look grey on it); other = not a player
+    follows:         # true = this camera turns and zooms to follow play (a full-size pitch); false = it stands
+                     # still; empty = the video tells (`football drift`)
   - id: cam2
     file: videos/angle2.mp4
     offset_s:        # empty: `football sync` computes it (a clap at the start), else give the value by hand
@@ -38,7 +45,8 @@ teams:               # exactly two teams
     colour: black            # leave empty if the team has no common colour: everything that is not the other team
     goalkeeper: fixed
     size: 6                  # number of players of the team, substitutes included (optional: otherwise the names
-    #                          listed, or 5); the analysis never looks for more
+    #                          listed, and at least players_per_side when it is given; 5 when nothing is said);
+    #                          the analysis never looks for more, and keeps this many shirt numbers at most
 
 players:             # optional but very useful: sets the number of players and the names
   - {name: Alex, team: A, number: 7}

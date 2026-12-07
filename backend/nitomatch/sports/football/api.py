@@ -64,6 +64,13 @@ def build_router(app: App) -> APIRouter:
     def state() -> Json:
         return app.state()
 
+    @router.get("/formats")
+    def formats() -> Json:
+        """The games NitoMatch analyses: how many players a team can have on the pitch (`min` to `max`), and the
+        kind and usual size of the pitch of each."""
+        from .formats import table
+        return table()
+
     @router.get("/matches")
     def matches() -> list[Json]:
         return app.matches()
@@ -89,7 +96,8 @@ def build_router(app: App) -> APIRouter:
 
     @router.post("/matches/{match}/composition")
     def composition(match: str, data: Json = Body(default_factory=dict)) -> Json:
-        """The teams and players of the match ({teams: [...], players: [...]}), written in the match file."""
+        """The teams and players of the match ({teams: [...], players: [...]}), and its game when given
+        ({game: {players_per_side, referee, referee_colour}}), written in the match file."""
         return app.save_composition(match, data)
 
     # ---- videos -------------------------------------------------------------------------------------------
@@ -163,6 +171,22 @@ def build_router(app: App) -> APIRouter:
     @router.post("/matches/{match}/calibration/{camera}", status_code=202)
     def calibration_save(match: str, camera: str, data: Json = Body(default_factory=dict)) -> Json:
         return app.save_calibration(match, camera, data).to_json()
+
+    @router.post("/matches/{match}/calibration/{camera}/follows")
+    def calibration_follows(match: str, camera: str, data: Json = Body(default_factory=dict)) -> Json:
+        """Whether the camera follows play, turning and zooming from one place ({follows: true or false; null: the
+        video tells}), written in the match file. Answers the calibration page's state."""
+        return app.set_follows(match, camera, data.get("follows"))
+
+    @router.post("/matches/{match}/calibration/{camera}/motion", status_code=202)
+    def calibration_motion(match: str, camera: str) -> Json:
+        """A camera that follows play, before its marks are clicked: its players detected, its movement measured."""
+        return app.measure_motion(match, camera).to_json()
+
+    @router.get("/matches/{match}/calibration/{camera}/picture/{name}")
+    def calibration_picture(match: str, camera: str, name: str):
+        """A picture the calibration drew to check it (their names are in the calibration page's state)."""
+        return FileResponse(app.calibration_picture(match, camera, name), headers={"Cache-Control": "no-store"})
 
     # ---- analysis -----------------------------------------------------------------------------------------
     @router.get("/matches/{match}/stages")

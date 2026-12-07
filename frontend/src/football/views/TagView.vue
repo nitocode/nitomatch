@@ -25,6 +25,8 @@ interface Tag {
 interface Found {
   id: string
   name: string | null
+  /** the shirt number read on the video, when one was */
+  number?: number | null
   team: string | null
 }
 interface Selection {
@@ -206,7 +208,7 @@ function look(r: BoxRow) {
   const tag = tagOf(r)
   if (tag) return { label: whoLabel(tag.who), team: teamOfWho(tag.who), sure: true, none: tag.who === '@none' }
   const p = players.value[r[6]]
-  return { label: p ? p.name || p.id : '?', team: p?.team, sure: false, none: !p }
+  return { label: p ? p.name || (p.number != null ? `#${p.number}` : p.id) : '?', team: p?.team, sure: false, none: !p }
 }
 const isSelected = (r: BoxRow) => !!selected.value && selected.value.track === r[1] && selected.value.piece === r[7]
 

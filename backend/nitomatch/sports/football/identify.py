@@ -7,7 +7,9 @@ team:
 
 - two pieces seen at the same time are two people;
 - nobody teleports: from the end of a piece to the start of the next one, at most ~7 m/s;
-- the more alike they look (colours of head, torso, shorts, legs; height in metres), the likelier one player.
+- the more alike they look (colours of head, torso, shorts, legs; height in metres), the likelier one player;
+- a shirt number read on the video (numbers.py) is a name: in a team, the pieces with the same number are one
+  player, two numbers are two players.
 
 All the colours of a team are one pool: `teams` can split one shirt in several colours (light and shade), and those
 must not become extra players. A team never gets more players than the match file says. What the owner said in
@@ -30,7 +32,6 @@ from pathlib import Path
 
 import numpy as np
 
-DEFAULT_PER_TEAM = 5    # five-a-side, when the match file lists no players
 MIN_PIECE_S = 0.5       # shorter pieces are left out
 PATH_S = 0.5            # the way of a piece is kept every this many seconds
 END_S = 0.4             # a piece's start / end position: median over its first / last this many seconds
@@ -101,6 +102,7 @@ class Piece:
     looks: dict = field(default_factory=dict)   # appearance: Lab per body band, colour histogram, height (m)
     path: np.ndarray | None = None              # where it goes: rows (time, x_m, y_m) every PATH_S (lineup.complete)
     boxes: np.ndarray | None = None             # its first and its last box in the image (2, 4): lineup.touching
+    number: int | None = None                   # the shirt number read on it (numbers.py), when one was
 
     @property
     def key(self) -> tuple[int, int, int]:
@@ -565,17 +567,25 @@ def pools(pieces: list[Piece], config, forced: dict[int, str] | None = None) -> 
     return dict(out)
 
 
+def squad(config, team_id: str) -> int:
+    """How many different players a team has in this match, substitutes included: its size in the match file, else
+    the players it lists, else (and at least, once the match file says how many play) a full side (formats.py:
+    five when it says nothing)."""
+    from .formats import of
+    return of(config).squad(config, team_id)
+
+
 def slots(config, found: dict[str, list[Piece]]) -> dict[str, int]:
-    """How many players to find in each pool: a team's size in the match file (5 when it says nothing), less one
-    per goalkeeper colour of the team; a colour of no team: as many as are seen at once, but none when the match
-    file gives the composition of both teams (everybody is in a team: it would only make up extra players)."""
+    """How many players to find in each pool: a team's squad (`squad`), less one per goalkeeper colour of the
+    team; a colour of no team: as many as are seen at once, but none when the match file gives the composition of
+    both teams (everybody is in a team: it would only make up extra players)."""
     team_ids = {t.id for t in config.teams}
     known = all(config.team_size(t) for t in team_ids)
     out = {}
     for key, members in found.items():
         if key in team_ids:
             keepers = sum(1 for k, m in found.items() if k.endswith("-goalkeeper") and m and m[0].team == key)
-            out[key] = max((config.team_size(key) or DEFAULT_PER_TEAM) - keepers, 1)
+            out[key] = max(squad(config, key) - keepers, 1)
         elif key.endswith("-goalkeeper"):
             out[key] = 1
         else:
@@ -690,9 +700,13 @@ def empty_pitch(video: Path, cache: Path | None = None, calibration=None) -> np.
     """The pitch with nobody on it: for each pixel, the median of EMPTY_FRAMES frames spread over the video (a fixed
     camera: players pass, the pitch stays). Kept in `cache` (an image). None when the video cannot be read.
     `calibration` following a camera that moved (its drift): each frame is first put back as the calibration
-    frame would show it, else the median mixes two pictures of the pitch."""
+    frame would show it, else the median mixes two pictures of the pitch. None for a camera that follows play:
+    no picture holds the whole pitch it sweeps, and the players are then looked at without being cut out of
+    what is behind them (no arms, no feet: see `look`)."""
     import cv2
     moved = calibration is not None and getattr(calibration, "drift", None) is not None
+    if moved and getattr(calibration.drift, "follows", False):
+        return None
     newest = Path(video).stat().st_mtime
     if moved and cache is not None and cache.with_name("drift.json").exists():
         newest = max(newest, cache.with_name("drift.json").stat().st_mtime)
@@ -932,6 +946,7 @@ class Player:
     role: str
     pieces: list[Piece] = field(default_factory=list)
     name: str | None = None
+    number: int | None = None   # the shirt number read on the video (or given with the name in the match file)
 
     @property
     def seen_s(self) -> float:
@@ -967,10 +982,51 @@ def anchored(pieces: list[Piece], names: dict[str, list[tuple[int, float | None]
     return dict(out), missing
 
 
+NUMBER = "#"   # a player known by his shirt number only is named "<team>#<number>" while the pieces are joined
+
+
+def numbered(pieces: list[Piece], config, taken: set = frozenset()) -> dict[str, list[Piece]]:
+    """The pieces on which a shirt number was read (numbers.py), as names: {name: [pieces]}. The same number in a
+    team is one player: the one of the match file who wears it when it lists him, else "<team>#<number>". A team
+    never gets more numbers than its squad has players, substitutes included (`squad`: not the number on the pitch
+    at one time; the numbers read on the most pieces are kept: a number read on
+    one piece only, among too many, is a misreading). A number read on one piece of a team and on several of the
+    other team is left out of the first: more likely a player of the other team whose colour was taken for this
+    one's than two players with the same number, one of them seen once. `taken` = id of the pieces the owner
+    named: his word comes first."""
+    team_ids = {t.id for t in config.teams}
+    found = defaultdict(list)
+    for p in pieces:
+        if p.number is not None and p.team in team_ids and id(p) not in taken:
+            found[(p.team, p.number)].append(p)
+    for (team, number), chosen in list(found.items()):
+        if len(chosen) == 1 and any(len(found.get((other, number), [])) > 1 for other in team_ids - {team}):
+            del found[(team, number)]
+    out = {}
+    for team in team_ids:
+        mine = sorted(((sum(p.seen_s for p in chosen), number, chosen) for (t, number), chosen in found.items()
+                       if t == team), key=lambda x: (-len(x[2]), -x[0]))
+        for _, number, chosen in mine[:squad(config, team)]:
+            listed = next((pl.name for pl in config.players if pl.team == team and pl.number == number), None)
+            out[listed or f"{team}{NUMBER}{number}"] = chosen
+    return out
+
+
+def shirt_number(name: str | None, config) -> tuple[str | None, int | None]:
+    """A player's name as `numbered` made it -> (the name to show, his number): "A#7" is nobody's name."""
+    if not name:
+        return None, None
+    team, mark, number = name.partition(NUMBER)
+    if mark and number.isdigit() and team in {t.id for t in config.teams}:
+        return None, int(number)
+    return name, next((pl.number for pl in config.players if pl.name == name), None)
+
+
 def owner_said(pieces: list[Piece], config, names: dict | None = None, refusals: dict | None = None,
                tags: dict | None = None) -> tuple[dict, dict, dict, set]:
     """What names.yaml says of the pieces: {name: [pieces]}, id(piece) -> the team the owner gave it (a name of the
-    match file, "@A"), id(piece) -> names it must not get, and the ids of the pieces said not to be a player."""
+    match file, "@A"), id(piece) -> names it must not get, and the ids of the pieces said not to be a player.
+    The pieces whose shirt number was read are named too (`numbered`), after the owner's."""
     team_ids = [t.id for t in config.teams]
     named, _ = anchored(pieces, names or {})
     tagged, _ = anchored(pieces, tags or {})
@@ -987,6 +1043,11 @@ def owner_said(pieces: list[Piece], config, names: dict | None = None, refusals:
     for name, chosen in anchored(pieces, refusals or {})[0].items():
         for p in chosen:
             refused[id(p)].add(name)
+    said = {id(p) for chosen in named.values() for p in chosen} | outsiders | set(forced)
+    for name, chosen in numbered(pieces, config, said).items():
+        chosen = [p for p in chosen if name not in refused[id(p)]]
+        if chosen:
+            named[name] = named.get(name, []) + chosen
     return named, forced, refused, outsiders
 
 
@@ -1001,14 +1062,16 @@ def identify_match(pieces: list[Piece], config, names: dict | None = None, refus
     for team in config.teams:
         have = [p for p in players if p.team == team.id]
         taken = {p.id for p in players}
-        for n in range(1, (config.team_size(team.id) or DEFAULT_PER_TEAM) + 1):
-            if len(have) >= (config.team_size(team.id) or DEFAULT_PER_TEAM):
+        for n in range(1, squad(config, team.id) + 1):
+            if len(have) >= squad(config, team.id):
                 break
             if f"{team.id}{n}" not in taken:
                 have.append(Player(f"{team.id}{n}", team.id, team.id, "player"))
                 players.append(have[-1])
     kept = [p for p in pieces if id(p) not in outsiders]
     found, left = lineup(kept, players, named, refused, forced)
+    for player in found:   # "A#7" was a name only to join the pieces: the player has a number, and no name yet
+        player.name, player.number = shirt_number(player.name, config)
     return found, left + [p for p in pieces if id(p) in outsiders]
 
 
@@ -1056,8 +1119,8 @@ def identify(pieces: list[Piece], config, names: dict | None = None, refusals: d
 def write(path: Path, camera: str, players: list[Player], left_out: list[Piece]) -> Path:
     document = {
         "format": "nitofoot.players", "version": 1, "camera": camera,
-        "players": [{"id": pl.id, "name": pl.name, "team": pl.team, "group": pl.group, "role": pl.role,
-                     "seen_s": round(pl.seen_s, 1),
+        "players": [{"id": pl.id, "name": pl.name, "number": pl.number, "team": pl.team, "group": pl.group,
+                     "role": pl.role, "seen_s": round(pl.seen_s, 1),
                      "height_m": None if pl.height is None else round(pl.height, 2),
                      "pieces": [list(p.key) for p in pl.pieces]} for pl in players],
         "left_out": [[*p.key, p.group] for p in left_out],
@@ -1079,6 +1142,10 @@ def run(tracks_csv: Path, calibration, config, camera: str, video: Path | None =
     from .naming import read_names, read_tags
     calibration = follow(calibration, tracks_csv.parent)   # the camera may have turned since it was calibrated
     pieces = load_pieces(tracks_csv, teams_csv, calibration, video, log=log)
+    from .numbers import run as read_numbers
+    from .teams import load_people
+    numbers = read_numbers(tracks_csv, video, [p for p in pieces if p.team in {t.id for t in config.teams}],
+                           *load_people(tracks_csv), calibration.model.width, calibration.model.height, log=log)
     names = read_names(tracks_csv.with_name("names.yaml"), [t.id for t in config.teams])
     refusals = read_names(tracks_csv.with_name("names.yaml"), [t.id for t in config.teams], refused=True)
     tags = read_tags(tracks_csv.with_name("names.yaml"))
@@ -1086,4 +1153,4 @@ def run(tracks_csv: Path, calibration, config, camera: str, video: Path | None =
     players = [p for p in players if p.pieces]   # a player of the match file this camera never saw: not written
     out = write(tracks_csv.with_name("players.json"), camera, players, left_out)
     return {"path": out, "players": players, "left_out": left_out, "pieces": len(pieces), "names": names,
-            "tags": tags, "missing": anchored(pieces, names)[1] + anchored(pieces, tags)[1]}
+            "tags": tags, "missing": anchored(pieces, names)[1] + anchored(pieces, tags)[1], "numbers": numbers}

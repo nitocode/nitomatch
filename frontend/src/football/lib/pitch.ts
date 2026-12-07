@@ -433,9 +433,10 @@ export function placeAt(
   return null
 }
 
-/** Short labels: the first name, else A1, A2... per team, G and the team for a goalkeeper. */
+/** Short labels: the first name, else the shirt number read (#7), else A1, A2... per team, G and the team for a
+ * goalkeeper. */
 export function shortLabels(
-  players: Record<string, { name?: string | null; team?: string | null; role?: string | null }>,
+  players: Record<string, { name?: string | null; number?: number | null; team?: string | null; role?: string | null }>,
 ): Record<string, string> {
   const out: Record<string, string> = {}
   const count: Record<string, number> = {}
@@ -445,6 +446,7 @@ export function shortLabels(
   )
   for (const [id, p] of order) {
     if (p.name) out[id] = p.name.slice(0, 7)
+    else if (p.number != null) out[id] = `#${p.number}`
     else if (p.role === 'goalkeeper') out[id] = `G${p.team || ''}`
     else {
       const t = p.team || '?'

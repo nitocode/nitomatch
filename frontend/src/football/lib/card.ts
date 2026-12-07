@@ -49,7 +49,7 @@ export function playerCard({ player, teamName, teamColour, matchName, matchDate,
   const keeper = player.role === 'goalkeeper'
   ctx.fillStyle = look.ink
   ctx.font = font(700, 92)
-  ctx.fillText((player.name || player.id).slice(0, 16), 64, 270)
+  ctx.fillText((player.name || (player.number != null ? `#${player.number}` : player.id)).slice(0, 16), 64, 270)
   ctx.fillStyle = teamColour
   ctx.beginPath()
   ctx.arc(80, 320, 14, 0, 2 * Math.PI)

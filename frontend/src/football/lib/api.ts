@@ -25,7 +25,7 @@ export interface Step {
 export interface Job {
   id: string
   match: string
-  /** analyse, names, answers, actions, minimap, cut, calibrate */
+  /** analyse, names, answers, actions, minimap, cut, calibrate, motion */
   kind: string
   state: JobState
   error: string | null
@@ -44,6 +44,8 @@ export interface Drift {
   max_deg: number | null
   turns: number
   shakes: number
+  /** a camera that follows play: where it looks is known for every frame (the numbers above are then empty) */
+  follows?: boolean
 }
 
 export interface Camera {
@@ -51,7 +53,10 @@ export interface Camera {
   file: string
   video_found: boolean
   offset_s: number | null
+  /** a camera that follows play counts as calibrated once its marks were clicked on several frames */
   calibrated: boolean
+  /** it turns and zooms to follow play: said by the owner, or seen by the `drift` step */
+  follows: boolean
   drift: Drift | null
   detected: boolean
   teams: boolean
@@ -75,6 +80,34 @@ export interface Team {
   size: number | null
   /** players the analysis looks for in this team */
   players: number | null
+  /** ...with the default of the game when the match file gives neither a number nor the names */
+  squad: number
+}
+
+export type PitchKind = 'small' | 'reduced' | 'full'
+
+/** The game of a match: how many play, on which kind of pitch, with a referee or not. */
+export interface Game {
+  /** players of a team on the pitch, goalkeeper included (5 to 11); null: the match file does not say */
+  players_per_side: number | null
+  /** ...what the analysis takes then (five-a-side) */
+  players: number
+  min: number
+  max: number
+  pitch: PitchKind
+  /** null: the match file does not say (there is one when a referee's colour is given: `has_referee`) */
+  referee: boolean | null
+  has_referee: boolean
+  referee_colour: string | null
+}
+
+/** The games NitoMatch analyses, to offer before a match exists. */
+export interface Formats {
+  min: number
+  max: number
+  default: number
+  /** per number of players: the kind of pitch and its usual size */
+  pitches: Record<string, { kind: PitchKind; length_m: number; width_m: number; goal_width_m: number }>
 }
 
 export interface RosterPlayer {
@@ -106,6 +139,7 @@ export interface MatchInfo {
   name: string
   date: string | null
   cameras: Camera[]
+  game: Game
   teams: Team[]
   roster: RosterPlayer[]
   fused: boolean
@@ -176,6 +210,8 @@ export interface Timings {
 export interface PlayerStats {
   id: string
   name: string | null
+  /** the shirt number read on the video, when one was */
+  number?: number | null
   team: string | null
   role?: string | null
   track_ids: number[]
@@ -255,7 +291,7 @@ export interface Positions {
   teams: { id: string; name: string }[]
   colours: Record<string, string>
   cameras: Record<string, { offset_s: number; position: [number, number]; video_url: string }>
-  players: Record<string, { name: string | null; team: string | null; role: string | null; rows: Row[] }>
+  players: Record<string, { name: string | null; number?: number | null; team: string | null; role: string | null; rows: Row[] }>
   ball: Row[]
   events: MatchEvent[]
 }
@@ -314,12 +350,17 @@ export const api = {
   matches: () => call<MatchInfo[]>('GET', `${API}/matches`),
   match: (id: string) => call<MatchInfo>('GET', m(id)),
   create: (data: Loose) => call<{ id: string }>('POST', `${API}/matches`, data),
+  formats: () => call<Formats>('GET', `${API}/formats`),
   remove: (id: string) => call<{ ok: boolean }>('DELETE', m(id)),
   analyse: (id: string, options: { redo?: string[]; minimap?: boolean } = {}) => call<Job>('POST', `${m(id)}/analyse`, options),
   // calibration in the browser: the marks and clicks so far, a quick fit, then the real one (a job)
   calibration: (id: string, camera: string) => call<Loose>('GET', cam(id, camera)),
   fitCalibration: (id: string, camera: string, clicks: Loose) => call<Loose>('POST', `${cam(id, camera)}/fit`, clicks),
   saveCalibration: (id: string, camera: string, clicks: Loose) => call<Job>('POST', cam(id, camera), clicks),
+  // a camera that follows play (it turns and zooms): said by the owner (null: the video tells), then its movement
+  // is measured (a job) before its marks are clicked, on several frames
+  setFollows: (id: string, camera: string, follows: boolean | null) => call<Loose>('POST', `${cam(id, camera)}/follows`, { follows }),
+  measureMotion: (id: string, camera: string) => call<Job>('POST', `${cam(id, camera)}/motion`, {}),
   /** {camera, start, end (null = to the end)} */
   cut: (id: string, part: { camera: string; start: number; end: number | null }) => call<Job>('POST', `${m(id)}/cut`, part),
   /** {score: {A, B}, goals: [{t, team, scorer}], start, end} */

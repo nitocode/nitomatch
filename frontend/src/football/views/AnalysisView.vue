@@ -177,7 +177,7 @@ const KINDS = ['sync', 'detect', 'drift', 'teams', 'identify', 'scoreboard', 'fu
 /** a step named in the language of the interface, from its kind; the server's own label otherwise */
 const stepName = (s: Pick<Step, 'kind' | 'camera' | 'label'>) =>
   KINDS.includes(s.kind) ? t(`football.kind.${s.kind}`) + (s.camera ? ` (${s.camera})` : '') : s.label
-const jobName = (kind: string) => (['analyse', 'names', 'answers', 'minimap', 'cut', 'calibrate'].includes(kind) ? t(`football.job.${kind}`) : t('football.job.analyse'))
+const jobName = (kind: string) => (['analyse', 'names', 'answers', 'minimap', 'cut', 'calibrate', 'motion'].includes(kind) ? t(`football.job.${kind}`) : t('football.job.analyse'))
 const stepState = (s: Step) => {
   if (s.state === 'waiting' && job.value && !running.value) return t('football.state.notDone')
   return t(`football.state.${s.state}`) + (s.duration_s != null ? ` · ${duration(s.duration_s)}` : '')
@@ -239,6 +239,7 @@ const yesNo = (v: boolean) => t(v ? 'football.yes' : 'football.no')
         <pre v-if="job.error" class="error-box err">{{ job.error }}</pre>
         <p v-if="['cancelled', 'failed'].includes(job.state)" class="notice">{{ t('football.analysis.kept') }}</p>
         <p v-if="job.state === 'done' && job.kind === 'cut'" class="notice">{{ t('football.analysis.afterCut') }}</p>
+        <p v-else-if="job.state === 'done' && job.kind === 'motion'" class="notice">{{ t('football.analysis.afterMotion') }}</p>
         <div v-else-if="job.state === 'done'" class="row">
           <RouterLink class="btn primary" :to="{ name: 'football-match', params: { id: match, tab: 'players' } }">{{ t('football.next.names') }}</RouterLink>
           <RouterLink class="btn" :to="{ name: 'football-match', params: { id: match, tab: 'tag' } }">{{ t('football.analysis.tagOnVideo') }}</RouterLink>
@@ -276,8 +277,9 @@ const yesNo = (v: boolean) => t(v ? 'football.yes' : 'football.no')
                 <td>{{ c.offset_s == null ? t('football.analysis.offsetAuto') : `${c.offset_s >= 0 ? '+' : ''}${c.offset_s} s` }}</td>
                 <td>
                   <span class="badge" :class="c.calibrated ? 'done' : 'uploaded'">{{ yesNo(c.calibrated) }}</span>
+                  <span v-if="c.follows" class="badge" :title="t('football.analysis.followsHelp')">{{ t('football.analysis.follows') }}</span>
                   <span
-                    v-if="c.drift?.moved"
+                    v-else-if="c.drift?.moved"
                     class="badge"
                     :title="t('football.analysis.movedHelp', { turns: c.drift.turns, deg: c.drift.max_deg, shakes: c.drift.shakes })"
                   >

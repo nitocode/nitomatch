@@ -65,6 +65,8 @@
             "size_estimated": { "type": "boolean", "description": "Since 0.2: true when the size was estimated from the video, not measured" }
           }
         },
+        "players_per_side": { "type": "integer", "minimum": 5, "maximum": 11, "description": "Only when the match file says the game: the players of a team on the pitch at one time, goalkeeper included. Absent: five-a-side" },
+        "referee": { "type": "boolean", "description": "Only when the match file says the game: whether there was a referee on the pitch" },
         "goals_from": {
           "type": ["string", "null"],
           "description": "Since 0.4: where the goals come from, the surest first: 'match file' (goal times known in advance), 'scoreboard' (the score shown on the video, each change a goal), 'kick-offs' (since 0.5: one goal per kick-off taken around the centre spot, by the team that does not take it), 'net' (since 0.7, with several cameras: the ball seen lying in a goal or taken out of it with no kick-off after it, which counts only when no goal of the match is followed by a kick-off or when the match stops there), 'ball' (estimated from the ball and the players: to check), ' + known score' when the final score of the match file set the count. null: no actions computed"
@@ -90,6 +92,7 @@
         "properties": {
           "id": { "type": "string", "description": "Stable within the file: p1, p2…" },
           "name": { "type": ["string", "null"] },
+          "number": { "type": ["integer", "null"], "description": "Shirt number: given in the match file, or read on the video; null when neither" },
           "team": { "type": ["string", "null"], "description": "Team label, e.g. 'A' / 'B' or a bib colour" },
           "track_ids": { "type": "array", "items": { "type": "integer" } },
           "heatmap": {

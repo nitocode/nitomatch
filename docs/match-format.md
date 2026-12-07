@@ -42,6 +42,7 @@ they follow the engine and change with it. Build on `match.json`.
 | `sport` | `football` or `badminton`: which fields the rest of the file has |
 | `players[].id` | Stable **within the file**: the team's letter and a number (`A1`, `B3`) |
 | `players[].name` | The name given in the app, `null` when nobody was named |
+| `players[].number` | Football: the shirt number, given in the match file or read on the video; `null` when neither |
 | `players[].team` | `teams[].id` |
 | `players[].stats` | The numbers of the player; every sport has `distance_m`, `top_speed_kmh` and `sprints` |
 | `players[].heatmap.share` | Share of the time spent in each cell of `cell_m` metres: one row per cell along y, one value per cell along x. The values sum to 1 |
@@ -81,6 +82,7 @@ from the "top" touchline. Example of the football parts:
 |---|---|
 | `definitions` | The thresholds used for this file: a sprint is faster than `sprint_kmh` for at least `sprint_min_s`, and so on; `definitions.events` has those of the actions |
 | `match.pitch.size_estimated` | `true` when the pitch size was estimated on the video, not measured: the distances depend on it |
+| `match.players_per_side`, `match.referee` | Football, only when the match file says the game: the players of a team on the pitch at one time, goalkeeper included (5 to 11), and whether there was a referee. Absent: five-a-side, as before these keys existed. The thresholds that follow from the game are in `definitions` |
 | `match.goals_from` | Where the goals come from, the surest first: `match file` (moments given by the owner), `scoreboard` (the score shown on the video: every change is a goal), `kick-offs` (the ball put down at the centre with each team in its half: the team that does not kick off just scored), `net` (several cameras: the ball seen lying in a goal, or coming back out of it), `ball` (estimated from the ball and the players: **check them**); ` + known score` when the final score of the match file set the number |
 | `players[].track_ids` | Tracking numbers merged into this player (for debugging); empty when several cameras are fused |
 | `stats.time_seen_s` | Time the player is seen; holes of more than 1.5 s do not count |

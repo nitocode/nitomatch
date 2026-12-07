@@ -94,7 +94,7 @@ const kicker = computed(() => {
 })
 const jobName = computed(() => {
   const kind = info.value?.job?.kind || ''
-  return ['analyse', 'names', 'answers', 'actions', 'minimap', 'cut', 'calibrate'].includes(kind) ? t(`football.job.${kind}`) : t('football.job.other')
+  return ['analyse', 'names', 'answers', 'actions', 'minimap', 'cut', 'calibrate', 'motion'].includes(kind) ? t(`football.job.${kind}`) : t('football.job.other')
 })
 </script>
 

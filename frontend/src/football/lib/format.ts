@@ -83,4 +83,6 @@ export const seconds = (s: number): string => {
 export const withUnit = (value: number | null | undefined, m: Metric): string =>
   value == null ? '–' : m.unit === 's' ? seconds(value) : `${num(value, m.digits)}${m.unit ? ' ' + m.unit : ''}`
 
-export const label = (p: Pick<PlayerStats, 'id' | 'name'>): string => p.name || p.id
+/** A player's name, else the shirt number read on the video, else the id the analysis gave. */
+export const label = (p: Pick<PlayerStats, 'id' | 'name'> & { number?: number | null }): string =>
+  p.name || (p.number != null ? `#${p.number}` : p.id)

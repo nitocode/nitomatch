@@ -25,10 +25,11 @@ def match_document(track_stats: dict[int, dict], length_m: float, width_m: float
                    definitions: dict | None = None, goal_width_m: float | None = None,
                    size_estimated: bool | None = None, teams: dict[int, str] | None = None,
                    identified: list[dict] | None = None, actions: dict | None = None,
-                   team_names: dict[str, str] | None = None) -> dict:
+                   team_names: dict[str, str] | None = None, game: dict | None = None) -> dict:
     """The match.json document. One player per track (`track_stats`, before `identify`), or the players found by
     `identify`: `identified` = [{"id", "name", "team", "track_ids", "stats"}] (then `track_stats` is ignored).
-    `actions`: events.json written by `football events` (counts per player and team, list of actions)."""
+    `actions`: events.json written by `football events` (counts per player and team, list of actions).
+    `game`: how many play and whether there is a referee, when the match file says it (formats.Format.public)."""
     names, teams = names or {}, teams or {}
     if identified is None:
         identified = [{"id": f"p{i}", "name": names.get(tid), "team": teams.get(tid), "track_ids": [tid],
@@ -44,6 +45,7 @@ def match_document(track_stats: dict[int, dict], length_m: float, width_m: float
         players.append({
             "id": entry["id"],
             "name": entry.get("name"),
+            "number": entry.get("number"),
             "team": entry.get("team"),
             "track_ids": entry.get("track_ids", []),
             "stats": {key: stats.get(key) for key in STAT_KEYS},
@@ -73,6 +75,8 @@ def match_document(track_stats: dict[int, dict], length_m: float, width_m: float
             "sources": sources,
             # since 0.4: where the goals come from (how far to trust them), null without actions
             "goals_from": ((actions or {}).get("check") or {}).get("goals_from"),
+            # the game, when the match file says it: players of a team on the pitch (5 to 11), a referee or not
+            **({"players_per_side": game["players_per_side"], "referee": game["referee"]} if game else {}),
         },
         "teams": [{"id": t, "name": (team_names or {}).get(t),
                    **{k: team_counts.get(t, {}).get(k) for k in TEAM_KEYS}} for t in team_ids],

@@ -8,6 +8,38 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Football from five- to eleven-a-side, with or without a referee.** The match file says how
+  many players a team has on the pitch (`match.players_per_side`, any number from 5 to 11:
+  six-a-side indoors, 7, 8…; `teams[].size` stays the squad, substitutes included) and whether
+  there is a referee (`match.referee`; `match.referee_colour` stays their colour). The app asks
+  both when a match is made and in its composition, and asks the referee's colour only when there
+  is one. What depends on the game is in one module (`formats.py`) that every step reads: the
+  squad taken by default, the kind of pitch (small, reduced, full-size) with the marks offered at
+  calibration and its usual size, who is set aside around the pitch, a goalkeeper's place, the
+  thresholds of the actions and the players to see at a kick-off. A reduced pitch (seven to nine a
+  side) gets its own marks: areas 13 m deep, spots at 9 m, a centre circle of 6 m. The shirt
+  numbers kept per team follow the squad. A match file without these keys is analysed exactly as
+  before. Six- to nine-a-side were not measured on a video yet, and offside is not found: see
+  "From five- to eleven-a-side" and "Known limits" in `docs/football.md`.
+- **Football on a full-size pitch, first step.** One camera that follows play from one place,
+  turning and zooming, can be analysed: `football drift` measures where it looks on every frame,
+  `football calibrate` fits it from marks clicked on several frames (the marks of an 11-a-side
+  pitch: areas, penalty spots, centre circle), and the tracks follow its movement. In the app, the
+  calibration page of such a camera (a box says it follows play, or the analysis sees it) measures
+  its movement, then lets the marks and lines be clicked on several frames of the video, says what
+  is left to click, and shows the check pictures once saved. Two teams in colours of about the
+  same hue (blue against purple) are told apart by their hue.
+  Passes are not reliable there yet, and identities only where the shirt number can be read: see
+  "What quality to expect" in `docs/football.md`.
+- **Football: shirt numbers are read** on the players seen from behind and big enough in the
+  picture (100 px tall or more), and `identify` uses them like names: the same number in a team is
+  the same player. A player found by his number is shown as `#7` until he is named, and gets the
+  name of the match file when it lists that number. The reader is a small network taught on drawn
+  shirts only: `football numbers-train` makes its weights once per computer, with nothing to
+  label; without them the analysis works as before. `match.json` and the results carry `number`.
+- Football: the video check, the docs and the new-match page now recommend **1080p or more at
+  60 frames per second** (4K on a full-size pitch filmed by one camera); 720p and 25 frames per
+  second are still analysed.
 - **Football (five-a-side)**, the second sport of NitoMatch, from one or more fixed cameras: a new
   match in five steps, calibration of each camera in the browser, an analysis taken up where it
   stopped, players named on their pictures or on the video, the questions the analysis asks,

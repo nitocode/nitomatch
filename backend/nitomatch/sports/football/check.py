@@ -15,17 +15,21 @@ def assess(info: dict) -> list[tuple[str, str]]:
     if short < 720:
         found.append((ERROR, f"{w}x{h}: too small, far players get under ~30 px tall (720p minimum)"))
     elif short < 1080:
-        found.append((OK, f"{w}x{h}: fine for players; the ball is tiny on the far side, 1080p is better"))
+        found.append((OK, f"{w}x{h}: fine for players on a small pitch; the ball is tiny on the far side and shirt "
+                          f"numbers cannot be read: 1080p or more is recommended"))
     elif short <= 1440:
-        found.append((OK, f"{w}x{h}: good"))
+        found.append((OK, f"{w}x{h}: good (on a full-size pitch, shirt numbers are read within about 35 m only: "
+                          f"4K reads them twice as far)"))
     else:
-        found.append((WARN, f"{w}x{h}: more pixels than the analysis uses, make a 1080p working copy "
-                            f"(football prepare)"))
+        found.append((OK, f"{w}x{h}: more pixels than the detection uses, so it is slower to read, but shirt "
+                          f"numbers are read on the full picture: keep it for a full-size pitch; on a small one "
+                          f"a 1080p working copy is enough (football prepare)"))
 
     if fps < 24:
         found.append((ERROR, f"{fps:g} fps: too few images per second, the ball jumps between frames"))
     elif fps < 48:
-        found.append((OK, f"{fps:g} fps: fine for players; 50 fps keeps the ball sharper"))
+        found.append((OK, f"{fps:g} fps: fine for players; 60 fps is recommended (a sharper ball and sharper shirt "
+                          f"numbers, tracks that break less)"))
     else:
         found.append((OK, f"{fps:g} fps: good for the ball (the analysis can skip every other frame)"))
     if info.get("avg_fps") and abs(info["avg_fps"] - fps) > 0.5:
@@ -84,21 +88,32 @@ def advice(info: dict, profile: str | None = None) -> dict:
                "Les joueurs au fond feraient moins de 30 pixels : 720p minimum, 1080p conseillé."))
     elif short < 1080:
         add(OK, f"{w} × {h} (720p)",
-            tr("Enough for the players; the ball is small at the far end, 1080p would be better.",
-               "Suffisant pour les joueurs ; le ballon est petit au fond, 1080p serait mieux."))
+            tr("Enough for the players on a small pitch; the ball is small at the far end and shirt numbers cannot "
+               "be read. 1080p or more is recommended.",
+               "Suffisant pour les joueurs sur un petit terrain ; le ballon est petit au fond et les numéros de "
+               "maillot ne se lisent pas. 1080p ou plus est recommandé."))
     elif short <= 1440:
-        add(OK, f"{w} × {h}", tr("Good definition.", "Bonne définition."))
+        add(OK, f"{w} × {h}",
+            tr("Good definition. On a full-size pitch, shirt numbers are read within about 35 m only: 4K reads "
+               "them twice as far.",
+               "Bonne définition. Sur grand terrain, les numéros de maillot ne se lisent qu’à 35 m environ : la 4K "
+               "les lit deux fois plus loin."))
     else:
-        add(WARN, tr(f"{w} × {h}: very large", f"{w} × {h} : très grand"),
-            tr("More pixels than the analysis uses: it will be slower. A 1080p copy is enough (step `prepare`).",
-               "Plus de pixels que l’analyse n’en utilise : elle sera plus lente. Une copie en 1080p suffit "
-               "(étape `prepare`)."))
+        add(OK, tr(f"{w} × {h}: very large", f"{w} × {h} : très grand"),
+            tr("More pixels than the detection uses, so the analysis is slower, but shirt numbers are read on the "
+               "full picture: keep it for a full-size pitch. On a small one a 1080p copy is enough (step "
+               "`prepare`).",
+               "Plus de pixels que la détection n’en utilise, donc une analyse plus lente, mais les numéros de "
+               "maillot sont lus sur l’image entière : à garder sur grand terrain. Sur un petit, une copie en "
+               "1080p suffit (étape `prepare`)."))
     if fps < 24:
         add(ERROR, rate, tr("Too few: the ball jumps from one frame to the next.",
                             "Trop peu : le ballon saute d’une image à l’autre."))
     elif fps < 48:
-        add(OK, rate, tr("Fine for the players; 50 frames/s would keep the ball sharper.",
-                         "Bien pour les joueurs ; 50 images/s garderait le ballon plus net."))
+        add(OK, rate, tr("Fine for the players. 60 frames/s is recommended: the ball and the shirt numbers stay "
+                         "sharp, and the players are lost less often.",
+                         "Bien pour les joueurs. 60 images/s est recommandé : le ballon et les numéros de maillot "
+                         "restent nets, et on perd moins souvent les joueurs."))
     else:
         add(OK, rate, tr("Very good for the ball.", "Très bien pour le ballon."))
     if info.get("avg_fps") and abs(info["avg_fps"] - fps) > 0.5:

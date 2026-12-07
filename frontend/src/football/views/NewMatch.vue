@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // A new match, step by step: the videos (checked one by one, with where to put the cameras), the teams, the
-// players (optional), the match (name, date, pitch, score if known), then a last look before creating it.
+// players (optional), the match (name, date, how many play and whether there is a referee, pitch, score if
+// known), then a last look before creating it.
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import CameraTips from '../components/CameraTips.vue'
-import { api, type GoalkeeperHabit, type VideoAdvice, type VideoFile } from '../lib/api'
+import { api, type Formats, type GoalkeeperHabit, type VideoAdvice, type VideoFile } from '../lib/api'
 import { COLOURS, GOALKEEPERS, colourKey, swatch } from '../lib/colours'
 import { duration, num } from '../lib/format'
 import '../football.css'
@@ -36,15 +37,24 @@ const form = reactive({
   typing: ['', ''],
   pitch: { length_m: '' as number | '', width_m: '' as number | '' },
   score: { A: '' as number | '', B: '' as number | '' },
+  // the game: players of a team on the pitch (goalkeeper included), a referee or not and their colour
+  game: { players: 5 as number | '', referee: false, referee_colour: '' },
 })
+// the games the analysis knows (5 to 11 a side) and the pitch of each: asked to the server, which decides
+const formats = ref<Formats>({ min: 5, max: 11, default: 5, pitches: {} })
+const perSide = computed(() => Number(form.game.players) || formats.value.default)
+const gameOk = computed(() => Number.isInteger(perSide.value) && perSide.value >= formats.value.min && perSide.value <= formats.value.max)
+const pitch = computed(() => formats.value.pitches[String(perSide.value)])
 const defaultName = computed(() =>
-  t('football.new.defaultName', {
+  t(perSide.value === 5 ? 'football.new.defaultName' : 'football.new.defaultNameOf', {
+    n: perSide.value,
     date: new Date(form.date || today).toLocaleDateString(locale.value === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }),
   }),
 )
 
 const load = async () => {
   videos.value = await api.videos()
+  formats.value = await api.formats()
 }
 onMounted(() =>
   load().catch((e) => {
@@ -124,7 +134,7 @@ function addPlayer(k: number) {
 const blocking = computed(() => chosen.value.filter((p) => advice(p)?.verdict === 'error'))
 const longest = computed(() => Math.max(0, ...chosen.value.map((p) => advice(p)?.duration_s || 0)))
 const detectTime = computed(() => chosen.value.reduce((s, p) => s + (advice(p)?.detect_minutes || 0), 0))
-const valid = computed(() => [chosen.value.length > 0, form.teams.every((x) => x.name.trim()), true, true, true])
+const valid = computed(() => [chosen.value.length > 0, form.teams.every((x) => x.name.trim()), true, gameOk.value, true])
 const can = (k: number) => valid.value.slice(0, k).every(Boolean)
 const colourName = (value: string) => (value ? t(`football.colour.${colourKey(value)}`) : t('football.composition.mixed'))
 const verdictClass = (v: string) => (v === 'error' ? 'error' : v === 'warn' ? 'uploaded' : 'done')
@@ -141,6 +151,7 @@ async function create() {
       teams: form.teams,
       players,
       pitch: { length_m: form.pitch.length_m || null, width_m: form.pitch.width_m || null },
+      game: { players_per_side: perSide.value, referee: form.game.referee, referee_colour: form.game.referee ? form.game.referee_colour : '' },
       known: { score: form.score },
     })
     router.push({ name: 'football-match', params: { id, tab: 'analysis' } })
@@ -297,6 +308,33 @@ async function create() {
         <label class="field">{{ t('football.new.match.date') }}<input v-model="form.date" type="date" /></label>
       </div>
       <div class="panel">
+        <h2>{{ t('football.game.title') }}</h2>
+        <label class="field">
+          {{ t('football.game.players') }}
+          <input v-model="form.game.players" type="number" :min="formats.min" :max="formats.max" step="1" inputmode="numeric" />
+        </label>
+        <small class="muted">
+          {{ t('football.game.playersHelp', { min: formats.min, max: formats.max }) }}
+          <template v-if="gameOk && pitch"> {{ t(`football.game.onPitch.${pitch.kind}`) }}</template>
+        </small>
+        <p v-if="!gameOk" class="error-box">{{ t('football.game.playersWrong', { min: formats.min, max: formats.max }) }}</p>
+        <div class="stack tight">
+          <small class="label">{{ t('football.game.referee') }}</small>
+          <label class="check"><input v-model="form.game.referee" type="radio" :value="false" /><span>{{ t('football.game.refereeNo') }}</span></label>
+          <label class="check"><input v-model="form.game.referee" type="radio" :value="true" /><span>{{ t('football.game.refereeYes') }}</span></label>
+        </div>
+        <template v-if="form.game.referee">
+          <label class="field">
+            {{ t('football.game.refereeColour') }}
+            <select v-model="form.game.referee_colour">
+              <option value="">{{ t('football.game.refereeColourUnknown') }}</option>
+              <option v-for="[v] in COLOURS" :key="v" :value="v">{{ colourName(v) }}</option>
+            </select>
+          </label>
+          <small class="muted">{{ form.game.referee_colour ? t('football.game.refereeHelp') : t('football.game.refereeNoColourHelp') }}</small>
+        </template>
+      </div>
+      <div class="panel">
         <h2>{{ t('football.known.title') }} <small class="muted">{{ t('football.optional') }}</small></h2>
         <small class="muted">{{ t('football.new.match.scoreHelp') }}</small>
         <div class="row">
@@ -308,7 +346,10 @@ async function create() {
       </div>
       <div class="panel">
         <h2>{{ t('football.new.match.pitch') }} <small class="muted">{{ t('football.optional') }}</small></h2>
-        <small class="muted">{{ t('football.new.match.pitchHelp') }}</small>
+        <small class="muted">
+          {{ t('football.new.match.pitchHelp') }}
+          <template v-if="pitch"> {{ t(`football.new.match.pitchSize.${pitch.kind}`) }}</template>
+        </small>
         <div class="row">
           <label class="field score">{{ t('football.new.match.length') }}<input v-model="form.pitch.length_m" type="number" step="0.1" min="10" /></label>
           <label class="field score">{{ t('football.new.match.width') }}<input v-model="form.pitch.width_m" type="number" step="0.1" min="5" /></label>
@@ -328,6 +369,10 @@ async function create() {
           <span class="dot" :style="{ background: swatch(x.colour) || 'var(--dim)' }"></span>
           <b> {{ x.name }}</b>: {{ colourName(x.colour).toLowerCase() }}, {{ t('football.new.check.goalkeeper', { habit: t(`football.goalkeeper.${x.goalkeeper}`).toLowerCase() })
           }}<template v-if="form.roster[k].length">, {{ t('football.nPlayers', form.roster[k].length) }}</template>
+        </li>
+        <li>
+          <b>{{ t('football.game.aSide', { n: perSide }) }}</b>: {{ form.game.referee ? t('football.game.withReferee') : t('football.game.noReferee')
+          }}<template v-if="form.game.referee && form.game.referee_colour"> ({{ colourName(form.game.referee_colour).toLowerCase() }})</template>
         </li>
         <li v-if="form.score.A !== '' || form.score.B !== ''">{{ t('football.new.check.score', { a: form.score.A || 0, b: form.score.B || 0 }) }}</li>
       </ul>
@@ -352,7 +397,7 @@ async function create() {
       <span class="grow"></span>
       <small v-if="step === 0 && !chosen.length" class="muted">{{ t('football.new.videos.pick') }}</small>
       <button v-if="step < STEPS.length - 1" type="button" class="btn primary go" :disabled="!valid[step]" @click="step++">{{ t('football.forward') }} →</button>
-      <button v-else type="button" class="btn primary go" :disabled="busy || !chosen.length" @click="create">
+      <button v-else type="button" class="btn primary go" :disabled="busy || !chosen.length || !gameOk" @click="create">
         {{ busy ? t('football.new.creating') : t('football.new.create') }}
       </button>
     </div>

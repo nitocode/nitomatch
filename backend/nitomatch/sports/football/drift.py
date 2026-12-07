@@ -20,6 +20,14 @@ everything that places people or the ball on the pitch works as if the camera ha
     football drift runs/match/cam1/tracks.csv --match data/matches/match/match.yaml --camera cam1
 
 Written next to tracks.csv (drift.json). The steps that follow read it by themselves (`follow`).
+
+A camera that follows play (someone turns and zooms it, or it does so by itself: the usual way to film a full-size
+pitch) is another matter: it turns by a hundred degrees and nothing of the calibration frame stays in the picture.
+It still turns around one place, so what it sees at any moment is the picture of any other moment redrawn by one
+map (a homography), zoom included. `measure_following` finds that map for every frame: from the frame before
+(corners followed by optical flow), then against a keyframe, a frame kept each time the picture shows something
+new, so that the errors of thousands of small steps do not add up. `Drift.maps` holds them; with the calibration
+(fitted on marks clicked on any frames, calibrate.py) every pixel of every frame goes to its place on the pitch.
 """
 import json
 from dataclasses import dataclass, field, replace
@@ -42,6 +50,13 @@ MAX_LEFT_PX = 2.0    # ...to this many pixels (median)
 MOVED_PX = 1.0       # below this the camera "did not move" (what is said to the owner; the numbers are kept)
 TURN_PX = 2.0        # the camera "turned": after it moved, the picture stays this far from where it was
 SHAKE_PX = 3.0       # a shake worth telling: the picture swinging by this much, and coming back
+# a camera that follows play
+FOLLOW_SCALE = 0.5   # measured on pictures this much smaller (twice as fast; corners stay sharp enough)
+FOLLOW_CELLS, FOLLOW_PER_CELL = (6, 10), 10   # corners per frame, as CELLS and PER_CELL
+FOLLOW_LEFT_PX = 1.0   # a frame agrees with its keyframe when the corners are left this close (median, small picture)
+KEY_SHARE = 0.5      # a frame becomes a keyframe when the keyframe that shows the most of it shows less than this
+FOLLOWS_MOVE = 0.03  # the camera "follows play": the picture moves by more than this share of its width in a second...
+FOLLOWS_SHARE = 0.25   # ...in this share of the looks
 
 
 def rotation_between(a: np.ndarray, b: np.ndarray, rounds: int = 5, floor: float = 2e-4) -> tuple[np.ndarray, np.ndarray]:
@@ -79,6 +94,46 @@ class Drift:
     kept: list = field(default_factory=list)       # per look: corners that agree
     left_px: list = field(default_factory=list)    # per look: how far they are from the rotation (median, pixels)
     every_s: float = EVERY_S                       # the looks are this far apart, closer where the camera moved
+    # a camera that follows play: at each of `times` (every frame), the 3x3 map that sends the picture of that
+    # moment onto the calibration's picture (`turns` is then not used)
+    maps: np.ndarray | None = None
+    size: tuple | None = None                      # ...the size of the picture the maps were measured on
+    keyframes: int = 0                             # ...and how many keyframes it took
+
+    @property
+    def follows(self) -> bool:
+        return self.maps is not None
+
+    def map_at(self, times) -> np.ndarray:
+        """The map at each of `times` (N, 3, 3): between two frames, in a straight line (they are nearly the same)."""
+        times = np.asarray(times, float).ravel()
+        if len(self.times) < 2:
+            return np.tile(self.maps[:1] if len(self.times) else np.eye(3)[None], (len(times), 1, 1))
+        at = np.clip(np.searchsorted(self.times, times), 1, len(self.times) - 1)
+        before, after = self.times[at - 1], self.times[at]
+        share = np.clip((times - before) / np.maximum(after - before, 1e-9), 0.0, 1.0)[:, None, None]
+        return (1 - share) * self.maps[at - 1] + share * self.maps[at]
+
+    def through(self, onto: np.ndarray) -> "Drift":
+        """The same camera, its maps leading to another picture: `onto` sends the picture they led to onto it
+        (the picture of the calibration, which is not a frame of the video: see calibrate.level)."""
+        return replace(self, maps=normalised(np.asarray(onto, float) @ self.maps, self.size))
+
+    def _through(self, each: np.ndarray, pixels: np.ndarray, back: bool) -> np.ndarray:
+        maps = self.map_at(each)
+        if not back:
+            return apply(np.linalg.inv(maps), pixels.reshape(-1, 2)).reshape(pixels.shape)
+        if pixels.ndim == 2 and pixels.shape[1] == 4:
+            # a box holds someone standing: their feet and their head each go to their place, and the box is drawn
+            # again around them, upright (the calibration's picture is level: what stands is upright in it). The
+            # two corners of the box sent one by one would lean with the picture, and the feet with them
+            maps = maps[::2]
+            middle = (pixels[:, 0] + pixels[:, 2]) / 2
+            feet, head = apply(maps, np.c_[middle, pixels[:, 3]]), apply(maps, np.c_[middle, pixels[:, 1]])
+            wide = np.linalg.norm(apply(maps, pixels[:, [2, 3]]) - apply(maps, pixels[:, [0, 3]]), axis=1)
+            tall = np.linalg.norm(feet - head, axis=1)
+            return np.c_[feet[:, 0] - wide / 2, feet[:, 1] - tall, feet[:, 0] + wide / 2, feet[:, 1]]
+        return apply(maps, pixels.reshape(-1, 2)).reshape(pixels.shape)
 
     def turn(self, times) -> np.ndarray:
         """The rotation vector at each of `times` (N, 3): between two looks, in a straight line."""
@@ -94,6 +149,8 @@ class Drift:
         each = np.repeat(times, points.shape[0] // max(len(times), 1)) if len(times) else times
         if len(each) != len(points):
             raise ValueError("one time per pixel (or per box)")
+        if self.maps is not None:
+            return self._through(each, pixels, back)
         turns = self.turn(each)
         out = model.to_pixels(turned(model.rays(points), -turns if back else turns))
         return out.reshape(pixels.shape)
@@ -118,7 +175,7 @@ class Drift:
         (`until`), how far the middle of the picture is after it from where it was before (`px`: 0 for a shake,
         the camera came back), how far it swung meanwhile (`swing_px`), and the turn that stayed (`deg`)."""
         out = []
-        if len(self.times) < 2:
+        if len(self.times) < 2 or self.maps is not None:
             return out
         centre = np.tile(model.centre, (len(self.times), 1))
         there = self.moved(model, self.times, centre)
@@ -147,6 +204,14 @@ class Drift:
         end (pixels in the middle of the picture, degrees), when it turned for good and when it only shook."""
         if not len(self.times):
             return {"max_px": 0.0, "max_deg": 0.0, "end_px": 0.0, "moved": False, "turns": [], "shakes": []}
+        if self.maps is not None:   # it follows play: how far it looks from where the calibration's picture looks
+            there = self.still(model, self.times, np.tile(model.centre, (len(self.times), 1)))
+            rays = model.rays(there)
+            angle = np.degrees(np.arccos(np.clip(rays[:, 2] / np.linalg.norm(rays, axis=1), -1.0, 1.0)))
+            away = np.linalg.norm(there - model.centre, axis=1)
+            return {"max_px": round(float(np.nanmax(away)), 1), "max_deg": round(float(np.nanmax(angle)), 1),
+                    "end_px": round(float(away[-1]), 1), "moved": True, "follows": True,
+                    "keyframes": int(self.keyframes), "turns": [], "shakes": []}
         shift = self.shift_px(model, self.times)
         angle = np.degrees(np.linalg.norm(self.turns, axis=1))
         calm = np.ones(len(self.times), bool)   # the looks outside the shakes
@@ -160,6 +225,8 @@ class Drift:
                 "shakes": [e for e in found if e["px"] < TURN_PX and e["swing_px"] >= SHAKE_PX]}
 
     def save(self, path: Path, model: CameraModel | None = None, note: str | None = None) -> Path:
+        if self.maps is not None:
+            return self._save_maps(path, note)
         rows = []
         for k, (t, turn) in enumerate(zip(self.times, np.degrees(self.turns))):
             row = [round(float(t), 2), *(round(float(v), 4) for v in turn)]
@@ -175,15 +242,59 @@ class Drift:
         part.replace(path)
         return path
 
+    def _save_maps(self, path: Path, note: str | None = None) -> Path:
+        rows = [[round(float(t), 4), *(float(f"{v:.9g}") for v in m.ravel()), int(k), round(float(left), 2)]
+                for t, m, k, left in zip(self.times, self.maps, self.kept, self.left_px)]
+        document = {"format": FORMAT, "version": 2, "camera": self.camera, "follows": True, "at_s": self.at_s,
+                    "every_s": self.every_s, "size": list(self.size or ()), "keyframes": int(self.keyframes),
+                    "columns": ["time_s", *(f"m{i}{j}" for i in "123" for j in "123"), "corners", "left_px"],
+                    # what the interface says of it; how far it turned is only known with the calibration
+                    "summary": {"moved": True, "follows": True, "keyframes": int(self.keyframes), "max_px": None,
+                                "max_deg": None, "end_px": None, "turns": [], "shakes": []},
+                    "note": note, "rows": rows}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_name(path.name + ".part")
+        part.write_text(json.dumps(document, ensure_ascii=False) + "\n", encoding="utf-8")
+        part.replace(path)
+        return path
+
     @staticmethod
     def load(path: Path) -> "Drift":
         data = json.loads(path.read_text(encoding="utf-8"))
         if data.get("format") != FORMAT:
             raise ValueError(f"{path}: not a drift file")
+        if data.get("follows"):
+            rows = np.array(data.get("rows") or [], float).reshape(-1, 12)
+            return Drift(rows[:, 0], np.zeros((len(rows), 3)), float(data.get("at_s") or 0.0), data.get("camera"),
+                         rows[:, 10].astype(int).tolist(), rows[:, 11].tolist(), float(data.get("every_s") or EVERY_S),
+                         maps=rows[:, 1:10].reshape(-1, 3, 3), size=tuple(data.get("size") or ()) or None,
+                         keyframes=int(data.get("keyframes") or 0))
         rows = np.array([r[:4] for r in data.get("rows") or []], float).reshape(-1, 4)
         more = [r for r in data.get("rows") or [] if len(r) >= 6]
         return Drift(rows[:, 0], np.radians(rows[:, 1:4]), float(data.get("at_s") or 0.0), data.get("camera"),
                      [r[4] for r in more], [r[5] for r in more], float(data.get("every_s") or EVERY_S))
+
+
+def apply(maps: np.ndarray, points: np.ndarray) -> np.ndarray:
+    """Points (N, 2) sent through the 3x3 map of the same row (N, 3, 3), or through one map for all. NaN for what
+    the map sends behind the picture."""
+    points = np.asarray(points, float).reshape(-1, 2)
+    maps = np.asarray(maps, float)
+    sent = np.einsum("ij,nj->ni" if maps.ndim == 2 else "nij,nj->ni", maps, np.c_[points, np.ones(len(points))])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out = sent[:, :2] / sent[:, 2:3]
+    out[~(sent[:, 2] > 0)] = np.nan
+    return out
+
+
+def normalised(maps: np.ndarray, size: tuple | None = None) -> np.ndarray:
+    """The same maps (N, 3, 3), each written with a size of 1 and the right way round: a map means the same times
+    any number, and two frames in a row then have nearly the same nine numbers. The right way round (a positive
+    determinant): what the map sends in front of the picture it leads to gets a positive third number, what it
+    sends behind it (more than a quarter turn away) a negative one."""
+    maps = np.asarray(maps, float).reshape(-1, 3, 3)
+    way = np.sign(np.linalg.det(maps))
+    return maps / (np.linalg.norm(maps, axis=(1, 2)) * np.where(way == 0, 1.0, way))[:, None, None]
 
 
 def corners(grey: np.ndarray, cells: tuple[int, int] = CELLS, per_cell: int = PER_CELL) -> np.ndarray:
@@ -311,6 +422,135 @@ def measure(video: Path, model: CameraModel, at_s: float = 5.0, every_s: float =
                  [found[t][1] for t in order], [found[t][2] for t in order], float(every_s))
 
 
+def _agree(first, second, points: np.ndarray, flow: dict):
+    """The map that sends the corners `points` of one picture onto the other, how many of them agree with it and
+    how far they are left from it (median, pixels); None when too few do. What moves (players) does not agree."""
+    import cv2
+    if len(points) < MIN_KEPT:
+        return None
+    there, ok, _ = cv2.calcOpticalFlowPyrLK(first, second, points, None, **flow)
+    home, ok2, _ = cv2.calcOpticalFlowPyrLK(second, first, there, None, **flow)
+    good = (ok.ravel() == 1) & (ok2.ravel() == 1) & (np.linalg.norm(home - points, axis=1) < BACK_PX)
+    if good.sum() < MIN_KEPT:
+        return None
+    found, kept = cv2.findHomography(points[good], there[good], cv2.RANSAC, 1.5)
+    if found is None or kept.sum() < MIN_KEPT:
+        return None
+    kept = kept.ravel().astype(bool)
+    sent = cv2.perspectiveTransform(points[good][kept].reshape(-1, 1, 2), found).reshape(-1, 2)
+    return found, int(kept.sum()), float(np.median(np.linalg.norm(sent - there[good][kept], axis=1)))
+
+
+def _shown(to_key: np.ndarray, shape: tuple) -> tuple[float, float]:
+    """How much of a frame a keyframe shows (the share of a grid of its points), and how many times bigger things
+    are in the keyframe, `to_key` sending the frame onto the keyframe."""
+    height, width = shape
+    gx, gy = np.meshgrid(np.linspace(0.1, 0.9, 6) * width, np.linspace(0.1, 0.9, 4) * height)
+    there = apply(to_key, np.c_[gx.ravel(), gy.ravel()])
+    with np.errstate(invalid="ignore"):
+        inside = (there[:, 0] >= 0) & (there[:, 0] < width) & (there[:, 1] >= 0) & (there[:, 1] < height)
+    middle = np.array([width / 2, height / 2])
+    a, b, c = apply(to_key, [middle, middle + [8.0, 0.0], middle + [0.0, 8.0]])
+    if not np.isfinite([a, b, c]).all():
+        return float(inside.mean()), 0.0
+    return float(inside.mean()), float(np.sqrt(abs(np.linalg.det(np.c_[b - a, c - a]))) / 8.0)
+
+
+def measure_following(video: Path, camera: str | None = None, log=None, scale: float = FOLLOW_SCALE) -> Drift:
+    """A camera that follows play: for every frame of the video, the map that sends it onto the first frame (see
+    the top of this file). Returns them as a `Drift` (`maps`), in pixels of the video."""
+    import cv2
+    capture = cv2.VideoCapture(str(video))
+    fps = capture.get(cv2.CAP_PROP_FPS) or 25.0
+    flow = dict(winSize=(21, 21), maxLevel=4, criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 30, 0.01))
+    keys = []                       # the keyframes: picture, its map to the first frame, and that map the other way
+    maps, kept, left = [], [], []
+    before, to_first, step = None, np.eye(3), np.eye(3)
+    size = None
+    try:
+        while True:
+            ok, image = capture.read()
+            if not ok:
+                break
+            size = size or (image.shape[1], image.shape[0])
+            grey = cv2.cvtColor(cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA),
+                                cv2.COLOR_BGR2GRAY)
+            points = corners(grey, FOLLOW_CELLS, FOLLOW_PER_CELL)
+            agree, off = 0, 0.0
+            if before is None:
+                keys.append((grey, np.eye(3), np.eye(3)))
+            else:
+                # from the frame before; blurred (it turns fast), it goes on turning as it did
+                found = _agree(before[0], grey, before[1], flow)
+                step = found[0] if found else step
+                guess = to_first @ np.linalg.inv(step)
+                # then against the keyframe that shows the most of this frame, at the nearest zoom: the keyframe is
+                # drawn as this frame should show it, and what is left between the two is measured
+                scores = []
+                for _, _, back in keys:
+                    share, zoom = _shown(back @ guess, grey.shape)
+                    scores.append(share * min(zoom, 1 / zoom) if zoom else 0.0)
+                best = int(np.argmax(scores))
+                key, key_map, back = keys[best]
+                to_key = back @ guess
+                drawn = cv2.warpPerspective(key, np.linalg.inv(to_key), grey.shape[::-1])
+                there = apply(to_key, points)
+                with np.errstate(invalid="ignore"):
+                    inside = ((there[:, 0] >= 4) & (there[:, 0] < grey.shape[1] - 4) & (there[:, 1] >= 4)
+                              & (there[:, 1] < grey.shape[0] - 4))
+                fine = _agree(grey, drawn, points[inside], flow)
+                if fine is not None and fine[2] <= FOLLOW_LEFT_PX:
+                    to_first = key_map @ to_key @ fine[0]
+                    agree, off = fine[1], fine[2]
+                else:
+                    to_first = guess
+                if scores[best] < KEY_SHARE and found is not None:   # something new in the picture, and sharp
+                    keys.append((grey, to_first, np.linalg.inv(to_first)))
+            maps.append(to_first)
+            kept.append(agree)
+            left.append(off / scale)
+            before = (grey, points)
+            if log and (len(maps) - 1) % 250 == 0:
+                log(f"  frame {len(maps) - 1} ({(len(maps) - 1) / fps:.0f} s)")
+    finally:
+        capture.release()
+    if len(maps) < 2:
+        raise ValueError(f"could not read {video}")
+    small = np.diag([scale, scale, 1.0])   # the maps were measured on small pictures: here in pixels of the video
+    maps = normalised(np.linalg.inv(small) @ np.array(maps) @ small, size)
+    return Drift(np.arange(len(maps)) / fps, np.zeros((len(maps), 3)), 0.0, camera, kept, left, 1.0 / fps,
+                 maps=maps, size=size, keyframes=len(keys))
+
+
+def follows_play(video: Path, looks: int = 16) -> bool:
+    """Does this camera follow play (it turns all along), or does it stand still? A few pairs of frames a second
+    apart, spread over the video: the picture of a fixed camera does not move between them."""
+    import cv2
+    reader = _Reader(Path(video))
+    flow = dict(winSize=(31, 31), maxLevel=5, criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 30, 0.01))
+    try:
+        length = reader.total / reader.fps
+        if length < 3.0:
+            return False
+        moved = []
+        for t in np.linspace(0.05 * length, 0.95 * length - 1.0, looks):
+            first, second = reader.grey(float(t)), reader.grey(float(t) + 1.0)
+            if first is None or second is None:
+                continue
+            points = corners(first)
+            if len(points) < MIN_KEPT:   # nothing to follow in that picture (hidden, plain): it tells nothing
+                continue
+            found = _agree(first, second, points, flow)
+            if found is None:        # nothing of the picture is left a second later: it moved, and fast
+                moved.append(True)
+                continue
+            middle = np.array([[first.shape[1] / 2, first.shape[0] / 2]])
+            moved.append(bool(np.linalg.norm(apply(found[0], middle) - middle) > FOLLOWS_MOVE * first.shape[1]))
+    finally:
+        reader.close()
+    return len(moved) >= 4 and float(np.mean(moved)) >= FOLLOWS_SHARE
+
+
 def reference_time(calibration, calibration_path: Path | None = None) -> float:
     """The second of the video the calibration was clicked on: written in the calibration since it follows the
     camera, read from the clicks file next to older ones, 5 s (the default of `calibrate`) when nothing says."""
@@ -337,14 +577,27 @@ def follow(calibration, folder: Path):
         found = Drift.load(path)
     except (ValueError, OSError, KeyError, IndexError):
         return calibration
+    if found.follows:
+        # its maps lead to the first frame; the calibration made for it says how that frame sits in its own picture
+        onto = getattr(calibration, "reference", None)
+        return replace(calibration, drift=found.through(np.array(onto, float))) if onto is not None else calibration
     return replace(calibration, drift=found) if len(found.times) else calibration
 
 
 def run(video: Path, calibration, output: Path, calibration_path: Path | None = None, every_s: float = EVERY_S,
-        log=None) -> dict:
+        log=None, follows: bool | None = None) -> dict:
     """Measures the drift of one camera and writes drift.json. A video it cannot be measured on (nothing to
     follow in the picture, unreadable) gives a file without looks and a `note`: the steps that follow then use the
-    calibration as it is, as before this step existed."""
+    calibration as it is, as before this step existed.
+    A camera that follows play (`follows`; None: the video tells) is measured frame by frame, with or without a
+    calibration: the calibration of such a camera is made after this step, from marks clicked on any frames."""
+    if follows or (follows is None and follows_play(Path(video))):
+        found = measure_following(Path(video), getattr(calibration, "camera", None), log=log)
+        found.save(Path(output))
+        return {"path": Path(output), "drift": found, "at_s": 0.0, "note": None, "follows": True, "moved": True,
+                "keyframes": found.keyframes, "turns": [], "shakes": []}
+    if calibration is None:
+        raise ValueError("this camera does not follow play: calibrate it first")
     at_s = reference_time(calibration, calibration_path)
     note = None
     try:

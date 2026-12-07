@@ -260,10 +260,17 @@ def went_past(m: Match, a: int, b: int, look_s: float = 0.4, since: int | None =
     return False
 
 
-def in_goal_zone(players: np.ndarray, length_m: float, width_m: float) -> np.ndarray:
-    """(P, T) True where a player stands in a goal zone (stats goal_zone_m: the goalkeeper's place)."""
+def goal_zone(d: dict | None = None) -> tuple[float, float]:
+    """The goalkeeper's place: depth from a goal line, width around the goal (m). That of the game played when the
+    definitions give one (a bigger pitch: formats.py), else the five-a-side one (stats goal_zone_m)."""
     from .stats import DEFINITIONS as STATS
-    depth_m, wide_m = STATS["goal_zone_m"]
+    depth_m, wide_m = (d or {}).get("goal_zone_m") or STATS["goal_zone_m"]
+    return depth_m, wide_m
+
+
+def in_goal_zone(players: np.ndarray, length_m: float, width_m: float, d: dict | None = None) -> np.ndarray:
+    """(P, T) True where a player stands in a goal zone (`goal_zone`: the goalkeeper's place)."""
+    depth_m, wide_m = goal_zone(d)
     x, y = players[..., 0], players[..., 1]
     with np.errstate(invalid="ignore"):
         return ((x <= depth_m) | (x >= length_m - depth_m)) & (np.abs(y - width_m / 2) <= wide_m / 2)
@@ -280,7 +287,7 @@ def team_sides(players: np.ndarray, teams: list, ball: np.ndarray | None, length
     T = players.shape[1] if players.ndim == 3 else 0
     if len(names) != 2 or not T:
         return {t: np.zeros(T) for t in names}
-    outfield = np.where(in_goal_zone(players, length_m, width_m)[..., None], np.nan, players)
+    outfield = np.where(in_goal_zone(players, length_m, width_m, d)[..., None], np.nan, players)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)   # instants where nobody of a team is seen
         mean_x = [np.nanmean(outfield[[k for k, t in enumerate(teams) if t == team], :, 0], axis=0) for team in names]
@@ -314,15 +321,15 @@ def defended_goal(m: Match, d: dict = DEFINITIONS) -> dict[str, np.ndarray]:
 def keeper_at(m: Match, team: str, goal_x: float, i: int, d: dict = DEFINITIONS) -> int | None:
     """The goalkeeper of `team` at instant i: its fixed goalkeeper, else its player nearest to its goal if within
     the goal zone depth (rotating goalkeepers)."""
-    from .stats import DEFINITIONS as STATS
+    depth_m, wide_m = goal_zone(d)
     mine = [k for k, t in enumerate(m.teams) if t == team]
     fixed = [k for k in mine if k in m.keepers]
     if fixed:
         return fixed[0]
-    best, best_gap = None, STATS["goal_zone_m"][0]
+    best, best_gap = None, depth_m
     for k in mine:
         x, y = m.players[k, i]
-        if not np.isnan(x) and abs(x - goal_x) <= best_gap and abs(y - m.width_m / 2) <= STATS["goal_zone_m"][1] / 2:
+        if not np.isnan(x) and abs(x - goal_x) <= best_gap and abs(y - m.width_m / 2) <= wide_m / 2:
             best, best_gap = k, abs(x - goal_x)
     return best
 
@@ -628,7 +635,7 @@ def netted(m: Match, d: dict = DEFINITIONS) -> list[tuple[int, float, int]]:
         # less than net_blip_s in all, is not the ball (30 Nov match: the keeper lay beaten for 7 s, and the
         # camera at the other end saw "a ball" 14 m from there for a second)
         front = (deep <= 2.5) & (side <= half + 1.0)   # in front of the goal mouth
-        close = np.flatnonzero(deep <= GOAL_AWAY_M)
+        close = np.flatnonzero(deep <= near_goal(d, "goal_away_m"))
         for n, after in zip(close[:-1], close[1:]):
             a, b = seen[n], seen[after]
             if ((b - a) / RATE >= d["net_gone_s"] and after - n - 1 < d["net_blip_s"] * RATE
@@ -641,7 +648,8 @@ def netted(m: Match, d: dict = DEFINITIONS) -> list[tuple[int, float, int]]:
                     g = int(n)
                     while g > 0 and seen[g] - seen[g - 1] < d["net_gone_s"] * RATE:
                         g -= 1
-                    if (g == 0 or seen[n] - seen[g] >= d["net_blip_s"] * RATE or deep[g - 1] > GOAL_AWAY_M
+                    if (g == 0 or seen[n] - seen[g] >= d["net_blip_s"] * RATE
+                            or deep[g - 1] > near_goal(d, "goal_away_m")
                             or front[g:n + 1].any()):
                         break
                     n = g - 1
@@ -680,6 +688,12 @@ def stills(m: Match, d: dict = DEFINITIONS) -> list[tuple[int, int]]:
 QUICK_STILL_M = 0.5   # "stopped" on the centre spot for a kick-off taken at once: within this
 
 
+def strays(seen: int, d: dict = DEFINITIONS) -> int:
+    """How many of the players seen at a kick-off may stand out of their own half (a player placed a few metres
+    off, one late to come back): one of eight or more at five-a-side, up to one in four of a bigger side."""
+    return min(seen // 8, d.get("players_per_side", 5) // 4)
+
+
 def _kickoff_stills(m: Match, defends: dict, d: dict = DEFINITIONS) -> list[tuple[int, int, bool]]:
     """(the instant the ball is put down, the instant it is played, quick) for each kick-off: those of
     `kickoff_stills`, then, when a camera stands at each end, the ball stopped for kickoff_quick_s only, within
@@ -702,7 +716,7 @@ def _kickoff_stills(m: Match, defends: dict, d: dict = DEFINITIONS) -> list[tupl
             taking = np.linalg.norm(np.median(xy, axis=0) - spot) <= 2.5
             x = xy[:, 0]
             own += taking or float(np.mean(x <= half + 1.5 if defends[team][b] == 0 else x >= half - 1.5)) >= 0.5
-        return seen >= min(d["kickoff_seen"], len(m.ids)) and own >= seen - (seen >= 8)
+        return seen >= min(d["kickoff_seen"], len(m.ids)) and own >= seen - strays(seen, d)
     out, slow, until = [], [], -10 ** 9
     for a, b in stills(m, d):
         spot = np.nanmedian(m.ball[a:b + 1], axis=0)
@@ -802,8 +816,7 @@ def scorer(m: Match, entry: int, team: str, d: dict = DEFINITIONS, keeper: int |
     before, the ball seen all the way from him into the goal, and him not the goalkeeper of the moment (the one
     beaten, `keeper`, or whoever stands in the goal zone the ball went into). Else nobody.
     Returns (player, own goal, instant)."""
-    from .stats import DEFINITIONS as STATS
-    depth_m, wide_m = STATS["goal_zone_m"]
+    depth_m, wide_m = goal_zone(d)
     reach = 1.5 * d["possession_m"]
     gap = np.linalg.norm(m.players - m.ball[None], axis=2)
     last_other, own_keeper = None, False
@@ -852,7 +865,7 @@ def last_on_line(m: Match, entry: int, goal_x: float, restart: int, d: dict = DE
     out, last = None, entry
     for i in entry + np.flatnonzero(m.seen(slice(entry, stop + 1))):
         deep = depth(m, m.ball[i, 0], goal_x)
-        if i - last > 6 * RATE or deep > GOAL_SIDE_M:
+        if i - last > 6 * RATE or deep > near_goal(d, "goal_side_m"):
             break
         last = int(i)
         if deep <= d["net_back_m"] and abs(m.ball[i, 1] - centre) <= half + 0.5:
@@ -1390,7 +1403,7 @@ def goal_likeness(m: Match, defends: dict, entries: list, d: dict = DEFINITIONS)
             ok = ~np.isnan(x)
             own += ok & np.where(defends[team] == 0, x <= half + 1.0, x >= half - 1.0)
             seen += ok
-        share = np.where(seen >= 6, own / np.maximum(seen, 1), 0.0)
+        share = np.where(seen >= d["kickoff_seen"], own / np.maximum(seen, 1), 0.0)
     lineup = np.convolve(share, np.ones(int(2 * RATE)) / (2 * RATE), "same")
     pause = np.convolve(pace, np.ones(int(5 * RATE)) / (5 * RATE), "same")
     out = []
@@ -1398,7 +1411,7 @@ def goal_likeness(m: Match, defends: dict, entries: list, d: dict = DEFINITIONS)
         if out and out[-1][1] == goal_x and i - out[-1][0] < 5 * RATE:
             continue
         T = len(m.times)
-        near = np.abs(m.ball[i:min(T, i + int(10 * RATE)), 0] - goal_x) < 3.0
+        near = np.abs(m.ball[i:min(T, i + int(10 * RATE)), 0] - goal_x) < d["goal_area_m"]
         stay = float(np.nansum(near)) / RATE
         slow = float(np.mean(pace[min(T - 2, i + int(3 * RATE)):min(T - 1, i + int(20 * RATE)) + 1])) / usual
         lined = float(lineup[i + int(5 * RATE):i + int(50 * RATE)].max(initial=0.0))
@@ -1431,6 +1444,12 @@ SPOT_GOAL = 2.0        # with a known score: the last ball entry before the ball
 #                        last goal was followed by the ball on the spot for 8 s, two players out of their half
 GOALS_APART_S = 12.0   # two goals, one for each team, are at least this far apart (the kick-off in between)
 SURE_GOAL = 4.0        # goal_likeness with its four signs (or the ball seen lying in the net: 5 more)
+
+
+def near_goal(d: dict, key: str) -> float:
+    """One of the three distances above for the game played: the definitions give them for a bigger pitch
+    (formats.py), else the five-a-side ones."""
+    return d.get(key, {"goal_side_m": GOAL_SIDE_M, "goal_away_m": GOAL_AWAY_M, "goal_back_m": GOAL_BACK_M}[key])
 
 
 def arrival(m: Match, goal_x: float, lo: int, hi: int, d: dict = DEFINITIONS, sent=None) -> tuple[int, bool] | None:
@@ -1470,10 +1489,12 @@ def arrival(m: Match, goal_x: float, lo: int, hi: int, d: dict = DEFINITIONS, se
                     and (sent is None or sent(b)):
                 return b, True
         return there[first], False
+    side_m = near_goal(d, "goal_side_m")
+
     def near(i, reach):
         return i < hi and not np.isnan(m.ball[i, 0]) and depth(m, m.ball[i, 0], goal_x) <= reach
     gone = [int(a) for a, b in zip(seen, np.r_[seen[1:], hi]) if b - a >= 1.5 * RATE
-            and (near(a, GOAL_SIDE_M) or (near(a, GOAL_AWAY_M) and near(int(b), GOAL_SIDE_M)))]
+            and (near(a, side_m) or (near(a, near_goal(d, "goal_away_m")) and near(int(b), side_m)))]
     return (gone[-1], False) if gone else None
 
 
@@ -1488,17 +1509,17 @@ def came_back(m: Match, goal_x: float, scoring: str, span: slice, d: dict) -> bo
     away = depth(m, m.ball[span, 0], goal_x)
     seen = m.seen(span)
     with np.errstate(invalid="ignore"):
-        gone = np.cumsum(seen & (away >= GOAL_AWAY_M)) >= 0.5 * RATE
+        gone = np.cumsum(seen & (away >= near_goal(d, "goal_away_m"))) >= 0.5 * RATE
         theirs = [n for n, t in enumerate(m.teams) if t != scoring and t]
         if not gone.any() or not theirs:
             return False
         gap = np.linalg.norm(m.players[theirs, span] - m.ball[None, span], axis=2)
         held = np.where(np.isnan(gap), np.inf, gap).min(axis=0) <= 1.5 * d["possession_m"]
-        back = gone & seen & (away <= GOAL_BACK_M) & held
+        back = gone & seen & (away <= near_goal(d, "goal_back_m")) & held
         if back.sum() < GOAL_BACK_S * RATE:
             return False
         first = int(np.argmax(back))
-        way = seen & (away > GOAL_BACK_M) & (away < GOAL_AWAY_M)
+        way = seen & (away > near_goal(d, "goal_back_m")) & (away < near_goal(d, "goal_away_m"))
     return int(way[max(first - int(3 * RATE), 0):first].sum()) >= 3
 
 
@@ -1537,7 +1558,8 @@ def _kickoff_goals(m: Match, defends: dict, entries: list, d: dict, why: list | 
         if not played or any(defends[t][lo] != defends[t][k] for t in teams):
             no(k, "nothing played before")
             continue
-        near = {x: [i for i in played if depth(m, m.ball[i, 0], x) <= GOAL_SIDE_M] for x in (0.0, m.length_m)}
+        near = {x: [i for i in played if depth(m, m.ball[i, 0], x) <= near_goal(d, "goal_side_m")]
+                for x in (0.0, m.length_m)}
         last = {x: (found[-1] if found else -1) for x, found in near.items()}
         if max(last.values()) < 0:
             no(k, "the ball was near no goal")
@@ -1601,7 +1623,7 @@ def _kickoff_goals(m: Match, defends: dict, entries: list, d: dict, why: list | 
             with np.errstate(invalid="ignore"):
                 gap = np.linalg.norm(m.players[mine, span] - m.ball[None, span], axis=2)
                 on = (np.where(np.isnan(gap), np.inf, gap).min(axis=0) <= 1.5 * d["possession_m"]) \
-                    & m.seen(span) & (depth(m, m.ball[span, 0], goal_x) >= GOAL_AWAY_M)
+                    & m.seen(span) & (depth(m, m.ball[span, 0], goal_x) >= near_goal(d, "goal_away_m"))
             if on.sum() >= 0.5 * RATE:
                 no(k, "the team that would have scored played on in midfield")
                 continue
@@ -1829,13 +1851,18 @@ def read_board(run_dir: Path, config) -> dict | None:
 
 def run(run_dir: Path, config) -> dict:
     """events.json from positions.csv (and players.json for the goalkeepers), pitch from the first calibration; the
-    goals from the match file (known), the score shown on the video (scoreboard.json) or the kick-offs."""
+    goals from the match file (known), the score shown on the video (scoreboard.json) or the kick-offs. The
+    thresholds are those of the game the match file says (formats.py: five-a-side when it says nothing)."""
+    from .formats import of as game_of
     from .pitch import Calibration
     camera = config.cameras[0]
     calib = Calibration.load(camera.calibration or Path(config.path).parent / "calib" / f"{camera.id}.json")
     m = load(run_dir, calib.length_m, calib.width_m, calib.goal_width_m)
-    found = find(m, config.known.score, board=read_board(run_dir, config), known_goals=config.known.goals,
-                 corrections=config.known.corrections)
+    game = game_of(config, calib.goal_width_m)
+    found = find(m, config.known.score, game.event_definitions(DEFINITIONS), board=read_board(run_dir, config),
+                 known_goals=config.known.goals, corrections=config.known.corrections)
+    if game.public():
+        found["game"] = game.public()
     # what these actions were made with: tells later whether they still match the match file (see app.stages)
     from .config import known_marks
     found["check"]["known"] = known_marks(config.known)

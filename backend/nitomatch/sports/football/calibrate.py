@@ -16,9 +16,11 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+from .formats import PITCHES, SMALL
 from .i18n import tr
 from . import pitch as pitch_marks
-from .lens import NOMINAL_SIZE, PERSON_HEIGHT_M, Fit, KnownPoint, LinePoints, fit, heights
+from .lens import (PERSON_HEIGHT_M, CameraModel, Fit, KnownPoint, LinePoints, fit, fit_sights, heights,
+                   nominal_size)
 from .pitch import Calibration, parse_line
 
 
@@ -28,6 +30,9 @@ class PitchSize:
     length_m: float | None = None
     width_m: float | None = None
     goal_width_m: float | None = None
+    # the kind of pitch (formats.py: "small", "reduced", "full") when the match file says how many play; None: told
+    # by the goals (full-size from 7 m, small otherwise), as before
+    kind: str | None = None
 
     def values(self) -> tuple:
         return self.length_m, self.width_m, self.goal_width_m
@@ -35,20 +40,60 @@ class PitchSize:
     def known(self) -> bool:
         return None not in self.values()
 
+    def typical(self) -> tuple:
+        """The usual size of this kind of pitch: where the search for what is unknown starts."""
+        return nominal_size(self.goal_width_m, self.kind)
+
     def nominal(self) -> "PitchSize":
-        """Unknown values replaced by a typical 5-a-side pitch (for the map, before anything is estimated)."""
-        return PitchSize(*(v if v is not None else d for v, d in zip(self.values(), NOMINAL_SIZE)))
+        """Unknown values replaced by a typical pitch of that game: 5-a-side, or full-size when the goals are (for
+        the map, before anything is estimated)."""
+        return PitchSize(*(v if v is not None else d for v, d in zip(self.values(), self.typical())), kind=self.kind)
+
+    def sized(self, length_m, width_m, goal_width_m) -> "PitchSize":
+        """The same kind of pitch with another size."""
+        return PitchSize(length_m, width_m, goal_width_m, self.kind)
 
     @staticmethod
     def of(calibration: Calibration) -> "PitchSize":
-        return PitchSize(calibration.length_m, calibration.width_m, calibration.goal_width_m)
+        return PitchSize(calibration.length_m, calibration.width_m, calibration.goal_width_m,
+                         getattr(calibration, "kind", None))
 
-    def landmarks(self):
-        return pitch_marks.landmarks(*self.nominal().values())
+    @staticmethod
+    def of_match(config) -> "PitchSize":
+        """The pitch of a match file: its size as far as it is given, its kind when the file says how many play."""
+        from .formats import of
+        game = of(config)
+        return PitchSize(config.pitch.length_m, config.pitch.width_m, config.pitch.goal_width_m,
+                         game.pitch.name if game.said else None)
 
-    def lines(self):
+    def layout(self):
+        """What is marked on this pitch (formats.PitchKind)."""
+        from .formats import PITCHES, pitch_of
+        return PITCHES[self.kind] if self.kind else pitch_of(None, self.goal_width_m)
+
+    def full(self) -> bool:
+        """Is this a full-size pitch (11-a-side)? Its kind tells, or its goals (pitch.full_size)."""
+        return self.layout().name == "full"
+
+    def marked(self) -> bool:
+        """Has this pitch marks of its own (areas, penalty spots, centre circle)?"""
+        return self.layout().marked
+
+    def offers(self, follows: bool) -> bool:
+        """Are the pitch's own marks offered at calibration? To a camera that follows play (it never shows the
+        four corners at once), and to any camera once the match file says how many play; a fixed camera of a match
+        file that does not say is clicked on the marks of every pitch, as before."""
+        return self.marked() and (follows or self.kind is not None)
+
+    def landmarks(self, full=False):
+        """The marks of every pitch; `full`: with those of this kind of pitch (True), or of every kind ("any":
+        to place a mark clicked before the match file changed)."""
+        return pitch_marks.landmarks(*self.nominal().values(), full=self.layout().name if full is True else full)
+
+    def lines(self, full=False):
         size = self.nominal()
-        return pitch_marks.lines(size.length_m, size.width_m)
+        return pitch_marks.lines(size.length_m, size.width_m, size.goal_width_m,
+                                 full=self.layout().name if full is True else full)
 
 
 @dataclass
@@ -82,14 +127,16 @@ class Clicks:
                f"image: [{self.width}, {self.height}]",
                "points:" if self.points else "points: []"]
         for p in self.points:
+            when = "" if p.at_s is None else f", at_s: {p.at_s:g}"
             out.append(f"  - {{name: {json.dumps(p.name)}, pitch: [{p.pitch[0]:g}, {p.pitch[1]:g}], "
-                       f"px: [{p.pixel[0]:.1f}, {p.pixel[1]:.1f}]}}")
+                       f"px: [{p.pixel[0]:.1f}, {p.pixel[1]:.1f}]{when}}}")
         lines = [ln for ln in self.lines if ln.pixels]
         out.append("lines:" if lines else "lines: []")
         for ln in lines:
             where = "?" if ln.value is None else f"{ln.value:g}"
             pixels = ", ".join(f"[{u:.1f}, {v:.1f}]" for u, v in ln.pixels)
-            out.append(f"  - {{name: {json.dumps(ln.name)}, line: \"{ln.axis}={where}\", px: [{pixels}]}}")
+            when = "" if ln.at_s is None else f", at_s: {ln.at_s:g}"
+            out.append(f"  - {{name: {json.dumps(ln.name)}, line: \"{ln.axis}={where}\", px: [{pixels}]{when}}}")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("\n".join(out) + "\n", encoding="utf-8")
 
@@ -101,19 +148,22 @@ class Clicks:
         width, height = data.get("image") or (0, 0)
         clicks = Clicks(str(data.get("camera") or path.stem), int(width), int(height), data.get("video"),
                         float(data.get("at_s") or 5.0))
-        marks, known_lines = size.landmarks(), size.lines()
+        marks, known_lines = size.landmarks(full="any"), size.lines(full="any")
+
+        def when(entry):   # a camera that follows play: each click says which second of the video it was made on
+            return None if entry.get("at_s") is None else float(entry["at_s"])
         for i, p in enumerate(data.get("points") or []):
             try:
                 name = str(p.get("name") or f"point {i + 1}")
                 where = marks.get(name) or tuple(float(v) for v in p["pitch"])
-                clicks.points.append(KnownPoint(name, where, tuple(float(v) for v in p["px"])))
+                clicks.points.append(KnownPoint(name, where, tuple(float(v) for v in p["px"]), at_s=when(p)))
             except (KeyError, TypeError, ValueError):
                 raise ValueError(f"{path}: points[{i}] needs pitch: [x, y] and px: [u, v]") from None
         for i, ln in enumerate(data.get("lines") or []):
             name = str(ln.get("name") or f"line {i + 1}")
             axis, value = known_lines[name] if name in known_lines else parse_line(ln.get("line", ""))
             pixels = [tuple(float(v) for v in px) for px in ln.get("px") or []]
-            clicks.lines.append(LinePoints(name, axis, value, pixels))
+            clicks.lines.append(LinePoints(name, axis, value, pixels, at_s=when(ln)))
         return clicks
 
 
@@ -122,11 +172,11 @@ def fit_clicks(clicks: Clicks, size: PitchSize | None = None, terms: int | None 
     found by the fit; without, the clicks' pitch coordinates are taken as they are."""
     if size is None:
         return fit(clicks.points, clicks.lines, clicks.width, clicks.height, terms)
-    points = [KnownPoint(p.name, p.pitch, p.pixel, pitch_marks.MARKS.get(p.name)) for p in clicks.points]
+    points = [KnownPoint(p.name, p.pitch, p.pixel, pitch_marks.mark_terms(p.name)) for p in clicks.points]
     lines = [LinePoints(ln.name, ln.axis, ln.value, ln.pixels,
-                        pitch_marks.LINES[ln.name][1] if ln.name in pitch_marks.LINES else None)
+                        pitch_marks.line_terms(ln.name)[1] if pitch_marks.line_terms(ln.name) else None)
              for ln in clicks.lines]
-    return fit(points, lines, clicks.width, clicks.height, terms, size.values())
+    return fit(points, lines, clicks.width, clicks.height, terms, size.values(), size.typical())
 
 
 # ------------------------------------------------------------------------------------------------ drawing
@@ -143,6 +193,20 @@ def _segments(size: PitchSize, step: float = 0.25) -> list[np.ndarray]:
     for x, depth in ((0, -0.8), (length, 0.8)):   # goals, drawn behind the goal line
         top, bottom = width / 2 - goal / 2, width / 2 + goal / 2
         out.append(np.array([(x, top), (x + depth, top), (x + depth, bottom), (x, bottom)], float))
+    kind, middle = size.layout(), width / 2   # a bigger pitch: its areas, its arcs and its centre circle
+    if kind.circle:
+        turn = np.linspace(0, 2 * np.pi, 120)
+        out.append(np.c_[length / 2 + kind.circle[1] * np.cos(turn), middle + kind.circle[1] * np.sin(turn)])
+    for x, sign in ((0.0, 1.0), (length, -1.0)):
+        for area in kind.areas:
+            top, bottom = middle - goal / 2 - area.beyond_m, middle + goal / 2 + area.beyond_m
+            line = x + sign * area.depth_m
+            out += [seg((x, top), (line, top)), seg((line, top), (line, bottom)), seg((line, bottom), (x, bottom))]
+        if kind.arc:
+            reach = np.arccos((kind.areas[0].depth_m - kind.spot[1]) / kind.circle[1])
+            arc = np.linspace(-reach, reach, 40)
+            spot = x + sign * kind.spot[1]
+            out.append(np.c_[spot + sign * kind.circle[1] * np.cos(arc), middle + kind.circle[1] * np.sin(arc)])
     return out
 
 
@@ -181,7 +245,7 @@ def overlay(frame, calibration: Calibration, size: PitchSize | None = None, clic
     image = draw_pitch(frame.copy(), calibration, size)
     if clicks:
         for p in clicks.points:
-            target = calibration.to_image([PitchSize.of(calibration).landmarks().get(p.name, p.pitch)])[0]
+            target = calibration.to_image([PitchSize.of(calibration).landmarks(full="any").get(p.name, p.pitch)])[0]
             clicked = tuple(int(round(v)) for v in p.pixel)
             if np.isfinite(target).all():
                 cv2.line(image, clicked, tuple(int(round(v)) for v in target), (0, 0, 255), 2, cv2.LINE_AA)
@@ -443,14 +507,138 @@ def read_frame(video: Path, at_s: float):
     return frame
 
 
+def level(model: CameraModel, towards: tuple[float, float]) -> tuple[CameraModel, np.ndarray]:
+    """For a camera that follows play: a camera at the same place and with the same lens as `model`, looking level
+    towards a place of the pitch (its middle), and the 3x3 map that sends the picture of `model` onto its own.
+    Every frame of the video is then a part of that one picture, redrawn (drift.py). Level, because what stands
+    upright on the pitch is then upright in the picture wherever the camera was looking: a player's box keeps its
+    feet under its head."""
+    place = model.position()
+    down = np.array([0.0, 0.0, -1.0 if place[2] > 0 else 1.0])
+    ahead = np.array([towards[0] - place[0], towards[1] - place[1], 0.0])
+    ahead /= np.linalg.norm(ahead)
+    rotation = np.array([np.cross(down, ahead), down, ahead])
+    flat = CameraModel(model.width, model.height, model.focal, 0.0, 0.0, rotation, -rotation @ place)
+    lens = np.array([[model.focal * model.scale, 0.0, model.width / 2], [0.0, model.focal * model.scale, model.height / 2],
+                     [0.0, 0.0, 1.0]])
+    return flat, lens @ rotation @ model.rotation.T @ np.linalg.inv(lens)
+
+
+@dataclass
+class Seen:
+    """The calibration of a camera that follows play as one frame of its video shows it (`at_s`): the pitch drawn
+    on that frame, for the check images."""
+    calibration: Calibration
+    at_s: float
+
+    def __getattr__(self, name):
+        return getattr(self.calibration, name)
+
+    def to_image(self, points) -> np.ndarray:
+        found = self.calibration
+        return found.drift.moved(found.model, [self.at_s], found.model.to_image(points))
+
+
+def click_times(clicks: Clicks) -> list[float]:
+    """The seconds of the video the clicks of a camera that follows play were made on, in order."""
+    return sorted({clicks.at_s if t is None else t for t in [p.at_s for p in clicks.points]
+                   + [ln.at_s for ln in clicks.lines if ln.pixels]})
+
+
+def fit_following(clicks: Clicks, size: PitchSize, motion) -> Fit:
+    """The camera of a camera that follows play as it was on the first frame of its video, from marks and lines
+    clicked on any frames (each click with its second, `at_s`): `motion` (drift.py) turns every click into a line
+    of sight from the camera as it was on the first frame, and the camera is fitted on those (lens.fit_sights),
+    without lens terms (a zoom seen from far bends little, and a picture redrawn from another must keep its
+    straight lines)."""
+    centre = np.array([[1.0, 0.0, -clicks.width / 2], [0.0, 1.0, -clicks.height / 2], [0.0, 0.0, 1.0]])
+    half = float(np.hypot(clicks.width, clicks.height) / 2)
+
+    def sights(pixels, at):
+        """The clicks of one moment as lines of sight in the first frame: (x, y, z), x and y still to be divided
+        by the focal length (the first frame's, in half diagonals)."""
+        at = clicks.at_s if at is None else at
+        pixels = np.array(pixels, float).reshape(-1, 2)
+        seen = np.c_[pixels, np.ones(len(pixels))] @ (centre @ motion.map_at([at])[0]).T
+        return np.c_[seen[:, :2] / half, seen[:, 2]]
+    points = [KnownPoint(p.name, p.pitch, p.pixel, pitch_marks.mark_terms(p.name)) for p in clicks.points]
+    lines = [LinePoints(ln.name, ln.axis, ln.value, ln.pixels,
+                        pitch_marks.line_terms(ln.name)[1] if pitch_marks.line_terms(ln.name) else None)
+             for ln in clicks.lines]
+    seen = [sights([p.pixel], p.at_s) for p in clicks.points]
+    result = fit_sights(points, lines, np.concatenate(seen) if seen else np.zeros((0, 3)),
+                        [sights(ln.pixels, ln.at_s) if ln.pixels else np.zeros((0, 3)) for ln in clicks.lines],
+                        clicks.width, clicks.height, size.values(), size.typical())
+    if not np.isfinite(result.rms_px):   # a few marks on one part of the pitch: the camera and the size both float
+        raise ValueError("these clicks do not hold the camera yet: marks and lines are needed on frames that show "
+                         "other parts of the pitch")
+    return result
+
+
+def following(camera: str, result: Fit, motion, points_file: str | None = None,
+              estimate: dict | None = None, kind: str | None = None) -> tuple[Calibration, Calibration]:
+    """The calibration kept for a camera that follows play, from its fit (`fit_following`): the level camera at
+    the same place (`level`), as it is saved, and the same following the camera (its drift set), to draw with."""
+    from dataclasses import replace
+    length, width, goal = result.size
+    model, onto = level(result.model, (length / 2, width / 2))
+    calibration = Calibration(camera, round(length, 3), round(width, 3), model, round(result.rms_px, 2),
+                              points_file, round(goal, 3), estimate, at_s=0.0, reference=onto.tolist(), kind=kind)
+    return calibration, replace(calibration, drift=motion.through(onto))
+
+
+def calibrate_following(video: Path, camera: str, output: Path, size: PitchSize, clicks: Clicks, motion,
+                        points_path: Path) -> tuple[Calibration, Fit, list[str]]:
+    """The calibration of a camera that follows play, from marks and lines clicked on any frames of its video
+    (each click with its second, `at_s`): the camera is fitted on them (`fit_following`) and kept as the level
+    camera at the same place (`level`)."""
+    import cv2
+    result = fit_following(clicks, size, motion)
+    notes, estimate = [], None
+    if result.estimated:
+        estimate = {"length_m": round(result.size[0], 2), "width_m": round(result.size[1], 2),
+                    "goal_width_m": round(result.size[2], 2), "estimated": list(result.estimated),
+                    "scale_from": "the match file" if result.scale_known else "nothing (typical size assumed)",
+                    "people": 0}
+        notes.append(_estimate_note(estimate))
+    calibration, moving = following(camera, result, motion, points_path.name, estimate, size.kind)
+    calibration.save(output)
+    # check images: the pitch drawn on each frame that was clicked (the first as <camera>.check.jpg), and all of
+    # them seen from above in one picture: the lines of frames seconds apart must meet
+    above, written = None, set()
+    for n, at in enumerate(click_times(clicks)):
+        frame = read_frame(video, at)
+        seen = Seen(moving, at)
+        here = Clicks(camera, clicks.width, clicks.height, None, at,
+                      [p for p in clicks.points if (clicks.at_s if p.at_s is None else p.at_s) == at],
+                      [ln for ln in clicks.lines if (clicks.at_s if ln.at_s is None else ln.at_s) == at])
+        name = output.stem + (".check.jpg" if n == 0 else f".check-{n + 1}.jpg")
+        written.add(name)
+        cv2.imwrite(str(output.with_name(name)), overlay(frame, seen, clicks=here))
+        top = top_view(frame, seen, px_per_m=8.0)
+        above = top if above is None else np.where((above == 40).all(axis=2, keepdims=True), top, above)
+    if above is not None:
+        cv2.imwrite(str(output.with_name(output.stem + ".top.jpg")), above)
+    for old in output.parent.glob(output.stem + ".check-*.jpg"):   # of an earlier calibration, on more frames
+        if old.name not in written:
+            old.unlink()
+    return calibration, result, notes
+
+
 def calibrate(video: Path, camera: str, output: Path, size: PitchSize, at_s: float = 5.0,
               points_path: Path | None = None, window: bool = True, camera_height: float | None = None,
-              people: list | None = None) -> tuple[Calibration, Fit, list[str]] | None:
+              people: list | None = None, motion=None) -> tuple[Calibration, Fit, list[str]] | None:
     """Clicks (or reuses the clicks of) one camera, fits it, writes the calibration and its two check
     images. Returns the calibration, the fit and notes about the pitch size; None when the window was
-    closed without saving. people = person boxes to measure the pitch with (default: detected on the video)."""
+    closed without saving. people = person boxes to measure the pitch with (default: detected on the video).
+    motion = how a camera that follows play moved (drift.py): see `calibrate_following`."""
     import cv2
     points_path = points_path or output.with_name(output.stem + ".points.yaml")
+    if motion is not None and getattr(motion, "follows", False):
+        if not points_path.exists():
+            raise ValueError(f"this camera follows play: its marks are clicked on several frames, each with its "
+                             f"second (at_s), in {points_path}")
+        return calibrate_following(video, camera, output, size, Clicks.load(points_path, size), motion, points_path)
     if points_path.exists():
         clicks = Clicks.load(points_path, size)
         at_s = clicks.at_s
@@ -486,10 +674,11 @@ def calibrate(video: Path, camera: str, output: Path, size: PitchSize, at_s: flo
         if max(abs(a - b) for a, b in zip(shared, result.size)) > 0.01:
             notes.append(f"pitch    shared by the cameras of this match: {shared[0]:.1f} x {shared[1]:.1f} m, "
                          f"goals {shared[2]:.1f} m")
-            result = fit_clicks(clicks, PitchSize(*shared))
+            result = fit_clicks(clicks, size.sized(*shared))
     length, width, goal = result.size
     calibration = Calibration(camera, round(length, 3), round(width, 3), result.model, round(result.rms_px, 2),
-                              points_path.name, round(goal, 3), estimate, at_s=float(clicks.at_s))
+                              points_path.name, round(goal, 3), estimate, at_s=float(clicks.at_s),
+                              kind=size.kind)
     _write(calibration, output, frame, clicks)
     if estimate:
         for other in refit_others(output.parent, camera, (length, width, goal)):
@@ -575,11 +764,11 @@ def refit_others(folder: Path, camera: str, size: tuple) -> list[str]:
         points = path.with_name(calibration.points_file or "")
         if name == camera or not calibration.estimate or same or not points.is_file():
             continue
-        shared = PitchSize(*size)
+        shared = PitchSize(*size, kind=calibration.kind)
         clicks = Clicks.load(points, shared)
         result = fit_clicks(clicks, shared)
         refitted = Calibration(name, size[0], size[1], result.model, round(result.rms_px, 2), points.name,
-                               size[2], calibration.estimate, at_s=float(clicks.at_s))
+                               size[2], calibration.estimate, at_s=float(clicks.at_s), kind=calibration.kind)
         try:
             frame = read_frame(Path(clicks.video), clicks.at_s) if clicks.video else None
         except ValueError:
@@ -589,14 +778,26 @@ def refit_others(folder: Path, camera: str, size: tuple) -> list[str]:
     return done
 
 
-def report(result: Fit, expected_height: float | None = None, notes: list[str] = ()) -> list[str]:
-    """What to tell the user after a fit: camera position, quality, suspicious clicks."""
+def verdict(rms_px: float, follows: bool = False) -> str:
+    """How good a fit is, from how far its clicks are from the model on average: good, fair or poor.
+    A camera that follows play is fitted without lens terms, through a movement known to a few pixels, on the
+    lines of a pitch that are not painted exactly where the laws put them: the careful clicks of the first test
+    are 7 px from the model, so more is allowed there."""
+    good, fair = (10.0, 15.0) if follows else (3.0, 6.0)
+    return "good" if rms_px < good else "fair" if rms_px < fair else "poor"
+
+
+def report(result: Fit, expected_height: float | None = None, notes: list[str] = (),
+           follows: bool = False) -> list[str]:
+    """What to tell the user after a fit: camera position, quality, suspicious clicks.
+    follows: of a camera that follows play (see `verdict`)."""
     model = result.model
     cam = model.position()
+    quality = verdict(result.rms_px, follows)
     lines = [f"camera   {abs(cam[2]):.1f} m above the pitch, at x = {cam[0]:.1f} m, y = {cam[1]:.1f} m; "
              f"field of view {model.field_of_view():.0f} deg; lens correction {model.k1:+.2f} {model.k2:+.2f}",
              f"fit      clicks are {result.rms_px:.1f} px from the model on average "
-             f"({'good' if result.rms_px < 3 else 'fair' if result.rms_px < 6 else 'poor: check the clicks'})"]
+             f"({quality + ': check the clicks' if quality == 'poor' else quality})"]
     errors = [e[1] for e in result.point_errors]
     limit = max(5.0, 3 * float(np.median(errors))) if errors else 5.0
     for name, px, metres in result.point_errors:
@@ -630,6 +831,39 @@ MARK_LABELS = {
 LINE_LABELS = {"top touchline": "Ligne de touche du haut", "bottom touchline": "Ligne de touche du bas",
                "left goal line": "Ligne de but gauche", "right goal line": "Ligne de but droite",
                "halfway line": "Ligne médiane"}
+
+
+def _own_labels():
+    """The French labels of the marks and lines a kind of pitch has of its own (formats.PITCHES, pitch.OWN)."""
+    from .formats import PITCHES
+    marks, lines = {}, {}
+    where = {"top": "du haut", "bottom": "du bas"}
+    french = {"penalty area": "Surface de réparation", "goal area": "Surface de but",
+              "13 m area": "Surface de réparation (13 m)", "penalty spot": "Point de penalty",
+              "9 m spot": "Point de penalty (9 m)", "centre circle": "Rond central",
+              "centre circle (6 m)": "Rond central (6 m)"}
+    for kind in PITCHES.values():
+        for side, cote in (("left", "gauche"), ("right", "droite")):
+            for area in kind.areas:
+                surface = french[area.name]
+                for end, bout in where.items():
+                    marks[f"{side} {area.name}, {end} corner"] = f"{surface} {cote}, coin {bout}"
+                    marks[f"{side} {area.name}, {end} end"] = f"{surface} {cote}, bout {bout} (sur la ligne de but)"
+                    lines[f"{side} {area.name}, {end} side"] = f"{surface} {cote}, côté {bout}"
+                lines[f"{side} {area.name} line"] = f"{surface} {cote}, ligne face au but"
+            if kind.spot:
+                marks[f"{side} {kind.spot[0]}"] = f"{french[kind.spot[0]]} {cote.replace('droite', 'droit')}"
+            if kind.arc:
+                for end, bout in where.items():
+                    marks[f"{side} penalty arc, {end} end"] = f"Arc de la surface {cote}, bout {bout}"
+        if kind.circle:
+            for end, bout in (("top", "haut"), ("bottom", "bas"), ("left", "gauche"), ("right", "droite")):
+                marks[f"{kind.circle[0]}, {end}"] = f"{french[kind.circle[0]]}, {bout}"
+    return marks, lines
+
+
+for _labels, _more in zip((MARK_LABELS, LINE_LABELS), _own_labels()):
+    _labels.update(_more)
 # what the fit says when it cannot be made (part of its message), then what the page says: English, French
 _REFUSALS = [("at least 4 are needed",
               "At least 4 marks are needed (corners, posts, ends of the halfway line, centre spot), well spread over "
@@ -639,6 +873,11 @@ _REFUSALS = [("at least 4 are needed",
              ("almost on one line",
               "The marks are almost on one line: add one far from that line.",
               "Les repères sont presque alignés : ajoutes-en un loin de cette ligne."),
+             ("do not hold the camera yet",
+              "These clicks are not enough to fit the camera yet: go on with marks and lines on frames that show "
+              "other parts of the pitch (each goal, the centre circle).",
+              "Ces clics ne suffisent pas encore pour caler la caméra : continue avec des repères et des lignes sur "
+              "des images qui montrent d’autres parties du terrain (chaque but, le rond central)."),
              ("could not fit",
               "The camera cannot be fitted with these points: check them (a mark put in the wrong place?).",
               "Impossible de caler la caméra avec ces points : vérifie-les (un repère mis au mauvais endroit ?).")]
@@ -649,21 +888,45 @@ def label_of(labels: dict, name: str) -> str:
     return tr(name[:1].upper() + name[1:], labels.get(name, name))
 
 
-def clicks_from(data: dict, camera: str, width: int, height: int, video: str | None, size: PitchSize) -> Clicks:
+def clicks_from(data: dict, camera: str, width: int, height: int, video: str | None, size: PitchSize,
+                several: bool = False) -> Clicks:
     """The clicks sent by the web page: {at_s, points: [{name, px}], lines: [{name, px: [[u, v]...]}]}; only the
     standard marks and lines (their place on the pitch follows its size). A pixel may lie outside the picture
     (negative, or beyond width / height: a corner out of frame, placed by eye in the page's margin): it is kept
-    as it is, the fit uses it like any other."""
-    marks, known = size.landmarks(), size.lines()
-    clicks = Clicks(camera, width, height, video, float(data.get("at_s") or 5.0))
+    as it is, the fit uses it like any other.
+    `several`: a camera that follows play, clicked on several frames: each point and each line then comes with
+    its own second (`at_s`; a line clicked on two frames is sent twice). A reduced or a full-size pitch has its
+    own marks and lines too (areas, penalty spots, centre circle), taken when they are offered
+    (`PitchSize.offers`)."""
+    full = size.offers(several)
+    marks, known = size.landmarks(full), size.lines(full)
+    clicks = Clicks(camera, width, height, video, float(data.get("at_s") or (0.0 if several else 5.0)))
+
+    def when(entry):
+        return float(entry["at_s"]) if several and entry.get("at_s") is not None else None
     for p in data.get("points") or []:
         if p.get("name") in marks and len(p.get("px") or []) == 2:
-            clicks.points.append(KnownPoint(p["name"], marks[p["name"]], tuple(float(v) for v in p["px"])))
+            clicks.points.append(KnownPoint(p["name"], marks[p["name"]], tuple(float(v) for v in p["px"]),
+                                            at_s=when(p)))
     for ln in data.get("lines") or []:
         if ln.get("name") in known and ln.get("px"):
             axis, value = known[ln["name"]]
-            clicks.lines.append(LinePoints(ln["name"], axis, value, [tuple(float(v) for v in px) for px in ln["px"]]))
+            clicks.lines.append(LinePoints(ln["name"], axis, value, [tuple(float(v) for v in px) for px in ln["px"]],
+                                           at_s=when(ln)))
     return clicks
+
+
+def line_spans(size: PitchSize) -> dict[str, tuple[float, float]]:
+    """The lines of a pitch that do not cross it from side to side (those of its areas): from where to where each
+    one runs, along the other axis, in metres. For the plan of the web page."""
+    marks, out = size.landmarks(full=True), {}
+    for side in ("left", "right"):
+        for area in (a.name for a in size.layout().areas):
+            top, bottom = marks[f"{side} {area}, top corner"], marks[f"{side} {area}, bottom corner"]
+            ends = tuple(sorted((marks[f"{side} {area}, top end"][0], top[0])))
+            out[f"{side} {area} line"] = (top[1], bottom[1])
+            out[f"{side} {area}, top side"] = out[f"{side} {area}, bottom side"] = ends
+    return out
 
 
 OUTSIDE = 1.0   # how far beyond each edge of the picture the page can show (its widest margin), in picture sizes
@@ -685,22 +948,36 @@ def _image_runs(calibration: Calibration, points: np.ndarray, width: int, height
     return runs
 
 
-def preview(clicks: Clicks, size: PitchSize) -> dict:
+def refusal(error: ValueError) -> ValueError:
+    """Why a fit cannot be made, as the web page says it (in the language of who asks)."""
+    text = str(error)
+    return ValueError(next((tr(en, fr) for part, en, fr in _REFUSALS if part in text), text))
+
+
+def preview(clicks: Clicks, size: PitchSize, motion=None, view_s: float | None = None, result: Fit | None = None) -> dict:
     """A quick fit for the web page (no file written, no players measured): how close the clicks are, the pitch
     lines as the fitted camera sees them (to lay over the picture), and where the camera stands, relative to the
-    pitch (x / length, y / width: right even when the size is only a shape)."""
+    pitch (x / length, y / width: right even when the size is only a shape).
+    `motion`: a camera that follows play (drift.py), its clicks made on several frames (`fit_following`); the
+    lines are then drawn as the frame at `view_s` shows them. `result`: that fit, when it is already made."""
     try:
-        result = fit_clicks(clicks, size)
+        result = result or (fit_clicks(clicks, size) if motion is None else fit_following(clicks, size, motion))
     except ValueError as error:
-        text = str(error)
-        raise ValueError(next((tr(en, fr) for part, en, fr in _REFUSALS if part in text), text)) from None
-    found = PitchSize(*result.size) if result.size else size.nominal()
-    calibration = Calibration(clicks.camera, found.length_m, found.width_m, result.model, goal_width_m=found.goal_width_m)
+        raise refusal(error) from None
+    found = size.sized(*result.size) if result.size else size.nominal()
+    if motion is None:
+        calibration = Calibration(clicks.camera, found.length_m, found.width_m, result.model,
+                                  goal_width_m=found.goal_width_m)
+    else:
+        calibration = Seen(following(clicks.camera, result, motion)[1], clicks.at_s if view_s is None else view_s)
     w, h = clicks.width, clicks.height
     lines = [run for segment in _segments(found) for run in _image_runs(calibration, segment, w, h)]
-    angle = np.linspace(0, 2 * np.pi, 72)
-    circle = np.c_[found.length_m / 2 + 3 * np.cos(angle), found.width_m / 2 + 3 * np.sin(angle)]
-    lines += _image_runs(calibration, circle, w, h)
+    # the centre circle of a small pitch (a bigger one has its own, drawn with its lines); also, as before, for a
+    # fixed camera of a match file that does not say the game
+    if not found.layout().circle or (motion is None and found.kind is None):
+        angle, radius = np.linspace(0, 2 * np.pi, 72), PITCHES[SMALL].circle_drawn_m
+        circle = np.c_[found.length_m / 2 + radius * np.cos(angle), found.width_m / 2 + radius * np.sin(angle)]
+        lines += _image_runs(calibration, circle, w, h)
     grid = []
     for x in np.arange(5.0, found.length_m, 5.0):
         grid += _image_runs(calibration, np.c_[np.full(40, x), np.linspace(0, found.width_m, 40)], w, h)
@@ -708,7 +985,11 @@ def preview(clicks: Clicks, size: PitchSize) -> dict:
         grid += _image_runs(calibration, np.c_[np.linspace(0, found.length_m, 60), np.full(60, y)], w, h)
     cam = result.model.position()
     rms = float(result.rms_px)
-    return {"rms_px": round(rms, 2), "verdict": "good" if rms < 3 else "fair" if rms < 6 else "poor",
+    # a mark this far from the fit is shown as probably misplaced; with a camera that follows play, where marks
+    # are 10 px away when well clicked, one that stands out from the others
+    errors = [float(px) for _, px, _ in result.point_errors if np.isfinite(px)]
+    far = 6.0 if motion is None else max(15.0, 3 * float(np.median(errors))) if errors else 15.0
+    return {"rms_px": round(rms, 2), "verdict": verdict(rms, motion is not None), "far_px": round(far, 1),
             "points": [{"name": n, "error_px": round(float(px), 1) if np.isfinite(px) else None}
                        for n, px, _ in result.point_errors],
             "lines": [{"name": n, "error_px": None if not np.isfinite(px) else round(float(px), 1)}

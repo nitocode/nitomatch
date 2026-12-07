@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// The composition of the match, editable at any time: for each team its name, shirt colour, goalkeeper habit, how
-// many different players it had (substitutes included) and their first names. Written in the match file; the
-// identities follow it (a team never gets more players than said here).
+// The composition of the match, editable at any time: the game (how many players a team has on the pitch, 5 to 11,
+// and whether there is a referee), then for each team its name, shirt colour, goalkeeper habit, how many different
+// players it had (substitutes included) and their first names. Written in the match file; the identities follow it
+// (a team never gets more players than said here).
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, type GoalkeeperHabit, type MatchInfo } from '../lib/api'
-import { COLOURS, GOALKEEPERS, colourKey, swatch } from '../lib/colours'
+import { COLOURS, GOALKEEPERS, colourKey, isKnownColour, swatch } from '../lib/colours'
 
 interface TeamForm {
   id: string
@@ -14,6 +15,13 @@ interface TeamForm {
   goalkeeper: GoalkeeperHabit
   goalkeeper_colour: string
   size: number | ''
+}
+interface GameForm {
+  /** players of a team on the pitch; '': not said (five-a-side) */
+  players_per_side: number | ''
+  /** null: not said in the match file, and not touched here (it is then left as it is) */
+  referee: boolean | null
+  referee_colour: string
 }
 interface PlayerForm {
   /** a stable key per row (the name changes while it is typed) */
@@ -32,7 +40,8 @@ const emit = defineEmits<{ saved: [info: MatchInfo] }>()
 const { t } = useI18n()
 
 let uid = 0
-const fromInfo = (info: MatchInfo): { teams: TeamForm[]; players: PlayerForm[] } => ({
+const fromInfo = (info: MatchInfo): { game: GameForm; teams: TeamForm[]; players: PlayerForm[] } => ({
+  game: { players_per_side: info.game.players_per_side ?? '', referee: info.game.referee, referee_colour: info.game.referee_colour || '' },
   teams: info.teams.map((x) => ({
     id: x.id,
     name: x.name,
@@ -59,8 +68,24 @@ const saving = ref(false)
 const saved = ref(false)
 
 const listed = (team: string) => form.players.filter((p) => p.team === team)
-// how many players the analysis will look for: the number given, at least the names listed; 5 by default
-const count = (x: TeamForm) => Math.max(Number(x.size) || 0, listed(x.id).length) || 5
+// the game: players of a team on the pitch when said (0: not said), a referee or not (not said: one when the match
+// file gives a referee's colour)
+const perSide = computed(() => Number(form.game.players_per_side) || 0)
+const referee = computed({
+  get: () => form.game.referee ?? props.info.game.has_referee,
+  set: (value: boolean) => {
+    form.game.referee = value
+    touch()
+  },
+})
+// how many players the analysis will look for: the number given, at least the names listed; else the names listed,
+// and at least a full side once the game is said; five when nothing is said
+const squad = (x: TeamForm, size: number | '' = x.size) => {
+  const names = listed(x.id).length
+  if (Number(size)) return Math.max(Number(size), names)
+  return perSide.value ? Math.max(names, perSide.value) : names || props.info.game.players
+}
+const count = (x: TeamForm) => squad(x)
 const names = computed(() => form.players.map((p) => p.name.trim()).filter(Boolean))
 const twice = computed(() => names.value.filter((n, k) => names.value.indexOf(n) !== k))
 function touch() {
@@ -91,6 +116,11 @@ async function save() {
   saving.value = true
   try {
     const info = await api.composition(props.match, {
+      game: {
+        players_per_side: form.game.players_per_side === '' ? null : Number(form.game.players_per_side),
+        referee: form.game.referee,
+        referee_colour: form.game.referee_colour,
+      },
       teams: form.teams.map((x) => ({ ...x, size: x.size === '' ? null : Number(x.size) })),
       players: form.players
         .filter((p) => p.name.trim())
@@ -117,13 +147,42 @@ async function save() {
       <button class="btn ghost sm" @click="open = !open">{{ open ? t('football.fold') : t('football.edit') }}</button>
     </header>
     <div v-if="!open" class="row summary">
+      <span class="badge">
+        {{ t('football.game.aSide', { n: perSide || info.game.players }) }} · {{ referee ? t('football.game.withReferee') : t('football.game.noReferee') }}
+      </span>
       <span v-for="x in form.teams" :key="x.id" class="badge">
         <span class="dot" :style="{ background: swatch(x.colour) || 'var(--dim)' }"></span>
         {{ x.name }}: {{ t('football.nPlayers', count(x)) }}
         <template v-if="listed(x.id).length < count(x)"> ({{ t('football.composition.named', listed(x.id).length) }})</template>
       </span>
     </div>
-    <div v-else class="cards">
+    <fieldset v-if="open" class="team game">
+      <legend>{{ t('football.game.title') }}</legend>
+      <div class="row">
+        <label class="field per-side">
+          {{ t('football.game.players') }}
+          <input v-model="form.game.players_per_side" type="number" :min="info.game.min" :max="info.game.max" inputmode="numeric" :placeholder="String(info.game.players)" @input="touch" />
+        </label>
+        <label class="field grow">
+          {{ t('football.game.referee') }}
+          <select v-model="referee">
+            <option :value="false">{{ t('football.game.refereeNo') }}</option>
+            <option :value="true">{{ t('football.game.refereeYes') }}</option>
+          </select>
+        </label>
+        <label v-if="referee" class="field grow">
+          {{ t('football.game.refereeColour') }}
+          <select v-model="form.game.referee_colour" @change="touch">
+            <option value="">{{ t('football.game.refereeColourUnknown') }}</option>
+            <option v-if="form.game.referee_colour && !isKnownColour(form.game.referee_colour)" :value="form.game.referee_colour">{{ form.game.referee_colour }}</option>
+            <option v-for="[v] in COLOURS" :key="v" :value="v">{{ t(`football.colour.${colourKey(v)}`) }}</option>
+          </select>
+        </label>
+      </div>
+      <small class="muted">{{ t('football.game.playersHelp', { min: info.game.min, max: info.game.max }) }}</small>
+      <small v-if="referee" class="muted">{{ form.game.referee_colour ? t('football.game.refereeHelp') : t('football.game.refereeNoColourHelp') }}</small>
+    </fieldset>
+    <div v-if="open" class="cards">
       <fieldset v-for="x in form.teams" :key="x.id" class="team">
         <legend>
           <span class="dot" :style="{ background: swatch(x.colour) || 'var(--dim)' }"></span>
@@ -161,7 +220,7 @@ async function save() {
           </label>
           <label class="field size">
             {{ t('football.composition.size') }}
-            <input v-model="x.size" type="number" min="1" max="30" inputmode="numeric" :placeholder="String(Math.max(listed(x.id).length, 5))" @input="touch" />
+            <input v-model="x.size" type="number" min="1" max="30" inputmode="numeric" :placeholder="String(squad(x, ''))" @input="touch" />
           </label>
         </div>
         <small class="muted">{{ t('football.composition.sizeHelp') }}</small>
@@ -234,6 +293,12 @@ async function save() {
 }
 .size {
   flex: 0 1 150px;
+}
+.per-side {
+  flex: 0 1 240px;
+}
+.game {
+  margin-bottom: 12px;
 }
 .player {
   flex-wrap: nowrap;
