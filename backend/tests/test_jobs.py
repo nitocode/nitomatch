@@ -147,6 +147,17 @@ def test_the_video_is_drawn_again_from_the_corrected_results(store):
     assert job["video_settings"] == job["settings"] == {**S1, "player_names": ["Tom", "Sam"]}
 
 
+def test_a_racket_hand_is_a_correction_too(store):
+    a = add_job(store.root, "a1")
+    store.enqueue(a, S1)
+    wait_for(lambda: status(store, a) == "done")
+    store.correct(a, {"handed": {"1": "left"}})
+    wait_for(lambda: status(store, a) == "done")
+    job = store.get(a)
+    assert job["settings"] == {**S1, "handed": {"1": "left"}}
+    assert job["video_stale"] is True                              # forehands and backhands of the HUD changed
+
+
 def test_a_correction_that_is_cancelled_leaves_the_result_and_its_settings(store, engine):
     a, b = add_job(store.root, "a1"), add_job(store.root, "b2")
     store.enqueue(a, S1)

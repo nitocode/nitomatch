@@ -10,7 +10,7 @@ import MatchTabs from './match/MatchTabs.vue'
 import PendingBar from './match/PendingBar.vue'
 import ReviewLayout from './match/ReviewLayout.vue'
 import RallyReview from './RallyReview.vue'
-import { fmtDuration, type CoachItem, type CoachLevel, type CoachMetrics, type HitInfo, type JobSettings, type RallyInfo, type Stats, type Text } from '../lib/api'
+import { fmtDuration, type CoachItem, type CoachLevel, type Hand, type CoachMetrics, type HitInfo, type JobSettings, type RallyInfo, type Stats, type Text } from '../lib/api'
 import { changesOf, correctSeconds, draftOf, keepDraft, restoreDraft, type Corrections, type Draft } from '../lib/corrections'
 import type { ReplayRequest, ReplayScene } from '../lib/replay'
 import { about } from '../lib/review'
@@ -118,6 +118,18 @@ function setOverride(key: string, value: string) {
   else rally[key] = Number(value) as -1 | 0 | 1
   draft.value = { ...draft.value, rally }
 }
+
+function setHand(pid: number, value: string) {
+  const hands = { ...draft.value.hands }
+  if (value === '') delete hands[pid]
+  else hands[pid] = value as Hand
+  draft.value = { ...draft.value, hands }
+}
+/** "Auto · Right-handed": what the analysis found, while the results were made with no hand chosen for this player */
+const autoHand = (pid: number) =>
+  saved.value.hands[pid] === undefined && ev.value?.players[pid]?.handed
+    ? `${t('rallies.auto')} · ${t('rallies.handed.' + ev.value.players[pid].handed)}`
+    : t('rallies.auto')
 
 const SHOT_ORDER = [
   'serve_short', 'serve_long', 'serve', 'smash', 'half_smash', 'net_kill', 'clear', 'drop', 'slice', 'reverse_slice',
@@ -379,13 +391,38 @@ const metricsOf = (pid: number, group: MetricGroup) => {
         </div>
 
         <h3>{{ t('rallies.perPlayer') }}</h3>
+        <PendingBar
+          v-if="editable && changed.hands"
+          class="table-bar"
+          :count="changed.count"
+          :seconds="seconds"
+          :running="busy"
+          :progress="progress"
+          :note="note"
+          :error="error"
+          :done="done"
+          :blocked="drawing ? t('job.afterDraw') : undefined"
+          @apply="emit('apply', changed.changes)"
+        />
         <div class="players">
           <article v-for="p in stats.players" :key="p.pid" class="panel player" :style="{ '--c': p.color }">
             <header>
               <span class="dot" />
               <h3>{{ p.name }}</h3>
               <span class="muted small">{{ p.team }}</span>
-              <span v-if="ev.players[p.pid].handed" class="muted small" :title="t('rallies.handedHint')">
+              <select
+                v-if="editable"
+                class="hand"
+                :value="draft.hands[p.pid] ?? ''"
+                :title="t('rallies.handedHint')"
+                :aria-label="t('rallies.handedLabel', { name: p.name })"
+                @change="setHand(p.pid, ($event.target as HTMLSelectElement).value)"
+              >
+                <option value="">{{ autoHand(p.pid) }}</option>
+                <option value="right">{{ t('rallies.handed.right') }}</option>
+                <option value="left">{{ t('rallies.handed.left') }}</option>
+              </select>
+              <span v-else-if="ev.players[p.pid].handed" class="muted small" :title="t('rallies.handedHint')">
                 · {{ t('rallies.handed.' + ev.players[p.pid].handed) }}
               </span>
             </header>
@@ -794,6 +831,16 @@ const metricsOf = (pid: number, group: MetricGroup) => {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
+}
+/* the racket hand, at the end of the player's header */
+select.hand {
+  width: auto;
+  margin-left: auto;
+  min-height: 30px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  font-size: 13px;
 }
 .dot {
   width: 12px;

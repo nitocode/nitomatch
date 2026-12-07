@@ -161,6 +161,8 @@ class StartRequest(BaseModel):
     trim: list[float] | None = Field(default=None, min_length=2, max_length=2)
     score_final: list[int] | None = Field(default=None, min_length=2, max_length=2)
     score_sequence: str = Field(default="", max_length=4000)
+    # racket hand of some players, by pid ("0".."3"), where the analysis got it wrong
+    handed: dict[Literal["0", "1", "2", "3"], Literal["left", "right"]] = Field(default_factory=dict)
 
 
 class CorrectRequest(BaseModel):
@@ -173,6 +175,7 @@ class CorrectRequest(BaseModel):
     score_start: list[int] | None = Field(default=None, min_length=2, max_length=2)
     score_final: list[int] | None = Field(default=None, min_length=2, max_length=2)
     score_sequence: str | None = Field(default=None, max_length=4000)
+    handed: dict[Literal["0", "1", "2", "3"], Literal["left", "right"]] | None = None
 
 
 def _job(job_id: str) -> dict:
@@ -389,7 +392,7 @@ def start(job_id: str, req: StartRequest) -> dict:
 @app.post("/api/jobs/{job_id}/correct")
 def correct(job_id: str, req: CorrectRequest) -> dict:
     """The results computed again with what the owner corrects: who won a rally, the name or the player of a
-    shot, the names, the score. Nothing is detected again (the caches hold it) and the HUD video is not drawn:
+    shot, a player's racket hand, the names, the score. Nothing is detected again (the caches hold it) and the HUD video is not drawn:
     seconds, where an analysis takes minutes. The job answered is queued; once done, `video_stale` says whether
     its video still shows the previous results (POST .../render draws it again). 409 for a job without a
     result, or already being analysed."""

@@ -29,7 +29,7 @@ QUICK_WEIGHTS = {"detect": (0.0, 0.03), "shuttle": (0.03, 0.03), "track": (0.06,
 REDRAW_WEIGHTS = {"detect": (0.0, 0.01), "shuttle": (0.01, 0.01), "track": (0.02, 0.06), "render": (0.08, 0.92)}
 # what the owner may change once the analysis is done, without analysing the video again
 CORRECTABLE = ("rally_overrides", "hit_overrides", "team_names", "player_names", "score_start", "score_final",
-               "score_sequence")
+               "score_sequence", "handed")
 
 
 def said(settings: dict | None) -> dict:

@@ -1,13 +1,16 @@
 /**
  * What the owner corrects once a badminton analysis is done (the list beside the video): who won a rally, the
- * name or the player of a shot, the names, the score. The draft is what they have changed on screen; the
+ * name or the player of a shot, a player's racket hand, the names, the score. The draft is what they have changed on screen; the
  * results get it when they ask to compute again (seconds: nothing is detected again, the video is not drawn).
  */
-import type { HitOverride, JobSettings, RallyInfo, Shot, Stats } from './api'
+import type { Hand, HitOverride, JobSettings, RallyInfo, Shot, Stats } from './api'
 
 /** the settings a correction may change (backend jobs.CORRECTABLE) */
 export type Corrections = Partial<
-  Pick<JobSettings, 'rally_overrides' | 'hit_overrides' | 'team_names' | 'player_names' | 'score_start' | 'score_final' | 'score_sequence'>
+  Pick<
+    JobSettings,
+    'rally_overrides' | 'hit_overrides' | 'team_names' | 'player_names' | 'score_start' | 'score_final' | 'score_sequence' | 'handed'
+  >
 >
 
 export interface Draft {
@@ -15,6 +18,8 @@ export interface Draft {
   rally: Record<string, -1 | 0 | 1>
   /** hit frame -> its name, its player; absent: what the rules found */
   hit: Record<string, HitOverride>
+  /** player (pid) -> the racket hand the owner chose; absent: what the analysis found */
+  hands: Record<string, Hand>
   teams: [string, string]
   /** one name per player, in the order of the players of the analysis */
   players: string[]
@@ -49,6 +54,7 @@ export function draftOf(settings: JobSettings | null | undefined, players: numbe
   return {
     rally: { ...(s?.rally_overrides ?? {}) },
     hit,
+    hands: { ...(s?.handed ?? {}) },
     teams: [s?.team_names?.[0] ?? '', s?.team_names?.[1] ?? ''],
     players: Array.from({ length: players }, (_, k) => s?.player_names?.[k] ?? ''),
     scoreStart: [Number(s?.score_start?.[0] ?? 0), Number(s?.score_start?.[1] ?? 0)],
@@ -67,6 +73,8 @@ export interface Changes {
   /** the rallies and the hits among them (keys, frames) */
   rallies: Set<string>
   hits: Set<string>
+  /** the racket hands among them */
+  hands: number
   /** the names and the score among them */
   facts: number
 }
@@ -84,6 +92,11 @@ export function changesOf(draft: Draft, saved: Draft): Changes {
     if (!same(tidy(draft.hit[frame]), tidy(saved.hit[frame]))) hits.add(frame)
   }
   if (hits.size) changes.hit_overrides = { ...draft.hit }
+  let hands = 0
+  for (const pid of new Set([...Object.keys(draft.hands), ...Object.keys(saved.hands)])) {
+    if (draft.hands[pid] !== saved.hands[pid]) hands += 1
+  }
+  if (hands) changes.handed = { ...draft.hands }
   let facts = 0
   const teams = draft.teams.filter((name, k) => name.trim() !== saved.teams[k].trim()).length
   if (teams) changes.team_names = draft.teams.map((name) => name.trim())
@@ -104,7 +117,7 @@ export function changesOf(draft: Draft, saved: Draft): Changes {
     changes.score_sequence = draft.sequence.trim()
     facts += 1
   }
-  return { changes, count: rallies.size + hits.size + facts, rallies, hits, facts }
+  return { changes, count: rallies.size + hits.size + hands + facts, rallies, hits, hands, facts }
 }
 
 /** Is something of rally `r` (its winner, one of its shots) waiting to be computed? */
@@ -124,9 +137,12 @@ export function restoreDraft(key: string | undefined, saved: Draft, stats: Stats
     const rallies = stats.events?.rallies ?? []
     const keys = new Set(rallies.map((r) => r.key))
     const frames = new Set(rallies.flatMap((r) => r.hits.map((h) => String(h.frame))))
-    const draft: Draft = { ...saved, ...kept, rally: {}, hit: {} }
+    const draft: Draft = { ...saved, ...kept, rally: {}, hit: {}, hands: {} }
     for (const [k, v] of Object.entries(kept.rally ?? {})) if (keys.has(k) || k in saved.rally) draft.rally[k] = v
     for (const [k, v] of Object.entries(kept.hit ?? {})) if (frames.has(k) || k in saved.hit) draft.hit[k] = tidy(v)
+    for (const [k, v] of Object.entries(kept.hands ?? {})) {
+      if (Number(k) < saved.players.length && (v === 'left' || v === 'right')) draft.hands[k] = v
+    }
     if (!Array.isArray(draft.players) || draft.players.length !== saved.players.length) draft.players = saved.players
     return draft
   } catch {

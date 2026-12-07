@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { api, fmtDuration, type Job } from '../lib/api'
+import { api, fmtDuration, NO_ANSWER, type Job } from '../lib/api'
 
 const { t, d } = useI18n()
 const router = useRouter()
@@ -34,7 +34,9 @@ async function handle(files: FileList | null | undefined) {
     const job = await api.upload(file, (f) => (uploading.value = f))
     router.push({ name: 'setup', params: { id: job.id } })
   } catch (e) {
-    error.value = t('home.uploadError', { msg: (e as Error).message })
+    // no answer at all: the server is not running (yet), which "network error" does not tell
+    const msg = (e as Error).message
+    error.value = msg === NO_ANSWER ? t('app.offlineHint') : t('home.uploadError', { msg })
   } finally {
     uploading.value = null
   }

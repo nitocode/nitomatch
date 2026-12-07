@@ -7,6 +7,8 @@ export default {
     gpu: 'GPU',
     cpu: 'CPU (slow)',
     offline: 'Server offline',
+    offlineHint:
+      'The analysis server is not answering. It takes a few seconds to start: this page notices by itself when it is ready. If it does not come up, look at the window it was started in (the one of "start", with "uvicorn"): it shows the error.',
     analyses: 'Analyses',
     language: 'Language',
   },
@@ -187,15 +189,6 @@ export default {
     changelog: 'Changelog',
     trademark: 'Trademark',
     legal: 'Legal notice',
-  },
-  preview: {
-    pill: 'Preview · 100% local · GPU',
-    feedback: 'Give feedback',
-    kicker: 'Preview before release',
-    title: 'The app is coming soon',
-    text: 'This website shows the NitoMatch interface before its release. Try the demo, then say what you like, what gets in your way and what is missing: this feedback decides what comes next.',
-    openSource: 'The source code will be published under the AGPL-3.0 licence at release.',
-    demoHelp: 'The app is not released yet. Say what you think of the interface: this is when your opinion counts most.',
   },
   local: {
     title: 'The analysis runs on your PC',
@@ -645,7 +638,7 @@ export default {
     auto: 'Auto',
     none: 'None',
     applyHint:
-      'Fix the winner of misdetected rallies, here or beside the video (where shots are corrected too): the score and the stats are computed again in seconds, without reading the video.',
+      'Fix the winner of misdetected rallies, here or beside the video (where shots are corrected too), or a player’s racket hand below: the score and the stats are computed again in seconds, without reading the video.',
     review: {
       facts: 'Names and score',
       help: 'Click a rally to watch it; the pencil corrects the point and the shots.',
@@ -670,7 +663,8 @@ export default {
     perPlayer: 'Shots per player',
     jump: '{cm} cm jump',
     handed: { right: 'Right-handed', left: 'Left-handed' },
-    handedHint: 'Racket hand, read from the wrist nearest to the shuttle on this player’s hits. Forehand and backhand depend on it.',
+    handedHint: 'Racket hand, read from the wrist nearest to the shuttle on this player’s hits. Forehand and backhand depend on it: if it is wrong, choose the right one, then recompute.',
+    handedLabel: 'Racket hand of {name}',
     strokes: 'Side of the stroke',
     strokesHint: 'Forehand, backhand or around the head: read where the camera sees left and right (behind a baseline) or the 3D flight is reliable. Shots it could not tell are not counted.',
     shotsHint: 'Half smash, slices and spin net are read from the flight of the shuttle (speed, direction, where it falls): the racket face is not visible on video.',

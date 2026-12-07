@@ -51,6 +51,23 @@ NitoMatch is released under the [AGPL-3.0](LICENSE). By opening a pull request y
 that your contribution is released under the same licence; you keep the copyright on your
 work. The name and logo are covered by the [trademark policy](TRADEMARKS.md).
 
+**Sign your commits off.** Every commit of a pull request ends with a `Signed-off-by`
+line, which `git commit -s` adds from your git name and e-mail (a GitHub noreply address
+is fine):
+
+```
+Signed-off-by: Your Name <you@example.org>
+```
+
+With that line you certify the [Developer Certificate of Origin 1.1](https://developercertificate.org/):
+in short, that you wrote the change or have the right to submit it under the project's
+licence. For example, that it does not belong to your employer, and that it was not copied
+from code, a model or data whose licence does not allow it. You give nothing up: this is
+not a copyright assignment, your contribution stays yours and stays under the AGPL-3.0.
+
+A line was forgotten: `git commit --amend -s` adds it to the last commit, and
+`git rebase --signoff main` to every commit of a branch.
+
 ## Development setup
 
 Follow [docs/install.md](docs/install.md), then:

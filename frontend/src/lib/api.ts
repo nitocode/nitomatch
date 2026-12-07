@@ -91,6 +91,8 @@ export interface JobSettings {
   score_final?: [number, number] | null
   /** known scores of the game, one per point (optional), e.g. "1-0 1-1 2-1" */
   score_sequence?: string
+  /** racket hands chosen by the user where the analysis got them wrong, by pid */
+  handed?: Record<string, Hand>
 }
 
 /** What the owner says of a shot: its name, who played it (a field left out: as the rules found it). */
@@ -191,6 +193,8 @@ export type Shot =
   | 'serve_short' | 'serve_long' | 'serve' | 'smash' | 'half_smash' | 'net_kill' | 'clear' | 'drop' | 'slice'
   | 'reverse_slice' | 'drive' | 'push' | 'block' | 'lift' | 'net_shot' | 'net_spin' | 'unknown'
 /** how a shot was played; '' when the picture does not tell */
+/** racket hand of a player */
+export type Hand = 'right' | 'left'
 export type Stroke = 'forehand' | 'backhand' | 'around_head' | ''
 export type Course = 'straight' | 'middle' | 'cross' | ''
 export type ContactHeight = 'high' | 'mid' | 'low' | 'very_low' | ''
@@ -262,7 +266,7 @@ export interface EventStats {
     by_type: Partial<Record<Shot, number>>
     by_stroke?: Partial<Record<Exclude<Stroke, ''>, number>>
     /** racket hand, read from the wrist nearest to the shuttle on the player's hits */
-    handed?: 'right' | 'left'
+    handed?: Hand
     smash_max_kmh: number
     smash_avg_kmh: number
     points_won: number
@@ -443,6 +447,9 @@ async function json<T>(res: Response): Promise<T> {
 const post = (url: string, body: unknown) =>
   fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
+/** Message of the error when a request got no answer at all: the server is not running. */
+export const NO_ANSWER = 'network error'
+
 export const api = {
   health: () =>
     fetch('/api/health').then((r) => json<{ ok: boolean; gpu: boolean; device: string; shuttle_model: boolean }>(r)),
@@ -515,6 +522,8 @@ export const api = {
       xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)
       xhr.onload = () => {
         if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText))
+        // what the interface's own server answers when it cannot reach the API
+        else if (xhr.status >= 502 && xhr.status <= 504) reject(new Error(NO_ANSWER))
         else {
           let msg = `${xhr.status}`
           try {
@@ -525,7 +534,7 @@ export const api = {
           reject(new Error(msg))
         }
       }
-      xhr.onerror = () => reject(new Error('network error'))
+      xhr.onerror = () => reject(new Error(NO_ANSWER))
       xhr.open('POST', '/api/jobs')
       xhr.send(form)
     })

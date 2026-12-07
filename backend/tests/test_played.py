@@ -2,7 +2,7 @@
 shot) and the HUD line that says it."""
 import numpy as np
 
-from nitobad.events import EventAnalyzer, Hit, Rally
+from nitobad.events import EventAnalyzer, Hit, Rally, racket_hands
 from nitobad.i18n import shot_details, shot_label
 
 
@@ -51,6 +51,14 @@ def test_side_of_the_stroke_follows_the_racket_hand_and_the_contact_height():
         ev._lateral = lambda h, fl, lat=lat: lat
         ev._back_to_net = lambda h: False
         assert ev._stroke(hit(10, "drop", contact=contact, height=height), None) == expected
+
+
+def test_racket_hand_is_right_unless_the_left_clearly_wins_or_the_user_chose():
+    votes = {0: [6, 2], 1: [3, 0], 2: [5, 4], 3: [0, 9]}     # {pid: [left, right]}
+    assert racket_hands(votes) == {0: "left", 1: "right", 2: "right", 3: "right"}
+    # the user's choice wins over the votes, both ways; an unknown player or hand is ignored
+    chosen = {1: "left", 0: "right", 7: "left", 3: "both"}
+    assert racket_hands(votes, chosen) == {0: "right", 1: "left", 2: "right", 3: "right"}
 
 
 def test_half_smash_is_slow_for_a_smash_or_for_this_player():

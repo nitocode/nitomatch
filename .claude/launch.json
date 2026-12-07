@@ -42,23 +42,6 @@
         "--strictPort"
       ],
       "port": 4173
-    },
-    {
-      "name": "site-preview",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": [
-        "--prefix",
-        "frontend",
-        "run",
-        "preview",
-        "--",
-        "--mode",
-        "preview",
-        "--port",
-        "4174",
-        "--strictPort"
-      ],
-      "port": 4174
     }
   ]
 }

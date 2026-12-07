@@ -15,4 +15,5 @@
 - [ ] No videos, analyses, model weights or secrets committed
 - [ ] Badminton workflow still works
 - [ ] New dependencies or models: licence allows commercial use, listed in `THIRD_PARTY_NOTICES.md`
+- [ ] Every commit is signed off (`git commit -s`): I may submit this under the AGPL-3.0 (see `CONTRIBUTING.md`)
 - [ ] The title follows the commit convention: `type(scope): description` (see `CONTRIBUTING.md`)

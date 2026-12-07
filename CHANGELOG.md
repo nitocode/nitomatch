@@ -69,6 +69,17 @@ Notable changes, newest first. The format follows
   long each took (`timings`).
 - `match.json` of badminton: `reviewed` on the rallies and the shots the owner corrected, as in
   football.
+- A worker, `python -m nitobad.worker --server <address>`: the engine asks a server for videos to
+  analyse, runs the usual pipeline and sends the results back. It only makes outgoing calls, so it
+  runs behind a home router as well as on a rented graphics card. The few HTTP calls it makes are
+  described in [docs/worker.md](docs/worker.md).
+- `Dockerfile.worker`: an image of the worker alone, model weights included, for a rented
+  graphics card that starts from nothing each time. Tried on an OVHcloud AI Training L4.
+- The racket hand of a player can be corrected in the results ("Rallies & score" tab, next to their
+  name), where the analysis took a left-hander for a right-hander or the other way round. Like a
+  corrected winner, it waits in the bar of the changes until **Recompute**: forehands and backhands
+  are computed again in seconds, without running the detection again, and the video is drawn again
+  on request (`handed`, also accepted by `POST /api/jobs/{id}/correct`).
 
 ### Changed
 
@@ -89,6 +100,16 @@ Notable changes, newest first. The format follows
   says what to do when `git` is not recognized.
 - Install guide of the website: a command longer than its box is shown whole, on several lines cut
   between two words, where it had to be scrolled sideways.
+
+### Fixed
+
+- The app no longer stays on "Server offline" when it is opened before the server is ready: the
+  page asks again until the server answers, `start.ps1` opens it once the server is ready (it takes
+  several seconds to load), and a video that cannot be sent says what to check instead of
+  "network error".
+- The server no longer answers every request with an error (and the app no longer shows "Server
+  offline") on an install made with OpenTelemetry 1.46.0, a library FastAPI uses: FastAPI is
+  updated to 0.165.2, which works with it.
 
 ## [0.1.0-beta] - 2026-12-02
 

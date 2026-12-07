@@ -7,6 +7,8 @@ export default {
     gpu: 'GPU',
     cpu: 'CPU (lent)',
     offline: 'Serveur hors ligne',
+    offlineHint:
+      'Le serveur d’analyse ne répond pas. Il met quelques secondes à démarrer : cette page le détecte toute seule dès qu’il est prêt. S’il ne vient pas, regarde la fenêtre où il a été lancé (celle de « start », avec « uvicorn ») : elle affiche l’erreur.',
     analyses: 'Analyses',
     language: 'Langue',
   },
@@ -187,15 +189,6 @@ export default {
     edit: 'Modifier cette page sur GitHub',
     copy: 'Copier',
     copied: 'Copié',
-  },
-  preview: {
-    pill: 'Aperçu · 100 % local · GPU',
-    feedback: 'Donner mon avis',
-    kicker: 'Aperçu avant la sortie',
-    title: "L'application arrive bientôt",
-    text: "Ce site montre l'interface de NitoMatch avant sa sortie. Essaie la démo, puis dis ce qui te plaît, ce qui te gêne et ce qui manque : ces retours décident de la suite.",
-    openSource: 'Le code source sera publié sous licence AGPL-3.0 à la sortie.',
-    demoHelp: "L'application n'est pas encore sortie. Dis ce que tu penses de l'interface : c'est le moment où ton avis compte le plus.",
   },
   local: {
     title: "L'analyse tourne sur ton PC",
@@ -647,7 +640,7 @@ export default {
     auto: 'Auto',
     none: 'Aucun',
     applyHint:
-      'Corrige le vainqueur des échanges mal détectés, ici ou à côté de la vidéo (où l’on corrige aussi les coups) : le score et les stats sont recalculés en quelques secondes, sans relire la vidéo.',
+      'Corrige le vainqueur des échanges mal détectés, ici ou à côté de la vidéo (où l’on corrige aussi les coups), ou la main d’un joueur plus bas : le score et les stats sont recalculés en quelques secondes, sans relire la vidéo.',
     review: {
       facts: 'Noms et score',
       help: 'Clique un échange pour le voir ; le crayon corrige le point et les coups.',
@@ -672,7 +665,8 @@ export default {
     perPlayer: 'Coups par joueur',
     jump: 'Saut {cm} cm',
     handed: { right: 'Droitier', left: 'Gaucher' },
-    handedHint: 'Main qui tient la raquette, lue sur le poignet le plus proche du volant lors des frappes du joueur. Coup droit et revers en dépendent.',
+    handedHint: 'Main qui tient la raquette, lue sur le poignet le plus proche du volant lors des frappes du joueur. Coup droit et revers en dépendent : si elle est fausse, choisis la bonne puis recalcule.',
+    handedLabel: 'Main de la raquette de {name}',
     strokes: 'Côté de frappe',
     strokesHint: 'Coup droit, revers ou autour de la tête : lu quand la caméra voit la gauche et la droite (derrière une ligne de fond) ou que le vol 3D est fiable. Les coups indéterminés ne sont pas comptés.',
     shotsHint: 'Demi-smash, slices et filet brossé sont lus sur le vol du volant (vitesse, direction, point de chute) : le tamis de la raquette n’est pas visible en vidéo.',
