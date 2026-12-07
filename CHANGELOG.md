@@ -21,6 +21,13 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- Faster badminton analysis on a graphics card, with the same results: the frames are prepared
+  for the pose model on the graphics card (resized and padded there, not by the processor), the
+  next frames are read while the model works, the zoomed second look at the players goes by
+  batches of each half-court, the video is cut into takes while the detection runs, and the HUD of
+  the video is drawn by several processes at once (`NITOMATCH_RENDER_WORKERS`, up to 4 by
+  default). On an RTX 4060 laptop, 92 s of 1080p video at 60 frames per second: detection 150 →
+  110 s, zoomed detection 118 → 90 s, video 53 → 36 s.
 - Install guide for Windows, for people who never used PowerShell: one `winget` command installs
   the four requirements and accepts their licences, the project is fetched into the home folder
   from a PowerShell opened the normal way (not as administrator), and the troubleshooting table

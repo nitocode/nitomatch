@@ -37,6 +37,8 @@ class Settings:
     # video encoder: "auto" picks the graphics card's one when it works (encoders.py), else libx264
     encoder: str = _env("ENCODER", "auto")
     crf: int = _env("CRF", 20)
+    # processes drawing the HUD of the video (render_pool.py): 0 = one per free core, at most 4
+    render_workers: int = _env("RENDER_WORKERS", 0)
 
 
 settings = Settings()
