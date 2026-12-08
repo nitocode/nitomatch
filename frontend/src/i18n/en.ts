@@ -287,8 +287,8 @@ export default {
       'Pick a moment where every player is clearly visible on the court: it is used as the reference to identify each player.',
     step1: '2. Court',
     step1Help:
-      'Click the 4 outer corners of the court (doubles lines): first the 2 corners of the baseline on the camera side (left then right), then the 2 corners of the opposite baseline (right then left). A corner outside the picture? Place it in the dark margin around it, where it would be.',
-    cornerNames: ['Baseline A · left', 'Baseline A · right', 'Baseline B · right', 'Baseline B · left'],
+      'Click the 4 outer corners of the court (doubles lines), going round it: 1. bottom left and 2. bottom right, on the baseline nearest the camera, then 3. top right and 4. top left, on the baseline furthest from the camera. The picture shows which corner comes next. Started at the top? That works too: team A is then the far half. A corner outside the picture? Place it in the dark margin around it, where it would be.',
+    cornerNames: ['Bottom left (near)', 'Bottom right (near)', 'Top right (far)', 'Top left (far)'],
     placed: '{n}/4 corners placed',
     snap: 'Snap to lines',
     snapping: 'Snapping…',

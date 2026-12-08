@@ -31,8 +31,9 @@ Import a video, then follow the 5-step wizard:
 
 0. **Clip** (optional): keep only the part to analyse (start and end of the match), to
    skip the warm-up or breaks;
-1. **Court**: click the 4 corners of the court (baseline on the camera side left / right,
-   then the far baseline right / left; a corner the camera does not see is placed by eye in
+1. **Court**: click the 4 corners of the court, going round it: bottom left and bottom right
+   (the baseline nearest the camera), then top right and top left (the far baseline); starting
+   with the far baseline works too, side A is then the far half; a corner the camera does not see is placed by eye in
    the margin around the picture, then dragged or nudged pixel by pixel with the arrow keys or
    the buttons under the picture) → **Fit to the lines** (light or dark lines, e.g.
    the black lines of a multi-sport hall) → check that the dotted blue net (3D model)

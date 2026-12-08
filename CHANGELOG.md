@@ -89,6 +89,9 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- The court step says which corner to click by where it is in the picture and how far it is from
+  the camera (1. bottom left, near; 2. bottom right, near; 3. top right, far; 4. top left, far)
+  instead of "Baseline A / B", and that starting with the far baseline works too.
 - One analysis runs at a time on the graphics card, whatever the sport.
 - The page of a match looks the same in both sports: the same head, the same tabs, the video (where
   the results are checked and corrected) before the results, the export last. Football's **Video**
