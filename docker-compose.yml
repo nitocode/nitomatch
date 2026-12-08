@@ -40,11 +40,8 @@ services:
     # run as root, so no --group-add needed; "video" keeps non-root setups working
     group_add:
       - video
-    cap_add:
-      - SYS_PTRACE
-    security_opt:
-      - seccomp=unconfined
-    ipc: host
+    # AMD's docker run recipe also adds SYS_PTRACE, seccomp=unconfined and ipc: host: they
+    # are for debugging and profiling, not needed to run PyTorch on the card
 
   app-cpu:
     <<: *app
