@@ -74,8 +74,9 @@ export function apply(H: Mat3, p: Point): Point {
 // then negative, or beyond the width / height, and goes to the backend as it is (the homography
 // does not need the corners inside the image).
 
-/** Room that can be shown around the picture, as a share of its size on each side. */
-export const MARGINS = [0, 0.1, 0.25, 0.5, 1]
+/** Room that can be shown around the picture, as a share of its size on each side: up to twice
+ * the picture, for a camera close to the court that sees little of it. */
+export const MARGINS = [0, 0.1, 0.25, 0.5, 1, 1.5, 2]
 export const MAX_MARGIN = MARGINS[MARGINS.length - 1]
 
 /** The smallest margin that shows every point (pixels). */

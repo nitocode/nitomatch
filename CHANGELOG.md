@@ -97,6 +97,8 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- The margin around the picture on the court step goes up to twice the picture on each side (150 %
+  and 200 % after 100 %), for a camera close to the court whose corners are far outside it.
 - The court step says which corner to click by where it is in the picture and how far it is from
   the camera (1. bottom left, near; 2. bottom right, near; 3. top right, far; 4. top left, far)
   instead of "Baseline A / B", and that starting with the far baseline works too.
