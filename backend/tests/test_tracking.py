@@ -138,10 +138,9 @@ def beach_players(f: int = 0) -> list[Detection]:
 
 def test_players_are_found_on_a_beach_court_and_not_on_a_badminton_one():
     dets = beach_players()
-    w, length, net = BEACH["court_width"], BEACH["court_length"], BEACH["net_y"]
-    assert initial_players(dets, 2, width=w, length=length, net_y=net) == [(0, 0), (0, 1), (1, 2), (1, 3)]
+    assert initial_players(dets, 2, **BEACH) == [(0, 0), (0, 1), (1, 2), (1, 3)]
     assert initial_players(dets, 2) is None        # the far pair is behind a badminton court's end
-    assert find_init_frame([dets], 2, width=w, length=length, net_y=net) == 0
+    assert find_init_frame([dets], 2, **BEACH) == 0
     assert find_init_frame([dets], 2) is None
 
 

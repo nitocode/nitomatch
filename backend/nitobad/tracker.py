@@ -123,7 +123,7 @@ def _drop_hidden_feet(foot: np.ndarray, kpts: np.ndarray, fps: float, max_gap_s:
 
 
 def initial_players(dets: list[Detection], players_per_side: int, flip_x: bool = False,
-                    width: float = COURT_WIDTH, length: float = COURT_LENGTH,
+                    court_width: float = COURT_WIDTH, court_length: float = COURT_LENGTH,
                     net_y: float = NET_Y) -> list[tuple[int, int]] | None:
     """Pick the players in a single frame, on a court of the given size (badminton's
     by default).
@@ -136,11 +136,11 @@ def initial_players(dets: list[Detection], players_per_side: int, flip_x: bool =
         cands = []
         for i, d in enumerate(dets):
             x, y = d.court
-            if not (-0.6 <= x <= width + 0.6):
+            if not (-0.6 <= x <= court_width + 0.6):
                 continue
             if side == 0 and not (-1.5 <= y <= net_y - 0.25):
                 continue
-            if side == 1 and not (net_y + 0.25 <= y <= length + 1.5):
+            if side == 1 and not (net_y + 0.25 <= y <= court_length + 1.5):
                 continue
             cands.append(i)
         cands.sort(key=lambda i: -dets[i].conf)
@@ -162,8 +162,9 @@ def initial_players(dets: list[Detection], players_per_side: int, flip_x: bool =
 
 
 def find_init_frame(all_dets: list[list[Detection]], players_per_side: int, preferred: int = 0,
-                    search: int | None = None, flip_x: bool = False, width: float = COURT_WIDTH,
-                    length: float = COURT_LENGTH, net_y: float = NET_Y) -> int | None:
+                    search: int | None = None, flip_x: bool = False,
+                    court_width: float = COURT_WIDTH, court_length: float = COURT_LENGTH,
+                    net_y: float = NET_Y) -> int | None:
     """Closest frame to `preferred` where every player is clearly detected (court size as
     in initial_players)."""
     n = len(all_dets)
@@ -173,7 +174,7 @@ def find_init_frame(all_dets: list[list[Detection]], players_per_side: int, pref
         for f in (preferred + off, preferred - off) if off else (preferred,):
             if not 0 <= f < n:
                 continue
-            init = initial_players(all_dets[f], players_per_side, flip_x, width, length, net_y)
+            init = initial_players(all_dets[f], players_per_side, flip_x, court_width, court_length, net_y)
             if init is None:
                 continue
             score = min(all_dets[f][i].conf for _, i in init)
