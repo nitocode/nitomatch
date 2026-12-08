@@ -134,6 +134,7 @@ def test_lent_files_unused_for_days_go(tmp_path):
 
 
 def test_the_replay_of_lent_files_is_for_the_service_only(tmp_path, monkeypatch):
+    pytest.importorskip("torch")  # the whole app is imported (the CI has no torch)
     from fastapi.testclient import TestClient
 
     from nitobad import api
