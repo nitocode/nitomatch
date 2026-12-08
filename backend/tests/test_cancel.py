@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 import pytest
 
-from nitobad.cancel import Cancelled, CancelToken, cancellable, checkpoint, run_process
+from nitobad.cancel import Background, Cancelled, CancelToken, cancellable, checkpoint, run_process
 from nitobad.config import settings
 from nitobad.outputs import StagedResult
 from nitobad.scoring import Candidate, decode
@@ -69,6 +69,46 @@ def test_an_inner_run_gives_the_token_back_to_the_outer_one():
             checkpoint()                           # the inner run was not cancelled
         with pytest.raises(Cancelled):
             checkpoint()
+
+
+# -------------------------------------------------------------- background
+def _until_cancelled(started: threading.Event) -> str:
+    started.set()
+    for _ in range(500):                           # 5 s at most
+        checkpoint()
+        time.sleep(0.01)
+    return "never cancelled"
+
+
+def test_a_background_task_gives_its_result_or_its_error():
+    assert Background(lambda a, b: a + b, 2, 3).result() == 5
+
+    def broken():
+        raise ValueError("bad video")
+
+    with pytest.raises(ValueError, match="bad video"):
+        Background(broken).result()
+
+
+def test_a_background_task_is_cancelled_with_the_analysis_that_started_it():
+    token, started = CancelToken(), threading.Event()
+    with cancellable(token):
+        task = Background(_until_cancelled, started)
+        started.wait(5)
+        token.cancel()
+        with pytest.raises(Cancelled):
+            task.result()
+
+
+def test_stopping_a_background_task_ends_it_at_its_next_checkpoint():
+    started = threading.Event()
+    task = Background(_until_cancelled, started)   # outside any analysis: only stop() ends it
+    started.wait(5)
+    t0 = time.perf_counter()
+    task.stop()
+    assert time.perf_counter() - t0 < 1
+    with pytest.raises(Cancelled):
+        task.result()
 
 
 # ----------------------------------------------------------------- process

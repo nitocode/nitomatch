@@ -336,6 +336,7 @@ export default {
     playerName: 'Joueur {n}',
     step3: '4. Ton HUD',
     hudLang: 'Langue du HUD dans la vidéo',
+    hudLangHint: 'Indépendante de la langue de l’interface : choisis celle des personnes qui regarderont la vidéo.',
     cam: {
       title: 'Contrôle 3D : le filet',
       help: 'Le pointillé bleu montre le filet (1,55 m) tel que le modèle 3D de la caméra le voit : il doit suivre la bande blanche et les poteaux. Sinon, ajuste avec le curseur.',

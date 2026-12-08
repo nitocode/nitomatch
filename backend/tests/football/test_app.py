@@ -318,6 +318,21 @@ def test_the_analysis_takes_up_where_it_stopped(tmp_path):
     assert "minimap:cam1" not in states and "minimap:cam1" in {s["key"] for s in app.stages("m1", minimap=True)}
 
 
+def test_the_top_view_video_speaks_the_language_asked_for_it(tmp_path):
+    """A video is often made for other people than who makes it: its texts follow the language asked for it, and
+    the job's (who asked) when none is."""
+    from nitomatch.sports.football.app import App
+    from nitomatch.sports.football.i18n import video_lang
+    app = App(project(tmp_path))
+
+    def command(lang):
+        step = next(s for s in app.plan("m1", minimap=True, video_lang=lang) if s.kind == "minimap")
+        return step.run
+    assert command("en")[-2:] == ["--lang", "en"]
+    assert "--lang" not in command(None)
+    assert [video_lang(v) for v in ("fr", "en", "de", None, 3)] == ["fr", "en", None, None, None]
+
+
 def test_another_video_for_a_camera_or_a_new_camera(tmp_path):
     import cv2
     import yaml
