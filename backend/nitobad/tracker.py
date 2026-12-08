@@ -129,30 +129,30 @@ IN_LINES_M = 0.3   # feet this far past a line still count as in the lines (foot
 MOVING_M = 0.25    # metres moved around a frame that tell a player from someone standing still
 
 
-def _candidates(dets: list[Detection], side: int, width: float = COURT_WIDTH, length: float = COURT_LENGTH,
+def _candidates(dets: list[Detection], side: int, court_width: float = COURT_WIDTH, court_length: float = COURT_LENGTH,
                 net_y: float = NET_Y) -> list[int]:
     """The people who may be a player of `side` on a single frame: on its half court, or
     just around it."""
     out = []
     for i, d in enumerate(dets):
         x, y = d.court
-        if not (-0.6 <= x <= width + 0.6):
+        if not (-0.6 <= x <= court_width + 0.6):
             continue
         if side == 0 and not (-1.5 <= y <= net_y - 0.25):
             continue
-        if side == 1 and not (net_y + 0.25 <= y <= length + 1.5):
+        if side == 1 and not (net_y + 0.25 <= y <= court_length + 1.5):
             continue
         out.append(i)
     return out
 
 
-def _in_lines(det: Detection, side: int, width: float = COURT_WIDTH, length: float = COURT_LENGTH,
+def _in_lines(det: Detection, side: int, court_width: float = COURT_WIDTH, court_length: float = COURT_LENGTH,
               net_y: float = NET_Y) -> bool:
     x, y = det.court
     m = IN_LINES_M
-    if not (-m <= x <= width + m):
+    if not (-m <= x <= court_width + m):
         return False
-    return -m <= y <= net_y if side == 0 else net_y <= y <= length + m
+    return -m <= y <= net_y if side == 0 else net_y <= y <= court_length + m
 
 
 def player_motion(dets: list[Detection], around: list[list[Detection]]) -> list[float]:
@@ -169,14 +169,14 @@ def player_motion(dets: list[Detection], around: list[list[Detection]]) -> list[
     return out
 
 
-def unclear_pick(dets: list[Detection], players_per_side: int, width: float = COURT_WIDTH,
-                 length: float = COURT_LENGTH, net_y: float = NET_Y) -> bool:
+def unclear_pick(dets: list[Detection], players_per_side: int, court_width: float = COURT_WIDTH,
+                 court_length: float = COURT_LENGTH, net_y: float = NET_Y) -> bool:
     """True when the lines alone do not tell the players of a frame: on a side, more people
     than players around the half court, and not exactly as many players in its lines.
     Then their motion is worth looking at (player_motion)."""
     for side in (0, 1):
-        cands = _candidates(dets, side, width, length, net_y)
-        inside = sum(_in_lines(dets[i], side, width, length, net_y) for i in cands)
+        cands = _candidates(dets, side, court_width, court_length, net_y)
+        inside = sum(_in_lines(dets[i], side, court_width, court_length, net_y) for i in cands)
         if len(cands) > players_per_side and inside != players_per_side:
             return True
     return False
@@ -208,7 +208,7 @@ def chosen_players(dets: list[Detection], boxes: list, players_per_side: int,
 
 
 def initial_players(dets: list[Detection], players_per_side: int, flip_x: bool = False,
-                    width: float = COURT_WIDTH, length: float = COURT_LENGTH,
+                    court_width: float = COURT_WIDTH, court_length: float = COURT_LENGTH,
                     net_y: float = NET_Y, motion: list[float] | None = None) -> list[tuple[int, int]] | None:
     """Pick the players in a single frame, on a court of the given size (badminton's
     by default).
@@ -223,11 +223,11 @@ def initial_players(dets: list[Detection], players_per_side: int, flip_x: bool =
     """
     chosen: list[tuple[int, int]] = []
     for side in (0, 1):
-        cands = _candidates(dets, side, width, length, net_y)
+        cands = _candidates(dets, side, court_width, court_length, net_y)
 
         def rank(i: int) -> tuple:
             moving = motion is not None and motion[i] >= MOVING_M
-            return (not _in_lines(dets[i], side, width, length, net_y), not moving, -dets[i].conf)
+            return (not _in_lines(dets[i], side, court_width, court_length, net_y), not moving, -dets[i].conf)
 
         cands.sort(key=rank)
         picked: list[int] = []
@@ -248,20 +248,20 @@ def initial_players(dets: list[Detection], players_per_side: int, flip_x: bool =
 
 
 def pick_players(all_dets: list[list[Detection]], f: int, players_per_side: int, flip_x: bool = False,
-                 width: float = COURT_WIDTH, length: float = COURT_LENGTH, net_y: float = NET_Y,
+                 court_width: float = COURT_WIDTH, court_length: float = COURT_LENGTH, net_y: float = NET_Y,
                  gap: int = 15) -> list[tuple[int, int]] | None:
     """initial_players on frame f of a video, with who moves when the lines do not settle it
     (`gap` frames before and after)."""
     dets, n = all_dets[f], len(all_dets)
     motion = None
-    if unclear_pick(dets, players_per_side, width, length, net_y):
+    if unclear_pick(dets, players_per_side, court_width, court_length, net_y):
         motion = player_motion(dets, [all_dets[g] for g in (f - gap, f + gap) if 0 <= g < n])
-    return initial_players(dets, players_per_side, flip_x, width, length, net_y, motion)
+    return initial_players(dets, players_per_side, flip_x, court_width, court_length, net_y, motion)
 
 
 def find_init_frame(all_dets: list[list[Detection]], players_per_side: int, preferred: int = 0,
-                    search: int | None = None, flip_x: bool = False, width: float = COURT_WIDTH,
-                    length: float = COURT_LENGTH, net_y: float = NET_Y, gap: int = 15) -> int | None:
+                    search: int | None = None, flip_x: bool = False, court_width: float = COURT_WIDTH,
+                    court_length: float = COURT_LENGTH, net_y: float = NET_Y, gap: int = 15) -> int | None:
     """Closest frame to `preferred` where every player is clearly detected (court size as
     in initial_players), with their feet in the lines if such a frame is near. `gap`:
     frames before and after a frame looked at to tell who moves (half a second)."""
@@ -273,10 +273,10 @@ def find_init_frame(all_dets: list[list[Detection]], players_per_side: int, pref
             if not 0 <= f < n:
                 continue
             dets = all_dets[f]
-            init = pick_players(all_dets, f, players_per_side, flip_x, width, length, net_y, gap)
+            init = pick_players(all_dets, f, players_per_side, flip_x, court_width, court_length, net_y, gap)
             if init is None:
                 continue
-            inside = sum(_in_lines(dets[i], side, width, length, net_y) for side, i in init)
+            inside = sum(_in_lines(dets[i], side, court_width, court_length, net_y) for side, i in init)
             score = (inside, min(dets[i].conf for _, i in init))
             if inside == len(init) and score[1] > 0.6:
                 return f
