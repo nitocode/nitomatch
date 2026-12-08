@@ -201,6 +201,7 @@ Environment variables:
 | `NITOMATCH_DATA_DIR` | `data/` | where analyses are stored (football: `data/football/`) |
 | `NITOMATCH_VIDEOS` | (none) | football: folders of videos on other disks, offered in the app without being copied (several: separated like `PATH` entries) |
 | `NITOMATCH_MODELS_DIR` | `backend/models/` | model weights |
+| `NITOMATCH_SERVICE_TOKEN` | (none) | runs the app as the service of another server: every `/api/` route but `/api/health` asks for `Authorization: Bearer <token>`, and badminton jobs can be made on a video lent through a web link (`POST /api/jobs/remote`, `{"url", "filename"}`; a new link: `PUT /api/jobs/<id>/remote`), read where it is instead of copied. Leave it unset for the usual app |
 
 ## First analysis
 

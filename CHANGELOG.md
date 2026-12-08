@@ -8,6 +8,14 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **The app as the service of another server.** With `NITOMATCH_SERVICE_TOKEN` set, every API
+  route but the health check asks for that token, and a badminton job can be made on a video the
+  server lends through a web link (`POST /api/jobs/remote`, a new link with `PUT
+  /api/jobs/<id>/remote`): the frame, the court's lines, the 3D check, the players found on a
+  frame and the HUD preview read it where it is, a frame at a time, without copying it. A hosted
+  service can then offer the app's set-up steps in seconds on its own processor, the graphics
+  card being used for the analysis alone. Without the token nothing changes. See
+  `NITOMATCH_SERVICE_TOKEN` in `docs/install.md`.
 - **The language of a video is chosen apart from the interface's.** A French user can make a
   video for English speakers. In badminton, the HUD's language (**Français / English**) now
   sits at the top of the HUD step instead of at the bottom of the Style tab. In football, the
@@ -138,6 +146,8 @@ Notable changes, newest first. The format follows
   says what to do when `git` is not recognized.
 - Install guide of the website: a command longer than its box is shown whole, on several lines cut
   between two words, where it had to be scrolled sideways.
+- The score in the HUD's top bar is a little smaller (as big as the panels' other figures), so that
+  it no longer crowds the team names on its line.
 
 ### Fixed
 
