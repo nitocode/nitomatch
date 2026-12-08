@@ -79,3 +79,95 @@ def test_only_web_links_are_lent():
     assert not service.link_ok("file:///etc/passwd")
     assert not service.link_ok("https://x.org/a b")
     assert not service.link_ok("https://x.org/a\r\nHost: evil")
+
+
+# ------------------------------------------------- what an analysis made, lent back (3D replay)
+class _Response:
+    def __init__(self, data: bytes):
+        self.data, self.at = data, 0
+
+    def read(self, n: int) -> bytes:
+        chunk = self.data[self.at : self.at + n]
+        self.at += n
+        return chunk
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_lent_files_are_copied_once(tmp_path):
+    asked = []
+
+    def opener(url, timeout):
+        asked.append(url)
+        return _Response(url.encode())
+
+    links = {"stats.json": "https://s/stats", "scene.npz": "https://s/scene"}
+    service.fetch_lent(links, tmp_path / "k1", opener=opener)
+    service.fetch_lent(links, tmp_path / "k1", opener=opener)
+
+    assert asked == ["https://s/stats", "https://s/scene"]
+    assert (tmp_path / "k1" / "scene.npz").read_bytes() == b"https://s/scene"
+
+
+def test_a_lent_file_too_large_leaves_nothing(tmp_path):
+    def opener(url, timeout):
+        return _Response(b"x" * 5000)
+
+    with pytest.raises(ValueError):
+        service.fetch_lent({"tracks.npz": "https://s/t"}, tmp_path / "k", opener=opener, limit=1000)
+    assert list((tmp_path / "k").iterdir()) == []
+
+
+def test_lent_files_unused_for_days_go(tmp_path):
+    old, new = tmp_path / "old", tmp_path / "new"
+    old.mkdir()
+    new.mkdir()
+    now = new.stat().st_mtime
+    service.prune_lent(tmp_path, keep_s=3600, now=now + 1800)
+    assert old.exists() and new.exists()
+    service.prune_lent(tmp_path, keep_s=3600, now=now + 7200)
+    assert not old.exists() and not new.exists()
+
+
+def test_the_replay_of_lent_files_is_for_the_service_only(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from nitobad import api
+
+    body = {
+        "key": "a1",
+        "stats": "https://s/stats.json",
+        "scene": "https://s/scene.npz",
+        "tracks": "https://s/tracks.npz",
+        "t0": 2.0,
+        "t1": 6.0,
+    }
+    client = TestClient(api.app)
+    monkeypatch.setattr(api, "SERVICE_TOKEN", None)
+    assert client.post("/api/replay/lent", json=body).status_code == 404  # the local app
+
+    monkeypatch.setattr(api, "SERVICE_TOKEN", "s3cret")
+    monkeypatch.setattr(api, "LENT_DIR", tmp_path)
+    auth = {"Authorization": "Bearer s3cret"}
+    assert client.post("/api/replay/lent", json=body).status_code == 401
+
+    def fetch(links, folder):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "stats.json").write_text(json.dumps({"events": {"hits": []}}), encoding="utf-8")
+
+    built = []
+    monkeypatch.setattr(api.service, "fetch_lent", fetch)
+    monkeypatch.setattr(api.replay, "build", lambda d, stats, t0, t1: built.append((d.name, t0, t1)) or {"ok": 1})
+    r = client.post("/api/replay/lent", json=body, headers=auth)
+    assert r.status_code == 200 and r.json() == {"ok": 1}
+    assert built == [("a1", 2.0, 6.0)]
+
+    assert client.post("/api/replay/lent", json={**body, "key": "../x"}, headers=auth).status_code == 422
+    assert (
+        client.post("/api/replay/lent", json={**body, "scene": "file:///etc/passwd"}, headers=auth).status_code == 400
+    )
+    assert client.post("/api/replay/lent", json={**body, "t1": 1.0}, headers=auth).status_code == 400

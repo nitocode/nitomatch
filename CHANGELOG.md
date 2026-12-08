@@ -8,6 +8,10 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **The 3D replay of an analysis made elsewhere.** The app run as a service builds the 3D
+  replay of an analysis that a worker made, from its files lent through links
+  (`POST /api/replay/lent`: `stats.json`, `scene.npz`, `tracks.npz`). They are copied once
+  under `data/lent/`, then read again for each interval; unused for 3 days, they go.
 - **AMD graphics cards in Docker.** `docker compose --profile rocm up -d --build` builds an
   image with PyTorch's ROCm build, given the card through `/dev/kfd` and `/dev/dri`: the host
   only needs the `amdgpu` driver. Not tested by the maintainers on an AMD card yet.

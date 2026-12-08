@@ -636,6 +636,45 @@ def replay_scene(job_id: str, t0: float, t1: float):
     return JSONResponse(replay.build(d, stats, t0, t1))
 
 
+class LentReplay(BaseModel):
+    """The 3D replay of an analysis made elsewhere, from its files lent through links."""
+
+    # the lender's name for these files: the same key, the same files (copied once)
+    key: str = Field(pattern=r"^[A-Za-z0-9_-]{1,80}$")
+    stats: str = Field(min_length=10, max_length=4096)
+    scene: str = Field(min_length=10, max_length=4096)
+    tracks: str = Field(min_length=10, max_length=4096)
+    t0: float
+    t1: float
+
+
+LENT_DIR = DATA_DIR / "lent"
+_lent_lock = threading.Lock()
+
+
+@app.post("/api/replay/lent")
+def lent_replay(req: LentReplay):
+    """The same as /api/jobs/{id}/replay, for the app run as a service (service.py): the
+    analysis was made by a worker, and the server lends what it made (stats.json, scene.npz,
+    tracks.npz). They are copied once, then read again for each interval."""
+    links = {"stats.json": req.stats, "scene.npz": req.scene, "tracks.npz": req.tracks}
+    for url in links.values():
+        _lent_video(url)
+    if req.t1 <= req.t0:
+        raise HTTPException(400, "t1 must be after t0")
+    d = LENT_DIR / req.key
+    with _lent_lock:
+        service.prune_lent(LENT_DIR)
+        try:
+            service.fetch_lent(links, d)
+        except (OSError, ValueError) as exc:
+            raise HTTPException(409, f"the analysis's files could not be read: {exc}")
+    stats = json.loads((d / "stats.json").read_text(encoding="utf-8"))
+    if not stats.get("events"):
+        raise HTTPException(409, "no shuttle analysis for this video: the 3D replay needs it")
+    return JSONResponse(replay.build(d, stats, req.t0, req.t1))
+
+
 # ------------------------------------------------- built frontend (optional)
 DIST = ROOT_DIR / "frontend" / "dist"
 if DIST.exists():
