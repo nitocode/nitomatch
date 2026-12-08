@@ -97,6 +97,9 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- The court step says which corner to click by where it is in the picture and how far it is from
+  the camera (1. bottom left, near; 2. bottom right, near; 3. top right, far; 4. top left, far)
+  instead of "Baseline A / B", and that starting with the far baseline works too.
 - Football is analysed faster on a graphics card. The frames are resized for the detector on the
   card instead of the processor, and the clock of a score banner is first looked for during 20 s
   at each place of a video, over 90 s only where something ticks: most videos have no banner, and
