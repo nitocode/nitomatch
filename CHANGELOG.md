@@ -8,6 +8,14 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **The app as the service of another server.** With `NITOMATCH_SERVICE_TOKEN` set, every API
+  route but the health check asks for that token, and a badminton job can be made on a video the
+  server lends through a web link (`POST /api/jobs/remote`, a new link with `PUT
+  /api/jobs/<id>/remote`): the frame, the court's lines, the 3D check, the players found on a
+  frame and the HUD preview read it where it is, a frame at a time, without copying it. A hosted
+  service can then offer the app's set-up steps in seconds on its own processor, the graphics
+  card being used for the analysis alone. Without the token nothing changes. See
+  `NITOMATCH_SERVICE_TOKEN` in `docs/install.md`.
 - **The worker analyses football too.** A server hands out a football match as the videos of its
   cameras and the match's setup bundle (composition, calibrations, prepared with the app): the
   worker imports the bundle, points each camera at the video it downloaded, runs the analysis the

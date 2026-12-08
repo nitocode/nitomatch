@@ -56,19 +56,35 @@ def new_job(root: Path, filename: str, src_stream) -> dict:
     video = d / f"input{ext}"
     with open(video, "wb") as fh:
         shutil.copyfileobj(src_stream, fh, length=4 * 1024 * 1024)
+    return _register(root, d, filename, video, {"video": video.name})
+
+
+def new_remote_job(root: Path, filename: str, url: str) -> dict:
+    """Create a job whose video stays where it is, read through a link (`video_url`): for a
+    server that keeps the videos elsewhere and lends them to this app (NITOMATCH_SERVICE_TOKEN).
+    The video is read a frame at a time, never copied; the link can be replaced when it expires."""
+    job_id = uuid.uuid4().hex[:12]
+    d = root / job_id
+    d.mkdir(parents=True)
+    return _register(root, d, filename, url, {"video": None, "video_url": url})
+
+
+def _register(root: Path, d: Path, filename: str, video: str | Path, where: dict) -> dict:
+    """The thumbnail and the record of a new job, whose video is `video`; the folder goes if it
+    is not a video that can be read."""
     try:
         meta = probe(video)
+        thumb = read_frame(video, min(1.0, meta["duration_s"] / 2))
     except Exception:
         shutil.rmtree(d, ignore_errors=True)
         raise
-    thumb = read_frame(video, min(1.0, meta["duration_s"] / 2))
     h, w = thumb.shape[:2]
     scale = 480 / max(w, h)
     cv2.imwrite(str(d / "thumb.jpg"), cv2.resize(thumb, (int(w * scale), int(h * scale))),
                 [cv2.IMWRITE_JPEG_QUALITY, 85])
     now = time.time()
     job = {
-        "id": job_id, "filename": filename, "video": video.name, "created_at": now, "updated_at": now,
+        "id": d.name, "filename": filename, **where, "created_at": now, "updated_at": now,
         "status": "uploaded", "stage": None, "progress": 0.0, "error": None, "meta": meta,
         "settings": None, "has_output": False,
     }
@@ -181,8 +197,13 @@ class JobStore:
             shutil.rmtree(self.dir(job_id), ignore_errors=True)
             return True
 
-    def video_path(self, job_id: str) -> Path:
-        return self.dir(job_id) / self.get(job_id)["video"]
+    def create_remote(self, filename: str, url: str) -> dict:
+        return new_remote_job(self.root, filename, url)
+
+    def video_path(self, job_id: str) -> Path | str:
+        """The job's video: its file, or the link it is read through (new_remote_job)."""
+        job = self.get(job_id)
+        return job["video_url"] if job.get("video_url") else self.dir(job_id) / job["video"]
 
     # ------------------------------------------------------------- queue
     def enqueue(self, job_id: str, settings: dict, render: bool = True, redraw: bool = False) -> dict:
