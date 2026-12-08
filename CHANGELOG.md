@@ -8,6 +8,14 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **The worker analyses football too.** A server hands out a football match as the videos of its
+  cameras and the match's setup bundle (composition, calibrations, prepared with the app): the
+  worker imports the bundle, points each camera at the video it downloaded, runs the analysis the
+  way the app's Analysis tab does, and sends back the analysis bundle (to name players and correct
+  actions without analysing again) with `match.json`, `events.json` and the heat maps. A worker
+  says which sports it takes (`--sports`, every one by default); one without the football engine
+  takes badminton only. `Dockerfile.worker` now holds the football engine and its detector. See
+  "Football" in `docs/worker.md`.
 - **Football from five- to eleven-a-side, with or without a referee.** The match file says how
   many players a team has on the pitch (`match.players_per_side`, any number from 5 to 11:
   six-a-side indoors, 7, 8…; `teams[].size` stays the squad, substitutes included) and whether
@@ -89,6 +97,14 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- Football is analysed faster on a graphics card. The frames are resized for the detector on the
+  card instead of the processor, and the clock of a score banner is first looked for during 20 s
+  at each place of a video, over 90 s only where something ticks: most videos have no banner, and
+  finding that out decoded up to seven and a half minutes of each camera. Two minutes of a match
+  filmed by two cameras, on an RTX 4060 laptop: 583 s -> 434 s (detection of the 60 fps camera
+  188 -> about 155 s, score banner 139 -> 25 s). The same score, shots and shirt number, and 21 of
+  the 23 actions at the same moment; a pass and an interception found in the first seconds, and a
+  pass followed by an interception at 59 s read as one pass of the other team.
 - One analysis runs at a time on the graphics card, whatever the sport.
 - The page of a match looks the same in both sports: the same head, the same tabs, the video (where
   the results are checked and corrected) before the results, the export last. Football's **Video**

@@ -26,14 +26,17 @@ RUN pip install torch torchvision --index-url ${TORCH_INDEX}
 COPY backend/requirements.txt backend/requirements.txt
 RUN pip install -r backend/requirements.txt
 COPY backend/nitobad backend/nitobad
+COPY backend/nitomatch backend/nitomatch
 COPY knowledge knowledge
 COPY scripts/download_models.py scripts/download_models.py
 
-# The shuttle weights, then the pose weights the way the engine fetches them itself
-# (detect.py). The build fails if either is missing: a worker without them is of no use.
+# The shuttle weights, then the pose weights (badminton) and the player and ball detector of
+# a graphics card's profile (football, hardware.py), the way the engine fetches them itself.
+# The build fails if one is missing: a worker without them is of no use.
 RUN python scripts/download_models.py \
     && cd backend \
-    && python -c "from pathlib import Path; from ultralytics.utils.downloads import attempt_download_asset; from nitobad.config import MODELS_DIR, settings; p = Path(attempt_download_asset(MODELS_DIR / settings.pose_model)); assert p.is_file() and p.stat().st_size > 1_000_000, p" \
+    && python -c "from pathlib import Path; from ultralytics.utils.downloads import attempt_download_asset; from nitobad.config import MODELS_DIR, settings; from nitomatch.sports.football.hardware import PROFILES; names = [settings.pose_model, PROFILES['gpu'].model]; paths = [Path(attempt_download_asset(MODELS_DIR / n)) for n in names]; assert all(p.is_file() and p.stat().st_size > 1_000_000 for p in paths), paths" \
+    && python -c "import nitomatch.sports.football.worker" \
     && test -s /workspace/models/tracknetv3/TrackNet_best.pt \
     && test -s /workspace/models/tracknetv3/InpaintNet_best.pt
 
