@@ -276,6 +276,13 @@ export default {
     },
     detectRetry: 'Réessayer',
     detectMoved: 'Image déplacée à {t} : tous les joueurs y sont visibles.',
+    pick: {
+      hint: 'Un cadre est sur un spectateur ou un arbitre ? Clique sur le bon joueur (cadre en pointillés) : il prend sa place.',
+      hintDoubles:
+        'Un cadre est sur un spectateur ou un arbitre ? Clique sur ce cadre, puis sur le bon joueur (cadre en pointillés) : il prend sa place.',
+      selected: 'Clique maintenant sur la personne qui doit prendre ce cadre (cadre en pointillés, même moitié de terrain).',
+      other: 'Clique pour en faire un joueur',
+    },
     steps: { clip: 'Extrait', court: 'Terrain', players: 'Joueurs', hud: 'HUD', run: 'Analyse' },
     prev: 'Retour',
     next: 'Suivant',

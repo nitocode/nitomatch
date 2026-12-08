@@ -33,7 +33,8 @@ from .shuttle import ShuttleTracker
 from .takes import Takes, find_takes
 from .takes import scan as scan_takes
 from .tracker import (
-    TrackerConfig, _drop_hidden_feet, _iou, _on_side, find_init_frame, initial_players, merge_detections, track,
+    TrackerConfig, _drop_hidden_feet, _iou, _on_side, chosen_players, find_init_frame, initial_players,
+    merge_detections, pick_players, player_motion, track, tracked_side, unclear_pick,
 )
 from .video import VideoWriter, ffmpeg_bin, iter_frames, prefetch, probe, read_frame
 
@@ -68,6 +69,9 @@ class JobSettings:
     score_final: list | None = None       # optional final score [A, B]: the decoding has to reach it
     score_sequence: str = ""              # optional: every score of the game ("1-0 1-1 2-1 ...")
     handed: dict = field(default_factory=dict)  # {pid: "left" | "right"} racket hands chosen by the user
+    # the players as chosen at setup on the frame at init_time: a box [x1, y1, x2, y2] (video
+    # pixels) per player in slot order; empty: they are found automatically
+    player_boxes: list = field(default_factory=list)
 
     @property
     def players_per_side(self) -> int:
@@ -248,14 +252,28 @@ def zoom_detect(video: Path, cache: Path | None, analysis: Analysis, job: JobSet
 
 # ------------------------------------------------------------------- preview
 def preview_players(video: Path, corners, mode: str, t: float) -> dict:
-    """Detect players on a single frame so the user can name them before processing."""
+    """Detect players on a single frame so the user can name them before processing.
+
+    `detections` holds everybody seen, with `side`: the side whose player they could be
+    (None: too far from the court to be followed), so that the user can point at the right
+    person when the pick is wrong; the boxes chosen go back as JobSettings.player_boxes."""
     court = Court(np.array(corners))
     frame = read_frame(video, t)
-    dets = PoseDetector.shared().detect([frame])[0]
+    detector = PoseDetector.shared()
+    dets = detector.detect([frame])[0]
     project_detections([dets], court)
     pps = 1 if mode == "singles" else 2
-    init = initial_players(dets, pps, court.mirrored)
-    people = [{"bbox": d.to_json()["bbox"], "court": d.to_json()["court"], "conf": round(d.conf, 3)} for d in dets]
+    motion = None
+    if unclear_pick(dets, pps):
+        # people around the court that the lines do not sort out: who moves, half a second
+        # before and after, is more likely to play
+        around = detector.detect([read_frame(video, max(0.0, t - 0.5)), read_frame(video, t + 0.5)])
+        project_detections(around, court)
+        motion = player_motion(dets, around)
+    init = initial_players(dets, pps, court.mirrored, motion=motion)
+    cfg = TrackerConfig(players_per_side=pps)
+    people = [{"bbox": d.to_json()["bbox"], "court": d.to_json()["court"], "conf": round(d.conf, 3),
+               "side": tracked_side(d, cfg)} for d in dets]
     if init is None:
         return {"ok": False, "players": [], "detections": people}
     players = []
@@ -290,9 +308,20 @@ def build_analysis(video: Path, all_dets: list[list[Detection]], job: JobSetting
                 known = None
                 break
             known.append((p.side, k))
+    preferred = min(max(int(round(job.init_time * fps)), 0), n - 1)
+    if known is None and job.player_boxes:
+        # the people the user pointed at during the setup, on the frame they looked at
+        known = chosen_players(all_dets[preferred], job.player_boxes, pps, cfg)
+        if known is not None:
+            init = preferred
+        else:
+            print("[nitobad] tracking: the players chosen at setup are not found on their frame, "
+                  "picked automatically")
     if known is None:
-        preferred = int(round(job.init_time * fps))
-        init = find_init_frame(all_dets, pps, preferred=min(max(preferred, 0), n - 1), flip_x=court.mirrored)
+        gap = max(1, int(round(0.5 * fps)))
+        init = find_init_frame(all_dets, pps, preferred=preferred, flip_x=court.mirrored, gap=gap)
+        if init is not None:
+            known = pick_players(all_dets, init, pps, court.mirrored, gap=gap)
     if init is None:
         raise RuntimeError("Could not find a frame where every player is visible on the court. "
                            "Check the court corners and the singles/doubles mode.")

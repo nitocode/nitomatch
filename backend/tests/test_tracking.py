@@ -4,15 +4,20 @@ import numpy as np
 from nitobad.detect import L_ANK, L_HIP, L_KNEE, L_SHO, R_ANK, R_HIP, R_KNEE, R_SHO, Detection, foot_point
 from nitobad.court import COURT_LENGTH, COURT_WIDTH, NET_Y
 from nitobad.tracker import (
+    MOVING_M,
     TrackerConfig,
     _drop_hidden_feet,
     _on_side,
+    chosen_players,
     find_init_frame,
     fix_swaps,
     initial_players,
     merge_detections,
+    player_motion,
     static_spots,
     track,
+    tracked_side,
+    unclear_pick,
 )
 
 
@@ -144,6 +149,73 @@ def test_players_are_found_on_a_beach_court_and_not_on_a_badminton_one():
     assert initial_players(dets, 2) is None        # the far pair is behind a badminton court's end
     assert find_init_frame([dets], 2, width=w, length=length, net_y=net) == 0
     assert find_init_frame([dets], 2) is None
+
+
+def sure(d: Detection, conf: float) -> Detection:
+    d.conf = conf
+    return d
+
+
+def test_the_player_in_the_lines_beats_a_surer_spectator_behind_the_baseline():
+    # side B (far): the player in the lines, half turned away; a spectator stands 1 m
+    # behind the baseline, fully seen
+    dets = [det(3.0, 3.0, None, px=100), sure(det(3.0, 10.0, None, px=300), 0.55),
+            sure(det(4.0, COURT_LENGTH + 1.0, None, px=500), 0.95)]
+    assert initial_players(dets, 1) == [(0, 0), (1, 1)]
+    # past the lines both, the surer one (nothing else tells them apart)
+    dets[1].court = np.array([3.0, COURT_LENGTH + 0.8])
+    assert initial_players(dets, 1) == [(0, 0), (1, 2)]
+    # ... unless one of them moves
+    assert initial_players(dets, 1, motion=[0.0, 0.8, 0.05]) == [(0, 0), (1, 1)]
+
+
+def test_motion_is_told_from_the_frames_around():
+    still, runner = det(1.0, 14.0, None), det(3.0, 10.0, None)
+    before = [det(1.02, 14.0, None), det(3.6, 10.5, None)]
+    after = [det(1.0, 13.97, None), det(2.5, 9.4, None)]
+    moved = player_motion([still, runner], [before, after])
+    assert moved[0] < MOVING_M <= moved[1]
+    assert player_motion([still], [[], []]) == [0.0]            # nobody seen around: nothing told
+    # the lines settle it: no need to look around
+    assert not unclear_pick([det(3.0, 3.0, None), det(3.0, 10.0, None), det(4.0, COURT_LENGTH + 1.0, None)], 1)
+    assert unclear_pick([det(3.0, 3.0, None), det(3.0, COURT_LENGTH + 0.8, None),
+                         det(4.0, COURT_LENGTH + 1.0, None)], 1)
+
+
+def test_the_first_frame_is_one_with_the_players_in_the_lines():
+    # frame 0: B's player stands behind the line, a spectator too; frame 3: back in the lines
+    def frame(y_b: float) -> list[Detection]:
+        return [det(3.0, 3.0, None, px=100), det(3.0, y_b, None, px=300), det(4.5, COURT_LENGTH + 1.0, None, px=500)]
+    all_dets = [frame(COURT_LENGTH + 0.6)] * 3 + [frame(11.0)] * 3
+    assert find_init_frame(all_dets, 1, preferred=0, gap=1) == 3
+
+
+def test_the_players_chosen_at_setup_are_found_again():
+    cfg = TrackerConfig(players_per_side=1)
+    dets = [det(3.0, 3.0, None, px=100), det(3.0, 10.0, None, px=300), det(4.0, COURT_LENGTH + 1.0, None, px=500)]
+    boxes = [[101, 99, 140, 201], [498, 100, 541, 200]]           # the near player, the spectator
+    assert chosen_players(dets, boxes, 1, cfg) == [(0, 0), (1, 2)]
+    assert chosen_players(dets, boxes[:1], 1, cfg) is None         # one box missing
+    assert chosen_players(dets, [[101, 99, 140, 201], [900, 100, 940, 200]], 1, cfg) is None   # nobody there
+    assert chosen_players(dets, [[498, 100, 541, 200], [101, 99, 140, 201]], 1, cfg) is None   # wrong halves
+    far = det(4.0, COURT_LENGTH + 6.0, None, px=700)               # past the tracker's margins
+    assert tracked_side(far, cfg) is None and tracked_side(dets[2], cfg) == 1 and tracked_side(dets[0], cfg) == 0
+
+
+def test_the_boxes_chosen_at_setup_reach_the_analysis():
+    import pydantic
+    import pytest
+
+    from nitobad.api import StartRequest
+    from nitobad.pipeline import JobSettings
+
+    corners = [[0, 0], [1, 0], [1, 1], [0, 1]]
+    boxes = [[101.0, 99.0, 140.0, 201.0], [498.0, 100.0, 541.0, 200.0]]
+    sent = StartRequest(corners=corners, mode="singles", player_boxes=boxes).model_dump()
+    assert JobSettings.from_dict(sent).player_boxes == boxes
+    assert JobSettings.from_dict(StartRequest(corners=corners).model_dump()).player_boxes == []
+    with pytest.raises(pydantic.ValidationError):
+        StartRequest(corners=corners, player_boxes=[[1.0, 2.0, 3.0]])
 
 
 def test_the_tracker_follows_four_players_on_a_beach_court():

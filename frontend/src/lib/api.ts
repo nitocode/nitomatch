@@ -70,6 +70,8 @@ export interface HudPreviewRequest {
   team_names: string[]
   player_names: string[]
   scene: 'rally' | 'point'
+  /** as in JobSettings: the preview shows the players chosen at setup */
+  player_boxes?: [number, number, number, number][]
 }
 
 export interface JobSettings {
@@ -93,6 +95,9 @@ export interface JobSettings {
   score_sequence?: string
   /** racket hands chosen by the user where the analysis got them wrong, by pid */
   handed?: Record<string, Hand>
+  /** the players as shown at setup on the frame at init_time, a box per player in pid order
+   * ([] or missing: found automatically) */
+  player_boxes?: [number, number, number, number][]
 }
 
 /** What the owner says of a shot: its name, who played it (a field left out: as the rules found it). */
@@ -167,6 +172,15 @@ export interface PreviewPlayer {
   bbox: [number, number, number, number]
   conf: number
   court: Point
+}
+
+/** Somebody seen on the players' frame, player or not. */
+export interface PreviewPerson {
+  bbox: [number, number, number, number]
+  conf: number
+  court: Point
+  /** the side whose player they could be; null: too far from the court to be followed */
+  side: number | null
 }
 
 export interface PlayerStats {
@@ -479,7 +493,7 @@ export const api = {
     post(`/api/jobs/${id}/court/camera`, { corners, focal }).then((r) => json<CameraInfo>(r)),
   preview: (id: string, corners: Point[], mode: Mode, t: number) =>
     post(`/api/jobs/${id}/players/preview`, { corners, mode, t }).then((r) =>
-      json<{ ok: boolean; players: PreviewPlayer[] }>(r),
+      json<{ ok: boolean; players: PreviewPlayer[]; detections?: PreviewPerson[] }>(r),
     ),
   start: (id: string, settings: JobSettings) => post(`/api/jobs/${id}/start`, settings).then((r) => json<Job>(r)),
   /** the results computed again with what the owner corrects (seconds: the video is not drawn again) */

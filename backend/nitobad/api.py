@@ -134,6 +134,10 @@ class HudSettings(BaseModel):
     logo_pos: Corner = "TR"
 
 
+# a person's box on a frame, [x1, y1, x2, y2] in video pixels
+Box = Annotated[list[float], Field(min_length=4, max_length=4)]
+
+
 class HudPreviewRequest(BaseModel):
     hud: HudSettings = Field(default_factory=HudSettings)
     corners: list[list[float]] = Field(min_length=4, max_length=4)
@@ -142,6 +146,7 @@ class HudPreviewRequest(BaseModel):
     team_names: list[str] = Field(default_factory=lambda: ["", ""], max_length=2)
     player_names: list[str] = Field(default_factory=list, max_length=4)
     scene: Literal["rally", "point"] = "rally"
+    player_boxes: list[Box] = Field(default_factory=list, max_length=4)   # as in StartRequest
 
 
 class HudTemplate(BaseModel):
@@ -176,6 +181,9 @@ class StartRequest(BaseModel):
     score_sequence: str = Field(default="", max_length=4000)
     # racket hand of some players, by pid ("0".."3"), where the analysis got it wrong
     handed: dict[Literal["0", "1", "2", "3"], Literal["left", "right"]] = Field(default_factory=dict)
+    # the players pointed at on the frame at init_time (see pipeline.preview_players), a box
+    # per player in slot order; empty: found automatically
+    player_boxes: list[Box] = Field(default_factory=list, max_length=4)
 
 
 class CorrectRequest(BaseModel):
@@ -330,7 +338,7 @@ def hud_preview_frame(job_id: str, req: HudPreviewRequest):
     job = _job(job_id)
     fps = float((job.get("meta") or {}).get("fps") or 30.0)
     img = hud_preview.render(store.video_path(job_id), fps, req.corners, req.mode, req.t, req.team_names,
-                             req.player_names, req.hud.model_dump(), req.scene)
+                             req.player_names, req.hud.model_dump(), req.scene, req.player_boxes)
     ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])
     if not ok:
         raise HTTPException(500, "encoding failed")

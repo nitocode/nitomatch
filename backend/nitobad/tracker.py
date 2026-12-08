@@ -125,28 +125,111 @@ def _drop_hidden_feet(foot: np.ndarray, kpts: np.ndarray, fps: float, max_gap_s:
     return out
 
 
+IN_LINES_M = 0.3   # feet this far past a line still count as in the lines (foot point noise)
+MOVING_M = 0.25    # metres moved around a frame that tell a player from someone standing still
+
+
+def _candidates(dets: list[Detection], side: int, width: float = COURT_WIDTH, length: float = COURT_LENGTH,
+                net_y: float = NET_Y) -> list[int]:
+    """The people who may be a player of `side` on a single frame: on its half court, or
+    just around it."""
+    out = []
+    for i, d in enumerate(dets):
+        x, y = d.court
+        if not (-0.6 <= x <= width + 0.6):
+            continue
+        if side == 0 and not (-1.5 <= y <= net_y - 0.25):
+            continue
+        if side == 1 and not (net_y + 0.25 <= y <= length + 1.5):
+            continue
+        out.append(i)
+    return out
+
+
+def _in_lines(det: Detection, side: int, width: float = COURT_WIDTH, length: float = COURT_LENGTH,
+              net_y: float = NET_Y) -> bool:
+    x, y = det.court
+    m = IN_LINES_M
+    if not (-m <= x <= width + m):
+        return False
+    return -m <= y <= net_y if side == 0 else net_y <= y <= length + m
+
+
+def player_motion(dets: list[Detection], around: list[list[Detection]]) -> list[float]:
+    """How far each person of a frame moved, in metres, judged from frames a little before
+    and after (`around`): the distance to the closest person of each of them, the largest.
+    Somebody standing still gets ~0; a frame where nobody is seen tells nothing."""
+    out = []
+    for d in dets:
+        m = 0.0
+        for other in around:
+            if other:
+                m = max(m, min(float(np.linalg.norm(o.court - d.court)) for o in other))
+        out.append(min(m, 3.0))
+    return out
+
+
+def unclear_pick(dets: list[Detection], players_per_side: int, width: float = COURT_WIDTH,
+                 length: float = COURT_LENGTH, net_y: float = NET_Y) -> bool:
+    """True when the lines alone do not tell the players of a frame: on a side, more people
+    than players around the half court, and not exactly as many players in its lines.
+    Then their motion is worth looking at (player_motion)."""
+    for side in (0, 1):
+        cands = _candidates(dets, side, width, length, net_y)
+        inside = sum(_in_lines(dets[i], side, width, length, net_y) for i in cands)
+        if len(cands) > players_per_side and inside != players_per_side:
+            return True
+    return False
+
+
+def tracked_side(det: Detection, cfg: TrackerConfig) -> int | None:
+    """The side whose player this person could be for the tracker (see _on_side), None when
+    they stand too far from the court to ever be followed."""
+    side = 0 if det.court[1] < cfg.net_y else 1
+    return side if _on_side(det, side, cfg) else None
+
+
+def chosen_players(dets: list[Detection], boxes: list, players_per_side: int,
+                   cfg: TrackerConfig) -> list[tuple[int, int]] | None:
+    """The players the user chose at setup, found among the detections of their frame: a box
+    [x1, y1, x2, y2] per player in slot order (side A's, then side B's). None when one of
+    them is not found again there, or stands where its side's player cannot be followed."""
+    if len(boxes) != 2 * players_per_side:
+        return None
+    out: list[tuple[int, int]] = []
+    for pid, box in enumerate(boxes):
+        side = pid // players_per_side
+        ious = [_iou(np.asarray(box, dtype=np.float64), d.bbox) for d in dets]
+        k = int(np.argmax(ious)) if ious else -1
+        if k < 0 or ious[k] < 0.3 or any(k == j for _, j in out) or not _on_side(dets[k], side, cfg):
+            return None
+        out.append((side, k))
+    return out
+
+
 def initial_players(dets: list[Detection], players_per_side: int, flip_x: bool = False,
                     width: float = COURT_WIDTH, length: float = COURT_LENGTH,
-                    net_y: float = NET_Y) -> list[tuple[int, int]] | None:
+                    net_y: float = NET_Y, motion: list[float] | None = None) -> list[tuple[int, int]] | None:
     """Pick the players in a single frame, on a court of the given size (badminton's
     by default).
 
     Returns a list of (side, det_index) ordered side A then side B, each side
     sorted by x, or None when the frame does not show every player clearly.
+
+    People standing right behind a baseline or by a sideline (spectators, an umpire, line
+    judges) are often seen more surely than a player half turned away: those with their
+    feet in the lines come first, then those who move (`motion`, metres per detection, see
+    player_motion), and the detector's confidence only after.
     """
     chosen: list[tuple[int, int]] = []
     for side in (0, 1):
-        cands = []
-        for i, d in enumerate(dets):
-            x, y = d.court
-            if not (-0.6 <= x <= width + 0.6):
-                continue
-            if side == 0 and not (-1.5 <= y <= net_y - 0.25):
-                continue
-            if side == 1 and not (net_y + 0.25 <= y <= length + 1.5):
-                continue
-            cands.append(i)
-        cands.sort(key=lambda i: -dets[i].conf)
+        cands = _candidates(dets, side, width, length, net_y)
+
+        def rank(i: int) -> tuple:
+            moving = motion is not None and motion[i] >= MOVING_M
+            return (not _in_lines(dets[i], side, width, length, net_y), not moving, -dets[i].conf)
+
+        cands.sort(key=rank)
         picked: list[int] = []
         for i in cands:
             if any(_iou(dets[i].bbox, dets[j].bbox) > 0.3 for j in picked):
@@ -164,23 +247,38 @@ def initial_players(dets: list[Detection], players_per_side: int, flip_x: bool =
     return chosen
 
 
+def pick_players(all_dets: list[list[Detection]], f: int, players_per_side: int, flip_x: bool = False,
+                 width: float = COURT_WIDTH, length: float = COURT_LENGTH, net_y: float = NET_Y,
+                 gap: int = 15) -> list[tuple[int, int]] | None:
+    """initial_players on frame f of a video, with who moves when the lines do not settle it
+    (`gap` frames before and after)."""
+    dets, n = all_dets[f], len(all_dets)
+    motion = None
+    if unclear_pick(dets, players_per_side, width, length, net_y):
+        motion = player_motion(dets, [all_dets[g] for g in (f - gap, f + gap) if 0 <= g < n])
+    return initial_players(dets, players_per_side, flip_x, width, length, net_y, motion)
+
+
 def find_init_frame(all_dets: list[list[Detection]], players_per_side: int, preferred: int = 0,
                     search: int | None = None, flip_x: bool = False, width: float = COURT_WIDTH,
-                    length: float = COURT_LENGTH, net_y: float = NET_Y) -> int | None:
+                    length: float = COURT_LENGTH, net_y: float = NET_Y, gap: int = 15) -> int | None:
     """Closest frame to `preferred` where every player is clearly detected (court size as
-    in initial_players)."""
+    in initial_players), with their feet in the lines if such a frame is near. `gap`:
+    frames before and after a frame looked at to tell who moves (half a second)."""
     n = len(all_dets)
     search = n if search is None else search
-    best, best_score = None, -1.0
+    best, best_score = None, (-1, -1.0)
     for off in range(0, search):
         for f in (preferred + off, preferred - off) if off else (preferred,):
             if not 0 <= f < n:
                 continue
-            init = initial_players(all_dets[f], players_per_side, flip_x, width, length, net_y)
+            dets = all_dets[f]
+            init = pick_players(all_dets, f, players_per_side, flip_x, width, length, net_y, gap)
             if init is None:
                 continue
-            score = min(all_dets[f][i].conf for _, i in init)
-            if score > 0.6:
+            inside = sum(_in_lines(dets[i], side, width, length, net_y) for side, i in init)
+            score = (inside, min(dets[i].conf for _, i in init))
+            if inside == len(init) and score[1] > 0.6:
                 return f
             if score > best_score:
                 best, best_score = f, score

@@ -276,6 +276,13 @@ export default {
     },
     detectRetry: 'Try again',
     detectMoved: 'Frame moved to {t}: every player is visible there.',
+    pick: {
+      hint: 'A box is on a spectator or an umpire? Click the right player (dashed box): they take its place.',
+      hintDoubles:
+        'A box is on a spectator or an umpire? Click that box, then the right player (dashed box): they take its place.',
+      selected: 'Now click the person who should get this box (dashed box, same half of the court).',
+      other: 'Click to make them a player',
+    },
     steps: { clip: 'Clip', court: 'Court', players: 'Players', hud: 'HUD', run: 'Analysis' },
     prev: 'Back',
     next: 'Next',
