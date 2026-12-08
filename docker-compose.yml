@@ -36,13 +36,11 @@ services:
       args:
         TORCH_INDEX: https://download.pytorch.org/whl/rocm7.2
     image: nitomatch:rocm
-    # AMD GPUs are passed through as devices; the host only needs the amdgpu driver.
+    # AMD GPUs are passed through as devices; the host only needs the amdgpu driver. The
+    # container runs as root, so it opens them without the render and video groups.
     devices:
       - /dev/kfd
       - /dev/dri
-    # run as root, so no --group-add needed; "video" keeps non-root setups working
-    group_add:
-      - video
     # AMD's docker run recipe also adds SYS_PTRACE, seccomp=unconfined and ipc: host: they
     # are for debugging and profiling, not needed to run PyTorch on the card
 

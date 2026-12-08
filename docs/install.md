@@ -10,7 +10,7 @@ leave your machine. The same guide is on the website (`/docs`, in French and Eng
 |---|---|---|
 | For | Windows (recommended), Linux, macOS | Linux with an NVIDIA or AMD GPU, servers, NAS |
 | Needs | Python 3.12, Node 20+, ffmpeg, Git | Docker (+ NVIDIA Container Toolkit for NVIDIA, AMD driver for AMD) |
-| Disk | ≈ 5 GB | ≈ 8 GB (GPU image), ≈ 2.5 GB (CPU image) |
+| Disk | ≈ 5 GB | ≈ 8 GB (NVIDIA image), ≈ 2.5 GB (CPU image), more for the AMD image |
 | Pros | Fastest, direct access to your videos | One command, nothing installed on the host |
 
 On Windows the direct install is simplest: Docker Desktop goes through WSL2, the GPU
@@ -106,6 +106,10 @@ The analysis runs on the graphics card PyTorch can use. The installer
   To use the card, install the PyTorch that AMD publishes into `backend\.venv` by following
   [its guide](https://rocm.docs.amd.com/projects/radeon-ryzen/en/latest/docs/install/installrad/windows/install-pytorch.html)
   (recent cards only), then run `.\setup.ps1 -Torch skip` again.
+- **Linux with an AMD card**: ROCm opens the card through `/dev/kfd` and `/dev/dri`, which
+  belong to the `render` and `video` groups. Add your user to them
+  (`sudo usermod -aG render,video $USER`), then log out and in again. The Docker image
+  runs as root and does not need it.
 - **Choosing yourself**: `.\setup.ps1 -Torch cpu` or `./setup.sh --torch=cpu`. Values:
   `cuda` (NVIDIA), `rocm` (AMD on Linux), `xpu` (Intel), `mps` (Apple), `cpu`, and `skip`
   to leave a PyTorch you installed yourself.
@@ -169,9 +173,10 @@ docker compose --profile rocm   up -d --build        # or: AMD GPU
 docker compose --profile cpu    up -d --build        # or: CPU only
 ```
 
-The GPU image is for NVIDIA and AMD cards, and drives them through PyTorch. Each image
-has its own profile, so a command only ever starts its own. An Intel or Apple card is
-not driven in Docker: use the direct install, or the CPU image.
+The GPU image is for NVIDIA and AMD cards, and drives them through PyTorch. The AMD image
+is the largest: PyTorch's ROCm build alone is a 6.2 GB download (its size once built was
+not measured). Each image has its own profile, so a command only ever starts its own. An
+Intel or Apple card is not driven in Docker: use the direct install, or the CPU image.
 
 Open <http://localhost:8000> (the server also serves the interface). Analyses are stored
 in `./data` (same layout as a direct install), model weights in the `models` volume,

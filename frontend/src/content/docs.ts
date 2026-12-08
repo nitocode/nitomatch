@@ -38,7 +38,7 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
               'Python 3.12, Node 20+, ffmpeg, Git',
               'Docker (+ NVIDIA Container Toolkit pour NVIDIA, pilote AMD pour AMD)',
             ],
-            ['Espace disque', '≈ 5 Go', '≈ 8 Go (image)'],
+            ['Espace disque', '≈ 5 Go', '≈ 8 Go (image NVIDIA), davantage pour l’image AMD'],
             ['Avantages', 'Le plus rapide, accès direct à tes vidéos', 'Une commande, rien à installer sur la machine'],
           ],
         },
@@ -151,6 +151,9 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
         },
         {
           p: 'Sous **Windows avec une carte AMD**, l’installation met la version processeur, qui fonctionne tout de suite. Pour utiliser la carte, installe le PyTorch publié par AMD dans `backend\\.venv` en suivant [son guide](https://rocm.docs.amd.com/projects/radeon-ryzen/en/latest/docs/install/installrad/windows/install-pytorch.html) (cartes récentes seulement), puis relance `.\\setup.ps1 -Torch skip`.',
+        },
+        {
+          p: 'Sous **Linux avec une carte AMD**, ROCm ouvre la carte par `/dev/kfd` et `/dev/dri`, qui appartiennent aux groupes `render` et `video` : ajoute ton utilisateur à ces groupes (`sudo usermod -aG render,video $USER`), puis ferme ta session et rouvre-la. L’image Docker tourne en root et n’en a pas besoin.',
         },
         {
           p: 'Pour choisir toi-même : `.\\setup.ps1 -Torch cpu` ou `./setup.sh --torch=cpu` (valeurs : `cuda`, `rocm`, `xpu`, `mps`, `cpu`, `skip`). Une fois installé, la variable `NITOMATCH_DEVICE` force le processeur ou une carte précise (`cpu`, `cuda:1`…).',
@@ -445,6 +448,9 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
         },
         {
           p: 'On **Windows with an AMD card**, the installer sets up the CPU build, which works at once. To use the card, install the PyTorch that AMD publishes into `backend\\.venv` by following [its guide](https://rocm.docs.amd.com/projects/radeon-ryzen/en/latest/docs/install/installrad/windows/install-pytorch.html) (recent cards only), then run `.\\setup.ps1 -Torch skip` again.',
+        },
+        {
+          p: 'On **Linux with an AMD card**, ROCm opens the card through `/dev/kfd` and `/dev/dri`, which belong to the `render` and `video` groups: add your user to them (`sudo usermod -aG render,video $USER`), then log out and in again. The Docker image runs as root and does not need it.',
         },
         {
           p: 'To choose yourself: `.\\setup.ps1 -Torch cpu` or `./setup.sh --torch=cpu` (values: `cuda`, `rocm`, `xpu`, `mps`, `cpu`, `skip`). Once installed, the `NITOMATCH_DEVICE` variable forces the CPU or a given card (`cpu`, `cuda:1`…).',

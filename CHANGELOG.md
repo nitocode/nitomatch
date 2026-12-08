@@ -8,6 +8,9 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **AMD graphics cards in Docker.** `docker compose --profile rocm up -d --build` builds an
+  image with PyTorch's ROCm build, given the card through `/dev/kfd` and `/dev/dri`: the host
+  only needs the `amdgpu` driver. Not tested by the maintainers on an AMD card yet.
 - **The right players, even with people around the court.** In the Players step, the other
   people seen near the court are shown in dashed boxes: a click on one puts them in place of
   a player the detection got wrong (a spectator, an umpire, a line judge); in doubles, the
@@ -119,6 +122,10 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- **Docker: every image now has its own profile.** `docker compose up -d --build` without
+  `--profile` starts nothing any more: use `docker compose --profile nvidia up -d --build`
+  for the NVIDIA image (the former default), `--profile rocm` for AMD or `--profile cpu`
+  (without `app-cpu` at the end any more).
 - The players are picked with their feet in the court's lines first, then those who move,
   and the detector's confidence only after: a spectator standing right behind a baseline,
   seen more surely than a player half turned away, is no longer taken for that player. The
