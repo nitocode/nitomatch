@@ -1,8 +1,10 @@
 # NitoMatch in one image: the API serves the built web interface on port 8000.
-#   docker compose up -d --build            (NVIDIA GPU)
-#   docker compose --profile cpu up -d --build app-cpu
-# PyTorch wheels bring their own CUDA libraries: the host only needs the NVIDIA driver
-# (+ NVIDIA Container Toolkit on Linux, built into Docker Desktop on Windows).
+#   docker compose --profile nvidia up -d --build   (NVIDIA GPU)
+#   docker compose --profile rocm   up -d --build   (AMD GPU)
+#   docker compose --profile cpu    up -d --build   (CPU only)
+# PyTorch wheels bring their own GPU libraries (CUDA or ROCm): the host only needs the
+# driver (NVIDIA + NVIDIA Container Toolkit on Linux, built into Docker Desktop on
+# Windows; AMD + the amdgpu kernel driver, passed through as devices, no toolkit).
 
 FROM node:22-slim AS web
 WORKDIR /web
@@ -22,7 +24,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # certificates where Debian does not keep them: without this, lent https videos fail.
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates ffmpeg libglib2.0-0 \
+    && apt-get install -y --no-install-recommends ca-certificates ffmpeg libglib2.0-0 libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN pip install torch torchvision --index-url ${TORCH_INDEX}

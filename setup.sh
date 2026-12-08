@@ -16,6 +16,10 @@ for arg in "$@"; do
     *) echo "Unknown option: $arg (expected --torch=<variant>)" >&2; exit 2 ;;
   esac
 done
+case "$TORCH" in
+  auto|cuda|rocm|xpu|mps|cpu|skip) ;;
+  *) echo "Unknown PyTorch variant '$TORCH' (expected: auto, cuda, rocm, xpu, mps, cpu, skip)" >&2; exit 2 ;;
+esac
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Missing: $1. $2" >&2; exit 1; }; }
 PY=${PYTHON:-}

@@ -32,14 +32,18 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
         {
           table: [
             ['', 'Installation directe', 'Docker'],
-            ['Pour qui', 'Windows (recommandé), Linux, macOS', 'Linux avec GPU NVIDIA, serveur, NAS'],
-            ['Ce qu’il faut', 'Python 3.12, Node 20+, ffmpeg, Git', 'Docker (+ NVIDIA Container Toolkit pour le GPU)'],
+            ['Pour qui', 'Windows (recommandé), Linux, macOS', 'Linux avec GPU NVIDIA ou AMD, serveur, NAS'],
+            [
+              'Ce qu’il faut',
+              'Python 3.12, Node 20+, ffmpeg, Git',
+              'Docker (+ NVIDIA Container Toolkit pour NVIDIA, pilote AMD pour AMD)',
+            ],
             ['Espace disque', '≈ 5 Go', '≈ 8 Go (image)'],
             ['Avantages', 'Le plus rapide, accès direct à tes vidéos', 'Une commande, rien à installer sur la machine'],
           ],
         },
         {
-          note: "Sous Windows, l'installation directe est la plus simple : Docker Desktop passe par WSL2, l'image est lourde et la lecture de grosses vidéos est plus lente. Sous Linux avec une carte NVIDIA, Docker est très confortable.",
+          note: "Sous Windows, l'installation directe est la plus simple : Docker Desktop passe par WSL2, l'image est lourde et la lecture de grosses vidéos est plus lente. Sous Linux avec une carte NVIDIA ou AMD, Docker est très confortable.",
         },
       ],
     },
@@ -194,12 +198,16 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
         {
           p: 'Avec une carte NVIDIA : sous Linux, installe le [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) ; sous Windows, Docker Desktop (moteur WSL2) gère le GPU tout seul.',
         },
-        { code: `${CLONE}\ndocker compose up -d --build`, lang: 'bash' },
+        {
+          p: 'Avec une carte AMD (sous Linux) : installe le pilote AMD (`amdgpu`) sur la machine. Docker passe la carte au conteneur comme un périphérique, aucun toolkit n’est nécessaire.',
+        },
+        {
+          code: `${CLONE}\ndocker compose --profile nvidia up -d --build   # GPU NVIDIA\ndocker compose --profile rocm   up -d --build   # GPU AMD\ndocker compose --profile cpu    up -d --build   # processeur seul`,
+          lang: 'bash',
+        },
         {
           p: 'Ouvre ensuite http://localhost:8000 : le serveur sert aussi l’interface. Les analyses sont gardées dans `./data`, les modèles dans un volume Docker (téléchargés au premier démarrage).',
         },
-        { p: 'Sans carte NVIDIA, utilise l’image CPU :' },
-        { code: 'docker compose --profile cpu up -d --build app-cpu', lang: 'bash' },
       ],
     },
     {
@@ -324,14 +332,18 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
         {
           table: [
             ['', 'Direct install', 'Docker'],
-            ['For', 'Windows (recommended), Linux, macOS', 'Linux with an NVIDIA GPU, servers, NAS'],
-            ['Needs', 'Python 3.12, Node 20+, ffmpeg, Git', 'Docker (+ NVIDIA Container Toolkit for the GPU)'],
+            ['For', 'Windows (recommended), Linux, macOS', 'Linux with an NVIDIA or AMD GPU, servers, NAS'],
+            [
+              'Needs',
+              'Python 3.12, Node 20+, ffmpeg, Git',
+              'Docker (+ NVIDIA Container Toolkit for NVIDIA, AMD driver for AMD)',
+            ],
             ['Disk space', '≈ 5 GB', '≈ 8 GB (image)'],
             ['Pros', 'Fastest, direct access to your videos', 'One command, nothing installed on the host'],
           ],
         },
         {
-          note: 'On Windows the direct install is simplest: Docker Desktop goes through WSL2, the image is heavy and reading large videos is slower. On Linux with an NVIDIA card, Docker is very convenient.',
+          note: 'On Windows the direct install is simplest: Docker Desktop goes through WSL2, the image is heavy and reading large videos is slower. On Linux with an NVIDIA or AMD card, Docker is very convenient.',
         },
       ],
     },
@@ -480,12 +492,16 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
         {
           p: 'With an NVIDIA card: on Linux, install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html); on Windows, Docker Desktop (WSL2 engine) handles the GPU by itself.',
         },
-        { code: `${CLONE}\ndocker compose up -d --build`, lang: 'bash' },
+        {
+          p: 'With an AMD card (on Linux): install the AMD driver (`amdgpu`) on the host. Docker passes the card to the container as a device, no toolkit is needed.',
+        },
+        {
+          code: `${CLONE}\ndocker compose --profile nvidia up -d --build   # NVIDIA GPU\ndocker compose --profile rocm   up -d --build   # AMD GPU\ndocker compose --profile cpu    up -d --build   # CPU only`,
+          lang: 'bash',
+        },
         {
           p: 'Then open http://localhost:8000: the server also serves the interface. Analyses are kept in `./data`, models in a Docker volume (downloaded on first start).',
         },
-        { p: 'Without an NVIDIA card, use the CPU image:' },
-        { code: 'docker compose --profile cpu up -d --build app-cpu', lang: 'bash' },
       ],
     },
     {

@@ -8,14 +8,14 @@ leave your machine. The same guide is on the website (`/docs`, in French and Eng
 
 | | Direct install | Docker |
 |---|---|---|
-| For | Windows (recommended), Linux, macOS | Linux with an NVIDIA GPU, servers, NAS |
-| Needs | Python 3.12, Node 20+, ffmpeg, Git | Docker (+ NVIDIA Container Toolkit for the GPU) |
+| For | Windows (recommended), Linux, macOS | Linux with an NVIDIA or AMD GPU, servers, NAS |
+| Needs | Python 3.12, Node 20+, ffmpeg, Git | Docker (+ NVIDIA Container Toolkit for NVIDIA, AMD driver for AMD) |
 | Disk | ≈ 5 GB | ≈ 8 GB (GPU image), ≈ 2.5 GB (CPU image) |
 | Pros | Fastest, direct access to your videos | One command, nothing installed on the host |
 
 On Windows the direct install is simplest: Docker Desktop goes through WSL2, the GPU
 image is heavy and reading large videos through a bind mount is slower. On Linux with an
-NVIDIA card, Docker is very convenient.
+NVIDIA or AMD card, Docker is very convenient.
 
 ## Minimum requirements
 
@@ -157,17 +157,21 @@ Football has its own command, one step of the analysis at a time (`football.ps1 
 
 With an NVIDIA card: on Linux install the
 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html);
-on Windows, Docker Desktop (WSL2 engine) exposes the GPU by itself.
+on Windows, Docker Desktop (WSL2 engine) exposes the GPU by itself. With an AMD card,
+install the AMD driver (`amdgpu`) on the host: Docker passes the card through as devices,
+no toolkit is needed.
 
 ```bash
 git clone https://github.com/nitocode/nitomatch.git nitomatch
 cd nitomatch
-docker compose up -d --build                         # NVIDIA GPU
-docker compose --profile cpu up -d --build app-cpu   # or: CPU only
+docker compose --profile nvidia up -d --build        # NVIDIA GPU
+docker compose --profile rocm   up -d --build        # or: AMD GPU
+docker compose --profile cpu    up -d --build        # or: CPU only
 ```
 
-The GPU image is for NVIDIA cards. With an AMD, Intel or Apple card, use the direct
-install, which drives them; in Docker they get the CPU image.
+The GPU image is for NVIDIA and AMD cards, and drives them through PyTorch. Each image
+has its own profile, so a command only ever starts its own. An Intel or Apple card is
+not driven in Docker: use the direct install, or the CPU image.
 
 Open <http://localhost:8000> (the server also serves the interface). Analyses are stored
 in `./data` (same layout as a direct install), model weights in the `models` volume,

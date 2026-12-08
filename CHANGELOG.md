@@ -138,6 +138,8 @@ Notable changes, newest first. The format follows
   the video is drawn by several processes at once (`NITOMATCH_RENDER_WORKERS`, up to 4 by
   default). On an RTX 4060 laptop, 92 s of 1080p video at 60 frames per second: detection 150 →
   110 s, zoomed detection 118 → 90 s, video 53 → 36 s.
+- The margin around the picture on the court step goes up to twice the picture on each side (150 %
+  and 200 % after 100 %), for a camera close to the court whose corners are far outside it.
 - The court step says which corner to click by where it is in the picture and how far it is from
   the camera (1. bottom left, near; 2. bottom right, near; 3. top right, far; 4. top left, far)
   instead of "Baseline A / B", and that starting with the far baseline works too.
@@ -171,6 +173,11 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- In Docker, drawing the HUD video no longer risks killing the server. The processes that
+  draw it pass the frames through shared memory, 75 MB with four of them in 1080p, where
+  Docker gives a container 64 MB: `docker-compose.yml` now gives 1 GB (`shm_size`), the
+  worker's `docker run` takes `--shm-size=1g`, and wherever the space is smaller the video
+  is drawn by fewer processes, or by the server alone.
 - The app no longer stays on "Server offline" when it is opened before the server is ready: the
   page asks again until the server answers, `start.ps1` opens it once the server is ready (it takes
   several seconds to load), and a video that cannot be sent says what to check instead of
