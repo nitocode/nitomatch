@@ -9,6 +9,7 @@ first use and are not stored in this repository.
 | Component | Use | Licence | Source |
 |---|---|---|---|
 | Ultralytics YOLO11 (code and `yolo11m-pose.pt` weights) | player pose | AGPL-3.0 | https://github.com/ultralytics/ultralytics |
+| Ultralytics YOLO11 (`yolo11n.pt`, `yolo11s.pt`, `yolo11m.pt` weights) and its ByteTrack tracker | football: players and ball, tracking | AGPL-3.0 | https://github.com/ultralytics/ultralytics |
 | TrackNetV3 + InpaintNet (architecture adapted in `backend/nitobad/shuttle.py`, checkpoints) | shuttle tracking | MIT | https://github.com/qaz812345/TrackNetV3 |
 
 ## Main libraries
@@ -20,6 +21,7 @@ first use and are not stored in this repository.
 | NumPy, SciPy | BSD-3-Clause |
 | Pillow | MIT-CMU (HPND) |
 | PyYAML | MIT |
+| lap (linear assignment, used by the tracker) | BSD-2-Clause |
 | FastAPI, Starlette, Pydantic, Uvicorn | MIT / BSD-3-Clause |
 | FFmpeg (external program, not bundled; in the Docker image from Debian) | LGPL-2.1+ / GPL-2.0+ depending on the build |
 | Vue, Vue Router, vue-i18n, Vite | MIT |

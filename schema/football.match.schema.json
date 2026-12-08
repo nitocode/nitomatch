@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nitocode/nitomatch/schema/football.match.schema.json",
+  "title": "NitoMatch match stats: football",
+  "description": "One file per match (match.json), football fields. A stat set to null means 'not computed by this version', never zero. Until 0.7 the format was named nitofoot.match and had no sport field; nothing else changed in 0.8.",
+  "type": "object",
+  "required": ["format", "version", "sport", "generator", "match", "players", "events"],
+  "properties": {
+    "format": { "const": "nitomatch.match" },
+    "sport": { "const": "football", "description": "Since 0.8: which sport of NitoMatch the file describes; the fields below are the football ones" },
+    "version": { "type": "string", "description": "Format version (major.minor). Minor changes only add fields." },
+    "definitions": {
+      "type": ["object", "null"],
+      "description": "Thresholds behind the stats of this file (since 0.2)",
+      "properties": {
+        "sprint_kmh": { "type": "number", "description": "A sprint is faster than this..." },
+        "sprint_min_s": { "type": "number", "description": "...for at least this long" },
+        "high_intensity_kmh": { "type": "number" },
+        "top_speed_window_s": { "type": "number" },
+        "heatmap_cell_m": { "type": "number" },
+        "goal_zone_m": { "type": "array", "items": { "type": "number" }, "description": "Depth and width of the zone in front of a goal" },
+        "goalkeeper_min_s": { "type": "number", "description": "Minimum stay in a goal zone to count as being in goal" },
+        "on_pitch_share": { "type": "number" },
+        "position_smoothing_s": { "type": "number", "description": "Moving average of the positions before any distance or speed" },
+        "events": {
+          "type": ["object", "null"],
+          "description": "Since 0.3: thresholds behind the actions (possession_m, touch_min_s, pass_min_m, pass_max_s, shot_min_kmh, shot_max_m, shot_wide_m, goal_margin_m, goal_mouth_m, assist_max_s, save_reach_m, save_zone_m; since 0.4 side_kickoff_weight, goal_stay_s, goal_slow, goal_lineup, goal_pause instead of team_side_window_s; since 0.5 shot_end_m, still_s, still_m, kickoff_m, kickoff_seen, kickoff_after_s, dead_pace, dead_back_s, pass_by_s; since 0.6 shot_close_m, shot_close_kmh, steal_s, ball_high_m, kickoff_wait_s, goal_area_m, goal_area_side_m, goal_sure; since 0.7 net_m, net_rest_s, net_still_m, net_gone_s, net_back_m, net_blip_s, kickoff_quick_s, kickoff_quick_m, save_off_line_m, save_wide_m, save_far_m, save_hold_s), see stats-format.md"
+        }
+      }
+    },
+    "teams": {
+      "type": "array",
+      "description": "Since 0.3: one entry per team, its counts (null = not computed)",
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": ["string", "null"] },
+          "goals": { "type": ["integer", "null"] },
+          "possession_share": { "type": ["number", "null"], "description": "Share of the time the team had the ball (0 to 1)" },
+          "passes": { "type": ["integer", "null"] },
+          "passes_completed": { "type": ["integer", "null"] },
+          "shots": { "type": ["integer", "null"] },
+          "shots_on_target": { "type": ["integer", "null"] }
+        }
+      }
+    },
+    "generator": {
+      "type": "object",
+      "properties": { "name": { "type": "string" }, "version": { "type": "string" } }
+    },
+    "match": {
+      "type": "object",
+      "required": ["date", "pitch"],
+      "properties": {
+        "date": { "type": "string", "format": "date" },
+        "pitch": {
+          "type": "object",
+          "required": ["length_m", "width_m"],
+          "properties": {
+            "length_m": { "type": "number" },
+            "width_m": { "type": "number" },
+            "goal_width_m": { "type": "number", "description": "Since 0.2" },
+            "size_estimated": { "type": "boolean", "description": "Since 0.2: true when the size was estimated from the video, not measured" }
+          }
+        },
+        "players_per_side": { "type": "integer", "minimum": 5, "maximum": 11, "description": "Only when the match file says the game: the players of a team on the pitch at one time, goalkeeper included. Absent: five-a-side" },
+        "referee": { "type": "boolean", "description": "Only when the match file says the game: whether there was a referee on the pitch" },
+        "goals_from": {
+          "type": ["string", "null"],
+          "description": "Since 0.4: where the goals come from, the surest first: 'match file' (goal times known in advance), 'scoreboard' (the score shown on the video, each change a goal), 'kick-offs' (since 0.5: one goal per kick-off taken around the centre spot, by the team that does not take it), 'net' (since 0.7, with several cameras: the ball seen lying in a goal or taken out of it with no kick-off after it, which counts only when no goal of the match is followed by a kick-off or when the match stops there), 'ball' (estimated from the ball and the players: to check), ' + known score' when the final score of the match file set the count. null: no actions computed"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "camera": { "type": "string" },
+              "file": { "type": "string" },
+              "offset_s": { "type": "number", "description": "Seconds to add to this source's time to get match time" }
+            }
+          }
+        }
+      }
+    },
+    "players": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "stats"],
+        "properties": {
+          "id": { "type": "string", "description": "Stable within the file: p1, p2…" },
+          "name": { "type": ["string", "null"] },
+          "number": { "type": ["integer", "null"], "description": "Shirt number: given in the match file, or read on the video; null when neither" },
+          "team": { "type": ["string", "null"], "description": "Team label, e.g. 'A' / 'B' or a bib colour" },
+          "track_ids": { "type": "array", "items": { "type": "integer" } },
+          "heatmap": {
+            "type": ["object", "null"],
+            "description": "Since 0.2. Share of the time spent in each cell, goalkeeper periods left out",
+            "properties": {
+              "cell_m": { "type": "number" },
+              "share": {
+                "type": "array",
+                "description": "One row per cell along y (from y = 0), one value per cell along x (from x = 0); sums to 1",
+                "items": { "type": "array", "items": { "type": "number" } }
+              }
+            }
+          },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "distance_m": { "type": ["number", "null"] },
+              "top_speed_kmh": { "type": ["number", "null"] },
+              "time_seen_s": { "type": ["number", "null"] },
+              "sprints": { "type": ["integer", "null"], "description": "Since 0.2, see definitions" },
+              "high_intensity_distance_m": { "type": ["number", "null"], "description": "Since 0.2, distance above definitions.high_intensity_kmh" },
+              "time_in_goal_s": { "type": ["number", "null"], "description": "Since 0.2" },
+              "passes": { "type": ["integer", "null"] },
+              "shots": { "type": ["integer", "null"] },
+              "goals": { "type": ["integer", "null"] },
+              "assists": { "type": ["integer", "null"] },
+              "interceptions": { "type": ["integer", "null"] },
+              "saves": { "type": ["integer", "null"] },
+              "passes_completed": { "type": ["integer", "null"], "description": "Since 0.3: passes received by a team-mate" },
+              "shots_on_target": { "type": ["integer", "null"], "description": "Since 0.3" },
+              "goals_conceded": { "type": ["integer", "null"], "description": "Since 0.3: goals let in while in goal" },
+              "touches": { "type": ["integer", "null"], "description": "Since 0.3: times the player had the ball" },
+              "possession_s": { "type": ["number", "null"], "description": "Since 0.3: seconds with the ball at their feet" }
+            }
+          }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["t", "type"],
+        "properties": {
+          "t": { "type": "number", "description": "Match time in seconds" },
+          "type": { "enum": ["pass", "shot", "goal", "interception", "save"] },
+          "player": { "type": "string", "description": "players[].id (a goal may have none: nobody seen near the ball)" },
+          "team": { "type": ["string", "null"], "description": "Since 0.3: team of the action (of the scoring team for a goal)" },
+          "to": { "type": "string", "description": "Receiver of a pass" },
+          "success": { "type": "boolean", "description": "Since 0.3, passes: received by a team-mate" },
+          "on_target": { "type": "boolean", "description": "Since 0.3, shots: its line crosses the goal line between the posts (on the ground). Since 0.7, with several cameras: the shot went in or the goalkeeper stopped it" },
+          "reviewed": { "type": "boolean", "description": "Since 0.7: true when the action comes from the owner's review of the match (match file, known.corrections): it wins over what the analysis found" },
+          "own_goal": { "type": "boolean", "description": "Since 0.3, goals: sent in by a player of the other team" },
+          "assist": { "type": "string", "description": "Assisting player of a goal" },
+          "keeper": { "type": "string", "description": "Since 0.3, goals: the goalkeeper who let it in" },
+          "x_m": { "type": ["number", "null"] },
+          "y_m": { "type": ["number", "null"] },
+          "x_to_m": { "type": ["number", "null"], "description": "Since 0.3: where a pass was received, where a shot reached the goal line" },
+          "y_to_m": { "type": ["number", "null"] }
+        }
+      }
+    }
+  }
+}

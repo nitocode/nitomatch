@@ -8,17 +8,98 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Football from five- to eleven-a-side, with or without a referee.** The match file says how
+  many players a team has on the pitch (`match.players_per_side`, any number from 5 to 11:
+  six-a-side indoors, 7, 8…; `teams[].size` stays the squad, substitutes included) and whether
+  there is a referee (`match.referee`; `match.referee_colour` stays their colour). The app asks
+  both when a match is made and in its composition, and asks the referee's colour only when there
+  is one. What depends on the game is in one module (`formats.py`) that every step reads: the
+  squad taken by default, the kind of pitch (small, reduced, full-size) with the marks offered at
+  calibration and its usual size, who is set aside around the pitch, a goalkeeper's place, the
+  thresholds of the actions and the players to see at a kick-off. A reduced pitch (seven to nine a
+  side) gets its own marks: areas 13 m deep, spots at 9 m, a centre circle of 6 m. The shirt
+  numbers kept per team follow the squad. A match file without these keys is analysed exactly as
+  before. Six- to nine-a-side were not measured on a video yet, and offside is not found: see
+  "From five- to eleven-a-side" and "Known limits" in `docs/football.md`.
+- **Football on a full-size pitch, first step.** One camera that follows play from one place,
+  turning and zooming, can be analysed: `football drift` measures where it looks on every frame,
+  `football calibrate` fits it from marks clicked on several frames (the marks of an 11-a-side
+  pitch: areas, penalty spots, centre circle), and the tracks follow its movement. In the app, the
+  calibration page of such a camera (a box says it follows play, or the analysis sees it) measures
+  its movement, then lets the marks and lines be clicked on several frames of the video, says what
+  is left to click, and shows the check pictures once saved. Two teams in colours of about the
+  same hue (blue against purple) are told apart by their hue.
+  Passes are not reliable there yet, and identities only where the shirt number can be read: see
+  "What quality to expect" in `docs/football.md`.
+- **Football: shirt numbers are read** on the players seen from behind and big enough in the
+  picture (100 px tall or more), and `identify` uses them like names: the same number in a team is
+  the same player. A player found by his number is shown as `#7` until he is named, and gets the
+  name of the match file when it lists that number. The reader is a small network taught on drawn
+  shirts only: `football numbers-train` makes its weights once per computer, with nothing to
+  label; without them the analysis works as before. `match.json` and the results carry `number`.
+- Football: the video check, the docs and the new-match page now recommend **1080p or more at
+  60 frames per second** (4K on a full-size pitch filmed by one camera); 720p and 25 frames per
+  second are still analysed.
+- Football: two cameras are advised at **opposite corners**, diagonally (each touchline has a
+  camera near it, a player hidden from one is seen by the other); the "Venue" tab of the advice is
+  gone, a line says a venue's own videos work as they are. The Players and Questions tabs show
+  that their first load can take about a minute.
+- Home page: the hero turns every 6 s between the badminton HUD, a football match with its
+  statistics and a football player's card, all simulated in the browser.
+- **Football (five-a-side)**, the second sport of NitoMatch, from one or more fixed cameras: a new
+  match in five steps, calibration of each camera in the browser, an analysis taken up where it
+  stopped, players named on their pictures or on the video, the questions the analysis asks,
+  results (match summary, timeline, actions, pass map, rankings, speed profile, heat maps, player
+  cards), the videos with the top view drawn live, and a report as a web page, a PDF, images, JSON
+  or spreadsheet tables. Its engine was born as NitoFoot; a match of a NitoFoot folder is brought
+  in with `football adopt`.
+- A sport switch in the top bar; "Open the app" goes to the sport used last.
+- `match.json`, a documented public format for the stats of a match, the same envelope for every
+  sport (`docs/match-format.md`, `schema/`): written by the football analysis, and given by the
+  new **Export** tab of a badminton analysis, with the same data as spreadsheet tables.
+- A match carried from one computer to another as one file, never with its videos: its preparation
+  (to analyse it on a faster machine), its results, or the whole analysis. Football: Export tab and
+  "Import a match" on its home page, or `football export` / `football import`. Badminton: Export
+  tab, and "Import" on the set-up page of the same video.
+- `NITOMATCH_VIDEOS`: folders of football videos on other disks, used where they are.
+- **Corrections beside the video, in both sports.** The actions of a football match and the rallies
+  of a badminton video are listed next to the video; the pencil of a line opens what you saw
+  there. Football: who scored, set up, shot, passed, intercepted or saved, an action that did not
+  happen, an action the analysis missed. Badminton: who won the rally, who hit each shot and which
+  shot it was, and under "Names and score" the names, the score at the start, the final score or
+  the whole score sequence. The changes wait in a bar ("3 changes to apply · about 10 s") until
+  **Recompute**: only the results are computed again, from what the analysis kept, and the video
+  is not read again (about 5 seconds for a football match, 10 to 30 seconds for a badminton video).
+- Badminton: `POST /api/jobs/{id}/correct` computes the results again with what was corrected,
+  `POST /api/jobs/{id}/render` draws the HUD video again from the results; `stats.json` says how
+  long each took (`timings`).
+- `match.json` of badminton: `reviewed` on the rallies and the shots the owner corrected, as in
+  football.
 - A worker, `python -m nitobad.worker --server <address>`: the engine asks a server for videos to
   analyse, runs the usual pipeline and sends the results back. It only makes outgoing calls, so it
   runs behind a home router as well as on a rented graphics card. The few HTTP calls it makes are
   described in [docs/worker.md](docs/worker.md).
+- `Dockerfile.worker`: an image of the worker alone, model weights included, for a rented
+  graphics card that starts from nothing each time. Tried on an OVHcloud AI Training L4.
 - The racket hand of a player can be corrected in the results ("Rallies & score" tab, next to their
   name), where the analysis took a left-hander for a right-hander or the other way round. Like a
-  corrected winner, it is applied with "Apply corrections": forehands, backhands and the video are
-  recomputed without running the detection again.
+  corrected winner, it waits in the bar of the changes until **Recompute**: forehands and backhands
+  are computed again in seconds, without running the detection again, and the video is drawn again
+  on request (`handed`, also accepted by `POST /api/jobs/{id}/correct`).
 
 ### Changed
 
+- One analysis runs at a time on the graphics card, whatever the sport.
+- The page of a match looks the same in both sports: the same head, the same tabs, the video (where
+  the results are checked and corrected) before the results, the export last. Football's **Video**
+  tab moved before **Results**.
+- Badminton: correcting a rally no longer draws the HUD video again by itself, which took minutes.
+  The results are computed again in seconds; the video says when it still shows the results from
+  before, and **Draw the video again** brings it up to date when you want it.
+- Football: what you correct in the Video tab is written in the match file (`known.corrections`),
+  where it was typed by hand before; a correction can now also say that an action did not happen
+  (`none`), name who intercepted or saved (`interception`, `save`), and add an action the analysis
+  did not find (`new`).
 - Install guide for Windows, for people who never used PowerShell: one `winget` command installs
   the four requirements and accepts their licences, the project is fetched into the home folder
   from a PowerShell opened the normal way (not as administrator), and the troubleshooting table

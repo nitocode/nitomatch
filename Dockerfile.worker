@@ -1,0 +1,44 @@
+# The worker alone, for a rented graphics card (docs/worker.md): no web interface, and the
+# model weights inside the image, because such a machine starts from nothing every time.
+#   docker build -f Dockerfile.worker -t nitomatch-worker .
+#   docker run --rm --gpus all -e NITOMATCH_WORKER_SERVER=https://... -e NITOMATCH_WORKER_TOKEN=nmw_... nitomatch-worker
+# PyTorch wheels bring their own CUDA libraries: the host only needs the NVIDIA driver.
+# OVHcloud AI Training replaces the entrypoint with the job's command: give it whole there.
+#   ovhai job run --flavor l4-1-gpu --flavor-count 1 -e NITOMATCH_WORKER_SERVER=... -e NITOMATCH_WORKER_TOKEN=... <registry>/nitomatch-worker:<tag> \
+#       -- bash -c "cd /workspace/backend && python -m nitobad.worker --once"
+
+FROM python:3.12-slim
+ARG TORCH_INDEX=https://download.pytorch.org/whl/cu126
+# /workspace as the home, owned by user 42420: what OVHcloud AI Training runs an image
+# as. Any other host runs it the same way.
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    HOME=/workspace \
+    NITOMATCH_MODELS_DIR=/workspace/models \
+    NITOMATCH_DATA_DIR=/workspace/data
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /workspace
+RUN pip install torch torchvision --index-url ${TORCH_INDEX}
+COPY backend/requirements.txt backend/requirements.txt
+RUN pip install -r backend/requirements.txt
+COPY backend/nitobad backend/nitobad
+COPY knowledge knowledge
+COPY scripts/download_models.py scripts/download_models.py
+
+# The shuttle weights, then the pose weights the way the engine fetches them itself
+# (detect.py). The build fails if either is missing: a worker without them is of no use.
+RUN python scripts/download_models.py \
+    && cd backend \
+    && python -c "from pathlib import Path; from ultralytics.utils.downloads import attempt_download_asset; from nitobad.config import MODELS_DIR, settings; p = Path(attempt_download_asset(MODELS_DIR / settings.pose_model)); assert p.is_file() and p.stat().st_size > 1_000_000, p" \
+    && test -s /workspace/models/tracknetv3/TrackNet_best.pt \
+    && test -s /workspace/models/tracknetv3/InpaintNet_best.pt
+
+RUN mkdir -p /workspace/data && chown -R 42420:42420 /workspace
+USER 42420
+WORKDIR /workspace/backend
+# the server and the token come from the environment; add "--once" to stop after one analysis
+ENTRYPOINT ["python", "-m", "nitobad.worker"]

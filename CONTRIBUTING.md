@@ -1,7 +1,7 @@
 # Contributing to NitoMatch
 
-Thanks for helping! NitoMatch analyses racket-sport videos locally (badminton today,
-more sports later). Issues and pull request discussions can be written in English or
+Thanks for helping! NitoMatch analyses sport videos locally (badminton and five-a-side
+football today, more sports later). Issues and pull request discussions can be written in English or
 French; code, comments and documentation are in English.
 
 ## Ways to help
