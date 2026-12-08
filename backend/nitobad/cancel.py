@@ -54,6 +54,49 @@ def cancellable(token: CancelToken):
         _running.token = previous
 
 
+class _Linked(CancelToken):
+    """Cancelled by itself, or with the analysis it belongs to."""
+
+    def __init__(self, parent: CancelToken | None) -> None:
+        super().__init__()
+        self.parent = parent
+
+    @property
+    def cancelled(self) -> bool:
+        return self._event.is_set() or (self.parent is not None and self.parent.cancelled)
+
+
+class Background:
+    """`fn(*args)` in a thread of its own, next to the analysis that started it: cancelled with
+    it (its `checkpoint()` calls see the analysis's token), or by `stop()` when the analysis
+    leaves early. `result()` waits for it and raises what it raised."""
+
+    def __init__(self, fn, *args) -> None:
+        self._token = _Linked(getattr(_running, "token", None))
+        self._result, self._error = None, None
+
+        def run() -> None:
+            with cancellable(self._token):
+                try:
+                    self._result = fn(*args)
+                except BaseException as exc:  # given to whoever asks for the result
+                    self._error = exc
+
+        self._thread = threading.Thread(target=run, daemon=True)
+        self._thread.start()
+
+    def result(self):
+        self._thread.join()
+        if self._error is not None:
+            raise self._error
+        return self._result
+
+    def stop(self) -> None:
+        """Stop it at its next checkpoint (no-op once it is done) and wait for it."""
+        self._token.cancel()
+        self._thread.join()
+
+
 def checkpoint() -> None:
     """A place where the analysis can stop: raises `Cancelled` if it was cancelled.
     Cheap enough for a loop over the frames of a video."""

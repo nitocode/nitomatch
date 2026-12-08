@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import FootballHeroPreview from '../components/FootballHeroPreview.vue'
 import SimPlayer from '../components/SimPlayer.vue'
 import SportIcon from '../components/SportIcon.vue'
 import { defaultHud, playerColors } from '../lib/hud'
 import type { ReplayScene } from '../lib/replay'
-import { FEEDBACK_URL, PREVIEW, REPO_URL, VERSION_LABEL } from '../lib/site'
+import { REPO_URL, VERSION_LABEL } from '../lib/site'
 import { SPORTS } from '../lib/sports'
 
 const { t, tm, locale } = useI18n()
@@ -25,6 +26,23 @@ const heroHud = computed(() => {
   })
   return h
 })
+
+// the hero turns between its screens: the badminton HUD, a football match from above, a football player's card.
+// Each stays 6 s, then fades into the next; a dot under the frame jumps to a screen.
+const SCREENS = ['badminton', 'footMatch', 'footPlayer'] as const
+const SCREEN_MS = 6000
+const screen = ref(0)
+let rotate: ReturnType<typeof setInterval> | undefined
+const startRotation = () => {
+  clearInterval(rotate)
+  rotate = setInterval(() => (screen.value = (screen.value + 1) % SCREENS.length), SCREEN_MS)
+}
+const showScreen = (i: number) => {
+  screen.value = i
+  startRotation()
+}
+onMounted(startRotation)
+onBeforeUnmount(() => clearInterval(rotate))
 
 // 3D replay showcase: three.js is only loaded when the section scrolls into view
 const Replay3D = defineAsyncComponent(() => import('../components/Replay3D.vue'))
@@ -47,12 +65,7 @@ onBeforeUnmount(() => io?.disconnect())
 
 const steps = ['film', 'calibrate', 'analyse', 'share'] as const
 const features = ['players', 'shuttle', 'score', 'stats', 'coach', 'hud'] as const
-// on the preview website the code is not published yet: the list says so instead of inviting to read it
-const openList = computed(() => {
-  const list = [...(tm('landing.openList') as string[])]
-  if (PREVIEW) list[1] = t('preview.openSource')
-  return list
-})
+const openList = computed(() => tm('landing.openList') as string[])
 const install = `git clone ${REPO_URL}.git nitomatch
 cd nitomatch
 .\\setup.ps1     # Windows (Linux / macOS: ./setup.sh)
@@ -70,7 +83,7 @@ cd nitomatch
       </div>
       <div class="hero-inner">
         <div class="hero-copy">
-          <span class="pill"><i class="dot" />{{ PREVIEW ? t('preview.pill') : `${VERSION_LABEL} · ${t('landing.pill')}` }}</span>
+          <span class="pill"><i class="dot" />{{ VERSION_LABEL }} · {{ t('landing.pill') }}</span>
           <h1>
             {{ t('landing.title1') }}<br />
             <span class="grad">{{ t('landing.title2') }}</span>
@@ -78,8 +91,7 @@ cd nitomatch
           <p class="lead">{{ t('landing.lead') }}</p>
           <div class="ctas">
             <RouterLink to="/demo" class="btn primary lg">{{ t('landing.ctaDemo') }} →</RouterLink>
-            <a v-if="PREVIEW && FEEDBACK_URL" :href="FEEDBACK_URL" target="_blank" rel="noopener" class="btn lg">{{ t('preview.feedback') }}</a>
-            <RouterLink v-else-if="!PREVIEW" to="/docs" class="btn lg">{{ t('landing.ctaInstall') }}</RouterLink>
+            <RouterLink to="/docs" class="btn lg">{{ t('landing.ctaInstall') }}</RouterLink>
           </div>
           <ul class="facts">
             <li><b>17</b><span>{{ t('landing.fact1') }}</span></li>
@@ -90,10 +102,40 @@ cd nitomatch
         <div class="hero-visual">
           <div class="frame">
             <span class="corner tl" /><span class="corner br" />
-            <SimPlayer :hud="heroHud" camera="broadcast" :seed="21" level="pro" :start-score="[14, 13]" :rallies="7" :teams="['Volants', 'Smash Club']" />
-            <span class="live"><i />{{ t('landing.live') }}</span>
+            <div class="screens">
+              <div class="scr" :class="{ on: screen === 0 }" :aria-hidden="screen !== 0">
+                <SimPlayer :hud="heroHud" camera="broadcast" :seed="21" level="pro" :start-score="[14, 13]" :rallies="7" :teams="['Volants', 'Smash Club']" />
+              </div>
+              <div class="scr" :class="{ on: screen === 1 }" :aria-hidden="screen !== 1">
+                <FootballHeroPreview view="match" :active="screen === 1" />
+              </div>
+              <div class="scr" :class="{ on: screen === 2 }" :aria-hidden="screen !== 2">
+                <FootballHeroPreview view="player" :active="screen === 2" />
+              </div>
+            </div>
+            <Transition name="fade" mode="out-in">
+              <span :key="screen" class="live"><i />{{ t(`landing.screens.${SCREENS[screen]}.badge`) }}</span>
+            </Transition>
           </div>
-          <p class="caption small muted">{{ t('landing.caption') }}</p>
+          <div class="hero-foot">
+            <div class="dots" role="tablist">
+              <button
+                v-for="(s, i) in SCREENS"
+                :key="s"
+                type="button"
+                role="tab"
+                :aria-selected="screen === i"
+                :aria-label="t(`landing.screens.${s}.badge`)"
+                :class="{ on: screen === i }"
+                @click="showScreen(i)"
+              >
+                <i :key="screen === i ? `run${screen}` : s" />
+              </button>
+            </div>
+            <Transition name="fade" mode="out-in">
+              <p :key="screen" class="caption small muted">{{ t(`landing.screens.${SCREENS[screen]}.caption`) }}</p>
+            </Transition>
+          </div>
         </div>
       </div>
     </section>
@@ -107,7 +149,7 @@ cd nitomatch
       </div>
       <div class="sports">
         <template v-for="s in SPORTS" :key="s.id">
-          <RouterLink v-if="s.status === 'available'" :to="PREVIEW ? '/demo' : s.route!" class="sport on">
+          <RouterLink v-if="s.status === 'available'" :to="s.route!" class="sport on">
             <SportIcon :id="s.id" :size="44" />
             <div class="s-body">
               <div class="s-name">{{ t(`sports.${s.id}.name`) }} <span class="badge done">{{ t('landing.available') }}</span></div>
@@ -126,7 +168,7 @@ cd nitomatch
           </div>
         </template>
       </div>
-      <p v-if="!PREVIEW" class="small muted center">
+      <p class="small muted center">
         {{ t('landing.sportsHelp') }}
         <a :href="`${REPO_URL}/blob/main/docs/architecture.md`" target="_blank" rel="noopener">{{ t('landing.sportsHelpLink') }}</a>
       </p>
@@ -187,21 +229,12 @@ cd nitomatch
         <ul class="checks">
           <li v-for="(item, k) in openList" :key="k">{{ item }}</li>
         </ul>
-        <div v-if="!PREVIEW" class="ctas">
+        <div class="ctas">
           <a :href="REPO_URL" target="_blank" rel="noopener" class="btn">{{ t('landing.ctaRepo') }}</a>
           <a :href="`${REPO_URL}/blob/main/CONTRIBUTING.md`" target="_blank" rel="noopener" class="btn ghost">{{ t('landing.ctaContribute') }}</a>
         </div>
       </div>
-      <div v-if="PREVIEW" class="panel hud install soon-box">
-        <div class="kicker">{{ t('preview.kicker') }}</div>
-        <h3>{{ t('preview.title') }}</h3>
-        <p class="muted">{{ t('preview.text') }}</p>
-        <div class="ctas">
-          <a v-if="FEEDBACK_URL" :href="FEEDBACK_URL" target="_blank" rel="noopener" class="btn primary">{{ t('preview.feedback') }}</a>
-          <RouterLink to="/demo" class="btn">{{ t('landing.ctaDemo') }} →</RouterLink>
-        </div>
-      </div>
-      <div v-else class="panel hud install">
+      <div class="panel hud install">
         <div class="kicker">{{ t('landing.installKicker') }}</div>
         <pre><code>{{ install }}</code></pre>
         <p class="small muted">{{ t('landing.installNote') }}</p>
@@ -394,6 +427,80 @@ h1 {
   border-radius: 50%;
   background: #ff4d5a;
   animation: blink 1.2s infinite;
+}
+/* the hero's screens: all in one place, the current one faded in */
+.screens {
+  display: grid;
+}
+.scr {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transform: scale(0.985);
+  transition:
+    opacity 0.8s ease,
+    transform 0.8s ease;
+  pointer-events: none;
+}
+.scr.on {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.4s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+.hero-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+}
+.hero-foot .caption {
+  margin: 0;
+}
+.dots {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.dots button {
+  position: relative;
+  width: 22px;
+  height: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+  cursor: pointer;
+}
+.dots button.on {
+  width: 34px;
+}
+.dots button.on i {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform-origin: left;
+  animation: fill 6s linear forwards;
+}
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scr {
+    transition: none;
+  }
+  .dots button.on i {
+    animation: none;
+  }
 }
 @keyframes blink {
   50% {
@@ -588,13 +695,6 @@ h1 {
   aspect-ratio: 16 / 9;
   border-radius: var(--radius);
   background: #0c141c;
-}
-.soon-box h3 {
-  margin: 8px 0 0;
-  font-size: 22px;
-}
-.soon-box p {
-  margin: 10px 0 16px;
 }
 .install pre {
   margin: 12px 0;

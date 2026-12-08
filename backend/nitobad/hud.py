@@ -1138,9 +1138,10 @@ class HudRenderer:
         sa, sb = (int(v) for v in self.a.timeline["score"][i])
         ca, cb = self.readable(self._team_color(0)), self.readable(self._team_color(1))
         mid = x + pw // 2
-        T.draw(img, str(sa), mid - S(16), y + ph - S(6), S(34), ca, "bold", "rb")
-        T.draw(img, "-", mid, y + ph - S(10), S(24), self.MUTED, "bold", "mb")
-        T.draw(img, str(sb), mid + S(16), y + ph - S(6), S(34), cb, "bold", "lb")
+        # a little smaller than the other panels' values: the team names share the line
+        T.draw(img, str(sa), mid - S(13), y + ph - S(8), S(27), ca, "bold", "rb")
+        T.draw(img, "-", mid, y + ph - S(11), S(20), self.MUTED, "bold", "mb")
+        T.draw(img, str(sb), mid + S(13), y + ph - S(8), S(27), cb, "bold", "lb")
         T.draw(img, self.a.team_names[0][:10], x + S(10), y + ph - S(10), S(12), ca, "semi", "lb")
         T.draw(img, self.a.team_names[1][:10], x + pw - S(10), y + ph - S(10), S(12), cb, "semi", "rb")
 

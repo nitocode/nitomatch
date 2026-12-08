@@ -14,7 +14,6 @@ import type { ReplayScene } from '../lib/replay'
 import { buildMatch, type V2 } from '../lib/sim/match'
 import type { CameraKey } from '../lib/sim/render'
 import { simReplay } from '../lib/sim/replay'
-import { FEEDBACK_URL, PREVIEW } from '../lib/site'
 import { simStats } from '../lib/sim/stats'
 
 const { t, locale } = useI18n()
@@ -294,11 +293,7 @@ const prev = () => go(STEPS[Math.max(0, stepIndex.value - 1)])
           <p class="small muted">{{ t('demo.videoNote') }}</p>
         </template>
       </JobResults>
-      <div v-if="PREVIEW" class="panel cta">
-        <p class="small">{{ t('preview.demoHelp') }}</p>
-        <a v-if="FEEDBACK_URL" :href="FEEDBACK_URL" target="_blank" rel="noopener" class="btn primary sm">{{ t('preview.feedback') }} →</a>
-      </div>
-      <div v-else class="panel cta">
+      <div class="panel cta">
         <p class="small">{{ t('demo.run.installHelp') }}</p>
         <RouterLink to="/docs" class="btn primary sm">{{ t('demo.run.install') }} →</RouterLink>
       </div>

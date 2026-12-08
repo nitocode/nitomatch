@@ -4,21 +4,28 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import threading
 from pathlib import Path
 from typing import Annotated, Literal
 
 import cv2
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
+from starlette.background import BackgroundTask
 
 from PIL import Image
 
-from . import hud_preview, replay
-from .config import DATA_DIR, ROOT_DIR, settings
+from nitomatch.sports.football.api import build_router as football_router
+from nitomatch.sports.football.app import App as FootballApp
+
+from . import exchange, hud_preview, replay, service
+from .config import DATA_DIR, ROOT_DIR, env_raw, settings
+from .export import match_document
 from .court_detect import snap_corners
 from .jobs import JobStore
 from .pipeline import JobSettings, calibrate_camera, ensure_scene, preview_players
@@ -26,7 +33,7 @@ from .scoring import check_sequence, parse_scores
 from .shuttle import ShuttleTracker
 from .video import read_frame
 
-app = FastAPI(title="NitoMatch (badminton)", version="0.1.0-beta")
+app = FastAPI(title="NitoMatch", version="0.1.0-beta")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -34,6 +41,28 @@ app.add_middleware(
     allow_headers=["*"],
 )
 store = JobStore()
+
+# Run as the service of another server (service.py): every API route asks for its token,
+# except the health check (Docker's, which says nothing of the videos).
+SERVICE_TOKEN = service.token()
+
+
+@app.middleware("http")
+async def service_only(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/") and path != "/api/health" and not service.allowed(
+            request.headers.get("authorization"), SERVICE_TOKEN):
+        return JSONResponse({"detail": "service token required"}, status_code=401)
+    return await call_next(request)
+
+# ---------------------------------------------------------------- other sports
+# Football has its own engine and its own routes (/api/football/...). Its videos are used
+# where they are: folders given in NITOMATCH_VIDEOS (several: separated like PATH entries).
+football = FootballApp(DATA_DIR / "football", [f for f in (env_raw("VIDEOS") or "").split(os.pathsep) if f])
+# one analysis at a time on the graphics card, whatever the sport
+football.busy = lambda: store.running is not None
+store.hold = football.computing
+app.include_router(football_router(football))
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
 
@@ -120,6 +149,16 @@ class HudTemplate(BaseModel):
     hud: HudSettings
 
 
+ShotName = Literal["serve_short", "serve_long", "smash", "half_smash", "net_kill", "clear", "drop", "slice",
+                   "reverse_slice", "drive", "push", "block", "lift", "net_shot", "net_spin"]   # events.SHOT_NAMES
+
+
+class HitOverride(BaseModel):
+    """What the owner says of a shot: its name, who played it (a field left out stays as found)."""
+    shot: ShotName | None = None
+    pid: int | None = Field(default=None, ge=0, le=3)
+
+
 class StartRequest(BaseModel):
     corners: list[list[float]] = Field(min_length=4, max_length=4)
     mode: Literal["singles", "doubles"] = "doubles"
@@ -130,10 +169,26 @@ class StartRequest(BaseModel):
     shuttle: bool = True
     score_start: list[int] = Field(default_factory=lambda: [0, 0], min_length=2, max_length=2)
     rally_overrides: dict[str, Literal[-1, 0, 1]] = Field(default_factory=dict)
+    hit_overrides: dict[str, HitOverride] = Field(default_factory=dict)
     focal: float | None = Field(default=None, gt=100, lt=20000)
     trim: list[float] | None = Field(default=None, min_length=2, max_length=2)
     score_final: list[int] | None = Field(default=None, min_length=2, max_length=2)
     score_sequence: str = Field(default="", max_length=4000)
+    # racket hand of some players, by pid ("0".."3"), where the analysis got it wrong
+    handed: dict[Literal["0", "1", "2", "3"], Literal["left", "right"]] = Field(default_factory=dict)
+
+
+class CorrectRequest(BaseModel):
+    """What the owner corrects once the analysis is done (jobs.CORRECTABLE). A field left out stays as it is;
+    a field sent replaces the one of the result, whole."""
+    rally_overrides: dict[str, Literal[-1, 0, 1]] | None = None
+    hit_overrides: dict[str, HitOverride] | None = None
+    team_names: list[str] | None = Field(default=None, max_length=2)
+    player_names: list[str] | None = Field(default=None, max_length=4)
+    score_start: list[int] | None = Field(default=None, min_length=2, max_length=2)
+    score_final: list[int] | None = Field(default=None, min_length=2, max_length=2)
+    score_sequence: str | None = Field(default=None, max_length=4000)
+    handed: dict[Literal["0", "1", "2", "3"], Literal["left", "right"]] | None = None
 
 
 def _job(job_id: str) -> dict:
@@ -181,6 +236,43 @@ def create_job(file: UploadFile = File(...)) -> dict:
         return store.create(name, file.file)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+
+
+class RemoteVideo(BaseModel):
+    url: str = Field(min_length=10, max_length=4096)
+    filename: str = Field(default="video.mp4", min_length=1, max_length=200)
+
+
+def _lent_video(url: str) -> None:
+    """Videos lent through links: only for the app run as a service (service.py)."""
+    if not SERVICE_TOKEN:
+        raise HTTPException(404, "not found")
+    if not service.link_ok(url):
+        raise HTTPException(400, "not a web link")
+
+
+@app.post("/api/jobs/remote")
+def create_remote_job(req: RemoteVideo) -> dict:
+    """A job on a video that stays on the server that lends it: read through the link, never
+    copied."""
+    _lent_video(req.url)
+    name = Path(req.filename).name
+    if Path(name).suffix.lower() not in VIDEO_EXT:
+        raise HTTPException(400, "unsupported file type")
+    try:
+        return store.create_remote(name, req.url)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.put("/api/jobs/{job_id}/remote")
+def renew_remote_video(job_id: str, req: RemoteVideo) -> dict:
+    """A new link to the same video, the previous one having expired."""
+    _lent_video(req.url)
+    if not _job(job_id).get("video_url"):
+        raise HTTPException(409, "the video of this job is not lent")
+    store.update(job_id, video_url=req.url)
+    return {"ok": True}
 
 
 @app.get("/api/jobs/{job_id}")
@@ -347,6 +439,41 @@ def start(job_id: str, req: StartRequest) -> dict:
         raise HTTPException(409, str(exc))
 
 
+@app.post("/api/jobs/{job_id}/correct")
+def correct(job_id: str, req: CorrectRequest) -> dict:
+    """The results computed again with what the owner corrects: who won a rally, the name or the player of a
+    shot, a player's racket hand, the names, the score. Nothing is detected again (the caches hold it) and the HUD video is not drawn:
+    seconds, where an analysis takes minutes. The job answered is queued; once done, `video_stale` says whether
+    its video still shows the previous results (POST .../render draws it again). 409 for a job without a
+    result, or already being analysed."""
+    job = _job(job_id)
+    sent = req.model_dump(exclude_unset=True)
+    # what is not nullable stays as it is when null is sent (only the final score can be taken back)
+    changes = {k: v for k, v in sent.items() if v is not None or k == "score_final"}
+    try:
+        merged = StartRequest(**{**(job.get("settings") or {}), **changes}).model_dump()
+        check_sequence(parse_scores(merged["score_sequence"]), tuple(merged["score_start"]))
+    except ValidationError as exc:
+        raise HTTPException(400, str(exc))
+    except ValueError as exc:
+        raise HTTPException(400, f"score sequence: {exc}")
+    try:
+        return store.correct(job_id, {k: merged[k] for k in changes})
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+
+
+@app.post("/api/jobs/{job_id}/render")
+def render(job_id: str) -> dict:
+    """The HUD video drawn again from the results as they are now (after corrections). The job answered is
+    queued; the previous video stays until the new one is complete. 409 for a job without a result."""
+    _job(job_id)
+    try:
+        return store.redraw(job_id)
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+
+
 @app.post("/api/jobs/{job_id}/cancel")
 def cancel(job_id: str) -> dict:
     """Stop the analysis of a job and answer the job as it is now. A job that waits leaves
@@ -376,7 +503,9 @@ def output_video(job_id: str, download: bool = False):
 
 @app.get("/api/jobs/{job_id}/source")
 def source_video(job_id: str):
-    _job(job_id)
+    job = _job(job_id)
+    if job.get("video_url"):  # a lent video: its server shows it
+        raise HTTPException(409, "the video of this job is not here")
     return FileResponse(store.video_path(job_id))
 
 
@@ -387,6 +516,53 @@ def stats(job_id: str):
     if not path.exists():
         raise HTTPException(404, "no stats yet")
     return JSONResponse(json.loads(path.read_text(encoding="utf-8")))
+
+
+@app.get("/api/jobs/{job_id}/match.json")
+def match_file(job_id: str, download: bool = False):
+    """The analysis in NitoMatch's public format (docs/match-format.md, schema/badminton.match.schema.json):
+    for another app, a spreadsheet, a club's website. Built from the statistics when asked."""
+    job = _job(job_id)
+    path = store.dir(job_id) / "stats.json"
+    if not path.exists():
+        raise HTTPException(404, "no stats yet")
+    document = match_document(json.loads(path.read_text(encoding="utf-8")), job.get("filename"),
+                              job.get("created_at"), app.version)
+    headers = {"Content-Disposition": f'attachment; filename="nitomatch-badminton-{job_id}.json"'} if download else None
+    return JSONResponse(document, headers=headers)
+
+
+@app.get("/api/jobs/{job_id}/bundle")
+def job_bundle(job_id: str, kind: Literal["setup", "results", "analysis"] = "setup"):
+    """The analysis as one file for another computer (nitobad/exchange.py): its preparation, its results (the
+    HUD video with them) or everything it wrote. Never the match video."""
+    _job(job_id)
+    try:
+        path = exchange.export_job(store, job_id, kind, app.version)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return FileResponse(path, filename=f"nitomatch-badminton-{job_id}-{kind}.zip", media_type="application/zip",
+                        background=BackgroundTask(path.unlink, missing_ok=True))
+
+
+@app.put("/api/jobs/{job_id}/import")
+async def job_import(job_id: str, request: Request) -> dict:
+    """A bundle (the raw body of the request) brought into this analysis, which was opened by dropping the
+    same video here: a preparation fills the set-up pages, results show at once. 400 for a file that is
+    not one, or was made from another video; 409 while the video is being analysed."""
+    _job(job_id)
+    received = store.dir(job_id) / "import.zip.part"
+    try:
+        with received.open("wb") as out:
+            async for chunk in request.stream():
+                await run_in_threadpool(out.write, chunk)
+        return await run_in_threadpool(exchange.import_into, store, job_id, received)
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+    except ValueError as exc:   # not a bundle, another sport, another video
+        raise HTTPException(400, str(exc))
+    finally:
+        received.unlink(missing_ok=True)
 
 
 _scene_lock = threading.Lock()

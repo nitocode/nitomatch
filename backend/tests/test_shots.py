@@ -16,6 +16,28 @@ def prev_shot(name, v=0.0):
     return Hit(frame=0, pid=2, side=1, score=1.0, shot=name, speed_kmh=v)
 
 
+def test_what_the_owner_says_of_a_shot_wins_over_the_rules():
+    from types import SimpleNamespace
+
+    ev = EventAnalyzer.__new__(EventAnalyzer)
+    ev.a = SimpleNamespace(players=[SimpleNamespace(side=0), SimpleNamespace(side=0), SimpleNamespace(side=1),
+                                    SimpleNamespace(side=1)])
+    ev.hit_overrides = {"10": {"shot": "half_smash", "pid": None}, "40": {"shot": None, "pid": 3},
+                        "70": {"shot": "not a shot", "pid": 9}}
+    hits = [Hit(frame=10, pid=0, side=0, score=1.0, shot="drop", variant="slice", speed_kmh=180.0),
+            Hit(frame=40, pid=2, side=1, score=1.0, shot="lift"),
+            Hit(frame=70, pid=1, side=0, score=1.0, shot="smash"),
+            Hit(frame=95, pid=2, side=1, score=1.0, shot="block")]
+    ev._review([Rally(index=0, start=0, end=100, hits=hits)])
+    a, b, c, d = hits
+    # the name shown is the one given; the stroke the rules reason on follows it, the measures stay
+    assert (a.label, a.shot, a.variant, a.kind, a.speed_kmh, a.reviewed) == ("half_smash", "smash", "half", "smash", 180.0, True)
+    assert (b.pid, b.side, b.shot, b.reviewed) == (3, 1, "lift", True)       # another player, the same shot
+    assert (c.pid, c.shot, c.reviewed) == (1, "smash", False)                # nothing of it can be used
+    assert not d.reviewed
+    assert a.to_json(30.0)["reviewed"] is True and d.to_json(30.0)["reviewed"] is False
+
+
 def test_smash_is_fast_and_down():
     assert shot("overhead", "down", {"dt": 0.45, "elev": -6, "z0": 2.6, "apex": 2.6}, v=250) == "smash"
 

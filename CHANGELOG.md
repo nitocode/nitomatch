@@ -6,14 +6,148 @@ Notable changes, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The app as the service of another server.** With `NITOMATCH_SERVICE_TOKEN` set, every API
+  route but the health check asks for that token, and a badminton job can be made on a video the
+  server lends through a web link (`POST /api/jobs/remote`, a new link with `PUT
+  /api/jobs/<id>/remote`): the frame, the court's lines, the 3D check, the players found on a
+  frame and the HUD preview read it where it is, a frame at a time, without copying it. A hosted
+  service can then offer the app's set-up steps in seconds on its own processor, the graphics
+  card being used for the analysis alone. Without the token nothing changes. See
+  `NITOMATCH_SERVICE_TOKEN` in `docs/install.md`.
+- **The language of a video is chosen apart from the interface's.** A French user can make a
+  video for English speakers. In badminton, the HUD's language (**Français / English**) now
+  sits at the top of the HUD step instead of at the bottom of the Style tab. In football, the
+  top view videos (the analysis' and a shared clip) get the same choice; the engine takes it as
+  `video_lang` (`POST .../analyse`, `POST .../minimap`, `minimap --lang`, and the `settings` of a
+  job handed out by a server), the language of who asks being the default.
+- **The worker analyses football too.** A server hands out a football match as the videos of its
+  cameras and the match's setup bundle (composition, calibrations, prepared with the app): the
+  worker imports the bundle, points each camera at the video it downloaded, runs the analysis the
+  way the app's Analysis tab does, and sends back the analysis bundle (to name players and correct
+  actions without analysing again) with `match.json`, `events.json` and the heat maps. A worker
+  says which sports it takes (`--sports`, every one by default); one without the football engine
+  takes badminton only. `Dockerfile.worker` now holds the football engine and its detector. See
+  "Football" in `docs/worker.md`.
+- **Football from five- to eleven-a-side, with or without a referee.** The match file says how
+  many players a team has on the pitch (`match.players_per_side`, any number from 5 to 11:
+  six-a-side indoors, 7, 8…; `teams[].size` stays the squad, substitutes included) and whether
+  there is a referee (`match.referee`; `match.referee_colour` stays their colour). The app asks
+  both when a match is made and in its composition, and asks the referee's colour only when there
+  is one. What depends on the game is in one module (`formats.py`) that every step reads: the
+  squad taken by default, the kind of pitch (small, reduced, full-size) with the marks offered at
+  calibration and its usual size, who is set aside around the pitch, a goalkeeper's place, the
+  thresholds of the actions and the players to see at a kick-off. A reduced pitch (seven to nine a
+  side) gets its own marks: areas 13 m deep, spots at 9 m, a centre circle of 6 m. The shirt
+  numbers kept per team follow the squad. A match file without these keys is analysed exactly as
+  before. Six- to nine-a-side were not measured on a video yet, and offside is not found: see
+  "From five- to eleven-a-side" and "Known limits" in `docs/football.md`.
+- **Football on a full-size pitch, first step.** One camera that follows play from one place,
+  turning and zooming, can be analysed: `football drift` measures where it looks on every frame,
+  `football calibrate` fits it from marks clicked on several frames (the marks of an 11-a-side
+  pitch: areas, penalty spots, centre circle), and the tracks follow its movement. In the app, the
+  calibration page of such a camera (a box says it follows play, or the analysis sees it) measures
+  its movement, then lets the marks and lines be clicked on several frames of the video, says what
+  is left to click, and shows the check pictures once saved. Two teams in colours of about the
+  same hue (blue against purple) are told apart by their hue.
+  Passes are not reliable there yet, and identities only where the shirt number can be read: see
+  "What quality to expect" in `docs/football.md`.
+- **Football: shirt numbers are read** on the players seen from behind and big enough in the
+  picture (100 px tall or more), and `identify` uses them like names: the same number in a team is
+  the same player. A player found by his number is shown as `#7` until he is named, and gets the
+  name of the match file when it lists that number. The reader is a small network taught on drawn
+  shirts only: `football numbers-train` makes its weights once per computer, with nothing to
+  label; without them the analysis works as before. `match.json` and the results carry `number`.
+- Football: the video check, the docs and the new-match page now recommend **1080p or more at
+  60 frames per second** (4K on a full-size pitch filmed by one camera); 720p and 25 frames per
+  second are still analysed.
+- Football: two cameras are advised at **opposite corners**, diagonally (each touchline has a
+  camera near it, a player hidden from one is seen by the other); the "Venue" tab of the advice is
+  gone, a line says a venue's own videos work as they are. The Players and Questions tabs show
+  that their first load can take about a minute.
+- Home page: the hero turns every 6 s between the badminton HUD, a football match with its
+  statistics and a football player's card, all simulated in the browser.
+- **Football (five-a-side)**, the second sport of NitoMatch, from one or more fixed cameras: a new
+  match in five steps, calibration of each camera in the browser, an analysis taken up where it
+  stopped, players named on their pictures or on the video, the questions the analysis asks,
+  results (match summary, timeline, actions, pass map, rankings, speed profile, heat maps, player
+  cards), the videos with the top view drawn live, and a report as a web page, a PDF, images, JSON
+  or spreadsheet tables. Its engine was born as NitoFoot; a match of a NitoFoot folder is brought
+  in with `football adopt`.
+- A sport switch in the top bar; "Open the app" goes to the sport used last.
+- `match.json`, a documented public format for the stats of a match, the same envelope for every
+  sport (`docs/match-format.md`, `schema/`): written by the football analysis, and given by the
+  new **Export** tab of a badminton analysis, with the same data as spreadsheet tables.
+- A match carried from one computer to another as one file, never with its videos: its preparation
+  (to analyse it on a faster machine), its results, or the whole analysis. Football: Export tab and
+  "Import a match" on its home page, or `football export` / `football import`. Badminton: Export
+  tab, and "Import" on the set-up page of the same video.
+- `NITOMATCH_VIDEOS`: folders of football videos on other disks, used where they are.
+- **Corrections beside the video, in both sports.** The actions of a football match and the rallies
+  of a badminton video are listed next to the video; the pencil of a line opens what you saw
+  there. Football: who scored, set up, shot, passed, intercepted or saved, an action that did not
+  happen, an action the analysis missed. Badminton: who won the rally, who hit each shot and which
+  shot it was, and under "Names and score" the names, the score at the start, the final score or
+  the whole score sequence. The changes wait in a bar ("3 changes to apply · about 10 s") until
+  **Recompute**: only the results are computed again, from what the analysis kept, and the video
+  is not read again (about 5 seconds for a football match, 10 to 30 seconds for a badminton video).
+- Badminton: `POST /api/jobs/{id}/correct` computes the results again with what was corrected,
+  `POST /api/jobs/{id}/render` draws the HUD video again from the results; `stats.json` says how
+  long each took (`timings`).
+- `match.json` of badminton: `reviewed` on the rallies and the shots the owner corrected, as in
+  football.
+- A worker, `python -m nitobad.worker --server <address>`: the engine asks a server for videos to
+  analyse, runs the usual pipeline and sends the results back. It only makes outgoing calls, so it
+  runs behind a home router as well as on a rented graphics card. The few HTTP calls it makes are
+  described in [docs/worker.md](docs/worker.md).
+- `Dockerfile.worker`: an image of the worker alone, model weights included, for a rented
+  graphics card that starts from nothing each time. Tried on an OVHcloud AI Training L4.
+- The racket hand of a player can be corrected in the results ("Rallies & score" tab, next to their
+  name), where the analysis took a left-hander for a right-hander or the other way round. Like a
+  corrected winner, it waits in the bar of the changes until **Recompute**: forehands and backhands
+  are computed again in seconds, without running the detection again, and the video is drawn again
+  on request (`handed`, also accepted by `POST /api/jobs/{id}/correct`).
+
 ### Changed
 
+- Faster badminton analysis on a graphics card, with the same results: the frames are prepared
+  for the pose model on the graphics card (resized and padded there, not by the processor), the
+  next frames are read while the model works, the zoomed second look at the players goes by
+  batches of each half-court, the video is cut into takes while the detection runs, and the HUD of
+  the video is drawn by several processes at once (`NITOMATCH_RENDER_WORKERS`, up to 4 by
+  default). On an RTX 4060 laptop, 92 s of 1080p video at 60 frames per second: detection 150 →
+  110 s, zoomed detection 118 → 90 s, video 53 → 36 s.
+- The court step says which corner to click by where it is in the picture and how far it is from
+  the camera (1. bottom left, near; 2. bottom right, near; 3. top right, far; 4. top left, far)
+  instead of "Baseline A / B", and that starting with the far baseline works too.
+- Football is analysed faster on a graphics card. The frames are resized for the detector on the
+  card instead of the processor, and the clock of a score banner is first looked for during 20 s
+  at each place of a video, over 90 s only where something ticks: most videos have no banner, and
+  finding that out decoded up to seven and a half minutes of each camera. Two minutes of a match
+  filmed by two cameras, on an RTX 4060 laptop: 583 s -> 434 s (detection of the 60 fps camera
+  188 -> about 155 s, score banner 139 -> 25 s). The same score, shots and shirt number, and 21 of
+  the 23 actions at the same moment; a pass and an interception found in the first seconds, and a
+  pass followed by an interception at 59 s read as one pass of the other team.
+- One analysis runs at a time on the graphics card, whatever the sport.
+- The page of a match looks the same in both sports: the same head, the same tabs, the video (where
+  the results are checked and corrected) before the results, the export last. Football's **Video**
+  tab moved before **Results**.
+- Badminton: correcting a rally no longer draws the HUD video again by itself, which took minutes.
+  The results are computed again in seconds; the video says when it still shows the results from
+  before, and **Draw the video again** brings it up to date when you want it.
+- Football: what you correct in the Video tab is written in the match file (`known.corrections`),
+  where it was typed by hand before; a correction can now also say that an action did not happen
+  (`none`), name who intercepted or saved (`interception`, `save`), and add an action the analysis
+  did not find (`new`).
 - Install guide for Windows, for people who never used PowerShell: one `winget` command installs
   the four requirements and accepts their licences, the project is fetched into the home folder
   from a PowerShell opened the normal way (not as administrator), and the troubleshooting table
   says what to do when `git` is not recognized.
 - Install guide of the website: a command longer than its box is shown whole, on several lines cut
   between two words, where it had to be scrolled sideways.
+- The score in the HUD's top bar is a little smaller (as big as the panels' other figures), so that
+  it no longer crowds the team names on its line.
 
 ### Fixed
 
@@ -21,6 +155,9 @@ Notable changes, newest first. The format follows
   page asks again until the server answers, `start.ps1` opens it once the server is ready (it takes
   several seconds to load), and a video that cannot be sent says what to check instead of
   "network error".
+- The server no longer answers every request with an error (and the app no longer shows "Server
+  offline") on an install made with OpenTelemetry 1.46.0, a library FastAPI uses: FastAPI is
+  updated to 0.165.2, which works with it.
 
 ## [0.1.0-beta] - 2026-12-02
 

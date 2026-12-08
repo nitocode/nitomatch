@@ -17,19 +17,29 @@ for a good reason, say so in the pull request.
    [ROADMAP.md](../ROADMAP.md)) is a separate deployment that users choose.
 4. **English in the repository, bilingual in the app.** Code, identifiers, comments,
    commit messages and documentation are in English. Every user-facing text exists in
-   French and English (`frontend/src/i18n/`, `backend/nitobad/i18n.py`, `knowledge/`).
+   French and English (`frontend/src/i18n/`, `backend/nitobad/i18n.py`, `knowledge/`; what only
+   the football server can say: `tr("English", "Français")`, `sports/football/i18n.py`).
+   A text drawn on a video (a HUD, a top view, a label burnt into a clip) is in the language
+   chosen *for that video*, never in the interface's: a French user may make a video for
+   English speakers. Whatever writes a video takes that language as a setting (`hud.lang` for
+   badminton, `video_lang` for football) and the screen that launches it offers the choice,
+   the interface's language being only its default.
 5. **Small, readable steps.** A pull request does one thing. Refactors and behaviour
    changes go in separate pull requests.
 
 ## Repository layout
 
 ```
-backend/nitobad/   engine + FastAPI app (to become nitomatch/{core,sports/<id>}, docs/architecture.md)
-backend/tests/     tests that run without models or GPU
-knowledge/         coaching rules and texts (YAML, FR/EN)
-frontend/src/      Vue 3 app + public website (landing, demo, docs)
-scripts/           PyTorch and model download, commit message check
-docs/              install, architecture, engine notes, these guidelines
+backend/nitobad/                    badminton engine + FastAPI app (to become nitomatch/{core,sports/<id>}, docs/architecture.md)
+backend/nitomatch/sports/football/  football engine, application (app.py) and routes (api.py)
+backend/nitomatch/exchange.py       match bundles, shared by every sport
+backend/tests/                      tests that run without models or GPU (football: tests/football)
+knowledge/                          coaching rules and texts (YAML, FR/EN)
+schema/                             JSON schemas of match.json, one per sport
+frontend/src/                       Vue 3 app + public website (landing, demo, docs)
+frontend/src/football/              the football screens; their texts in src/i18n/football.{fr,en}.ts
+scripts/                            PyTorch and model download, commit message check
+docs/                               install, architecture, engine notes, match format, these guidelines
 ```
 
 ## Python (backend)
@@ -38,7 +48,10 @@ docs/              install, architecture, engine notes, these guidelines
 - **Units in names or comments**: metres, seconds, frames, km/h, pixels. Store time as
   frame indices inside the engine; convert with `fps` at the edges (JSON, UI).
 - **Coordinates**: court metres with `x` across (0..6.1), `y` along (0..13.4, net at 6.7),
-  `z` up; image pixels `(u, v)`. Say which one a variable holds.
+  `z` up; image pixels `(u, v)`. Say which one a variable holds. Football: pitch metres with
+  `x` along the length from the left goal of the plan, `y` across from the top touchline.
+- **`match.json` is a public contract**: a change goes through `schema/` and
+  `docs/match-format.md`; a minor version only adds fields, and `null` means "not computed".
 - NumPy: vectorise loops over frames; keep `NaN` for "not seen" rather than magic values.
 - Docstrings and comments explain **why** (the badminton or physics reason, the bug it
   prevents), not what the next line does.
@@ -90,6 +103,8 @@ dependency, a model or its weights, check its licence:
   buttons in place"*); the body says why. Types and scopes are listed in
   [CONTRIBUTING.md](../CONTRIBUTING.md). Pull requests are squash-merged: the title
   becomes the commit on `main`, and CI refuses a title that does not follow the format.
+- Commits are signed off (`git commit -s`): the `Signed-off-by` line certifies that you
+  may submit the change under the project's licence ([CONTRIBUTING.md](../CONTRIBUTING.md)).
 - Do not rewrite a branch someone else works on; never force-push `main`.
 
 ## Releases

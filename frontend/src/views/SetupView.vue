@@ -62,6 +62,36 @@ const colored = computed(() =>
   })),
 )
 
+// a bundle made on another computer from this same video (the Export tab of its results): a preparation fills
+// these pages, results open at once
+const bundleInput = ref<HTMLInputElement>()
+const importing = ref(false)
+const importError = ref('')
+async function importBundle(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  importing.value = true
+  importError.value = ''
+  try {
+    const imported = await api.importBundle(id, file)
+    // what was typed here before gives way to what was brought
+    try {
+      localStorage.removeItem(DRAFT_KEY)
+    } catch {
+      /* no storage */
+    }
+    draftReady = false
+    if (imported.status === 'done') router.push({ name: 'job', params: { id } })
+    else location.reload()
+  } catch (e) {
+    importError.value = (e as Error).message
+  } finally {
+    importing.value = false
+  }
+}
+
 function defaultName(pid: number) {
   const per = nPlayers.value / 2
   return pid < per ? `A${pid + 1}` : `B${pid - per + 1}`
@@ -400,6 +430,9 @@ const focusedSlot = ref<number | null>(null)
 async function start() {
   busy.value = 'start'
   error.value = ''
+  // corrections only make sense for the rallies and players detected with the same court/mode
+  const same =
+    JSON.stringify(corners.value) === JSON.stringify(job.value?.settings?.corners) && mode.value === job.value?.settings?.mode
   try {
     await api.start(id, {
       corners: corners.value,
@@ -414,12 +447,8 @@ async function start() {
       score_final: scoreMode.value === 'final' ? [scoreFinal.value[0] | 0, scoreFinal.value[1] | 0] : null,
       score_sequence: scoreMode.value === 'sequence' ? scoreSequence.value : '',
       score_start: [Math.max(0, scoreStart.value[0] | 0), Math.max(0, scoreStart.value[1] | 0)],
-      // corrections only make sense for the rallies detected with the same court/mode
-      rally_overrides:
-        JSON.stringify(corners.value) === JSON.stringify(job.value?.settings?.corners) &&
-        mode.value === job.value?.settings?.mode
-          ? overrides.value
-          : {},
+      rally_overrides: same ? overrides.value : {},
+      handed: same ? (job.value?.settings?.handed ?? {}) : {},
     })
     clearDraft()
     router.push({ name: 'job', params: { id } })
@@ -442,11 +471,17 @@ const shownCount = computed(
     <template v-else-if="job">
       <div class="head">
         <RouterLink :to="{ name: 'home' }" class="btn ghost sm">← {{ t('job.back') }}</RouterLink>
-        <div>
+        <div class="title-wrap">
           <div class="kicker">{{ t('setup.title') }}</div>
           <h1 class="title" :title="job.filename">{{ job.filename }}</h1>
         </div>
+        <!-- a preparation or an analysis of this same video, made on another computer -->
+        <button class="btn sm" :disabled="importing" :title="t('exchange.importHelp')" @click="bundleInput?.click()">
+          {{ importing ? t('exchange.importing') : t('exchange.import') }}
+        </button>
+        <input ref="bundleInput" type="file" accept=".zip,application/zip" hidden @change="importBundle" />
       </div>
+      <div v-if="importError" class="error-box import-error">{{ importError }}</div>
 
       <!-- stepper -->
       <ol class="stepper">
@@ -707,6 +742,12 @@ const shownCount = computed(
   gap: 14px;
   margin-bottom: 14px;
   min-width: 0;
+}
+.title-wrap {
+  flex: 1;
+}
+.import-error {
+  margin-bottom: 14px;
 }
 .head > div {
   min-width: 0;

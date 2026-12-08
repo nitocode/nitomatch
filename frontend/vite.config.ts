@@ -7,9 +7,7 @@ import vue from '@vitejs/plugin-vue'
 const { version } = JSON.parse(readFileSync(resolve('package.json'), 'utf8')) as { version: string }
 
 // `npm run build:site` builds the public website (landing, demo, docs; no backend) into
-// dist-site/, e.g. for GitHub Pages with SITE_BASE=/<repo>/. `npm run build:preview` builds
-// the same website without the install guide and the links to the repository (landing and
-// demo only), for a host that publishes from a private repository (Cloudflare, wrangler.jsonc).
+// dist-site/, e.g. for GitHub Pages with SITE_BASE=/<repo>/.
 /**
  * The pages of the website that have an address of their own ("docs" for /docs), read from
  * the router: one word, no parameter.
@@ -22,15 +20,13 @@ function sitePages(): string[] {
 }
 
 export default defineConfig(({ mode }) => {
-  const site = mode === 'site' || mode === 'preview'
+  const site = mode === 'site'
   const spaFallback: Plugin = {
     name: 'spa-pages',
     apply: 'build',
     closeBundle() {
-      if (mode !== 'site') return
+      if (!site) return
       // GitHub Pages serves 404.html for unknown paths: let the router handle them.
-      // Cloudflare is told to do it in wrangler.jsonc (and Cloudflare Pages does it by itself,
-      // as long as there is no 404.html).
       // It answers those paths with the status 404 though: the page shows, but search engines
       // and link previews see an error. GitHub Pages also serves docs.html at /docs, so a copy
       // of index.html named after each page makes a direct link to it answer 200.

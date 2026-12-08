@@ -33,6 +33,10 @@ NET_W, NET_H = 512, 288
 TRACKNET_FILE = MODELS_DIR / "tracknetv3" / "TrackNet_best.pt"
 INPAINT_FILE = MODELS_DIR / "tracknetv3" / "InpaintNet_best.pt"
 CHECKPOINT_URL = "https://drive.google.com/file/d/1CfzE87a0f6LhBp0kniSl1-89zaLCZ8cA/view"
+# A pixel of the heatmap above this is the object. 0.5 is TrackNetV3's value, tuned on the
+# shuttle; weights trained for another ball can give weaker peaks on a sure detection (a
+# volleyball fine-tune on broadcast footage peaks around 0.3), so a tracker can be given its own.
+HEATMAP_THRESHOLD = 0.5
 
 
 # ------------------------------------------------------------------ networks
@@ -170,9 +174,9 @@ def _low_res_frames(video: Path, step: int = 1):
         proc.wait()
 
 
-def _heatmap_center(hm: np.ndarray) -> tuple[float, float] | None:
-    """Centre of the largest blob above 0.5 (same rule as TrackNetV3)."""
-    mask = (hm > 0.5).astype(np.uint8)
+def _heatmap_center(hm: np.ndarray, threshold: float = HEATMAP_THRESHOLD) -> tuple[float, float] | None:
+    """Centre of the largest blob above `threshold` (TrackNetV3's rule)."""
+    mask = (hm > threshold).astype(np.uint8)
     if not mask.any():
         return None
     cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -203,17 +207,24 @@ class ShuttleTracker:
     _instance: "ShuttleTracker | None" = None
     _lock = threading.Lock()
 
-    def __init__(self) -> None:
-        if not TRACKNET_FILE.exists():
+    def __init__(self, tracknet_file: Path = TRACKNET_FILE, inpaint_file: Path = INPAINT_FILE,
+                 threshold: float = HEATMAP_THRESHOLD) -> None:
+        """The defaults are the shuttle's TrackNetV3 checkpoints; another object (a ball)
+        brings its own TrackNet weights, trained in the same "concat" mode, and the
+        heatmap threshold they were checked with."""
+        missing = [f for f in (tracknet_file, inpaint_file) if not Path(f).exists()]
+        if missing:
             raise FileNotFoundError(
-                f"TrackNetV3 checkpoints missing: put TrackNet_best.pt and InpaintNet_best.pt in "
-                f"{TRACKNET_FILE.parent} (download: {CHECKPOINT_URL})"
+                "TrackNetV3 checkpoints missing: " + ", ".join(Path(f).name for f in missing)
+                + f" (shuttle checkpoints: put TrackNet_best.pt and InpaintNet_best.pt in "
+                f"{TRACKNET_FILE.parent}, download: {CHECKPOINT_URL})"
             )
+        self.threshold = threshold
         # NVIDIA, AMD (ROCm), Intel, Apple or the CPU: see device.py. The speed-ups below
         # (channels-last memory, mixed precision) are only turned on for CUDA, where they
         # are proven.
         self.device = current_device().torch
-        ck = torch.load(TRACKNET_FILE, map_location="cpu", weights_only=True)
+        ck = torch.load(tracknet_file, map_location="cpu", weights_only=True)
         self.seq_len = int(ck["param_dict"]["seq_len"])
         assert ck["param_dict"]["bg_mode"] == "concat"
         self.tracknet = TrackNet((self.seq_len + 1) * 3, self.seq_len)
@@ -221,7 +232,7 @@ class ShuttleTracker:
         self.tracknet.to(self.device).eval()
         if self.device.type == "cuda":
             self.tracknet.to(memory_format=torch.channels_last)
-        ck = torch.load(INPAINT_FILE, map_location="cpu", weights_only=True)
+        ck = torch.load(inpaint_file, map_location="cpu", weights_only=True)
         self.inpaint_len = int(ck["param_dict"]["seq_len"])
         self.inpaintnet = InpaintNet()
         self.inpaintnet.load_state_dict(ck["model"])
@@ -236,8 +247,8 @@ class ShuttleTracker:
             return cls._instance
 
     @staticmethod
-    def available() -> bool:
-        return TRACKNET_FILE.exists() and INPAINT_FILE.exists()
+    def available(tracknet_file: Path = TRACKNET_FILE, inpaint_file: Path = INPAINT_FILE) -> bool:
+        return Path(tracknet_file).exists() and Path(inpaint_file).exists()
 
     # -------------------------------------------------------------- run
     def track(self, video: Path, progress=lambda f: None, batch: int = 16, stride: int = 4) -> np.ndarray:
@@ -292,7 +303,7 @@ class ShuttleTracker:
             while len(centers) < done_upto and len(centers) in acc:
                 f = len(centers)
                 hm = (acc.pop(f) / wsum.pop(f)).cpu().numpy()
-                c = _heatmap_center(hm)
+                c = _heatmap_center(hm, self.threshold)
                 centers.append(None if c is None else (c[0] * W / NET_W, c[1] * H / NET_H))
 
         with closing(_low_res_frames(video)) as frames:

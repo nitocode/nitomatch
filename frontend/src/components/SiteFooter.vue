@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { FEEDBACK_URL, PREVIEW, REPO_URL, VERSION, VERSION_LABEL } from '../lib/site'
+import { REPO_URL, VERSION, VERSION_LABEL } from '../lib/site'
 
 const { t } = useI18n()
 const year = new Date().getFullYear()
@@ -13,19 +13,12 @@ const repo = (path: string) => `${REPO_URL}/blob/main/${path}`
       <div class="about">
         <div class="line">
           <b>NitoMatch</b>
-          <span v-if="PREVIEW" class="ver" :title="VERSION">{{ VERSION_LABEL }}</span>
-          <a v-else :href="repo('CHANGELOG.md')" target="_blank" rel="noopener" class="ver" :title="VERSION">{{ VERSION_LABEL }}</a>
+          <a :href="repo('CHANGELOG.md')" target="_blank" rel="noopener" class="ver" :title="VERSION">{{ VERSION_LABEL }}</a>
         </div>
         <p class="small muted">{{ t('footer.tagline') }}</p>
-        <p class="small muted">© {{ year }} NitoMatch<template v-if="!PREVIEW"> · {{ t('landing.license') }}</template> · {{ t('landing.credits') }}</p>
+        <p class="small muted">© {{ year }} NitoMatch · {{ t('landing.license') }} · {{ t('landing.credits') }}</p>
       </div>
-      <!-- the preview website links to nothing in the repository, which is not public yet -->
-      <nav v-if="PREVIEW" class="links small" :aria-label="t('footer.nav')">
-        <RouterLink to="/demo">{{ t('nav.demo') }}</RouterLink>
-        <a v-if="FEEDBACK_URL" :href="FEEDBACK_URL" target="_blank" rel="noopener">{{ t('preview.feedback') }}</a>
-        <RouterLink to="/legal">{{ t('footer.legal') }}</RouterLink>
-      </nav>
-      <nav v-else class="links small" :aria-label="t('footer.nav')">
+      <nav class="links small" :aria-label="t('footer.nav')">
         <RouterLink to="/demo">{{ t('nav.demo') }}</RouterLink>
         <RouterLink to="/docs">{{ t('nav.docs') }}</RouterLink>
         <a :href="repo('ROADMAP.md')" target="_blank" rel="noopener">{{ t('footer.roadmap') }}</a>

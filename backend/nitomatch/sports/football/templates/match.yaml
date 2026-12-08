@@ -1,0 +1,79 @@
+# NitoMatch football match file: everything known BEFORE the analysis.
+# Copy made by `football match --new <folder>/match.yaml`, to fill in and then check with
+# `football match <folder>/match.yaml`. The web interface writes the same file for you.
+# Only `cameras` and `teams` are required: everything else helps the analysis guess better and check itself.
+# File paths are relative to the folder of this file.
+# Made-up example: replace the first names by those of your match (this file stays on your computer).
+
+match:
+  name: thursday-five
+  date: 2026-11-20
+  players_per_side:  # players of a team ON THE PITCH at one time, goalkeeper included: any number from 5 to 11
+                     # (6 = six-a-side indoors, 7, 8... 11); empty = five-a-side. Not the squad: see teams[].size
+  referee:           # true = a referee is on the pitch, false = nobody referees; empty = there is one when
+                     # referee_colour is given
+  referee_colour:    # the colour of the referee's shirt (e.g. yellow), to set them aside; empty = not known (they
+                     # are then not told from the players) or no referee
+
+pitch:              # measured, or given by the venue; leave empty if unknown: `calibrate` estimates it
+  length_m: 30       # length of the pitch (along the long sides)
+  width_m: 20        # width
+  goal_width_m: 3    # width of the goals
+
+cameras:             # one or more cameras filming the SAME match
+  - id: cam1
+    file: videos/angle1.mp4
+    offset_s: 0.0    # seconds to add to this video's time to get the match time; empty = to be computed
+    height_m: 3.0    # height of the camera (optional; `calibrate` finds it and compares)
+    calibration: calib/cam1.json   # written by `football calibrate` (optional: this is the default)
+    colours:         # optional, given in the interface (Players > Teams badly split?): the colours THIS camera
+      A: ["#e8e6df"] # sees for each team (a fluo bib may look grey on it); other = not a player
+    follows:         # true = this camera turns and zooms to follow play (a full-size pitch); false = it stands
+                     # still; empty = the video tells (`football drift`)
+  - id: cam2
+    file: videos/angle2.mp4
+    offset_s:        # empty: `football sync` computes it (a clap at the start), else give the value by hand
+
+teams:               # exactly two teams
+  - id: A
+    name: Whites
+    colour: white            # colour of the shirts or bibs (white, black, red, blue, yellow, #ff8800...)
+    goalkeeper: rotating     # rotating = players take turns in goal; fixed = always the same; none = no goalkeeper
+    goalkeeper_colour: yellow  # the goalkeeper's own colour if they have one (optional): `teams` ties them to the team
+  - id: B
+    name: Blacks
+    colour: black            # leave empty if the team has no common colour: everything that is not the other team
+    goalkeeper: fixed
+    size: 6                  # number of players of the team, substitutes included (optional: otherwise the names
+    #                          listed, and at least players_per_side when it is given; 5 when nothing is said);
+    #                          the analysis never looks for more, and keeps this many shirt numbers at most
+
+players:             # optional but very useful: sets the number of players and the names
+  - {name: Alex, team: A, number: 7}
+  - {name: Sam, team: A, number: 10}
+  - {name: Yanis, team: A, number: 4, note: red shoes}
+  - {name: Leo, team: A}
+  - {name: Tom, team: A}
+  - {name: Theo, team: B, goalkeeper: true}   # fixed goalkeeper of team B
+  - {name: Noah, team: B}
+  - {name: Ilyes, team: B}
+  - {name: Malik, team: B}
+  - {name: Enzo, team: B}
+
+known:               # what is already known of the match (optional): comes before what the analysis guesses
+  start: null           # play starts at (time of the analysed video, e.g. "00:10"): nothing is counted before
+  end: null             # ...and ends at (null = from 0:00 / to the end of the video)
+  score: {A: 2, B: 1}   # the number of goals of each team
+  goals:                # t = time of the analysed video (mm:ss, as the Video tab shows it), within 30 s
+    - {team: A, scorer: Sam, assist: Alex, t: "03:40"}
+    - {t: "12:05"}      # the moment only: the team is found from the goal the ball goes into
+    - {team: A, scorer: Alex}   # no moment: only used as a check
+  corrections: []       # after the analysis, what you saw when reviewing the actions (t = the interface's time);
+  #                       the Video tab writes them: correct there rather than here
+  #  - {t: "10:11", goal: Sam, assist: Alex}                   # scorer and assist (assist: false = nobody)
+  #  - {t: "19:48", shot: true, on_target: true, saved: true}  # shot on target, saved by the goalkeeper of the moment
+  #  - {t: "20:25", shot: Alex, on_target: false}              # Alex's shot, off target
+  #  - {t: "37:32", pass: Alex, to: Sam}                       # not a shot: a pass from Alex to Sam
+  #  - {t: "41:03", interception: Sam}                         # Sam took the ball there (save: Sam = Sam stopped the shot)
+  #  - {t: "44:27", none: goal}                                # no goal there: the kind of action that did not happen
+  #  - {t: "52:10", goal: Alex, team: A, new: true}            # a goal the analysis did not find

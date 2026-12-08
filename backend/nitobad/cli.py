@@ -404,7 +404,8 @@ def analyse(video: Path, out: Path, settings: dict, library: bool, console: Cons
     progress.close()
     if job is not None:
         now = time.time()
-        job.update(status="done", stage="done", progress=1.0, has_output=True, finished_at=now, updated_at=now)
+        job.update(status="done", stage="done", progress=1.0, has_output=True, finished_at=now, updated_at=now,
+                   video_settings=job["settings"], video_stale=False, video_at=now)
         write_job(JOBS_DIR, job)
 
     console.write(f"\nDone in {time.time() - t0:.0f} s.")

@@ -20,14 +20,18 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     NITOMATCH_DATA_DIR=/app/data
+# The FFmpeg inside OpenCV's wheel brings its own OpenSSL, which looks for the trusted
+# certificates where Debian does not keep them: without this, lent https videos fail.
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg libglib2.0-0 libgomp1 \
+    && apt-get install -y --no-install-recommends ca-certificates ffmpeg libglib2.0-0 libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN pip install torch torchvision --index-url ${TORCH_INDEX}
 COPY backend/requirements.txt backend/requirements.txt
 RUN pip install -r backend/requirements.txt
 COPY backend/nitobad backend/nitobad
+COPY backend/nitomatch backend/nitomatch
 COPY knowledge knowledge
 COPY scripts/download_models.py scripts/download_models.py
 COPY --from=web /web/dist frontend/dist
