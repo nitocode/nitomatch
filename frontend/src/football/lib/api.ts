@@ -3,7 +3,7 @@
  * backend/nitomatch/sports/football/api.py). Every answer is JSON; a refusal carries its
  * reason in `detail`, in the language sent with the request.
  */
-import { i18n } from '../../i18n'
+import { i18n, type Lang } from '../../i18n'
 import type { Correction, Corrections } from './corrections'
 
 export const API = '/api/football'
@@ -359,7 +359,8 @@ export const api = {
   create: (data: Loose) => call<{ id: string }>('POST', `${API}/matches`, data),
   formats: () => call<Formats>('GET', `${API}/formats`),
   remove: (id: string) => call<{ ok: boolean }>('DELETE', m(id)),
-  analyse: (id: string, options: { redo?: string[]; minimap?: boolean } = {}) =>
+  /** video_lang: the language of the texts drawn on the top view videos (the interface's when not given) */
+  analyse: (id: string, options: { redo?: string[]; minimap?: boolean; video_lang?: Lang } = {}) =>
     call<Job>('POST', `${m(id)}/analyse`, options),
   // calibration in the browser: the marks and clicks so far, a quick fit, then the real one (a job)
   calibration: (id: string, camera: string) => call<Loose>('GET', cam(id, camera)),
@@ -417,7 +418,7 @@ export const api = {
   events: (id: string) => call<{ events: MatchEvent[] }>('GET', `${m(id)}/actions`),
   positions: (id: string) => call<Positions>('GET', `${m(id)}/positions`),
   results: (id: string) => call<Results>('GET', `${m(id)}/results`),
-  minimap: (id: string, options: { camera?: string; start?: number; duration?: number | null }) =>
+  minimap: (id: string, options: { camera?: string; start?: number; duration?: number | null; video_lang?: Lang }) =>
     call<Job>('POST', `${m(id)}/minimap`, options),
   videos: () => call<VideoFile[]>('GET', `${API}/videos`),
   /** room for a video sent from the browser */

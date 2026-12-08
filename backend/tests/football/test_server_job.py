@@ -76,11 +76,11 @@ def job(files, **more):
 def analysed_by(monkeypatch, write=None, seen=None):
     """The app's plan replaced by one step that writes the results (or does `write`)."""
 
-    def plan(self, match, redo=frozenset(), minimap=False):
+    def plan(self, match, redo=frozenset(), minimap=False, video_lang=None):
         def step(job):
             config = self.config(match)
             if seen is not None:
-                seen.update(video=config.cameras[0].file, minimap=minimap, lang=job.lang)
+                seen.update(video=config.cameras[0].file, minimap=minimap, lang=job.lang, video_lang=video_lang)
             if write:
                 return write(self, match, job)
             run = self.run_dir(config)
@@ -101,7 +101,7 @@ def test_a_match_prepared_elsewhere_is_analysed_and_comes_back_whole(tmp_path, m
     analysed_by(monkeypatch, seen=seen)
     reports = []
     sent, match = worker.analyse(
-        job(files, settings={"lang": "fr", "minimap": True}),
+        job(files, settings={"lang": "fr", "minimap": True, "video_lang": "en"}),
         tmp_path / "job",
         fetcher(files, fetched),
         lambda stage, value: reports.append((stage, value)),
@@ -110,6 +110,7 @@ def test_a_match_prepared_elsewhere_is_analysed_and_comes_back_whole(tmp_path, m
     # the camera of the match file points at the video downloaded for it, named after the camera
     assert seen["video"].resolve() == (tmp_path / "job" / "football" / "videos" / "cam1.avi").resolve()
     assert seen["minimap"] is True and seen["lang"] == "fr"
+    assert seen["video_lang"] == "en"  # a French member, a video for English speakers
     assert ("download", 1.0) in reports
     assert [(name, kind) for name, _, kind in sent] == [
         ("analysis.zip", "application/zip"),

@@ -8,6 +8,12 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **The language of a video is chosen apart from the interface's.** A French user can make a
+  video for English speakers. In badminton, the HUD's language (**Français / English**) now
+  sits at the top of the HUD step instead of at the bottom of the Style tab. In football, the
+  top view videos (the analysis' and a shared clip) get the same choice; the engine takes it as
+  `video_lang` (`POST .../analyse`, `POST .../minimap`, `minimap --lang`, and the `settings` of a
+  job handed out by a server), the language of who asks being the default.
 - **The worker analyses football too.** A server hands out a football match as the videos of its
   cameras and the match's setup bundle (composition, calibrations, prepared with the app): the
   worker imports the bundle, points each camera at the video it downloaded, runs the analysis the

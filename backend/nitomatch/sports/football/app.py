@@ -739,11 +739,12 @@ class App:
         found = [s for s in (self.length(c.file)[1] for c in config.cameras) if s]
         return max(found) if found else None
 
-    def stages(self, match: str, redo=frozenset(), minimap: bool = False) -> list[dict]:
+    def stages(self, match: str, redo=frozenset(), minimap: bool = False, video_lang: str | None = None) -> list[dict]:
         """Every step of the analysis, in order, with its state, so that an analysis can be taken up where it
         stopped: "done" (its result is there, newer than what it comes from), "todo" (no result yet), "stale" (what
         it comes from changed, or a step before it is going to run), "redo" (asked for). `redo`: step keys
-        ("detect:cam2") or kinds ("detect": every camera)."""
+        ("detect:cam2") or kinds ("detect": every camera). `video_lang`: the language of the texts drawn on the
+        top view videos, the job's (who asked) when None."""
         config = self.config(match)
         run = self.run_dir(config)
         fiche = Path(config.path)
@@ -918,7 +919,15 @@ class App:
                         ["stats"],
                         lambda c=c: Step(
                             f"Top view video ({c.id})",
-                            self.cli("minimap", run, "--match", fiche, "--camera", c.id),
+                            self.cli(
+                                "minimap",
+                                run,
+                                "--match",
+                                fiche,
+                                "--camera",
+                                c.id,
+                                *(("--lang", video_lang) if video_lang else ()),
+                            ),
                             "minimap",
                             c.id,
                             self.length(c.file)[1],
@@ -980,7 +989,7 @@ class App:
             out.append({"key": key, "label": label, "kind": kind, "camera": camera, "state": state, "build": build})
         return out
 
-    def plan(self, match: str, redo=frozenset(), minimap: bool = False) -> list[Step]:
+    def plan(self, match: str, redo=frozenset(), minimap: bool = False, video_lang: str | None = None) -> list[Step]:
         """The steps still to do for a match: those not done or asked again (see stages)."""
         config = self.config(match)
         missing = [c.id for c in config.cameras if not self.calibrated(config, c)]
@@ -996,7 +1005,7 @@ class App:
                 )
 
             return [Step("Calibration", stop)]
-        steps = [s["build"]() for s in self.stages(match, set(redo), minimap) if s["state"] != "done"]
+        steps = [s["build"]() for s in self.stages(match, set(redo), minimap, video_lang) if s["state"] != "done"]
         # `drift` may find that a camera calibrated as a fixed one follows play: what comes after it would place
         # everybody with a calibration that means nothing
         return [
@@ -2420,9 +2429,9 @@ class App:
             "jobs": [j.to_json() for j in self.jobs.values() if j.state in ("waiting", "running")],
         }
 
-    def analyse(self, match: str, redo=(), minimap: bool = False) -> Job:
+    def analyse(self, match: str, redo=(), minimap: bool = False, video_lang: str | None = None) -> Job:
         """Takes the analysis up where it is: only the steps not done (see stages), plus those asked again."""
-        steps = self.plan(match, set(redo or ()), minimap)
+        steps = self.plan(match, set(redo or ()), minimap, video_lang)
         if not steps:
             raise ValueError(
                 tr(
@@ -2512,8 +2521,16 @@ class App:
         tags = self.tag(match, camera, track, at, who)
         return {"tags": tags, "pending": pending(self.run_dir(self.config(match)))}
 
-    def minimap(self, match: str, camera: str | None = None, start: float = 0.0, duration: float | None = None) -> Job:
-        """A video of a camera with the top view drawn on it, as a job; its result is the file's address."""
+    def minimap(
+        self,
+        match: str,
+        camera: str | None = None,
+        start: float = 0.0,
+        duration: float | None = None,
+        video_lang: str | None = None,
+    ) -> Job:
+        """A video of a camera with the top view drawn on it, as a job; its result is the file's address. Its texts
+        are in `video_lang` (the job's language when None)."""
         config = self.config(match)
         run = self.run_dir(config)
         camera = camera or config.cameras[0].id
@@ -2521,6 +2538,8 @@ class App:
         args = ["minimap", run, "--match", config.path, "--camera", camera, "--start", start, "-o", run / name]
         if duration:
             args += ["--duration", float(duration)]
+        if video_lang:
+            args += ["--lang", video_lang]
         video = next((c.file for c in config.cameras if c.id == camera), None)
         frames, total = self.length(video) if video else (None, None)
         seconds = float(duration) if duration else (max(0.0, total - start) if total else None)

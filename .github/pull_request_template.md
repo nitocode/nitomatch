@@ -12,6 +12,7 @@
 ## Checklist
 
 - [ ] User-facing texts in French **and** English
+- [ ] Texts drawn on a video follow the language chosen for the video, not the interface's (`docs/development.md`)
 - [ ] No videos, analyses, model weights or secrets committed
 - [ ] Badminton workflow still works
 - [ ] New dependencies or models: licence allows commercial use, listed in `THIRD_PARTY_NOTICES.md`
