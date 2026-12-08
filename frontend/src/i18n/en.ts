@@ -336,6 +336,7 @@ export default {
     playerName: 'Player {n}',
     step3: '4. Your HUD',
     hudLang: 'HUD language in the video',
+    hudLangHint: 'Separate from the language of the interface: pick the one of the people who will watch the video.',
     cam: {
       title: '3D check: the net',
       help: 'The blue dashed line is the net (1.55 m) as the 3D camera model sees it: it should follow the white tape and the posts. If not, adjust it with the slider.',

@@ -19,6 +19,11 @@ for a good reason, say so in the pull request.
    commit messages and documentation are in English. Every user-facing text exists in
    French and English (`frontend/src/i18n/`, `backend/nitobad/i18n.py`, `knowledge/`; what only
    the football server can say: `tr("English", "Français")`, `sports/football/i18n.py`).
+   A text drawn on a video (a HUD, a top view, a label burnt into a clip) is in the language
+   chosen *for that video*, never in the interface's: a French user may make a video for
+   English speakers. Whatever writes a video takes that language as a setting (`hud.lang` for
+   badminton, `video_lang` for football) and the screen that launches it offers the choice,
+   the interface's language being only its default.
 5. **Small, readable steps.** A pull request does one thing. Refactors and behaviour
    changes go in separate pull requests.
 

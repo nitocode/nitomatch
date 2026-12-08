@@ -3,6 +3,7 @@
 // what is known, then every step with its state: the analysis is taken up where it stopped.
 import { computed, onMounted, onUnmounted, ref, watch as watchValue } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { Lang } from '../../i18n'
 import Composition from '../components/Composition.vue'
 import CutPanel from '../components/CutPanel.vue'
 import KnownFacts from '../components/KnownFacts.vue'
@@ -13,11 +14,13 @@ import { clock, duration } from '../lib/format'
 import { jobShare, remaining } from '../lib/progress'
 
 const props = defineProps<{ match: string }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const info = ref<MatchInfo | null>(null)
 const job = ref<Job | null>(null)
 const error = ref('')
 const minimap = ref(false)
+/** the language of the texts on those videos: often not the language of who makes them */
+const videoLang = ref<Lang>(locale.value === 'fr' ? 'fr' : 'en')
 /** step keys asked again ("detect:cam2"...) */
 const redo = ref<string[]>([])
 /** every step with its state: done, todo, stale, redo */
@@ -123,7 +126,7 @@ const startLabel = computed(() => {
 async function start() {
   error.value = ''
   try {
-    const j = await api.analyse(props.match, { redo: redo.value, minimap: minimap.value })
+    const j = await api.analyse(props.match, { redo: redo.value, minimap: minimap.value, video_lang: videoLang.value })
     watch(j.id)
   } catch (e) {
     error.value = (e as Error).message
@@ -352,6 +355,14 @@ const yesNo = (v: boolean) => t(v ? 'football.yes' : 'football.no')
           </table>
         </div>
         <label class="check"><input v-model="minimap" type="checkbox" /> {{ t('football.analysis.minimap') }}</label>
+        <label v-if="minimap" class="video-lang">
+          <span>{{ t('football.videoLang') }}</span>
+          <select v-model="videoLang" class="pick">
+            <option value="fr">Français</option>
+            <option value="en">English</option>
+          </select>
+          <small class="muted">{{ t('football.videoLangHint') }}</small>
+        </label>
       </section>
 
       <TimingReport :match="match" :refresh="refresh" />
@@ -361,6 +372,19 @@ const yesNo = (v: boolean) => t(v ? 'football.yes' : 'football.no')
 </template>
 
 <style scoped>
+.video-lang {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-left: 26px;
+}
+.video-lang .pick {
+  width: auto;
+}
+.video-lang small {
+  flex-basis: 100%;
+}
 /* the same width whatever it says: nothing moves under the cursor */
 .main {
   min-width: 230px;

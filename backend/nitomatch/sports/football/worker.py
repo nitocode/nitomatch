@@ -12,7 +12,9 @@ A job is the server's usual job (see nitobad/worker.py) with:
 
     "videos": [{"camera": "cam1", "url", "name", "size"}, ...]   every camera of the match
     "setup":  {"url", "size"}                                     the bundle of the match
-    "settings": {"lang": "fr", "minimap": false}                  both optional
+    "settings": {"lang": "fr", "minimap": false, "video_lang": "en"}   all optional: video_lang, the
+                                                                  language of the top view videos, is lang's
+                                                                  when not given
 
 The bundle may also be an `analysis` one: only what changed since is computed again.
 """
@@ -117,13 +119,13 @@ def overall(steps) -> float:
     return min(1.0, done / sum(weights)) if weights else 0.0
 
 
-def run(app, match: str, minimap: bool, progress: Callable[[str, float], None]) -> None:
+def run(app, match: str, minimap: bool, progress: Callable[[str, float], None], video_lang: str | None = None) -> None:
     """The analysis of the match, as the app runs it, followed until it ends: the stage sent is the kind of the
     step running, the progress the whole analysis's. Stopped with the worker's analysis (nitobad.cancel), it
     stops its command too."""
     from nitobad.cancel import Cancelled, checkpoint
     try:
-        job = app.analyse(match, minimap=minimap)
+        job = app.analyse(match, minimap=minimap, video_lang=video_lang)
     except ValueError:   # everything is up to date (an analysis bundle with nothing new)
         return
     current = None
@@ -156,12 +158,12 @@ def run(app, match: str, minimap: bool, progress: Callable[[str, float], None]) 
 def analyse(job: dict, folder: Path, fetch: Callable, progress: Callable[[str, float], None]) -> tuple[list[tuple[str, Path, str]], dict]:
     """The whole job: (the files to send, as (name, path, type), and the match's results, match.json)."""
     from .exchange import export_match
-    from .i18n import set_lang
+    from .i18n import set_lang, video_lang
     settings = job.get("settings") if isinstance(job.get("settings"), dict) else {}
     set_lang(settings.get("lang"))   # the steps' own messages, in the member's language
     bundle, videos = fetch_all(job, folder, fetch, progress)
     app, match = prepare(folder / "football", bundle, videos)
-    run(app, match, bool(settings.get("minimap")), progress)
+    run(app, match, bool(settings.get("minimap")), progress, video_lang(settings.get("video_lang")))
     config = app.config(match)
     results = app.run_dir(config)
     if not (results / "match.json").exists():

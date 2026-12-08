@@ -111,6 +111,17 @@ const pct = (v: number) => `${Math.round(v * 100)} %`
 
 <template>
   <div class="designer">
+    <!-- the video is often made for other people than who makes it: its language is its own -->
+    <div class="lang">
+      <div class="row between">
+        <span class="label">{{ t('setup.hudLang') }}</span>
+        <div class="seg" role="group" :aria-label="t('setup.hudLang')">
+          <button :class="{ on: hud.lang === 'fr' }" :aria-pressed="hud.lang === 'fr'" @click="hud.lang = 'fr'">Français</button>
+          <button :class="{ on: hud.lang === 'en' }" :aria-pressed="hud.lang === 'en'" @click="hud.lang = 'en'">English</button>
+        </div>
+      </div>
+      <p class="small muted">{{ t('setup.hudLangHint') }}</p>
+    </div>
     <nav class="dtabs" role="tablist">
       <button v-for="k in ['models', 'style', 'elements', 'club'] as const" :key="k" role="tab" :class="{ on: tab === k }" @click="tab = k">
         {{ t(`hud.tab.${k}`) }}
@@ -206,13 +217,6 @@ const pct = (v: number) => `${Math.round(v * 100)} %`
             <input type="color" :value="hud.team_colors[side]" @input="setTeamColor(side, ($event.target as HTMLInputElement).value)" />
             <span class="small">{{ teamLabel(side) }}</span>
           </label>
-        </div>
-      </div>
-      <div class="row between">
-        <span class="label">{{ t('setup.hudLang') }}</span>
-        <div class="seg">
-          <button :class="{ on: hud.lang === 'fr' }" @click="hud.lang = 'fr'">FR</button>
-          <button :class="{ on: hud.lang === 'en' }" @click="hud.lang = 'en'">EN</button>
         </div>
       </div>
     </section>
@@ -336,8 +340,14 @@ const pct = (v: number) => `${Math.round(v * 100)} %`
   flex-direction: column;
   gap: 12px;
 }
-.dpanel p {
+.dpanel p,
+.lang p {
   margin: 0;
+}
+.lang {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 h4 {
   margin: 6px 0 0;
