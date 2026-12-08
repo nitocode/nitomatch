@@ -58,7 +58,11 @@ interface Picked {
   mode: Mode
   boxes: Box[]
 }
-let saved: Picked | null = null
+const savedRef = ref<Picked | null>(null)
+// the players shown are the choice from now on (kept in the draft)
+watch(players, (now) => {
+  if (now) savedRef.value = { t: frameTime.value, corners: corners.value, mode: mode.value, boxes: now.map((p) => p.bbox) }
+})
 const otherPeople = computed(() => (step.value === 'players' && players.value ? others(people.value, players.value) : []))
 function pickOther(i: number) {
   const person = otherPeople.value[i]
@@ -69,7 +73,14 @@ function pickOther(i: number) {
 function pickPlayer(pid: number) {
   selectedSlot.value = selectedSlot.value === pid ? null : pid
 }
-const playerBoxes = computed<Box[]>(() => (players.value ? players.value.map((p) => p.bbox) : []))
+/** the players shown, or else those chosen earlier for this very frame, court and format (a
+ * reload, then straight to the launch) */
+const playerBoxes = computed<Box[]>(() => {
+  if (players.value) return players.value.map((p) => p.bbox)
+  const s = savedRef.value
+  const same = s && s.t === frameTime.value && s.mode === mode.value && JSON.stringify(s.corners) === JSON.stringify(corners.value)
+  return same ? s.boxes : []
+})
 const previewFailed = ref(false)
 const busy = ref<'snap' | 'detect' | 'start' | null>(null)
 const message = ref('')
@@ -141,7 +152,7 @@ onMounted(async () => {
       overrides.value = s.rally_overrides ?? {}
       manualFocal.value = s.focal ?? null
       trim.value = s.trim ?? null
-      if (s.player_boxes?.length) saved = { t: time.value, corners: s.corners, mode: s.mode, boxes: s.player_boxes }
+      if (s.player_boxes?.length) savedRef.value = { t: time.value, corners: s.corners, mode: s.mode, boxes: s.player_boxes }
       if (s.score_sequence) {
         scoreMode.value = 'sequence'
         scoreSequence.value = s.score_sequence
@@ -199,7 +210,7 @@ function restoreDraft() {
     scoreMode.value = d.scoreMode ?? scoreMode.value
     scoreFinal.value = d.scoreFinal ?? scoreFinal.value
     scoreSequence.value = d.scoreSequence ?? scoreSequence.value
-    if (d.picked) saved = d.picked
+    if (d.picked) savedRef.value = d.picked
     if (d.corners.length === 4 || d.step === 'clip') {
       visited.value = new Set<Step>(STEPS.slice(0, STEPS.indexOf(d.step) + 1))
       step.value = d.step
@@ -221,9 +232,7 @@ watch(
         playerNames: playerNames.value, hud: { ...hud }, shuttle: shuttle.value, scoreStart: scoreStart.value,
         focal: manualFocal.value, trim: trim.value, scoreMode: scoreMode.value, scoreFinal: scoreFinal.value,
         scoreSequence: scoreSequence.value,
-        picked: players.value
-          ? { t: frameTime.value, corners: corners.value, mode: mode.value, boxes: playerBoxes.value }
-          : saved,
+        picked: savedRef.value,
       }
       try {
         localStorage.setItem(DRAFT_KEY, JSON.stringify(d))
@@ -417,7 +426,7 @@ async function detect() {
       const r = await api.preview(id, corners.value, mode.value, t)
       if (r.ok) {
         people.value = r.detections ?? []
-        const s = saved
+        const s = savedRef.value
         const same = s && s.t === t && s.mode === mode.value && JSON.stringify(s.corners) === JSON.stringify(corners.value)
         players.value = same ? restore(r.players, people.value, s.boxes) : r.players
         previewFailed.value = false
