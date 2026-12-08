@@ -7,6 +7,9 @@ x-app: &app
   volumes:
     - ./data:/app/data          # analyses (videos, results), same folder as a direct install
     - models:/app/backend/models  # YOLO + TrackNetV3 weights, downloaded on first start
+  # the HUD is drawn by several processes that pass the frames through shared memory
+  # (3 frames each, 75 MB with 4 at 1080p): Docker's 64 MB would hold only part of them
+  shm_size: "1gb"
   restart: unless-stopped
 
 services:

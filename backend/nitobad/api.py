@@ -23,7 +23,7 @@ from PIL import Image
 from nitomatch.sports.football.api import build_router as football_router
 from nitomatch.sports.football.app import App as FootballApp
 
-from . import exchange, hud_preview, replay
+from . import exchange, hud_preview, replay, service
 from .config import DATA_DIR, ROOT_DIR, env_raw, settings
 from .export import match_document
 from .court_detect import snap_corners
@@ -41,6 +41,19 @@ app.add_middleware(
     allow_headers=["*"],
 )
 store = JobStore()
+
+# Run as the service of another server (service.py): every API route asks for its token,
+# except the health check (Docker's, which says nothing of the videos).
+SERVICE_TOKEN = service.token()
+
+
+@app.middleware("http")
+async def service_only(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/") and path != "/api/health" and not service.allowed(
+            request.headers.get("authorization"), SERVICE_TOKEN):
+        return JSONResponse({"detail": "service token required"}, status_code=401)
+    return await call_next(request)
 
 # ---------------------------------------------------------------- other sports
 # Football has its own engine and its own routes (/api/football/...). Its videos are used
@@ -121,6 +134,10 @@ class HudSettings(BaseModel):
     logo_pos: Corner = "TR"
 
 
+# a person's box on a frame, [x1, y1, x2, y2] in video pixels
+Box = Annotated[list[float], Field(min_length=4, max_length=4)]
+
+
 class HudPreviewRequest(BaseModel):
     hud: HudSettings = Field(default_factory=HudSettings)
     corners: list[list[float]] = Field(min_length=4, max_length=4)
@@ -129,6 +146,7 @@ class HudPreviewRequest(BaseModel):
     team_names: list[str] = Field(default_factory=lambda: ["", ""], max_length=2)
     player_names: list[str] = Field(default_factory=list, max_length=4)
     scene: Literal["rally", "point"] = "rally"
+    player_boxes: list[Box] = Field(default_factory=list, max_length=4)   # as in StartRequest
 
 
 class HudTemplate(BaseModel):
@@ -163,6 +181,9 @@ class StartRequest(BaseModel):
     score_sequence: str = Field(default="", max_length=4000)
     # racket hand of some players, by pid ("0".."3"), where the analysis got it wrong
     handed: dict[Literal["0", "1", "2", "3"], Literal["left", "right"]] = Field(default_factory=dict)
+    # the players pointed at on the frame at init_time (see pipeline.preview_players), a box
+    # per player in slot order; empty: found automatically
+    player_boxes: list[Box] = Field(default_factory=list, max_length=4)
 
 
 class CorrectRequest(BaseModel):
@@ -225,6 +246,43 @@ def create_job(file: UploadFile = File(...)) -> dict:
         raise HTTPException(400, str(exc))
 
 
+class RemoteVideo(BaseModel):
+    url: str = Field(min_length=10, max_length=4096)
+    filename: str = Field(default="video.mp4", min_length=1, max_length=200)
+
+
+def _lent_video(url: str) -> None:
+    """Videos lent through links: only for the app run as a service (service.py)."""
+    if not SERVICE_TOKEN:
+        raise HTTPException(404, "not found")
+    if not service.link_ok(url):
+        raise HTTPException(400, "not a web link")
+
+
+@app.post("/api/jobs/remote")
+def create_remote_job(req: RemoteVideo) -> dict:
+    """A job on a video that stays on the server that lends it: read through the link, never
+    copied."""
+    _lent_video(req.url)
+    name = Path(req.filename).name
+    if Path(name).suffix.lower() not in VIDEO_EXT:
+        raise HTTPException(400, "unsupported file type")
+    try:
+        return store.create_remote(name, req.url)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.put("/api/jobs/{job_id}/remote")
+def renew_remote_video(job_id: str, req: RemoteVideo) -> dict:
+    """A new link to the same video, the previous one having expired."""
+    _lent_video(req.url)
+    if not _job(job_id).get("video_url"):
+        raise HTTPException(409, "the video of this job is not lent")
+    store.update(job_id, video_url=req.url)
+    return {"ok": True}
+
+
 @app.get("/api/jobs/{job_id}")
 def get_job(job_id: str) -> dict:
     return _job(job_id)
@@ -280,7 +338,7 @@ def hud_preview_frame(job_id: str, req: HudPreviewRequest):
     job = _job(job_id)
     fps = float((job.get("meta") or {}).get("fps") or 30.0)
     img = hud_preview.render(store.video_path(job_id), fps, req.corners, req.mode, req.t, req.team_names,
-                             req.player_names, req.hud.model_dump(), req.scene)
+                             req.player_names, req.hud.model_dump(), req.scene, req.player_boxes)
     ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])
     if not ok:
         raise HTTPException(500, "encoding failed")
@@ -453,7 +511,9 @@ def output_video(job_id: str, download: bool = False):
 
 @app.get("/api/jobs/{job_id}/source")
 def source_video(job_id: str):
-    _job(job_id)
+    job = _job(job_id)
+    if job.get("video_url"):  # a lent video: its server shows it
+        raise HTTPException(409, "the video of this job is not here")
     return FileResponse(store.video_path(job_id))
 
 

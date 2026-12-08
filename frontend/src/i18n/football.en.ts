@@ -1,6 +1,8 @@
 /** The texts of the football screens (src/football), in English. Same keys as football.fr.ts. */
 export default {
   // ---- words used everywhere
+  videoLang: 'Language of the texts on the video',
+  videoLangHint: 'Separate from the language of the interface: pick the one of the people who will watch the video.',
   all: 'All',
   add: 'Add',
   back: 'Matches',

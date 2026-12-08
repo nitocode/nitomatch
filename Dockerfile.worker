@@ -1,7 +1,7 @@
 # The worker alone, for a rented graphics card (docs/worker.md): no web interface, and the
 # model weights inside the image, because such a machine starts from nothing every time.
 #   docker build -f Dockerfile.worker -t nitomatch-worker .
-#   docker run --rm --gpus all -e NITOMATCH_WORKER_SERVER=https://... -e NITOMATCH_WORKER_TOKEN=nmw_... nitomatch-worker
+#   docker run --rm --gpus all --shm-size=1g -e NITOMATCH_WORKER_SERVER=https://... -e NITOMATCH_WORKER_TOKEN=nmw_... nitomatch-worker
 # PyTorch wheels bring their own CUDA libraries: the host only needs the NVIDIA driver.
 # OVHcloud AI Training replaces the entrypoint with the job's command: give it whole there.
 #   ovhai job run --flavor l4-1-gpu --flavor-count 1 -e NITOMATCH_WORKER_SERVER=... -e NITOMATCH_WORKER_TOKEN=... <registry>/nitomatch-worker:<tag> \

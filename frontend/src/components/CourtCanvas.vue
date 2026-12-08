@@ -26,8 +26,18 @@ const props = defineProps<{
   highlight?: number | null
   /** court step: margin around the picture, undo, pixel nudges */
   adjust?: boolean
+  /** the other people who could be players (players step): a click on one makes it a player */
+  others?: { bbox: [number, number, number, number] }[]
+  /** player slot picked by a click, that the next person clicked replaces */
+  selected?: number | null
 }>()
-const emit = defineEmits<{ 'update:corners': [Point[]] }>()
+const emit = defineEmits<{
+  'update:corners': [Point[]]
+  /** a click on one of `others` (its index) */
+  pickOther: [number]
+  /** a click on a player's box (its pid) */
+  pickPlayer: [number]
+}>()
 const { t } = useI18n()
 
 const svg = ref<SVGSVGElement>()
@@ -133,12 +143,26 @@ function onDown(e: PointerEvent) {
   })
   if (idx >= 0) {
     grab(e, idx, p, false)
+  } else if (props.corners.length === 4 && pickAt(p)) {
+    e.preventDefault()
   } else if (props.corners.length < 4) {
     remember()
     const next = [...props.corners, [roundPx(p[0]), roundPx(p[1])] as Point]
     emitCorners(next)
     grab(e, next.length - 1, p, true)   // a new corner follows the pointer until the button is released
   }
+}
+/** A click in a person's box, a player's or another one's: the smallest box under the pointer
+ * (the one in front, when two overlap) says which. */
+function pickAt([u, v]: Point): boolean {
+  const boxes = [
+    ...(props.players ?? []).map((pl) => ({ bbox: pl.bbox, go: () => emit('pickPlayer', pl.pid) })),
+    ...(props.others ?? []).map((o, i) => ({ bbox: o.bbox, go: () => emit('pickOther', i) })),
+  ].filter(({ bbox: b }) => u >= b[0] && u <= b[2] && v >= b[1] && v <= b[3])
+  if (!boxes.length) return false
+  const area = (b: number[]) => (b[2] - b[0]) * (b[3] - b[1])
+  boxes.sort((a, b) => area(a.bbox) - area(b.bbox))[0].go()
+  return true
 }
 /** A tap on a corner only picks it (for the nudges); it moves once the pointer has moved 3 px, and
  * keeps its offset from the pointer, so grabbing it off-centre does not make it jump. */
@@ -289,16 +313,32 @@ const pts = (arr: Point[]) => arr.map((p) => p.join(',')).join(' ')
         :stroke-width="1.5 * k" :stroke-dasharray="`${6 * k} ${5 * k}`"
       />
 
+      <!-- the other people seen, who could be players: a click makes one a player -->
+      <rect
+        v-for="(o, i) in others ?? []"
+        :key="'o' + i"
+        class="other"
+        :x="o.bbox[0]" :y="o.bbox[1]" :width="o.bbox[2] - o.bbox[0]" :height="o.bbox[3] - o.bbox[1]"
+        :stroke-width="2 * k" :stroke-dasharray="`${7 * k} ${5 * k}`" rx="4"
+      >
+        <title>{{ t('setup.pick.other') }}</title>
+      </rect>
+
       <!-- players found by the preview -->
       <g
         v-for="pl in players ?? []"
         :key="pl.pid"
         class="pl"
-        :class="{ dim: highlight != null && highlight !== pl.pid, on: highlight === pl.pid }"
+        :class="{
+          dim: (highlight ?? selected) != null && (highlight ?? selected) !== pl.pid,
+          on: (highlight ?? selected) === pl.pid,
+          pickable: !!others?.length,
+        }"
       >
         <rect
           :x="pl.bbox[0]" :y="pl.bbox[1]" :width="pl.bbox[2] - pl.bbox[0]" :height="pl.bbox[3] - pl.bbox[1]"
-          :fill="pl.color" fill-opacity="0.12" :stroke="pl.color" :stroke-width="(highlight === pl.pid ? 5 : 3) * k" rx="4"
+          :fill="pl.color" fill-opacity="0.12" :stroke="pl.color"
+          :stroke-width="((highlight ?? selected) === pl.pid ? 5 : 3) * k" rx="4"
         />
         <rect :x="pl.bbox[0]" :y="pl.bbox[1] - 26 * k" :width="Math.max(60, pl.name.length * 11) * k" :height="24 * k" :fill="pl.color" rx="3" />
         <text :x="pl.bbox[0] + 6 * k" :y="pl.bbox[1] - 9 * k" :font-size="16 * k" fill="#04121c" font-weight="700">{{ pl.name }}</text>
@@ -447,6 +487,17 @@ const pts = (arr: Point[]) => arr.map((p) => p.join(',')).join(' ')
 }
 .pl.on rect:first-child {
   filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.7));
+}
+.pl.pickable rect:first-child {
+  cursor: pointer;
+}
+.other {
+  fill: rgba(255, 255, 255, 0.06);
+  stroke: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+}
+.other:hover {
+  fill: rgba(255, 255, 255, 0.18);
 }
 .model line {
   stroke: #ff3b4e;

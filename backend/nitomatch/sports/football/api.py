@@ -17,7 +17,7 @@ from starlette.background import BackgroundTask
 
 from . import exchange
 from .app import API, App
-from .i18n import parse, set_lang, tr
+from .i18n import parse, set_lang, tr, video_lang
 
 Json = dict[str, Any]
 
@@ -195,7 +195,8 @@ def build_router(app: App) -> APIRouter:
 
     @router.post("/matches/{match}/analyse", status_code=202)
     def analyse(match: str, data: Json = Body(default_factory=dict)) -> Json:
-        return app.analyse(match, data.get("redo") or [], bool(data.get("minimap"))).to_json()
+        return app.analyse(match, data.get("redo") or [], bool(data.get("minimap")),
+                           video_lang(data.get("video_lang"))).to_json()
 
     @router.post("/matches/{match}/recompute", status_code=202)
     def recompute(match: str) -> Json:
@@ -309,7 +310,7 @@ def build_router(app: App) -> APIRouter:
     def minimap(match: str, data: Json = Body(default_factory=dict)) -> Json:
         duration = data.get("duration")
         return app.minimap(match, data.get("camera"), float(data.get("start") or 0),
-                           float(duration) if duration else None).to_json()
+                           float(duration) if duration else None, video_lang(data.get("video_lang"))).to_json()
 
     @router.get("/matches/{match}/files/{relative:path}")
     def file(match: str, relative: str, download: int = 0):

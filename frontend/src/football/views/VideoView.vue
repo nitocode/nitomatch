@@ -8,6 +8,7 @@
 // (seconds: the videos are not read).
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { Lang } from '../../i18n'
 import PendingBar from '../../components/match/PendingBar.vue'
 import ReviewLayout from '../../components/match/ReviewLayout.vue'
 import type { ReviewMark } from '../../lib/review'
@@ -22,7 +23,7 @@ import { actionsAt, at, placeAt, shortLabels, topView, type Dot } from '../lib/p
 
 /** arg: a match second to start at */
 const props = defineProps<{ match: string; arg?: string }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 /** an action clicked: the video starts this long before it, to see it coming */
 const LEAD_S = 5
 const data = ref<Positions | null>(null)
@@ -35,6 +36,8 @@ const size = ref(0.34)
 const opacity = ref(0.5)
 const error = ref('')
 const clip = ref(30)
+/** the language of the texts on the clip: often not the language of who shares it */
+const videoLang = ref<Lang>(locale.value === 'fr' ? 'fr' : 'en')
 const clipCamera = ref('')
 const job = ref<Job | null>(null)
 /** the leading video's own time (currentTime itself is not reactive) */
@@ -366,7 +369,7 @@ async function exportClip() {
   try {
     const id = clipCamera.value
     const start = Math.max(0, Math.floor(matchTime.value - offset(id)))
-    const j = await api.minimap(props.match, { camera: id, start, duration: clip.value || null })
+    const j = await api.minimap(props.match, { camera: id, start, duration: clip.value || null, video_lang: videoLang.value })
     job.value = j
     stop = followJob(j.id, (state) => {
       job.value = { ...state, result: j.result }
@@ -534,6 +537,10 @@ async function cancelClip() {
               <option :value="30">30 s</option>
               <option :value="60">1 min</option>
               <option :value="0">{{ t('football.video.toTheEnd') }}</option>
+            </select>
+            <select v-model="videoLang" class="pick" :aria-label="t('football.videoLang')" :title="t('football.videoLangHint')">
+              <option value="fr">Français</option>
+              <option value="en">English</option>
             </select>
             <button class="btn primary make" :disabled="running" @click="exportClip">{{ running ? t('football.video.making') : t('football.video.make') }}</button>
           </div>

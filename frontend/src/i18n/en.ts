@@ -276,6 +276,13 @@ export default {
     },
     detectRetry: 'Try again',
     detectMoved: 'Frame moved to {t}: every player is visible there.',
+    pick: {
+      hint: 'A box is on a spectator or an umpire? Click the right player (dashed box): they take its place.',
+      hintDoubles:
+        'A box is on a spectator or an umpire? Click that box, then the right player (dashed box): they take its place.',
+      selected: 'Now click the person who should get this box (dashed box, same half of the court).',
+      other: 'Click to make them a player',
+    },
     steps: { clip: 'Clip', court: 'Court', players: 'Players', hud: 'HUD', run: 'Analysis' },
     prev: 'Back',
     next: 'Next',
@@ -336,6 +343,7 @@ export default {
     playerName: 'Player {n}',
     step3: '4. Your HUD',
     hudLang: 'HUD language in the video',
+    hudLangHint: 'Separate from the language of the interface: pick the one of the people who will watch the video.',
     cam: {
       title: '3D check: the net',
       help: 'The blue dashed line is the net (1.55 m) as the 3D camera model sees it: it should follow the white tape and the posts. If not, adjust it with the slider.',

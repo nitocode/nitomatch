@@ -123,7 +123,7 @@ class VideoWriter:
         self.closed = False
 
     def write(self, frame: np.ndarray) -> None:
-        self.proc.stdin.write(np.ascontiguousarray(frame).tobytes())
+        self.proc.stdin.write(np.ascontiguousarray(frame).data)   # the buffer itself: no copy of the frame
 
     def abort(self) -> None:
         """Stop now, without letting ffmpeg finish the file (the analysis was cancelled): what

@@ -7,6 +7,7 @@ import pickle
 import time
 from contextlib import closing
 from dataclasses import asdict, dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Callable
 
@@ -16,8 +17,9 @@ import numpy as np
 from .analysis import Analysis, PlayerTrack, clean_trajectory, ground_contact
 from . import replay
 from .camera import Camera, background_image
-from .cancel import Cancelled, checkpoint, run_process
+from .cancel import Background, Cancelled, checkpoint, run_process
 from .outputs import StagedResult
+from .render_pool import RenderPool, fit_shared_memory, shared_memory_room, workers_for
 from .scoring import parse_scores
 from .coach import coach_report
 from .config import settings
@@ -31,7 +33,8 @@ from .shuttle import ShuttleTracker
 from .takes import Takes, find_takes
 from .takes import scan as scan_takes
 from .tracker import (
-    TrackerConfig, _drop_hidden_feet, _iou, _on_side, find_init_frame, initial_players, merge_detections, track,
+    TrackerConfig, _drop_hidden_feet, _iou, _on_side, chosen_players, find_init_frame, initial_players,
+    merge_detections, pick_players, player_motion, track, tracked_side, unclear_pick,
 )
 from .video import VideoWriter, ffmpeg_bin, iter_frames, prefetch, probe, read_frame
 
@@ -66,6 +69,9 @@ class JobSettings:
     score_final: list | None = None       # optional final score [A, B]: the decoding has to reach it
     score_sequence: str = ""              # optional: every score of the game ("1-0 1-1 2-1 ...")
     handed: dict = field(default_factory=dict)  # {pid: "left" | "right"} racket hands chosen by the user
+    # the players as chosen at setup on the frame at init_time: a box [x1, y1, x2, y2] (video
+    # pixels) per player in slot order; empty: they are found automatically
+    player_boxes: list = field(default_factory=list)
 
     @property
     def players_per_side(self) -> int:
@@ -95,7 +101,8 @@ def detect_all(video: Path, cache: Path | None, progress: Progress = _noop) -> l
     out: list[list[Detection]] = []
     batch: list[np.ndarray] = []
     t0 = time.time()
-    with closing(iter_frames(video)) as frames:
+    # decoding the next frames in a thread while the card works on these ones
+    with closing(prefetch(iter_frames(video), depth=2 * settings.batch_size)) as frames:
         for frame in frames:
             batch.append(frame)
             if len(batch) == settings.batch_size:
@@ -189,13 +196,16 @@ def zoom_detect(video: Path, cache: Path | None, analysis: Analysis, job: JobSet
         if data.get("key") == key:
             return data["dets"]
     det = PoseDetector.shared()
-    out: dict[int, list[Detection]] = {}
-    batch: list[np.ndarray] = []
-    meta: list[tuple[int, int, tuple[int, int, int, int]]] = []
+    # one batch per half court: crops of one size make a batch the detector letterboxes to
+    # the smallest rectangle, where a mixed batch is padded to a square (half of it empty)
+    batches: dict[int, list[np.ndarray]] = {side: [] for side, _, _ in plans}
+    metas: dict[int, list[tuple[int, tuple[int, int, int, int]]]] = {side: [] for side, _, _ in plans}
+    found: dict[int, dict[int, list[Detection]]] = {side: {} for side, _, _ in plans}
     t0 = time.time()
 
-    def flush() -> None:
-        for (f, side, (x0, y0, x1, y1)), dets in zip(meta, _detect_batch(det, batch)):
+    def flush(side: int) -> None:
+        batch, meta = batches[side], metas[side]
+        for (f, (x0, y0, x1, y1)), dets in zip(meta, _detect_batch(det, batch)):
             for d in dets:
                 bx0, _, bx1, by1 = d.bbox
                 # a body cut by the edge of the crop is somebody standing outside it
@@ -207,27 +217,31 @@ def zoom_detect(video: Path, cache: Path | None, analysis: Analysis, job: JobSet
                 d.foot_img = d.foot_img + shift
                 d.court = analysis.court.to_court(d.foot_img[None])[0]
                 if _on_side(d, side, cfg):
-                    out.setdefault(f, []).append(d)
+                    found[side].setdefault(f, []).append(d)
         batch.clear()
         meta.clear()
 
     total = sum(int(need.sum()) for _, _, need in plans)
     done = 0
-    with closing(iter_frames(video)) as frames:
+    with closing(prefetch(iter_frames(video), depth=2 * settings.batch_size)) as frames:
         for f, frame in enumerate(frames):
             if f >= n:
                 break
             checkpoint()
             for side, roi, need in plans:
                 if need[f]:
-                    batch.append(frame[roi[1]:roi[3], roi[0]:roi[2]])
-                    meta.append((f, side, roi))
+                    batches[side].append(frame[roi[1]:roi[3], roi[0]:roi[2]])
+                    metas[side].append((f, roi))
                     done += 1
-            if len(batch) >= settings.batch_size:
-                flush()
-                progress("track", 0.05 + 0.85 * done / max(1, total))
-    if batch:
-        flush()
+                    if len(batches[side]) >= settings.batch_size:
+                        flush(side)
+                        progress("track", 0.05 + 0.85 * done / max(1, total))
+    for side in batches:
+        if batches[side]:
+            flush(side)
+    out: dict[int, list[Detection]] = {}   # frame by frame, side 0 first: the order a single batch gave
+    for f in sorted(set().union(*(found[side] for side in found))):
+        out[f] = [d for side in sorted(found) for d in found[side].get(f, [])]
     print(f"[nitobad] zoomed detection: {total} crops in {time.time() - t0:.1f}s, "
           f"{sum(len(v) for v in out.values())} players seen on {len(out)} frames")
     if cache:
@@ -238,14 +252,28 @@ def zoom_detect(video: Path, cache: Path | None, analysis: Analysis, job: JobSet
 
 # ------------------------------------------------------------------- preview
 def preview_players(video: Path, corners, mode: str, t: float) -> dict:
-    """Detect players on a single frame so the user can name them before processing."""
+    """Detect players on a single frame so the user can name them before processing.
+
+    `detections` holds everybody seen, with `side`: the side whose player they could be
+    (None: too far from the court to be followed), so that the user can point at the right
+    person when the pick is wrong; the boxes chosen go back as JobSettings.player_boxes."""
     court = Court(np.array(corners))
     frame = read_frame(video, t)
-    dets = PoseDetector.shared().detect([frame])[0]
+    detector = PoseDetector.shared()
+    dets = detector.detect([frame])[0]
     project_detections([dets], court)
     pps = 1 if mode == "singles" else 2
-    init = initial_players(dets, pps, court.mirrored)
-    people = [{"bbox": d.to_json()["bbox"], "court": d.to_json()["court"], "conf": round(d.conf, 3)} for d in dets]
+    motion = None
+    if unclear_pick(dets, pps):
+        # people around the court that the lines do not sort out: who moves, half a second
+        # before and after, is more likely to play
+        around = detector.detect([read_frame(video, max(0.0, t - 0.5)), read_frame(video, t + 0.5)])
+        project_detections(around, court)
+        motion = player_motion(dets, around)
+    init = initial_players(dets, pps, court.mirrored, motion=motion)
+    cfg = TrackerConfig(players_per_side=pps)
+    people = [{"bbox": d.to_json()["bbox"], "court": d.to_json()["court"], "conf": round(d.conf, 3),
+               "side": tracked_side(d, cfg)} for d in dets]
     if init is None:
         return {"ok": False, "players": [], "detections": people}
     players = []
@@ -280,9 +308,20 @@ def build_analysis(video: Path, all_dets: list[list[Detection]], job: JobSetting
                 known = None
                 break
             known.append((p.side, k))
+    preferred = min(max(int(round(job.init_time * fps)), 0), n - 1)
+    if known is None and job.player_boxes:
+        # the people the user pointed at during the setup, on the frame they looked at
+        known = chosen_players(all_dets[preferred], job.player_boxes, pps, cfg)
+        if known is not None:
+            init = preferred
+        else:
+            print("[nitobad] tracking: the players chosen at setup are not found on their frame, "
+                  "picked automatically")
     if known is None:
-        preferred = int(round(job.init_time * fps))
-        init = find_init_frame(all_dets, pps, preferred=min(max(preferred, 0), n - 1), flip_x=court.mirrored)
+        gap = max(1, int(round(0.5 * fps)))
+        init = find_init_frame(all_dets, pps, preferred=preferred, flip_x=court.mirrored, gap=gap)
+        if init is not None:
+            known = pick_players(all_dets, init, pps, court.mirrored, gap=gap)
     if init is None:
         raise RuntimeError("Could not find a frame where every player is visible on the court. "
                            "Check the court corners and the singles/doubles mode.")
@@ -327,26 +366,50 @@ def build_analysis(video: Path, all_dets: list[list[Detection]], job: JobSetting
 # ------------------------------------------------------------------ rendering
 def render_video(video: Path, analysis: Analysis, out_path: Path, hud: HudOptions,
                  progress: Progress = _noop) -> None:
-    renderer = HudRenderer(analysis, hud)
+    workers = workers_for(settings.render_workers)
+    room = shared_memory_room()
+    fitted = fit_shared_memory(workers, analysis.height * analysis.width * 3, room)
+    if fitted < workers:
+        print(f"[nitobad] render: {fitted} drawing process(es) instead of {workers}, the shared memory "
+              f"left being {room / 2**20:.0f} MB (in Docker, raise shm_size)")
+        workers = fitted
     writer = VideoWriter(out_path, analysis.width, analysis.height, analysis.fps, audio_from=video)
     t0 = time.time()
     frames = prefetch(iter_frames(video))
+    pool = None
     try:
-        for i, frame in enumerate(frames):
-            if i >= analysis.n_frames:
-                break
-            checkpoint()
-            writer.write(renderer.render(frame, i))
-            if i % 15 == 0:
-                progress("render", i / analysis.n_frames)
+        if workers > 1:
+            pool = RenderPool(partial(HudRenderer, analysis, hud), (analysis.height, analysis.width, 3), workers)
+            for i, frame in enumerate(frames):
+                if i >= analysis.n_frames:
+                    break
+                checkpoint()
+                for img in pool.draw(frame, i):
+                    writer.write(img)
+                if i % 15 == 0:
+                    progress("render", i / analysis.n_frames)
+            for img in pool.finished():
+                writer.write(img)
+        else:
+            renderer = HudRenderer(analysis, hud)
+            for i, frame in enumerate(frames):
+                if i >= analysis.n_frames:
+                    break
+                checkpoint()
+                writer.write(renderer.render(frame, i))
+                if i % 15 == 0:
+                    progress("render", i / analysis.n_frames)
     except (Cancelled, KeyboardInterrupt):  # cancelled in the app, Ctrl+C on the command line
         writer.abort()  # nobody wants the rest of this file: do not wait for ffmpeg to write it
         raise
     finally:
+        if pool is not None:
+            pool.close()
         frames.close()
         writer.close()
     progress("render", 1.0)
-    print(f"[nitobad] render ({writer.encoder}): {analysis.n_frames} frames in {time.time() - t0:.1f}s")
+    print(f"[nitobad] render ({writer.encoder}, {workers} drawing process{'es' if workers > 1 else ''}): "
+          f"{analysis.n_frames} frames in {time.time() - t0:.1f}s")
 
 
 def track_shuttle(video: Path, cache: Path | None, progress: Progress = _noop) -> np.ndarray | None:
@@ -450,14 +513,21 @@ def analyse(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _
         video = trimmed_video(video, out_dir, *bounds, progress)
         # times chosen on the original video (reference frame) move with the cut
         job = JobSettings.from_dict({**asdict(job), "init_time": max(0.0, job.init_time - bounds[0])})
-    all_dets = detect_all(video, out_dir / "detections.pkl", progress)
-    free_gpu()
-    shuttle = track_shuttle(video, out_dir / "shuttle.npy", progress) if job.shuttle else None
-    free_gpu()
-    progress("track", 0.0)
+    # the scan for cuts (takes.py) decodes the whole video on the processor: it runs while the
+    # graphics card detects the players and follows the shuttle
+    scan = Background(scan_video, video, out_dir)
+    try:
+        all_dets = detect_all(video, out_dir / "detections.pkl", progress)
+        free_gpu()
+        shuttle = track_shuttle(video, out_dir / "shuttle.npy", progress) if job.shuttle else None
+        free_gpu()
+        progress("track", 0.0)
+        scanned = scan.result()
+    finally:
+        scan.stop()
     # an edited video (other cameras, jump cuts between rallies) is analysed take by take, on
     # a timeline with a pause between two takes (see takes.py); `run` is the job on that timeline
-    takes = video_takes(video, out_dir, all_dets, job)
+    takes = video_takes(video, out_dir, all_dets, job, scanned)
     run, dets = job, all_dets
     if takes.edited:
         fps = probe(video)["fps"]
@@ -501,10 +571,17 @@ def analyse(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _
     return analysis, ev, video
 
 
-def video_takes(video: Path, out_dir: Path, all_dets: list[list[Detection]], job: JobSettings) -> Takes:
-    """The takes of the video (one, unless it was edited): see takes.py."""
+def scan_video(video: Path, out_dir: Path) -> tuple[np.ndarray, np.ndarray]:
+    """Per frame, likeness to the background view and change from the previous frame (takes.scan), cached."""
+    return scan_takes(video, background(video, out_dir / "background.jpg"), out_dir / "takes.npz")
+
+
+def video_takes(video: Path, out_dir: Path, all_dets: list[list[Detection]], job: JobSettings,
+                scanned: tuple[np.ndarray, np.ndarray] | None = None) -> Takes:
+    """The takes of the video (one, unless it was edited): see takes.py. `scanned`: what
+    `scan_video` gave, when it was run already."""
     project_detections(all_dets, Court(np.array(job.corners)))
-    sim, diff = scan_takes(video, background(video, out_dir / "background.jpg"), out_dir / "takes.npz")
+    sim, diff = scanned if scanned is not None else scan_video(video, out_dir)
     return find_takes(sim, diff, all_dets, probe(video)["fps"])
 
 

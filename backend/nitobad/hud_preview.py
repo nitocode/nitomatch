@@ -23,7 +23,7 @@ from .detect import Detection, PoseDetector
 from .events import Hit, Rally
 from .hud import HudOptions, HudRenderer, TextRenderer, player_colors
 from .i18n import shot_label, strings
-from .tracker import initial_players
+from .tracker import TrackerConfig, chosen_players, initial_players
 from .trajectory import simulate
 from .video import read_frame
 
@@ -70,7 +70,7 @@ def _synthetic_people(pps: int) -> list[np.ndarray]:
 
 
 def build(video, fps: float, corners, mode: str, t: float, team_names, player_names, hud: dict,
-          scene: str = "rally") -> tuple[Analysis, np.ndarray, int]:
+          scene: str = "rally", player_boxes=None) -> tuple[Analysis, np.ndarray, int]:
     o = HudOptions.from_dict(hud)
     frame, s, dets = _frame_and_people(video, t, detect=True)
     h, w = frame.shape[:2]
@@ -89,7 +89,11 @@ def build(video, fps: float, corners, mode: str, t: float, team_names, player_na
     people = None
     if dets:
         sd = [_scaled(d, s, court) for d in dets]
-        init = initial_players(sd, pps, court.mirrored)
+        # the players chosen at setup when they are on this frame, else the usual pick
+        init = chosen_players(sd, [np.asarray(b, dtype=np.float64) * s for b in player_boxes or []], pps,
+                              TrackerConfig(players_per_side=pps)) if player_boxes else None
+        if init is None:
+            init = initial_players(sd, pps, court.mirrored)
         if init is not None:
             people = [(sd[j].court, sd[j].bbox, sd[j].kpts) for _, j in init]
     if people is None:
@@ -193,7 +197,7 @@ def build(video, fps: float, corners, mode: str, t: float, team_names, player_na
 
 
 def render(video, fps: float, corners, mode: str, t: float, team_names, player_names, hud: dict,
-           scene: str = "rally") -> np.ndarray:
-    a, frame, i = build(video, fps, corners, mode, t, team_names, player_names, hud, scene)
+           scene: str = "rally", player_boxes=None) -> np.ndarray:
+    a, frame, i = build(video, fps, corners, mode, t, team_names, player_names, hud, scene, player_boxes)
     with _lock:
         return HudRenderer(a, HudOptions.from_dict(hud), text=_text).render(frame.copy(), i)

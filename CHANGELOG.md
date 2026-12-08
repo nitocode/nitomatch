@@ -8,6 +8,28 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **The right players, even with people around the court.** In the Players step, the other
+  people seen near the court are shown in dashed boxes: a click on one puts them in place of
+  a player the detection got wrong (a spectator, an umpire, a line judge); in doubles, the
+  wrong box is clicked first. The boxes shown go to the analysis (`player_boxes`, a box per
+  player on the frame at `init_time`, also taken by the HUD preview), which starts from
+  those very people; when they are not found again there, the players are picked as before.
+  The players preview now gives, for everybody seen, the side whose player they could be
+  (`side`, null when too far from the court).
+- **The app as the service of another server.** With `NITOMATCH_SERVICE_TOKEN` set, every API
+  route but the health check asks for that token, and a badminton job can be made on a video the
+  server lends through a web link (`POST /api/jobs/remote`, a new link with `PUT
+  /api/jobs/<id>/remote`): the frame, the court's lines, the 3D check, the players found on a
+  frame and the HUD preview read it where it is, a frame at a time, without copying it. A hosted
+  service can then offer the app's set-up steps in seconds on its own processor, the graphics
+  card being used for the analysis alone. Without the token nothing changes. See
+  `NITOMATCH_SERVICE_TOKEN` in `docs/install.md`.
+- **The language of a video is chosen apart from the interface's.** A French user can make a
+  video for English speakers. In badminton, the HUD's language (**Français / English**) now
+  sits at the top of the HUD step instead of at the bottom of the Style tab. In football, the
+  top view videos (the analysis' and a shared clip) get the same choice; the engine takes it as
+  `video_lang` (`POST .../analyse`, `POST .../minimap`, `minimap --lang`, and the `settings` of a
+  job handed out by a server), the language of who asks being the default.
 - **The worker analyses football too.** A server hands out a football match as the videos of its
   cameras and the match's setup bundle (composition, calibrations, prepared with the app): the
   worker imports the bundle, points each camera at the video it downloaded, runs the analysis the
@@ -97,6 +119,25 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- The players are picked with their feet in the court's lines first, then those who move,
+  and the detector's confidence only after: a spectator standing right behind a baseline,
+  seen more surely than a player half turned away, is no longer taken for that player. The
+  first frame of the tracking is one where every player stands in the lines, when there is
+  one near the frame chosen. On the 12 analyses tried, the players and the frame are the
+  same as before.
+- A player the tracking lost is taken back in the court's lines (0.75 m around them), and
+  no longer on a line judge, an umpire or a spectator standing behind or beside the court:
+  somebody out there is only followed as a player who walked there. In a televised singles
+  match, the far player was being followed on a line judge for up to 12 s at a time, and in
+  a club singles on a spectator seated at the back of the hall for 22 s. The scores of the
+  five reference videos are unchanged.
+- Faster badminton analysis on a graphics card, with the same results: the frames are prepared
+  for the pose model on the graphics card (resized and padded there, not by the processor), the
+  next frames are read while the model works, the zoomed second look at the players goes by
+  batches of each half-court, the video is cut into takes while the detection runs, and the HUD of
+  the video is drawn by several processes at once (`NITOMATCH_RENDER_WORKERS`, up to 4 by
+  default). On an RTX 4060 laptop, 92 s of 1080p video at 60 frames per second: detection 150 →
+  110 s, zoomed detection 118 → 90 s, video 53 → 36 s.
 - The margin around the picture on the court step goes up to twice the picture on each side (150 %
   and 200 % after 100 %), for a camera close to the court whose corners are far outside it.
 - The court step says which corner to click by where it is in the picture and how far it is from
@@ -127,9 +168,16 @@ Notable changes, newest first. The format follows
   says what to do when `git` is not recognized.
 - Install guide of the website: a command longer than its box is shown whole, on several lines cut
   between two words, where it had to be scrolled sideways.
+- The score in the HUD's top bar is a little smaller (as big as the panels' other figures), so that
+  it no longer crowds the team names on its line.
 
 ### Fixed
 
+- In Docker, drawing the HUD video no longer risks killing the server. The processes that
+  draw it pass the frames through shared memory, 75 MB with four of them in 1080p, where
+  Docker gives a container 64 MB: `docker-compose.yml` now gives 1 GB (`shm_size`), the
+  worker's `docker run` takes `--shm-size=1g`, and wherever the space is smaller the video
+  is drawn by fewer processes, or by the server alone.
 - The app no longer stays on "Server offline" when it is opened before the server is ready: the
   page asks again until the server answers, `start.ps1` opens it once the server is ready (it takes
   several seconds to load), and a video that cannot be sent says what to check instead of

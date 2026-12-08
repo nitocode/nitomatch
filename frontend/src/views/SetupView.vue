@@ -6,9 +6,11 @@ import CourtCanvas from '../components/CourtCanvas.vue'
 import HudDesigner from '../components/HudDesigner.vue'
 import HudPreview from '../components/HudPreview.vue'
 import {
-  api, type CameraInfo, type HudPreviewRequest, type HudSettings, type Job, type Mode, type Point, type PreviewPlayer,
+  api, type CameraInfo, type HudPreviewRequest, type HudSettings, type Job, type Mode, type Point, type PreviewPerson,
+  type PreviewPlayer,
 } from '../lib/api'
 import { defaultHud, playerColors, withDefaults } from '../lib/hud'
+import { type Box, others, replace, restore } from '../lib/pick'
 import { badStep, parseScores } from '../lib/score'
 
 const { t, tm, n, locale } = useI18n()
@@ -45,6 +47,40 @@ const cameraBusy = ref(false)
 const autoFocal = ref<number | null>(null)     // focal length found automatically
 const manualFocal = ref<number | null>(null)   // user adjustment (null = automatic)
 const players = ref<PreviewPlayer[] | null>(null)
+/** everybody seen on the players' frame: the user can point at the right person */
+const people = ref<PreviewPerson[]>([])
+/** a player's box clicked: the next person clicked takes its place */
+const selectedSlot = ref<number | null>(null)
+/** players chosen earlier (an earlier run, a draft), put back once found again on their frame */
+interface Picked {
+  t: number
+  corners: Point[]
+  mode: Mode
+  boxes: Box[]
+}
+const savedRef = ref<Picked | null>(null)
+// the players shown are the choice from now on (kept in the draft)
+watch(players, (now) => {
+  if (now) savedRef.value = { t: frameTime.value, corners: corners.value, mode: mode.value, boxes: now.map((p) => p.bbox) }
+})
+const otherPeople = computed(() => (step.value === 'players' && players.value ? others(people.value, players.value) : []))
+function pickOther(i: number) {
+  const person = otherPeople.value[i]
+  if (!players.value || !person) return
+  players.value = replace(players.value, person, selectedSlot.value)
+  selectedSlot.value = null
+}
+function pickPlayer(pid: number) {
+  selectedSlot.value = selectedSlot.value === pid ? null : pid
+}
+/** the players shown, or else those chosen earlier for this very frame, court and format (a
+ * reload, then straight to the launch) */
+const playerBoxes = computed<Box[]>(() => {
+  if (players.value) return players.value.map((p) => p.bbox)
+  const s = savedRef.value
+  const same = s && s.t === frameTime.value && s.mode === mode.value && JSON.stringify(s.corners) === JSON.stringify(corners.value)
+  return same ? s.boxes : []
+})
 const previewFailed = ref(false)
 const busy = ref<'snap' | 'detect' | 'start' | null>(null)
 const message = ref('')
@@ -116,6 +152,7 @@ onMounted(async () => {
       overrides.value = s.rally_overrides ?? {}
       manualFocal.value = s.focal ?? null
       trim.value = s.trim ?? null
+      if (s.player_boxes?.length) savedRef.value = { t: time.value, corners: s.corners, mode: s.mode, boxes: s.player_boxes }
       if (s.score_sequence) {
         scoreMode.value = 'sequence'
         scoreSequence.value = s.score_sequence
@@ -153,6 +190,7 @@ interface Draft {
   scoreMode?: 'none' | 'final' | 'sequence'
   scoreFinal?: [number, number]
   scoreSequence?: string
+  picked?: Picked | null
 }
 function restoreDraft() {
   try {
@@ -172,6 +210,7 @@ function restoreDraft() {
     scoreMode.value = d.scoreMode ?? scoreMode.value
     scoreFinal.value = d.scoreFinal ?? scoreFinal.value
     scoreSequence.value = d.scoreSequence ?? scoreSequence.value
+    if (d.picked) savedRef.value = d.picked
     if (d.corners.length === 4 || d.step === 'clip') {
       visited.value = new Set<Step>(STEPS.slice(0, STEPS.indexOf(d.step) + 1))
       step.value = d.step
@@ -182,7 +221,8 @@ function restoreDraft() {
 }
 watch(
   () => [step.value, time.value, corners.value, mode.value, teamNames.value, playerNames.value, { ...hud }, shuttle.value,
-    scoreStart.value, manualFocal.value, trim.value, scoreMode.value, scoreFinal.value, scoreSequence.value],
+    scoreStart.value, manualFocal.value, trim.value, scoreMode.value, scoreFinal.value, scoreSequence.value,
+    playerBoxes.value],
   () => {
     if (!draftReady) return
     clearTimeout(draftTimer)
@@ -192,6 +232,7 @@ watch(
         playerNames: playerNames.value, hud: { ...hud }, shuttle: shuttle.value, scoreStart: scoreStart.value,
         focal: manualFocal.value, trim: trim.value, scoreMode: scoreMode.value, scoreFinal: scoreFinal.value,
         scoreSequence: scoreSequence.value,
+        picked: savedRef.value,
       }
       try {
         localStorage.setItem(DRAFT_KEY, JSON.stringify(d))
@@ -240,6 +281,8 @@ watch(time, (v) => {
 // any change to what identifies players invalidates the preview
 watch([corners, frameTime, mode], () => {
   players.value = null
+  people.value = []
+  selectedSlot.value = null
   previewFailed.value = false
 })
 
@@ -300,6 +343,7 @@ const previewRequest = computed<HudPreviewRequest | null>(() =>
         team_names: teamNames.value,
         player_names: playerNames.value.slice(0, nPlayers.value),
         scene: scene.value,
+        player_boxes: playerBoxes.value,
       }
     : null,
 )
@@ -381,7 +425,10 @@ async function detect() {
       }
       const r = await api.preview(id, corners.value, mode.value, t)
       if (r.ok) {
-        players.value = r.players
+        people.value = r.detections ?? []
+        const s = savedRef.value
+        const same = s && s.t === t && s.mode === mode.value && JSON.stringify(s.corners) === JSON.stringify(corners.value)
+        players.value = same ? restore(r.players, people.value, s.boxes) : r.players
         previewFailed.value = false
         if (off !== 0) movedTo.value = t
         return
@@ -449,6 +496,8 @@ async function start() {
       score_start: [Math.max(0, scoreStart.value[0] | 0), Math.max(0, scoreStart.value[1] | 0)],
       rally_overrides: same ? overrides.value : {},
       handed: same ? (job.value?.settings?.handed ?? {}) : {},
+      // the analysis starts from the very people shown (corrected by a click or not)
+      player_boxes: playerBoxes.value,
     })
     clearDraft()
     router.push({ name: 'job', params: { id } })
@@ -518,9 +567,13 @@ const shownCount = computed(
               :height="job.meta.height"
               :players="step === 'players' ? colored : []"
               :highlight="focusedSlot"
+              :others="otherPeople"
+              :selected="selectedSlot"
               :corner-labels="cornerLabels"
               :net3d="shuttle ? camera : null"
               :adjust="step === 'court'"
+              @pick-other="pickOther"
+              @pick-player="pickPlayer"
             />
             <div class="scrub">
               <span class="small muted">{{ t('setup.frameAt', { t: fmt(time) }) }}</span>
@@ -620,6 +673,9 @@ const shownCount = computed(
               <template v-else-if="players">
                 <p class="small ok">{{ t('setup.detectOk', { n: players.length }) }}</p>
                 <p v-if="movedTo !== null" class="small muted">{{ t('setup.detectMoved', { t: fmt(movedTo) }) }}</p>
+                <p v-if="otherPeople.length" class="small pick-hint">
+                  {{ selectedSlot !== null ? t('setup.pick.selected') : t(nPlayers === 4 ? 'setup.pick.hintDoubles' : 'setup.pick.hint') }}
+                </p>
               </template>
 
               <p class="small muted">{{ t('setup.sideHint') }}</p>
@@ -872,6 +928,13 @@ const shownCount = computed(
 }
 .ok {
   color: var(--accent-2);
+}
+.pick-hint {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--accent);
+  background: rgba(79, 216, 255, 0.07);
+  border-radius: 4px;
 }
 .team {
   display: flex;

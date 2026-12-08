@@ -525,7 +525,10 @@ def cmd_scoreboard(a):
 
 def cmd_minimap(a):
     from .config import ConfigError, load
+    from .i18n import set_lang
     from .minimap import render
+    if a.lang:
+        set_lang(a.lang)   # the video's own language, not necessarily the one of who asked for it
     try:
         config = load(Path(a.match))
         out = render(Path(a.folder), config, a.camera, Path(a.output) if a.output else None, size=a.size,
@@ -830,6 +833,8 @@ def main(argv=None):
     p.add_argument("--duration", type=float, help="seconds to write (default: to the end)")
     p.add_argument("--size", type=float, default=0.32, help="width of the top view, share of the video width")
     p.add_argument("-o", "--output", help="video file (default: <folder>/<camera>/minimap.mp4)")
+    p.add_argument("--lang", choices=["en", "fr"],
+                   help="language of the texts drawn on the video (default: NITOMATCH_LANG, else English)")
     p.set_defaults(run=cmd_minimap)
 
     def data_options(p):

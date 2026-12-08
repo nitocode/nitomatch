@@ -32,6 +32,13 @@ def lang() -> str:
     return _lang.get()
 
 
+def video_lang(value) -> str | None:
+    """The language asked for the texts drawn on a video ("en" / "fr"), None when not given or not spoken:
+    a video is often made for other people than who makes it, so it has its own language, the interface's
+    being only its default."""
+    return value if value in LANGS else None
+
+
 def tr(en, fr):
     """`en` or `fr` (two texts, or two lists of lines), for the language of the current request (or job)."""
     return fr if _lang.get() == "fr" else en
