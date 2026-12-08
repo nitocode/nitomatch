@@ -104,6 +104,9 @@ Notable changes, newest first. The format follows
   the video is drawn by several processes at once (`NITOMATCH_RENDER_WORKERS`, up to 4 by
   default). On an RTX 4060 laptop, 92 s of 1080p video at 60 frames per second: detection 150 →
   110 s, zoomed detection 118 → 90 s, video 53 → 36 s.
+- The court step says which corner to click by where it is in the picture and how far it is from
+  the camera (1. bottom left, near; 2. bottom right, near; 3. top right, far; 4. top left, far)
+  instead of "Baseline A / B", and that starting with the far baseline works too.
 - Football is analysed faster on a graphics card. The frames are resized for the detector on the
   card instead of the processor, and the clock of a score banner is first looked for during 20 s
   at each place of a video, over 90 s only where something ticks: most videos have no banner, and

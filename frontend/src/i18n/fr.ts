@@ -287,8 +287,8 @@ export default {
       'Choisis un moment où tous les joueurs sont bien visibles sur le terrain : il sert de référence pour identifier chaque joueur.',
     step1: '2. Terrain',
     step1Help:
-      'Clique les 4 coins extérieurs du terrain (lignes de double) : d\'abord les 2 coins de la ligne de fond côté caméra (gauche puis droite), puis les 2 coins de la ligne de fond opposée (droite puis gauche). Un coin hors de l’image ? Place-le dans la marge sombre autour, là où il serait.',
-    cornerNames: ['Fond A · gauche', 'Fond A · droite', 'Fond B · droite', 'Fond B · gauche'],
+      'Clique les 4 coins extérieurs du terrain (lignes de double) en faisant le tour : 1. en bas à gauche et 2. en bas à droite, sur la ligne de fond la plus proche de la caméra, puis 3. en haut à droite et 4. en haut à gauche, sur la ligne de fond la plus loin de la caméra. L’image indique le coin suivant. Commencé par le haut ? Ça marche aussi : l’équipe A est alors la moitié du fond. Un coin hors de l’image ? Place-le dans la marge sombre autour, là où il serait.',
+    cornerNames: ['En bas à gauche (près)', 'En bas à droite (près)', 'En haut à droite (loin)', 'En haut à gauche (loin)'],
     placed: '{n}/4 coins placés',
     snap: 'Ajuster aux lignes',
     snapping: 'Ajustement…',
