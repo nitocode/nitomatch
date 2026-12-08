@@ -1,0 +1,6 @@
+# Commits that only reformat the code: `git blame` skips them.
+# On a clone, once: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# (GitHub reads this file by itself.)
+
+# build: format the code with Prettier and ruff, checked in CI (#11)
+fa9722d92bb3d71795d801b2e46a005f6fb6b3c0

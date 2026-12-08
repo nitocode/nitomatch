@@ -84,7 +84,9 @@ cd frontend && npm run format && npm run build && npm run build:site
 **Formatting is done by the tools, not by hand**: Prettier for the frontend
 (`frontend/.prettierrc.json`) and ruff for Python (`ruff.toml`), checked in CI. Run them
 before committing, and turn off any other formatter your editor applies on save (or point
-it to these two), so a pull request only changes the lines it means to.
+it to these two), so a pull request only changes the lines it means to. The commit that
+reformatted everything is listed in `.git-blame-ignore-revs`: GitHub's blame skips it, and
+`git config blame.ignoreRevsFile .git-blame-ignore-revs` makes your own `git blame` skip it too.
 
 On Windows use `.venv\Scripts\python.exe`. After changing frontend dependencies on Windows
 or macOS, refresh the lock file for Linux (CI and Docker run `npm ci` there; npm drops the
