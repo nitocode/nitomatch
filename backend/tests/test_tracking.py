@@ -205,6 +205,7 @@ def test_the_boxes_chosen_at_setup_reach_the_analysis():
     import pydantic
     import pytest
 
+    pytest.importorskip("torch")   # the API loads the shuttle model's code
     from nitobad.api import StartRequest
     from nitobad.pipeline import JobSettings
 
