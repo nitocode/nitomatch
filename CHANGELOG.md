@@ -133,6 +133,8 @@ Notable changes, newest first. The format follows
   says what to do when `git` is not recognized.
 - Install guide of the website: a command longer than its box is shown whole, on several lines cut
   between two words, where it had to be scrolled sideways.
+- The score in the HUD's top bar is a little smaller (as big as the panels' other figures), so that
+  it no longer crowds the team names on its line.
 
 ### Fixed
 
