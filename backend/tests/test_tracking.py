@@ -5,15 +5,20 @@ import numpy as np
 from nitobad.detect import L_ANK, L_HIP, L_KNEE, L_SHO, R_ANK, R_HIP, R_KNEE, R_SHO, Detection, foot_point
 from nitobad.court import COURT_LENGTH, COURT_WIDTH, NET_Y
 from nitobad.tracker import (
+    MOVING_M,
     TrackerConfig,
     _drop_hidden_feet,
     _on_side,
+    chosen_players,
     find_init_frame,
     fix_swaps,
     initial_players,
     merge_detections,
+    player_motion,
     static_spots,
     track,
+    tracked_side,
+    unclear_pick,
 )
 
 
@@ -156,6 +161,79 @@ def test_players_are_found_on_a_beach_court_and_not_on_a_badminton_one():
     assert find_init_frame([dets], 2) is None
 
 
+def sure(d: Detection, conf: float) -> Detection:
+    d.conf = conf
+    return d
+
+
+def test_the_player_in_the_lines_beats_a_surer_spectator_behind_the_baseline():
+    # side B (far): the player in the lines, half turned away; a spectator stands 1 m
+    # behind the baseline, fully seen
+    dets = [
+        det(3.0, 3.0, None, px=100),
+        sure(det(3.0, 10.0, None, px=300), 0.55),
+        sure(det(4.0, COURT_LENGTH + 1.0, None, px=500), 0.95),
+    ]
+    assert initial_players(dets, 1) == [(0, 0), (1, 1)]
+    # past the lines both, the surer one (nothing else tells them apart)
+    dets[1].court = np.array([3.0, COURT_LENGTH + 0.8])
+    assert initial_players(dets, 1) == [(0, 0), (1, 2)]
+    # ... unless one of them moves
+    assert initial_players(dets, 1, motion=[0.0, 0.8, 0.05]) == [(0, 0), (1, 1)]
+
+
+def test_motion_is_told_from_the_frames_around():
+    still, runner = det(1.0, 14.0, None), det(3.0, 10.0, None)
+    before = [det(1.02, 14.0, None), det(3.6, 10.5, None)]
+    after = [det(1.0, 13.97, None), det(2.5, 9.4, None)]
+    moved = player_motion([still, runner], [before, after])
+    assert moved[0] < MOVING_M <= moved[1]
+    assert player_motion([still], [[], []]) == [0.0]  # nobody seen around: nothing told
+    # the lines settle it: no need to look around
+    assert not unclear_pick([det(3.0, 3.0, None), det(3.0, 10.0, None), det(4.0, COURT_LENGTH + 1.0, None)], 1)
+    assert unclear_pick(
+        [det(3.0, 3.0, None), det(3.0, COURT_LENGTH + 0.8, None), det(4.0, COURT_LENGTH + 1.0, None)], 1
+    )
+
+
+def test_the_first_frame_is_one_with_the_players_in_the_lines():
+    # frame 0: B's player stands behind the line, a spectator too; frame 3: back in the lines
+    def frame(y_b: float) -> list[Detection]:
+        return [det(3.0, 3.0, None, px=100), det(3.0, y_b, None, px=300), det(4.5, COURT_LENGTH + 1.0, None, px=500)]
+
+    all_dets = [frame(COURT_LENGTH + 0.6)] * 3 + [frame(11.0)] * 3
+    assert find_init_frame(all_dets, 1, preferred=0, gap=1) == 3
+
+
+def test_the_players_chosen_at_setup_are_found_again():
+    cfg = TrackerConfig(players_per_side=1)
+    dets = [det(3.0, 3.0, None, px=100), det(3.0, 10.0, None, px=300), det(4.0, COURT_LENGTH + 1.0, None, px=500)]
+    boxes = [[101, 99, 140, 201], [498, 100, 541, 200]]  # the near player, the spectator
+    assert chosen_players(dets, boxes, 1, cfg) == [(0, 0), (1, 2)]
+    assert chosen_players(dets, boxes[:1], 1, cfg) is None  # one box missing
+    assert chosen_players(dets, [[101, 99, 140, 201], [900, 100, 940, 200]], 1, cfg) is None  # nobody there
+    assert chosen_players(dets, [[498, 100, 541, 200], [101, 99, 140, 201]], 1, cfg) is None  # wrong halves
+    far = det(4.0, COURT_LENGTH + 6.0, None, px=700)  # past the tracker's margins
+    assert tracked_side(far, cfg) is None and tracked_side(dets[2], cfg) == 1 and tracked_side(dets[0], cfg) == 0
+
+
+def test_the_boxes_chosen_at_setup_reach_the_analysis():
+    import pydantic
+    import pytest
+
+    pytest.importorskip("torch")  # the API loads the shuttle model's code
+    from nitobad.api import StartRequest
+    from nitobad.pipeline import JobSettings
+
+    corners = [[0, 0], [1, 0], [1, 1], [0, 1]]
+    boxes = [[101.0, 99.0, 140.0, 201.0], [498.0, 100.0, 541.0, 200.0]]
+    sent = StartRequest(corners=corners, mode="singles", player_boxes=boxes).model_dump()
+    assert JobSettings.from_dict(sent).player_boxes == boxes
+    assert JobSettings.from_dict(StartRequest(corners=corners).model_dump()).player_boxes == []
+    with pytest.raises(pydantic.ValidationError):
+        StartRequest(corners=corners, player_boxes=[[1.0, 2.0, 3.0]])
+
+
 def test_the_tracker_follows_four_players_on_a_beach_court():
     all_dets = [beach_players(f) for f in range(40)]
     assign = track(all_dets, TrackerConfig(players_per_side=2, **BEACH), init_frame=0)
@@ -166,7 +244,8 @@ def test_the_tracker_follows_four_players_on_a_beach_court():
 def test_a_line_judge_standing_still_is_ignored_when_asked():
     """A line judge sits just outside side B's sideline all match; B's left player goes
     undetected for a while near him. With ignore_static_officials the slot waits for its
-    player instead of taking the judge; by default nothing changes."""
+    player instead of taking the judge; without it (and without the guard of play_margin,
+    which keeps the judge out too) the judge is taken."""
     n = 60
     judge = (-1.0, 9.0)
     all_dets = []
@@ -175,7 +254,7 @@ def test_a_line_judge_standing_still_is_ignored_when_asked():
         if not 20 <= f < 35:
             dets.append(det(0.3, 9.6, outfit(20)))  # B's left player, near the judge
         all_dets.append(dets)
-    cfg = TrackerConfig(players_per_side=2, fps=25)
+    cfg = TrackerConfig(players_per_side=2, fps=25, play_margin=None)
     (spot,) = static_spots(all_dets, cfg)
     assert np.hypot(spot[0] - judge[0], spot[1] - judge[1]) < 0.15
     plain = track(all_dets, cfg, init_frame=0)
@@ -185,3 +264,42 @@ def test_a_line_judge_standing_still_is_ignored_when_asked():
     assert not (ruled == 2).any()  # never the judge
     assert (ruled[2, 35:] == 4).all()  # the player again once seen
     assert (ruled[[0, 1, 3]] == plain[[0, 1, 3]]).all()  # nobody else moves
+    guarded = track(all_dets, TrackerConfig(players_per_side=2, fps=25), init_frame=0)
+    assert not (guarded == 2).any() and (guarded[2, 35:] == 4).all()
+
+
+def spectator_behind(n: int, hidden: range, spectator_y: float = 14.9):
+    """Singles: A's player at the middle of their half, B's player near their baseline and a
+    spectator standing still 1.5 m behind it (y = 13.4 is the baseline), surer of being a
+    person than the player. B's player is not detected over `hidden`."""
+    all_dets = []
+    for f in range(n):
+        spectator = det(3.0, spectator_y, outfit(40), px=600)
+        spectator.conf = 0.95
+        dets = [det(3.0, 3.0, outfit(5), px=100), spectator]
+        if f not in hidden:
+            dets.append(det(2.8, 12.9, outfit(20), px=300))
+        all_dets.append(dets)
+    return all_dets
+
+
+def test_a_player_lost_near_a_spectator_is_not_replaced_by_them():
+    all_dets = spectator_behind(150, range(30, 90))
+    unguarded = track(all_dets, TrackerConfig(players_per_side=1, fps=30, play_margin=None), init_frame=0)
+    assert (unguarded[1, 30:90] == 1).any()  # the spectator, before the guard
+    assign = track(all_dets, TrackerConfig(players_per_side=1, fps=30), init_frame=0)
+    assert not (assign[1] == 1).any()  # never the spectator
+    assert (assign[1, 90:] == 2).all()  # the player again once seen
+    assert (assign[1, 30:90] == -1).all()
+
+
+def test_a_player_who_walks_out_of_the_lines_is_still_followed():
+    """Between two rallies a player walks 3 m behind their baseline and back: followed all
+    the way, the guard only stops a lost player from being taken back out there."""
+    n = 120
+    all_dets = []
+    for f in range(n):
+        y = 12.0 + 4.4 * min(f, n - f) / (n // 2)  # 12 m -> 16.4 m -> 12 m
+        all_dets.append([det(3.0, 3.0, outfit(5), px=100), det(3.0, y, outfit(20), px=300)])
+    assign = track(all_dets, TrackerConfig(players_per_side=1, fps=30), init_frame=0)
+    assert (assign[1] == 1).all()

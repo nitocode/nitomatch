@@ -38,7 +38,10 @@ Import a video, then follow the 5-step wizard:
    the buttons under the picture) → **Fit to the lines** (light or dark lines, e.g.
    the black lines of a multi-sport hall) → check that the dotted blue net (3D model)
    follows the net tape, otherwise adjust it with the slider;
-2. **Players**: singles or doubles, **Detect the players**, player and team names;
+2. **Players**: singles or doubles, **Detect the players**, player and team names. When
+   a box is on somebody else (a spectator behind a baseline, an umpire, a line judge),
+   click the right player, shown in a dashed box: they take its place (in doubles, click
+   the wrong box first). The analysis starts from the very people shown;
 3. **HUD**: start from a preset (Full, Score only, Clean, TV, Coaching) or a saved club
    preset, then set the theme, colours, elements shown, layout, club name and logo. The
    preview is the real HUD render on the chosen frame, with a simulated rally (shuttle in
@@ -162,7 +165,14 @@ knowledge/         badminton knowledge base (shots, positioning, posture, thresh
   at 6.5 m/s.
 - **Player identity**: the number of players and their side of the net are known;
   assignment is done frame by frame with a distance + shirt/shorts colour cost, starting
-  from a reference frame where everyone is visible.
+  from a reference frame where everyone is visible. On that frame, the people with their
+  feet in the court's lines are taken first, then those who move (half a second before
+  and after), and the detector's confidence only comes after: a spectator standing
+  right behind a baseline is often seen more surely than a player. The players chosen in
+  the setup (`player_boxes`) win over all that. During the tracking, somebody standing
+  more than 0.75 m outside the lines (`TrackerConfig.play_margin`) is only followed as a
+  player who walked there: a player lost for more than a quarter of a second is taken
+  back in the lines, never on a line judge, an umpire or a spectator standing nearby.
 - **Hits**: a sudden change of direction of the shuttle (including on both sides of a
   short occlusion at contact) within racket reach of a player; the shuttle's direction of
   travel (towards side A or B) separates players who overlap on the image; two hits in a

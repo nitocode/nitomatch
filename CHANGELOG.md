@@ -8,6 +8,14 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **The right players, even with people around the court.** In the Players step, the other
+  people seen near the court are shown in dashed boxes: a click on one puts them in place of
+  a player the detection got wrong (a spectator, an umpire, a line judge); in doubles, the
+  wrong box is clicked first. The boxes shown go to the analysis (`player_boxes`, a box per
+  player on the frame at `init_time`, also taken by the HUD preview), which starts from
+  those very people; when they are not found again there, the players are picked as before.
+  The players preview now gives, for everybody seen, the side whose player they could be
+  (`side`, null when too far from the court).
 - **The app as the service of another server.** With `NITOMATCH_SERVICE_TOKEN` set, every API
   route but the health check asks for that token, and a badminton job can be made on a video the
   server lends through a web link (`POST /api/jobs/remote`, a new link with `PUT
@@ -111,6 +119,18 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- The players are picked with their feet in the court's lines first, then those who move,
+  and the detector's confidence only after: a spectator standing right behind a baseline,
+  seen more surely than a player half turned away, is no longer taken for that player. The
+  first frame of the tracking is one where every player stands in the lines, when there is
+  one near the frame chosen. On the 12 analyses tried, the players and the frame are the
+  same as before.
+- A player the tracking lost is taken back in the court's lines (0.75 m around them), and
+  no longer on a line judge, an umpire or a spectator standing behind or beside the court:
+  somebody out there is only followed as a player who walked there. In a televised singles
+  match, the far player was being followed on a line judge for up to 12 s at a time, and in
+  a club singles on a spectator seated at the back of the hall for 22 s. The scores of the
+  five reference videos are unchanged.
 - Faster badminton analysis on a graphics card, with the same results: the frames are prepared
   for the pose model on the graphics card (resized and padded there, not by the processor), the
   next frames are read while the model works, the zoomed second look at the players goes by
