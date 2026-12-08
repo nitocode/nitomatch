@@ -223,15 +223,70 @@ def test_summary_of_a_run_without_events():
                        "score_end": None, "processing_s": 12.3, "device": "CPU"}
 
 
+def football_job():
+    return {**job(), "sport": "football", "settings": {"lang": "fr"},
+            "videos": [{"camera": "cam1", "url": "/storage/source.mp4", "name": "source.mp4", "size": len(VIDEO)},
+                       {"camera": "cam2", "url": "/storage/cam2.mp4", "name": "cam2.mp4", "size": len(VIDEO)}],
+            "setup": {"url": "/storage/setup.zip", "size": len(VIDEO)}}
+
+
+MATCH = {"teams": [{"id": "A", "name": "Blancs", "goals": 2, "passes": 31, "shots": 6},
+                   {"id": "B", "name": "Autres", "goals": 1, "passes": 24, "shots": 4}],
+         "players": [{"id": "A1", "name": "Max", "team": "A", "number": 7,
+                      "stats": {"distance_m": 1234.56, "top_speed_kmh": 24.44}}]}
+
+
+def test_a_football_job_sends_back_what_the_football_engine_made(fake, tmp_path):
+    def run(job, folder, fetch, progress):
+        # the football engine fetches what it needs (sports/football/worker.py): here, the bundle
+        fetch(job["setup"]["url"], folder / "setup.zip", job["setup"]["size"])
+        progress("detect", 0.5)
+        (folder / "analysis.zip").write_bytes(b"the whole analysis")
+        (folder / "match.json").write_text(json.dumps(MATCH))
+        return [("analysis.zip", folder / "analysis.zip", "application/zip"),
+                ("match.json", folder / "match.json", "application/json")], MATCH
+
+    assert worker.work(server(fake), football_job(), tmp_path, "Test GPU", run) == "done"
+    assert fake.files == {"analysis.zip": ("application/zip", b"the whole analysis"),
+                          "match.json": ("application/json", json.dumps(MATCH).encode())}
+    (done,) = fake.named("/done/")
+    assert done["outputs"] == [{"name": "analysis.zip", "content_type": "application/zip"},
+                               {"name": "match.json", "content_type": "application/json"}]
+    summary = done["summary"]
+    assert summary["score_end"] == [2, 1] and summary["shots_total"] == 10 and summary["device"] == "Test GPU"
+    assert summary["players"] == [{"name": "Max", "team": "A", "number": 7, "distance_m": 1234.6,
+                                   "max_speed_kmh": 24.4}]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_football_job_the_server_sent_wrong_is_not_tried_again(fake, tmp_path):
+    from nitomatch.sports.football.worker import JobError
+
+    def run(*args):
+        raise JobError("not calibrated: cam2")
+
+    assert worker.work(server(fake), football_job(), tmp_path, run=run) == "failed"
+    (failed,) = fake.named("/failed/")
+    assert failed["retry"] is False and "not calibrated: cam2" in failed["error"]
+
+
 def main(fake, monkeypatch, tmp_path, *argv, token=TOKEN):
-    monkeypatch.setattr(worker, "ready", lambda: "Test GPU")
+    monkeypatch.setattr(worker, "ready", lambda sports: "Test GPU")
     monkeypatch.setenv("NITOMATCH_WORKER_TOKEN", token)
+    monkeypatch.delenv("NITOMATCH_WORKER_SPORTS", raising=False)
     return worker.main(["--server", fake.url, "--workdir", str(tmp_path / "work"), "--once", *argv])
 
 
 def test_once_without_work_asks_and_stops(fake, monkeypatch, tmp_path):
     assert main(fake, monkeypatch, tmp_path) == 0
-    assert fake.calls == [("claim/", {"sports": ["badminton"], "version": "nitomatch worker, Test GPU"})]
+    assert fake.calls == [("claim/", {"sports": ["badminton", "football"], "version": "nitomatch worker, Test GPU"})]
+
+
+def test_a_worker_takes_only_the_sports_it_is_told(fake, monkeypatch, tmp_path, capsys):
+    assert main(fake, monkeypatch, tmp_path, "--sports", "football") == 0
+    assert fake.calls[-1][1]["sports"] == ["football"]
+    assert main(fake, monkeypatch, tmp_path, "--sports", "tennis") == 2
+    assert "tennis" in capsys.readouterr().err
 
 
 def test_once_with_work_does_it(fake, monkeypatch, tmp_path):
@@ -245,7 +300,7 @@ def test_a_refused_token_or_a_machine_that_cannot_analyse_stops_at_once(fake, mo
     assert main(fake, monkeypatch, tmp_path, token="another") == 2
     assert "refuses this token" in capsys.readouterr().err
 
-    def not_ready():
+    def not_ready(sports):
         raise worker.Stop("shuttle weights not found")
 
     monkeypatch.setattr(worker, "ready", not_ready)

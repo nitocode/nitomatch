@@ -21,6 +21,7 @@ a command line can be read by the other users of the machine.
 | `--workdir` | where a video is kept while it is analysed (default: the temporary folder) |
 | `--poll` | seconds between two questions when there is no work (default 10) |
 | `--once` | stop after one analysis, or at once when there is none |
+| `--sports` | the sports to take, e.g. `badminton` (default: `badminton,football`; or `NITOMATCH_WORKER_SPORTS`) |
 
 What to know before leaving it running:
 
@@ -28,7 +29,8 @@ What to know before leaving it running:
   router: a laptop at home works as well as a rented graphics card.
 - **It needs what an analysis needs**: the models (`python scripts/download_models.py`)
   and, to be of any use, a graphics card ([install.md](install.md)). It refuses to start
-  without the shuttle weights rather than deliver less than what was asked.
+  without the shuttle weights rather than deliver less than what was asked (a worker for
+  football alone, `--sports football`, does without them).
 - **One analysis at a time**, and nothing is kept: the video and the results are removed
   from the machine as soon as they are sent, whatever happened.
 - **Stopping it** (Ctrl+C, or SIGTERM on a rented machine) gives the analysis in progress
@@ -91,3 +93,36 @@ on, and when the job was deleted, every call about it answers `409` and the work
 it. The results sent are `output.mp4`, `stats.json`, `tracks.npz` and `scene.npz`; the
 summary holds the few figures a server shows next to the video (players' distance and top
 speed, rallies, shots, score, and how long the run took on which device).
+
+## Football
+
+A football match is prepared before it is analysed: its composition (teams, players per
+side, referee) and the calibration of each camera, with the app ([football.md](football.md)).
+The server keeps that preparation as the match's **setup bundle** (the app's export, kind
+`setup`) and hands the match out as one job:
+
+| Field | What |
+|---|---|
+| `sport` | `"football"`: only given to a worker that claims it |
+| `videos` | every camera: `[{"camera": "cam1", "url", "name", "size"}, ...]`, named as in the match file |
+| `video` | the first camera, as for badminton |
+| `setup` | `{"url", "size"}`: the bundle of the match. An `analysis` bundle also works: only what changed is computed again |
+| `settings` | `{"lang": "fr", "minimap": false}`, both optional: the language of the steps' messages, and a top-view video per camera |
+
+The worker imports the bundle into a folder of the job's own, points each camera at the
+video downloaded for it, and runs the analysis the way the app's Analysis tab does (`sync`
+when two cameras are not lined up yet, then `detect`, `drift`, `teams`, `identify` per
+camera, `scoreboard`, `fuse`, `events`, `stats`): those are the stages it reports, after
+`download`. As a stage comes back for each camera, the `progress` sent with it is the whole
+analysis's, not the stage's. It refuses a match whose cameras are not all calibrated or were cut on the
+computer that prepared it (the cut copy stays there), and says so without a retry.
+
+It sends back `analysis.zip` (the match with everything the analysis wrote, which the
+app imports to name the players and correct the actions without analysing again),
+`match.json`, `events.json`, `heatmaps.png`, and `minimap-<camera>.mp4` when asked. The
+summary holds the score (`score_end`, team A first), each team's goals, passes and shots,
+and each player's distance and top speed.
+
+The shirt numbers are read only where the reader's weights are
+(`football numbers-train`, see [football.md](football.md)): `Dockerfile.worker` does not
+hold them yet, so its players are told apart by their looks alone.

@@ -36,6 +36,7 @@ CHANGE_MIN = 5.0      # ...differ by at least this much (grey levels, RMS; digit
 NOISE_TIMES = 4.0     # ...and by this many times the digit's own noise (its 99th percentile)
 APART_S = 20.0        # two goals of a team are at least this far apart
 MAX_CHANGES = 60      # a digit changing more often than that is something else (an advert, a timer)
+PROBE_S = 20.0        # the clock looked for this long at each place first, the full window only where one ticks
 
 
 @dataclass
@@ -337,13 +338,18 @@ def read(video: Path, log=None) -> Scoreboard:
     height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
     capture.release()
     length = frames / fps if frames > 0 else 0.0
-    clock = None
+    clock, looked = None, set()
     for start in (60.0, 0.0, 300.0, length / 2, length / 4):   # past a possible advert first
-        if start == 0 or start + 30 < length:
-            # 90 s: the minutes digit changes in it, and joins the clock's box (left out of the score)
-            clock = find_clock(video, start, min(90.0, max(30.0, length - start)))
-            if clock is not None:
-                break
+        if not (start == 0 or start + 30 < length) or round(start) in looked:
+            continue
+        looked.add(round(start))
+        # a short look first: most videos have no clock, and every second of them is decoded to know it
+        if find_clock(video, start, min(PROBE_S, length - start) if length else PROBE_S) is None:
+            continue
+        # 90 s: the minutes digit changes in it, and joins the clock's box (left out of the score)
+        clock = find_clock(video, start, min(90.0, max(30.0, length - start)))
+        if clock is not None:
+            break
     if clock is None:
         if log:
             log("no clock on the video: no score banner looked for")
