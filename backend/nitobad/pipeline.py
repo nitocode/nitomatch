@@ -19,7 +19,7 @@ from . import replay
 from .camera import Camera, background_image
 from .cancel import Background, Cancelled, checkpoint, run_process
 from .outputs import StagedResult
-from .render_pool import RenderPool, workers_for
+from .render_pool import RenderPool, fit_shared_memory, shared_memory_room, workers_for
 from .scoring import parse_scores
 from .coach import coach_report
 from .config import settings
@@ -367,6 +367,12 @@ def build_analysis(video: Path, all_dets: list[list[Detection]], job: JobSetting
 def render_video(video: Path, analysis: Analysis, out_path: Path, hud: HudOptions,
                  progress: Progress = _noop) -> None:
     workers = workers_for(settings.render_workers)
+    room = shared_memory_room()
+    fitted = fit_shared_memory(workers, analysis.height * analysis.width * 3, room)
+    if fitted < workers:
+        print(f"[nitobad] render: {fitted} drawing process(es) instead of {workers}, the shared memory "
+              f"left being {room / 2**20:.0f} MB (in Docker, raise shm_size)")
+        workers = fitted
     writer = VideoWriter(out_path, analysis.width, analysis.height, analysis.fps, audio_from=video)
     t0 = time.time()
     frames = prefetch(iter_frames(video))

@@ -48,7 +48,7 @@ what OVHcloud AI Training requires; other hosts run it the same way.
 
 ```bash
 docker build -f Dockerfile.worker -t nitomatch-worker .
-docker run --rm --gpus all -e NITOMATCH_WORKER_SERVER=https://... -e NITOMATCH_WORKER_TOKEN=nmw_... nitomatch-worker --once
+docker run --rm --gpus all --shm-size=1g -e NITOMATCH_WORKER_SERVER=https://... -e NITOMATCH_WORKER_TOKEN=nmw_... nitomatch-worker --once
 ```
 
 The image is about 4.6 GB to send to a registry. The host only needs the NVIDIA driver:

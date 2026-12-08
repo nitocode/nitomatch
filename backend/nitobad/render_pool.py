@@ -54,6 +54,30 @@ def workers_for(wanted: int) -> int:
     return max(1, min(4, usable_cpus() - 1))
 
 
+SHM_SHARE = 0.75   # of the shared memory left, what the frames may take (the recipe needs some too)
+
+
+def shared_memory_room() -> int | None:
+    """Bytes left for shared memory where the system gives it a fixed space: /dev/shm on
+    Linux, 64 MB in a Docker container unless it is given more (`shm_size`, `--shm-size`).
+    None elsewhere (Windows, macOS), where it comes out of the computer's memory."""
+    try:
+        st = os.statvfs("/dev/shm")
+    except (AttributeError, OSError):
+        return None
+    return st.f_bavail * st.f_frsize
+
+
+def fit_shared_memory(workers: int, frame_bytes: int, room: int | None) -> int:
+    """No more drawing processes than their frames (3 each) fit in `room`, the shared memory
+    left: past it, copying a frame in kills the whole server with a bus error (SIGBUS), which
+    Python cannot catch. 1 means no pool: the HUD is then drawn here, more slowly."""
+    if room is None or workers <= 1:
+        return workers
+    fit = int(room * SHM_SHARE) // (3 * frame_bytes)
+    return max(1, min(workers, fit))
+
+
 _failed: BaseException | None = None
 
 

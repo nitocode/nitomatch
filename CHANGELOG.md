@@ -171,6 +171,11 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- In Docker, drawing the HUD video no longer risks killing the server. The processes that
+  draw it pass the frames through shared memory, 75 MB with four of them in 1080p, where
+  Docker gives a container 64 MB: `docker-compose.yml` now gives 1 GB (`shm_size`), the
+  worker's `docker run` takes `--shm-size=1g`, and wherever the space is smaller the video
+  is drawn by fewer processes, or by the server alone.
 - The app no longer stays on "Server offline" when it is opened before the server is ready: the
   page asks again until the server answers, `start.ps1` opens it once the server is ready (it takes
   several seconds to load), and a video that cannot be sent says what to check instead of

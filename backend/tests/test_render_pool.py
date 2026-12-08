@@ -5,7 +5,7 @@ import time
 import numpy as np
 import pytest
 
-from nitobad.render_pool import RenderPool, workers_for
+from nitobad.render_pool import RenderPool, fit_shared_memory, shared_memory_room, workers_for
 
 SHAPE = (6, 8, 3)
 
@@ -89,3 +89,19 @@ def test_a_worker_that_cannot_start_fails_the_render_instead_of_hanging():
 def test_how_many_workers():
     assert workers_for(5) == 5          # NITOMATCH_RENDER_WORKERS wins
     assert 1 <= workers_for(0) <= 4
+
+
+def test_no_more_workers_than_their_frames_fit_in_shared_memory():
+    full_hd = 1080 * 1920 * 3
+    docker_default = 64 * 2**20
+    # 4 workers hold 12 frames of 1080p, 75 MB: Docker's 64 MB take 2 of them
+    assert fit_shared_memory(4, full_hd, docker_default) == 2
+    assert fit_shared_memory(4, 2160 * 3840 * 3, docker_default) == 1    # 4K: no pool
+    assert fit_shared_memory(4, full_hd, 2**30) == 4                     # shm_size: 1gb
+    assert fit_shared_memory(4, full_hd, None) == 4                      # no fixed space
+    assert fit_shared_memory(1, full_hd, 0) == 1
+
+
+def test_the_shared_memory_left_is_measured_where_there_is_a_fixed_space():
+    room = shared_memory_room()
+    assert room is None or room >= 0
