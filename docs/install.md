@@ -197,6 +197,7 @@ Environment variables:
 | `NITOMATCH_POSE_IMGSZ` | `1280` | inference resolution |
 | `NITOMATCH_BATCH_SIZE` | `8` | batch size (lower it when the card runs out of memory) |
 | `NITOMATCH_ENCODER` | `auto` | `h264_nvenc`, `h264_amf`, `h264_qsv`, `h264_videotoolbox` or `libx264` |
+| `NITOMATCH_RENDER_WORKERS` | `0` | processes drawing the result video: `0` = one per free core, at most 4; `1` = none |
 | `NITOMATCH_DATA_DIR` | `data/` | where analyses are stored (football: `data/football/`) |
 | `NITOMATCH_VIDEOS` | (none) | football: folders of videos on other disks, offered in the app without being copied (several: separated like `PATH` entries) |
 | `NITOMATCH_MODELS_DIR` | `backend/models/` | model weights |
