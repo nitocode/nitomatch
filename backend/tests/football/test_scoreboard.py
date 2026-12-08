@@ -2,6 +2,7 @@
 import json
 
 import numpy as np
+import pytest
 
 from nitomatch.sports.football import scoreboard as sb
 
@@ -95,6 +96,24 @@ def test_a_video_without_banner(tmp_path):
     assert not board.found and board.score == []
     out = sb.write(tmp_path / "scoreboard.json", board, path)
     assert sb.load(out) is None
+
+
+@pytest.mark.parametrize("seconds, places", [(800, [60.0, 0.0, 300.0, 400.0, 200.0]), (120, [60.0, 0.0, 30.0])])
+def test_where_nothing_ticks_the_clock_is_looked_for_briefly(tmp_path, monkeypatch, seconds, places):
+    """No banner: a short look at each place of the video, never the full window, never the same place twice (the
+    middle of a two-minute video is its 60th second)."""
+    import cv2
+
+    from nitomatch.sports.football import sync
+    path = tmp_path / "plain.avi"
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 1.0, (64, 36))
+    for _ in range(seconds):
+        writer.write(np.zeros((36, 64, 3), np.uint8))
+    writer.release()
+    looks = []
+    monkeypatch.setattr(sync, "find_clock", lambda video, start, window: looks.append((start, window)))
+    assert not sb.read(path).found
+    assert [start for start, _ in looks] == places and all(window == sb.PROBE_S for _, window in looks)
 
 
 def test_the_camera_showing_the_score_is_found(tmp_path):
