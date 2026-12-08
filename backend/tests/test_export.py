@@ -309,3 +309,26 @@ def test_a_bundle_of_another_sport_or_a_running_analysis_is_refused(tmp_path, mo
     store.update(job, status="processing")
     with pytest.raises(RuntimeError, match="being analysed"):
         exchange.import_into(store, job, bundle)
+
+
+def test_a_worker_made_analysis_lent_by_a_server_gives_its_bundle_and_goes_into_a_local_job(tmp_path, monkeypatch):
+    """The app run as a service: the server lends the files a worker made; the bundle (without the HUD video,
+    which the server has) opens in the app on another computer as any other."""
+    lent = tmp_path / "lent" / "k1"
+    lent.mkdir(parents=True)
+    (lent / "stats.json").write_text(json.dumps(stats()), encoding="utf-8")
+    (lent / "scene.npz").write_bytes(b"scene")
+    video = {"name": "final.mp4", "width": 1920, "height": 1080, "duration_s": 30.0, "fps": 30.0}
+    bundle = exchange.write_bundle(lent, SETTINGS, "results", "k1", video, None, "1.0", tmp_path / "out.zip")
+    assert set(zipfile.ZipFile(bundle).namelist()) == {
+        "bundle.json",
+        "job/settings.json",
+        "match.json",
+        "run/stats.json",
+        "run/scene.npz",
+    }
+    there = JobStore(tmp_path / "there" / "jobs", Engine())
+    job = exchange.import_into(there, a_job(there, monkeypatch), bundle)
+    assert job["status"] == "done" and not job["has_output"] and job["settings"] == SETTINGS
+    with pytest.raises(ValueError, match="no results yet"):
+        exchange.write_bundle(tmp_path, SETTINGS, "results", "k1", video, None, "1.0", tmp_path / "x.zip")

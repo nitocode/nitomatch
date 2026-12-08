@@ -51,11 +51,32 @@ def export_job(store, job_id: str, kind: str, version: str = "dev", target: Path
         "duration_s": meta.get("duration_s"),
         "fps": meta.get("fps"),
     }
-    info = exchange.manifest(SPORT, kind, job_id, job.get("filename") or job_id, version, video=video)
     target = (
         target
         or store.root.parent / "exports" / f"nitomatch-badminton-{job_id}-{kind}-{time.strftime('%Y%m%d-%H%M%S')}.zip"
     )
+    return write_bundle(folder, settings, kind, job_id, video, job.get("created_at"), version, target)
+
+
+def write_bundle(
+    folder: Path,
+    settings: dict,
+    kind: str,
+    ident: str,
+    video: dict,
+    created_at: float | None,
+    version: str,
+    target: Path,
+) -> Path:
+    """Writes the bundle of the analysis whose files are in `folder`, made with `settings`, from the video
+    described by `video` ({name, width, height, duration_s, fps}). Also for an analysis made by a worker,
+    whose files a server lends (the app run as a service): what is not in `folder` is not in the bundle."""
+    if kind not in exchange.KINDS:
+        raise ValueError(f"unknown kind of export: {kind}")
+    if kind != "setup" and not (folder / "stats.json").exists():
+        raise ValueError("this video has no results yet: export its preparation, or run the analysis first")
+    filename = video.get("name")
+    info = exchange.manifest(SPORT, kind, ident, filename or ident, version, video=video)
     target.parent.mkdir(parents=True, exist_ok=True)
     made = [target.with_name(target.name + ".settings.json")]
     try:
@@ -67,7 +88,7 @@ def export_job(store, job_id: str, kind: str, version: str = "dev", target: Path
             stats = json.loads((folder / "stats.json").read_text(encoding="utf-8"))
             made[1].write_text(
                 json.dumps(
-                    match_document(stats, job.get("filename"), job.get("created_at"), version),
+                    match_document(stats, filename, created_at, version),
                     ensure_ascii=False,
                     indent=1,
                 ),

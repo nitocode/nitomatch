@@ -675,6 +675,81 @@ def lent_replay(req: LentReplay):
     return JSONResponse(replay.build(d, stats, req.t0, req.t1))
 
 
+class LentVideo(BaseModel):
+    """The match video an analysis made elsewhere was made from, as the server that lends it knows it."""
+
+    name: str = Field("", max_length=255)
+    width: int | None = None
+    height: int | None = None
+    duration_s: float | None = None
+    fps: float | None = None
+
+
+class LentExport(BaseModel):
+    """What leaves the app from an analysis made elsewhere: its match.json, or a bundle for another computer
+    (`setup`: its settings; `results`: the settings, the statistics and the 3D scene, without the HUD video,
+    which the server that lends the files has already)."""
+
+    key: str = Field(pattern=r"^[A-Za-z0-9_-]{1,80}$")
+    kind: Literal["match", "setup", "results"]
+    stats: str | None = Field(None, min_length=10, max_length=4096)
+    scene: str | None = Field(None, min_length=10, max_length=4096)
+    tracks: str | None = Field(None, min_length=10, max_length=4096)
+    settings: dict = Field(default_factory=dict)
+    video: LentVideo = Field(default_factory=LentVideo)
+    created_at: float | None = None
+
+
+@app.post("/api/export/lent")
+def lent_export(req: LentExport):
+    """The same as /api/jobs/{id}/match.json and /api/jobs/{id}/bundle, for the app run as a service
+    (service.py). The lent files are copied once, with those of the 3D replay (the same key)."""
+    if not SERVICE_TOKEN:
+        raise HTTPException(404, "not found")
+    links = {
+        name: url
+        for name, url in (("stats.json", req.stats), ("scene.npz", req.scene), ("tracks.npz", req.tracks))
+        if url and req.kind != "setup"
+    }
+    for url in links.values():
+        _lent_video(url)
+    if req.kind != "setup" and "stats.json" not in links:
+        raise HTTPException(400, "the statistics are needed")
+    if req.kind != "match" and not req.settings:
+        raise HTTPException(400, "the settings of the analysis are needed")
+    d = LENT_DIR / req.key
+    with _lent_lock:
+        service.prune_lent(LENT_DIR)
+        try:
+            service.fetch_lent(links, d)
+        except (OSError, ValueError) as exc:
+            raise HTTPException(409, f"the analysis's files could not be read: {exc}")
+    name = Path(req.video.name).name or None
+    if req.kind == "match":
+        stats = json.loads((d / "stats.json").read_text(encoding="utf-8"))
+        return JSONResponse(match_document(stats, name, req.created_at, app.version))
+    target = DATA_DIR / "exports" / f"lent-{req.key}-{req.kind}-{os.urandom(4).hex()}.zip"
+    try:
+        path = exchange.write_bundle(
+            d,
+            req.settings,
+            req.kind,
+            req.key,
+            {**req.video.model_dump(), "name": name},
+            req.created_at,
+            app.version,
+            target,
+        )
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return FileResponse(
+        path,
+        filename=f"nitomatch-badminton-{req.key}-{req.kind}.zip",
+        media_type="application/zip",
+        background=BackgroundTask(path.unlink, missing_ok=True),
+    )
+
+
 # ------------------------------------------------- built frontend (optional)
 DIST = ROOT_DIR / "frontend" / "dist"
 if DIST.exists():

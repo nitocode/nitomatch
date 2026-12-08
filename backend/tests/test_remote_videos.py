@@ -172,3 +172,39 @@ def test_the_replay_of_lent_files_is_for_the_service_only(tmp_path, monkeypatch)
         client.post("/api/replay/lent", json={**body, "scene": "file:///etc/passwd"}, headers=auth).status_code == 400
     )
     assert client.post("/api/replay/lent", json={**body, "t1": 1.0}, headers=auth).status_code == 400
+
+
+def test_the_export_of_lent_files_needs_the_service_token(tmp_path, monkeypatch):
+    pytest.importorskip("torch")
+    from fastapi.testclient import TestClient
+
+    from nitobad import api
+
+    body = {"key": "a1", "kind": "match", "stats": "https://s/stats.json"}
+    client = TestClient(api.app)
+    monkeypatch.setattr(api, "SERVICE_TOKEN", None)
+    assert client.post("/api/export/lent", json=body).status_code == 404  # the local app
+
+    monkeypatch.setattr(api, "SERVICE_TOKEN", "s3cret")
+    monkeypatch.setattr(api, "LENT_DIR", tmp_path / "lent")
+    monkeypatch.setattr(api, "DATA_DIR", tmp_path)
+    auth = {"Authorization": "Bearer s3cret"}
+    assert client.post("/api/export/lent", json=body).status_code == 401
+
+    def fetch(links, folder):
+        folder.mkdir(parents=True, exist_ok=True)
+        if "stats.json" in links:
+            (folder / "stats.json").write_text(json.dumps({"players": []}), encoding="utf-8")
+
+    monkeypatch.setattr(api.service, "fetch_lent", fetch)
+    r = client.post("/api/export/lent", json=body, headers=auth)
+    assert r.status_code == 200 and r.json()["sport"] == "badminton"
+    assert client.post("/api/export/lent", json={**body, "stats": None}, headers=auth).status_code == 400
+    assert (
+        client.post("/api/export/lent", json={**body, "stats": "file:///etc/passwd"}, headers=auth).status_code == 400
+    )
+    setup = {"key": "a1", "kind": "setup", "settings": {"mode": "singles"}, "video": {"name": "../final.mp4"}}
+    r = client.post("/api/export/lent", json=setup, headers=auth)
+    assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
+    assert client.post("/api/export/lent", json={**setup, "settings": {}}, headers=auth).status_code == 400
+    assert not list((tmp_path / "exports").iterdir())  # the bundle goes once sent
