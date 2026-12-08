@@ -15,6 +15,8 @@ export default {
   saving: 'Saving…',
   show: 'Show',
   loading: 'Loading…',
+  slowLoading: 'The pictures are cut from the video on this computer: it can take about 1 min.',
+  elapsed: '{s} s',
   yes: 'Yes',
   no: 'No',
   name: 'Name',
@@ -264,12 +266,9 @@ export default {
     one: { label: '1 camera', text: 'In the middle of a long side, as high as possible (2.5 m or more), seeing both goals.' },
     two: {
       label: '2 cameras',
-      text: 'One at each corner of the same long side (or behind each goal), each turned towards the other half: every player is seen from close by at least one camera.',
+      text: 'At two opposite corners, diagonally, each turned towards the middle of the pitch: each touchline has a camera near it, and a player hidden from one camera is seen by the other. If only one side can be reached: one at each corner of that side.',
     },
-    venue: {
-      label: 'Venue cameras',
-      text: 'The videos of the cameras of your venue work very well: the clock and score burnt in are used to sync the cameras and count the goals.',
-    },
+    venue: 'Your venue films already? Its videos work as they are: the clock and score burnt in are used to sync the cameras and count the goals.',
     rules: {
       fixed: 'Fixed: on a tripod, a fence, a post. It does not move for the whole match.',
       high: 'High and clear: the higher it is, the less players hide each other.',
@@ -529,6 +528,7 @@ export default {
   // ---- players
   players: {
     title: 'Name the players',
+    loading: 'Preparing the pictures of the players…',
     help: 'Once per match. The first names are landmarks too: the identities are computed again with them. The pictures come from the video, on this PC.',
     tip: 'Tip: give the teams of the match (number of players, first names): the analysis then looks for the right number of players and the first names are offered here in one tap. It is in the tab',
     named: '{n} / {total} players named',

@@ -15,6 +15,8 @@ export default {
   saving: 'Enregistrement…',
   show: 'Montrer',
   loading: 'Chargement…',
+  slowLoading: 'Les images sont découpées dans la vidéo sur ce PC : cela peut prendre environ 1 min.',
+  elapsed: '{s} s',
   yes: 'Oui',
   no: 'Non',
   name: 'Nom',
@@ -264,12 +266,9 @@ export default {
     one: { label: '1 caméra', text: 'Au milieu d’un grand côté, le plus haut possible (2,5 m ou plus), qui voit les deux buts.' },
     two: {
       label: '2 caméras',
-      text: 'Une à chaque coin du même grand côté (ou derrière chaque but), chacune tournée vers l’autre moitié : chaque joueur est vu de près par au moins une caméra.',
+      text: 'À deux coins opposés, en diagonale, chacune tournée vers le centre du terrain : chaque ligne de touche a une caméra près d’elle, et un joueur caché pour l’une est vu par l’autre. Si un seul côté est accessible : une à chaque coin de ce côté.',
     },
-    venue: {
-      label: 'Complexe',
-      text: 'Les vidéos des caméras de ton complexe marchent très bien : le chrono et le score incrustés servent à caler les caméras et à compter les buts.',
-    },
+    venue: 'Ton complexe filme déjà ? Ses vidéos marchent telles quelles : le chrono et le score incrustés servent à caler les caméras et à compter les buts.',
     rules: {
       fixed: 'Fixe : sur un pied, une barrière, un poteau. Elle ne bouge plus de tout le match.',
       high: 'En hauteur et dégagée : plus elle est haute, moins les joueurs se cachent.',
@@ -529,6 +528,7 @@ export default {
   // ---- players
   players: {
     title: 'Nommer les joueurs',
+    loading: 'Préparation des vignettes des joueurs…',
     help: 'Une fois par match. Les prénoms servent aussi de repères : les identités sont recalculées avec eux. Les vignettes viennent de la vidéo, sur ce PC.',
     tip: 'Astuce : donne la composition du match (nombre de joueurs, prénoms) : l’analyse cherche alors le bon nombre de joueurs, et les prénoms sont proposés ici en un geste. C’est dans l’onglet',
     named: '{n} / {total} joueurs nommés',

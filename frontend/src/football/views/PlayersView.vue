@@ -7,6 +7,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ColourGroups from '../components/ColourGroups.vue'
+import SlowLoading from '../components/SlowLoading.vue'
 import { api, followJob, isRunning, type Job, type MatchInfo } from '../lib/api'
 import { clock, num } from '../lib/format'
 import { theme } from '../lib/theme'
@@ -235,7 +236,7 @@ const tab = (name: string, arg?: string) => ({ name: 'football-match', params: {
       <template v-else-if="job.state === 'cancelled'">{{ t('football.players.cancelled') }}</template>
       <template v-else>{{ t('football.failed', { msg: job.error }) }}</template>
     </div>
-    <p v-if="!players && !error" class="muted">{{ t('football.loading') }}</p>
+    <SlowLoading v-if="!players && !error" :label="t('football.players.loading')" />
     <p v-if="players && !players.length" class="notice">
       {{ t('football.players.none') }} <RouterLink :to="tab('analysis')">{{ t('football.tabs.analysis') }}</RouterLink>
     </p>

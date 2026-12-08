@@ -40,6 +40,12 @@ Notable changes, newest first. The format follows
 - Football: the video check, the docs and the new-match page now recommend **1080p or more at
   60 frames per second** (4K on a full-size pitch filmed by one camera); 720p and 25 frames per
   second are still analysed.
+- Football: two cameras are advised at **opposite corners**, diagonally (each touchline has a
+  camera near it, a player hidden from one is seen by the other); the "Venue" tab of the advice is
+  gone, a line says a venue's own videos work as they are. The Players and Questions tabs show
+  that their first load can take about a minute.
+- Home page: the hero turns every 6 s between the badminton HUD, a football match with its
+  statistics and a football player's card, all simulated in the browser.
 - **Football (five-a-side)**, the second sport of NitoMatch, from one or more fixed cameras: a new
   match in five steps, calibration of each camera in the browser, an analysis taken up where it
   stopped, players named on their pictures or on the video, the questions the analysis asks,

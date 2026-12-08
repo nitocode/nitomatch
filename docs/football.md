@@ -40,8 +40,10 @@ In the app, under **Football** (`/football`):
 ## Filming
 
 - **Fixed and high.** One camera in the middle of a long side, 2.5 m high or more, seeing both
-  goals, is enough. Two are better: one at each corner of the same long side (or behind each goal),
-  each turned towards the other half, so that every player is seen from close by one of them.
+  goals, is enough. Two are better: at two opposite corners, diagonally, each turned towards the
+  middle of the pitch. Each touchline then has a camera near it, a player hidden from one camera is
+  seen by the other, and the two lines of sight on the ball cross at a wide angle. If only one side
+  can be reached, put one at each corner of that side.
 - The whole pitch in the picture, no zoom during the match, not facing the sun or the floodlights.
 - **1080p or more at 60 frames per second is recommended.** 720p and 25 frames per second work for
   the players on a small pitch, but the ball is small at the far end, a fast ball smears, and shirt

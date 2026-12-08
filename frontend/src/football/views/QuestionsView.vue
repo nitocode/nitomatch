@@ -5,6 +5,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import DoubtClip, { type Doubt } from '../components/DoubtClip.vue'
+import SlowLoading from '../components/SlowLoading.vue'
 import { api, followJob, isRunning, type Job } from '../lib/api'
 import { clock } from '../lib/format'
 
@@ -165,7 +166,7 @@ const said = (g: { choice: Choice }) =>
       {{ t('football.questions.nameFirst') }}
       <RouterLink :to="{ name: 'football-match', params: { id: match, tab: 'players' } }">{{ t('football.tabs.players') }}</RouterLink>
     </p>
-    <p v-else-if="!list" class="muted">{{ t('football.questions.looking') }}</p>
+    <SlowLoading v-else-if="!list" :label="t('football.questions.looking')" />
     <p v-else-if="!list.length" class="notice">{{ t('football.questions.none') }}</p>
 
     <template v-else-if="current">

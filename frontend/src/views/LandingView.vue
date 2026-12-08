@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import FootballHeroPreview from '../components/FootballHeroPreview.vue'
 import SimPlayer from '../components/SimPlayer.vue'
 import SportIcon from '../components/SportIcon.vue'
 import { defaultHud, playerColors } from '../lib/hud'
@@ -25,6 +26,23 @@ const heroHud = computed(() => {
   })
   return h
 })
+
+// the hero turns between its screens: the badminton HUD, a football match from above, a football player's card.
+// Each stays 6 s, then fades into the next; a dot under the frame jumps to a screen.
+const SCREENS = ['badminton', 'footMatch', 'footPlayer'] as const
+const SCREEN_MS = 6000
+const screen = ref(0)
+let rotate: ReturnType<typeof setInterval> | undefined
+const startRotation = () => {
+  clearInterval(rotate)
+  rotate = setInterval(() => (screen.value = (screen.value + 1) % SCREENS.length), SCREEN_MS)
+}
+const showScreen = (i: number) => {
+  screen.value = i
+  startRotation()
+}
+onMounted(startRotation)
+onBeforeUnmount(() => clearInterval(rotate))
 
 // 3D replay showcase: three.js is only loaded when the section scrolls into view
 const Replay3D = defineAsyncComponent(() => import('../components/Replay3D.vue'))
@@ -84,10 +102,40 @@ cd nitomatch
         <div class="hero-visual">
           <div class="frame">
             <span class="corner tl" /><span class="corner br" />
-            <SimPlayer :hud="heroHud" camera="broadcast" :seed="21" level="pro" :start-score="[14, 13]" :rallies="7" :teams="['Volants', 'Smash Club']" />
-            <span class="live"><i />{{ t('landing.live') }}</span>
+            <div class="screens">
+              <div class="scr" :class="{ on: screen === 0 }" :aria-hidden="screen !== 0">
+                <SimPlayer :hud="heroHud" camera="broadcast" :seed="21" level="pro" :start-score="[14, 13]" :rallies="7" :teams="['Volants', 'Smash Club']" />
+              </div>
+              <div class="scr" :class="{ on: screen === 1 }" :aria-hidden="screen !== 1">
+                <FootballHeroPreview view="match" :active="screen === 1" />
+              </div>
+              <div class="scr" :class="{ on: screen === 2 }" :aria-hidden="screen !== 2">
+                <FootballHeroPreview view="player" :active="screen === 2" />
+              </div>
+            </div>
+            <Transition name="fade" mode="out-in">
+              <span :key="screen" class="live"><i />{{ t(`landing.screens.${SCREENS[screen]}.badge`) }}</span>
+            </Transition>
           </div>
-          <p class="caption small muted">{{ t('landing.caption') }}</p>
+          <div class="hero-foot">
+            <div class="dots" role="tablist">
+              <button
+                v-for="(s, i) in SCREENS"
+                :key="s"
+                type="button"
+                role="tab"
+                :aria-selected="screen === i"
+                :aria-label="t(`landing.screens.${s}.badge`)"
+                :class="{ on: screen === i }"
+                @click="showScreen(i)"
+              >
+                <i :key="screen === i ? `run${screen}` : s" />
+              </button>
+            </div>
+            <Transition name="fade" mode="out-in">
+              <p :key="screen" class="caption small muted">{{ t(`landing.screens.${SCREENS[screen]}.caption`) }}</p>
+            </Transition>
+          </div>
         </div>
       </div>
     </section>
@@ -379,6 +427,80 @@ h1 {
   border-radius: 50%;
   background: #ff4d5a;
   animation: blink 1.2s infinite;
+}
+/* the hero's screens: all in one place, the current one faded in */
+.screens {
+  display: grid;
+}
+.scr {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transform: scale(0.985);
+  transition:
+    opacity 0.8s ease,
+    transform 0.8s ease;
+  pointer-events: none;
+}
+.scr.on {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.4s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+.hero-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+}
+.hero-foot .caption {
+  margin: 0;
+}
+.dots {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.dots button {
+  position: relative;
+  width: 22px;
+  height: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+  cursor: pointer;
+}
+.dots button.on {
+  width: 34px;
+}
+.dots button.on i {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform-origin: left;
+  animation: fill 6s linear forwards;
+}
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scr {
+    transition: none;
+  }
+  .dots button.on i {
+    animation: none;
+  }
 }
 @keyframes blink {
   50% {
