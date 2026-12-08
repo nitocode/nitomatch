@@ -20,7 +20,7 @@ export const LEGAL: Record<'fr' | 'en', Section[]> = {
       id: 'publisher',
       title: 'Éditeur',
       blocks: [
-        { p: "Ce site présente NitoMatch, un logiciel libre d'analyse vidéo de sports de raquette." },
+        { p: "Ce site présente NitoMatch, un logiciel libre d'analyse vidéo de sports de raquette et de football." },
         { p: "Il est édité à titre non professionnel par une personne physique. Comme le permet l'article 1-1 de la loi n° 2004-575 du 21 juin 2004 pour la confiance dans l'économie numérique (LCEN), ses nom et adresse ne sont pas publiés : ces éléments d'identification ont été communiqués à l'hébergeur." },
         { p: `Contact : [ouvre une issue sur GitHub](${REPO_URL}/issues). Pour signaler une faille de sécurité, suis [la politique de sécurité](${REPO_URL}/blob/main/SECURITY.md).` },
       ],
@@ -60,7 +60,7 @@ export const LEGAL: Record<'fr' | 'en', Section[]> = {
       id: 'publisher',
       title: 'Publisher',
       blocks: [
-        { p: 'This website presents NitoMatch, free and open-source video analysis software for racket sports.' },
+        { p: 'This website presents NitoMatch, free and open-source video analysis software for racket sports and football.' },
         { p: 'It is published on a non-professional basis by a private individual. As allowed by article 1-1 of the French law no. 2004-575 of 21 June 2004 on confidence in the digital economy (LCEN), their name and address are not published: this identification has been given to the host.' },
         { p: `Contact: [open an issue on GitHub](${REPO_URL}/issues). To report a security issue, follow [the security policy](${REPO_URL}/blob/main/SECURITY.md).` },
       ],

@@ -82,6 +82,8 @@ export interface JobSettings {
   shuttle: boolean
   score_start: [number, number]
   rally_overrides: Record<string, -1 | 0 | 1>
+  /** what the owner says of a shot, under the frame of its hit */
+  hit_overrides?: Record<string, HitOverride>
   focal?: number | null
   /** [start, end] seconds of the video to analyse; null = all of it */
   trim?: [number, number] | null
@@ -91,6 +93,12 @@ export interface JobSettings {
   score_sequence?: string
   /** racket hands chosen by the user where the analysis got them wrong, by pid */
   handed?: Record<string, Hand>
+}
+
+/** What the owner says of a shot: its name, who played it (a field left out: as the rules found it). */
+export interface HitOverride {
+  shot?: Shot | null
+  pid?: number | null
 }
 
 /** 3D camera from the court calibration (+ the projected net, to check it). */
@@ -141,6 +149,16 @@ export interface Job {
   cancelled_at?: number | null
   /** ... and its settings, to start it again as it was */
   cancelled_settings?: JobSettings | null
+  /** false: the run (queued, processing or last done) corrects the results without drawing the video */
+  render?: boolean
+  /** the run (queued, processing or last done) only draws the video again, from the results it has */
+  redraw?: boolean
+  /** the HUD video was drawn before the last corrections: it shows the previous results */
+  video_stale?: boolean
+  /** when the video on disk was drawn */
+  video_at?: number | null
+  /** why the last correction could not be computed (the result it was correcting is still shown) */
+  correct_error?: string | null
 }
 
 export interface PreviewPlayer {
@@ -201,6 +219,8 @@ export interface HitInfo {
   contact: string
   direction: string
   inferred: boolean
+  /** its name or its player comes from the owner */
+  reviewed?: boolean
   flight_ok: boolean
   contact_z: number
   apex_m: number
@@ -216,6 +236,8 @@ export interface RallyInfo {
   duration_s: number
   shots: number
   winner_side: number
+  /** what the detection said, under a manual correction (analyses made before it was kept: absent) */
+  auto_winner_side?: number
   reason: 'winner' | 'out' | 'net' | 'undetermined' | 'manual' | 'cut'
   confident: boolean
   landing: [number, number] | null
@@ -387,6 +409,25 @@ export interface Stats {
   events: EventStats | null
   coach?: CoachReport | null
   settings?: JobSettings
+  /** how long the last run took: the analysis (from the caches or not), and drawing the video */
+  timings?: { analyse_s: number; from_cache: boolean; render_s: number | null }
+}
+
+/** match.json, the part the app itself uses to write tables (schema/badminton.match.schema.json has it all). */
+export interface MatchFile {
+  format: string
+  version: string
+  sport: string
+  match: { mode: string | null; score: { start: number[] | null; end: number[] | null } | null }
+  teams: { id: string; name: string | null; points: number | null; distance_m: number | null }[]
+  players: {
+    id: string
+    name: string | null
+    team: string | null
+    stats: Record<string, number | null>
+    shots_by_type: Record<string, number> | null
+  }[]
+  events: Record<string, string | number | boolean | number[] | null>[]
 }
 
 async function json<T>(res: Response): Promise<T> {
@@ -423,6 +464,13 @@ export const api = {
   /** Stop the analysis of a job (queued or processing); answers the job as it is afterwards. */
   cancel: (id: string) => fetch(`/api/jobs/${id}/cancel`, { method: 'POST' }).then((r) => json<Job>(r)),
   stats: (id: string) => fetch(`/api/jobs/${id}/stats`).then((r) => json<Stats>(r)),
+  /** the analysis in NitoMatch's public format (docs/match-format.md) */
+  matchFile: (id: string) => fetch(`/api/jobs/${id}/match.json`).then((r) => json<MatchFile>(r)),
+  matchFileUrl: (id: string) => `/api/jobs/${id}/match.json?download=true`,
+  /** the analysis as one file for another computer: its preparation, its results or everything */
+  bundleUrl: (id: string, kind: 'setup' | 'results' | 'analysis') => `/api/jobs/${id}/bundle?kind=${kind}`,
+  /** a bundle brought into this analysis (the same video, dropped here): answers the job as it is then */
+  importBundle: (id: string, file: File) => fetch(`/api/jobs/${id}/import`, { method: 'PUT', body: file }).then((r) => json<Job>(r)),
   snap: (id: string, corners: Point[], t: number) =>
     post(`/api/jobs/${id}/court/snap`, { corners, t }).then((r) =>
       json<{ corners: Point[]; score: number; score_before: number }>(r),
@@ -434,6 +482,10 @@ export const api = {
       json<{ ok: boolean; players: PreviewPlayer[] }>(r),
     ),
   start: (id: string, settings: JobSettings) => post(`/api/jobs/${id}/start`, settings).then((r) => json<Job>(r)),
+  /** the results computed again with what the owner corrects (seconds: the video is not drawn again) */
+  correct: (id: string, changes: Partial<JobSettings>) => post(`/api/jobs/${id}/correct`, changes).then((r) => json<Job>(r)),
+  /** the HUD video drawn again from the corrected results */
+  redraw: (id: string) => post(`/api/jobs/${id}/render`, {}).then((r) => json<Job>(r)),
   /** The real HUD on a frame of the video (JPEG blob), for the live preview. */
   async hudPreview(id: string, req: HudPreviewRequest, signal?: AbortSignal): Promise<Blob> {
     const r = await fetch(`/api/jobs/${id}/hud/preview`, {

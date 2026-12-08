@@ -3,7 +3,7 @@
 Where NitoMatch is going. Plans change with what users need; open an issue or a
 discussion to weigh in. Status: ✅ done · 🔧 in progress · 🔜 next · 💭 later.
 
-## ✅ Today: badminton, on your own computer
+## ✅ Today: badminton and five-a-side football, on your own computer
 
 - Court calibration from 4 corners, 3D camera from the net height.
 - Players: pose (YOLO11-pose), tracking, speed, distance, energy, doubles formation.
@@ -17,6 +17,11 @@ discussion to weigh in. Status: ✅ done · 🔧 in progress · 🔜 next · �
 - Website with an in-browser demo and an install guide; Docker image.
 - Runs on NVIDIA, AMD, Intel Arc and Apple graphics, or on the CPU; analysis from the
   command line as well as from the interface.
+- Football (five-a-side) from one or more fixed cameras: calibration from pitch marks, players
+  named once per match, several cameras fused, passes, shots, goals, interceptions and saves,
+  results, live top view on the video and a match report.
+- `match.json`, a documented export format shared by every sport, and a match carried from one
+  computer to another as one file.
 
 ## 🔧 1. Open-source launch
 
@@ -51,3 +56,6 @@ The local app stays free and complete.
 Padel, tennis, table tennis, squash, then volleyball, in the order users ask for them.
 Each sport reuses the shared core and brings its ball, court and rules
 ([docs/architecture.md](docs/architecture.md)).
+
+Football next: a HUD video and a demo on the website like badminton's, and the format of
+`match.json` frozen as 1.0.

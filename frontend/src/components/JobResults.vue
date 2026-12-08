@@ -6,47 +6,75 @@
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CourtHeatmap from './CourtHeatmap.vue'
-import { fmtDuration, type CoachItem, type Hand, type CoachLevel, type CoachMetrics, type HitInfo, type RallyInfo, type Stats, type Text } from '../lib/api'
+import MatchTabs from './match/MatchTabs.vue'
+import PendingBar from './match/PendingBar.vue'
+import ReviewLayout from './match/ReviewLayout.vue'
+import RallyReview from './RallyReview.vue'
+import { fmtDuration, type CoachItem, type CoachLevel, type Hand, type CoachMetrics, type HitInfo, type JobSettings, type RallyInfo, type Stats, type Text } from '../lib/api'
+import { changesOf, correctSeconds, draftOf, keepDraft, restoreDraft, type Corrections, type Draft } from '../lib/corrections'
 import type { ReplayRequest, ReplayScene } from '../lib/replay'
+import { about } from '../lib/review'
 
 const ReplayPanel = defineAsyncComponent(() => import('./ReplayPanel.vue'))
 
 const props = defineProps<{
   stats: Stats
-  /** winners can be corrected (real analyses) */
+  /** the results can be corrected (real analyses): winners, shots, names, score */
   editable?: boolean
-  savedOverrides?: Record<string, -1 | 0 | 1>
-  /** racket hands chosen by the user, by pid */
-  savedHanded?: Record<string, Hand>
-  applying?: boolean
+  /** the settings the results were made with */
+  settings?: JobSettings | null
+  /** where this browser keeps what was changed and not computed yet */
+  draftKey?: string
+  /** the corrections are being computed (the results shown are the previous ones) */
+  busy?: boolean
+  /** 0..1 while they are */
+  progress?: number | null
+  /** said in the bar: why it waits, what went wrong, that it is done */
+  note?: string
+  error?: string
+  done?: string
+  /** the video's time (s): the rally being played is marked in the list beside it */
+  now?: number | null
+  /** the HUD video was drawn before the last corrections */
+  videoStale?: boolean
+  /** the HUD video is being drawn again (the results stay on screen): how far (0..1), what it waits for */
+  drawing?: boolean
+  drawProgress?: number | null
+  drawNote?: string
+  /** the drawing is being cancelled */
+  cancelling?: boolean
   /** builds the 3D scene of a moment; no 3D tab without it */
   loadReplay?: (t0: number, t1: number) => Promise<ReplayScene>
 }>()
-const emit = defineEmits<{
-  seek: [t: number]
-  apply: [overrides: Record<string, -1 | 0 | 1>, handed: Record<string, Hand>]
-}>()
-const tab = defineModel<'video' | 'rallies' | 'stats' | 'coach' | 'replay'>('tab', { default: 'video' })
+const emit = defineEmits<{ seek: [t: number]; apply: [changes: Corrections]; redraw: []; cancelDraw: [] }>()
+const tab = defineModel<'video' | 'rallies' | 'stats' | 'coach' | 'replay' | 'export'>('tab', { default: 'video' })
+const slots = defineSlots<{ video(): unknown; export?(): unknown }>()
 const { t, n, locale } = useI18n()
 
 const stats = computed(() => props.stats)
+// the 3D replay needs the shuttle; the export tab only exists where there is something to export (not in the demo)
 const tabs = computed(() =>
-  (['video', 'rallies', 'stats', 'coach', 'replay'] as const).filter((k) => k !== 'replay' || (props.loadReplay && stats.value.events)),
+  (['video', 'rallies', 'stats', 'coach', 'replay', 'export'] as const).filter(
+    (k) => (k !== 'replay' || (props.loadReplay && stats.value.events)) && (k !== 'export' || !!slots.export),
+  ),
 )
-const overrides = ref<Record<string, -1 | 0 | 1>>({ ...(props.savedOverrides ?? {}) })
-watch(
-  () => props.savedOverrides,
-  (v) => (overrides.value = { ...(v ?? {}) }),
-)
-const handed = ref<Record<string, Hand>>({ ...(props.savedHanded ?? {}) })
-watch(
-  () => props.savedHanded,
-  (v) => (handed.value = { ...(v ?? {}) }),
-)
+// ------------------------------------------------------------- corrections
+// what the results have (their settings), and the draft: what the owner changed on screen since. The draft is
+// never put back to the settings: once computed they say the same, and a correction that fails leaves it waiting.
+const saved = computed(() => draftOf(props.settings ?? props.stats.settings, props.stats.players.length))
+const draft = ref<Draft>(restoreDraft(props.draftKey, saved.value, props.stats))
+const changed = computed(() => changesOf(draft.value, saved.value))
+watch([draft, changed], () => keepDraft(props.draftKey, draft.value, changed.value))
+const seconds = computed(() => correctSeconds(props.stats))
+const renderSeconds = computed(() => props.stats.timings?.render_s ?? null)
 
 function seek(time: number) {
   tab.value = 'video'
   emit('seek', time)
+}
+function pick(id: string) {
+  const asked = tabs.value.find((k) => k === id)
+  if (asked) tab.value = asked
 }
 
 // ------------------------------------------------------------- 3D replay
@@ -84,32 +112,22 @@ function chipTitle(h: HitInfo): string {
   }
   return parts.join('\n')
 }
-/** entries that differ between two maps of corrections */
-function changed<V>(saved: Record<string, V>, now: Record<string, V>): number {
-  const keys = new Set([...Object.keys(saved), ...Object.keys(now)])
-  return [...keys].filter((k) => saved[k] !== now[k]).length
-}
-const pending = computed(
-  () => changed(props.savedOverrides ?? {}, overrides.value) + changed(props.savedHanded ?? {}, handed.value),
-)
-const apply = () => emit('apply', overrides.value, handed.value)
-
 function setOverride(key: string, value: string) {
-  const next = { ...overrides.value }
-  if (value === '') delete next[key]
-  else next[key] = Number(value) as -1 | 0 | 1
-  overrides.value = next
+  const rally = { ...draft.value.rally }
+  if (value === '') delete rally[key]
+  else rally[key] = Number(value) as -1 | 0 | 1
+  draft.value = { ...draft.value, rally }
 }
 
 function setHand(pid: number, value: string) {
-  const next = { ...handed.value }
-  if (value === '') delete next[pid]
-  else next[pid] = value as Hand
-  handed.value = next
+  const hands = { ...draft.value.hands }
+  if (value === '') delete hands[pid]
+  else hands[pid] = value as Hand
+  draft.value = { ...draft.value, hands }
 }
-/** "Auto · Right-handed": what the analysis found, while no hand was chosen for this player */
+/** "Auto · Right-handed": what the analysis found, while the results were made with no hand chosen for this player */
 const autoHand = (pid: number) =>
-  props.savedHanded?.[pid] === undefined && handed.value[pid] === undefined && ev.value?.players[pid]?.handed
+  saved.value.hands[pid] === undefined && ev.value?.players[pid]?.handed
     ? `${t('rallies.auto')} · ${t('rallies.handed.' + ev.value.players[pid].handed)}`
     : t('rallies.auto')
 
@@ -200,14 +218,55 @@ const metricsOf = (pid: number, group: MetricGroup) => {
 
 <template>
   <div class="results">
-    <nav class="tabs" role="tablist">
-      <button v-for="k in tabs" :key="k" role="tab" :class="{ on: tab === k }" @click="tab = k">
-        {{ t(`job.tabs.${k}`) }}
-      </button>
-    </nav>
+    <MatchTabs class="tabs" :tabs="tabs.map((k) => ({ id: k, label: t(`job.tabs.${k}`) }))" :active="tab" @pick="pick" />
 
-    <section v-show="tab === 'video'" class="panel hud video-panel">
-      <slot name="video" />
+    <!-- the video, and beside it the rallies: the place where the results are checked and corrected -->
+    <ReviewLayout v-show="tab === 'video'" :side="!!ev">
+      <template #default>
+        <section class="panel hud video-panel">
+          <div v-if="drawing" class="stale drawing" role="status">
+            <span>
+              {{ t('job.drawing') }}
+              <small v-if="drawNote" class="muted">{{ drawNote }}</small>
+            </span>
+            <b class="pct">{{ Math.round((drawProgress ?? 0) * 100) }} %</b>
+            <button type="button" class="btn sm ghost danger stop" :disabled="cancelling" @click="emit('cancelDraw')">
+              {{ cancelling ? t('status.cancelling') : t('job.cancelDraw') }}
+            </button>
+            <div class="progress thin"><div :style="{ width: `${Math.max(2, Math.round((drawProgress ?? 0) * 100))}%` }"></div></div>
+          </div>
+          <div v-else-if="videoStale" class="stale" role="status">
+            <span>{{ t('job.videoStale') }}</span>
+            <button type="button" class="btn sm" :disabled="busy" @click="emit('redraw')">
+              {{ t('job.redraw') }}<template v-if="renderSeconds"> · {{ t('job.redrawAbout', { time: about(renderSeconds) }) }}</template>
+            </button>
+          </div>
+          <slot name="video" />
+        </section>
+      </template>
+      <template #side="{ sideways }">
+        <RallyReview
+          v-model:draft="draft"
+          :stats="stats"
+          :saved="saved"
+          :changed="changed"
+          :editable="editable"
+          :now="now"
+          :fill="sideways"
+          :can-replay="!!loadReplay"
+          :busy="busy"
+          @seek="emit('seek', $event)"
+          @replay="replay"
+        >
+          <template v-if="editable" #bar>
+            <PendingBar :count="changed.count" :seconds="seconds" :running="busy" :progress="progress" :note="note" :error="error" :done="done" :blocked="drawing ? t('job.afterDraw') : undefined" @apply="emit('apply', changed.changes)" />
+          </template>
+        </RallyReview>
+      </template>
+    </ReviewLayout>
+
+    <section v-if="tab === 'export'" class="stats">
+      <slot name="export" />
     </section>
 
 
@@ -241,11 +300,21 @@ const metricsOf = (pid: number, group: MetricGroup) => {
         <div class="panel">
           <div class="row between table-head">
             <h3>{{ t('rallies.table') }}</h3>
-            <button v-if="editable" class="btn primary sm" :disabled="!pending || applying" @click="apply">
-              {{ t('rallies.apply', { n: pending }) }}
-            </button>
           </div>
           <p v-if="editable" class="small muted">{{ t('rallies.applyHint') }}</p>
+          <PendingBar
+            v-if="editable"
+            class="table-bar"
+            :count="changed.count"
+            :seconds="seconds"
+            :running="busy"
+            :progress="progress"
+            :note="note"
+            :error="error"
+            :done="done"
+            :blocked="drawing ? t('job.afterDraw') : undefined"
+            @apply="emit('apply', changed.changes)"
+          />
           <div class="table-wrap">
             <table class="rtable">
               <thead>
@@ -276,7 +345,7 @@ const metricsOf = (pid: number, group: MetricGroup) => {
                         v-for="(h, k) in r.hits"
                         :key="k"
                         class="chip"
-                        :class="{ inferred: h.inferred, d3: h.flight_ok }"
+                        :class="{ inferred: h.inferred, d3: h.flight_ok, reviewed: h.reviewed }"
                         :style="{ '--c': playerOf(h.pid)?.color }"
                         :title="chipTitle(h)"
                       >
@@ -292,11 +361,12 @@ const metricsOf = (pid: number, group: MetricGroup) => {
                     <select
                       v-else
                       class="winner"
-                      :value="overrides[r.key] ?? ''"
+                      :value="draft.rally[r.key] ?? ''"
+                      :disabled="busy"
                       :style="{ borderLeftColor: r.winner_side >= 0 ? teamColor(r.winner_side) : undefined }"
                       @change="setOverride(r.key, ($event.target as HTMLSelectElement).value)"
                     >
-                      <option value="">{{ t('rallies.auto') }}{{ r.winner_side >= 0 && overrides[r.key] === undefined ? ' · ' + stats.teams[r.winner_side].name : '' }}</option>
+                      <option value="">{{ t('rallies.auto') }}{{ r.winner_side >= 0 && draft.rally[r.key] === undefined ? ' · ' + stats.teams[r.winner_side].name : '' }}</option>
                       <option value="0">{{ stats.teams[0].name }}</option>
                       <option value="1">{{ stats.teams[1].name }}</option>
                       <option value="-1">{{ t('rallies.none') }}</option>
@@ -320,12 +390,20 @@ const metricsOf = (pid: number, group: MetricGroup) => {
           </div>
         </div>
 
-        <div class="row between players-head">
-          <h3>{{ t('rallies.perPlayer') }}</h3>
-          <button v-if="editable" class="btn primary sm" :disabled="!pending || applying" @click="apply">
-            {{ t('rallies.apply', { n: pending }) }}
-          </button>
-        </div>
+        <h3>{{ t('rallies.perPlayer') }}</h3>
+        <PendingBar
+          v-if="editable && changed.hands"
+          class="table-bar"
+          :count="changed.count"
+          :seconds="seconds"
+          :running="busy"
+          :progress="progress"
+          :note="note"
+          :error="error"
+          :done="done"
+          :blocked="drawing ? t('job.afterDraw') : undefined"
+          @apply="emit('apply', changed.changes)"
+        />
         <div class="players">
           <article v-for="p in stats.players" :key="p.pid" class="panel player" :style="{ '--c': p.color }">
             <header>
@@ -335,7 +413,7 @@ const metricsOf = (pid: number, group: MetricGroup) => {
               <select
                 v-if="editable"
                 class="hand"
-                :value="handed[p.pid] ?? ''"
+                :value="draft.hands[p.pid] ?? ''"
                 :title="t('rallies.handedHint')"
                 :aria-label="t('rallies.handedLabel', { name: p.name })"
                 @change="setHand(p.pid, ($event.target as HTMLSelectElement).value)"
@@ -623,32 +701,56 @@ const metricsOf = (pid: number, group: MetricGroup) => {
 
 <style scoped>
 .tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--line);
   margin-bottom: 16px;
-  overflow-x: auto;
-}
-.tabs button {
-  background: none;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  color: var(--muted);
-  font: inherit;
-  font-weight: 600;
-  padding: 10px 14px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.tabs button.on {
-  color: var(--text);
-  border-bottom-color: var(--accent);
 }
 .video-panel {
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 10px;
+}
+/* the video was drawn before the last corrections */
+.stale {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(255, 176, 32, 0.55);
+  background: rgba(255, 176, 32, 0.08);
+  font-size: 14px;
+}
+.stale span {
+  flex: 1;
+  min-width: 200px;
+}
+/* the video is being drawn again: calmer than the warning, with how far it is */
+.stale.drawing {
+  border-color: var(--line);
+  background: rgba(79, 216, 255, 0.05);
+}
+.stale.drawing span {
+  display: grid;
+  gap: 2px;
+}
+.stale .pct {
+  font-variant-numeric: tabular-nums;
+  min-width: 48px;
+  text-align: right;
+}
+/* same width whether it says "cancel" or "cancelling": nothing moves under the cursor */
+.stale .stop {
+  min-width: 120px;
+}
+.stale .progress {
+  flex-basis: 100%;
+}
+.table-bar {
+  margin-bottom: 10px;
+}
+.chip.reviewed {
+  box-shadow: 0 0 0 1px var(--accent-2);
 }
 .video {
   width: 100%;
@@ -739,13 +841,6 @@ select.hand {
   padding-top: 3px;
   padding-bottom: 3px;
   font-size: 13px;
-}
-.players-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 .dot {
   width: 12px;

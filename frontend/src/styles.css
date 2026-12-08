@@ -51,6 +51,10 @@ h3 {
   margin: 0 auto;
   padding: 24px 16px 64px;
 }
+/* a page with a video and its list beside it uses the width of the screen */
+.container.wide {
+  max-width: 1680px;
+}
 
 /* ---------- HUD panel with corner brackets ---------- */
 .panel {
@@ -211,6 +215,11 @@ label.check input {
   background: var(--accent);
   color: #04121c;
 }
+.seg.sm button {
+  padding: 4px 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
 
 /* ---------- progress ---------- */
 .progress {
@@ -224,6 +233,9 @@ label.check input {
   height: 100%;
   background: linear-gradient(90deg, var(--accent), var(--accent-2));
   transition: width 0.4s ease;
+}
+.progress.thin {
+  height: 6px;
 }
 
 .badge {

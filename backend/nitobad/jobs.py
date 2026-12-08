@@ -23,6 +23,19 @@ from .memory import free_gpu, is_out_of_memory, memory_report
 from .video import probe, read_frame
 
 STAGE_WEIGHTS = {"detect": (0.0, 0.48), "shuttle": (0.48, 0.12), "track": (0.6, 0.12), "render": (0.72, 0.28)}
+# a run that does not draw the video (a correction of the results, from the caches)
+QUICK_WEIGHTS = {"detect": (0.0, 0.03), "shuttle": (0.03, 0.03), "track": (0.06, 0.94)}
+# a run that only draws the video again (the results come from the caches): its progress is the drawing's
+REDRAW_WEIGHTS = {"detect": (0.0, 0.01), "shuttle": (0.01, 0.01), "track": (0.02, 0.06), "render": (0.08, 0.92)}
+# what the owner may change once the analysis is done, without analysing the video again
+CORRECTABLE = ("rally_overrides", "hit_overrides", "team_names", "player_names", "score_start", "score_final",
+               "score_sequence", "handed")
+
+
+def said(settings: dict | None) -> dict:
+    """What settings say, to compare two of them: a field left empty is the same as a field left out (settings
+    saved before a field existed do not have it)."""
+    return {k: v for k, v in (settings or {}).items() if v not in (None, "", [], {})}
 
 
 def write_job(root: Path, job: dict) -> None:
@@ -73,10 +86,10 @@ class Engine:
 
         JobSettings.from_dict(settings)
 
-    def run(self, video: Path, out_dir: Path, settings: dict, progress) -> None:
+    def run(self, video: Path, out_dir: Path, settings: dict, progress, render: bool = True) -> None:
         from .pipeline import JobSettings, run
 
-        run(video, out_dir, JobSettings.from_dict(settings), progress)
+        run(video, out_dir, JobSettings.from_dict(settings), progress, render=render)
 
 
 class JobStore:
@@ -90,6 +103,9 @@ class JobStore:
         self.wake = threading.Condition(self.lock)
         # the job being analysed and the token that stops it
         self.running: tuple[str, CancelToken] | None = None
+        # another sport shares the graphics card: when set, a function saying whether it is
+        # computing now. The worker waits for it instead of starting a second analysis.
+        self.hold = None
         self._recover()
         self.worker = threading.Thread(target=self._work, daemon=True, name="nitobad-worker")
         self.worker.start()
@@ -169,21 +185,52 @@ class JobStore:
         return self.dir(job_id) / self.get(job_id)["video"]
 
     # ------------------------------------------------------------- queue
-    def enqueue(self, job_id: str, settings: dict) -> dict:
+    def enqueue(self, job_id: str, settings: dict, render: bool = True, redraw: bool = False) -> dict:
+        """Queue the analysis of a job. `render=False`: a correction of its results, which leaves the HUD
+        video as it is (see pipeline.run); only for a job that has a result. `redraw`: the run only draws
+        the video of the results it has (the interface keeps them on screen meanwhile)."""
         with self.lock:
             job = self.get(job_id)
             if job["status"] in ("queued", "processing"):
                 raise RuntimeError("job already queued")
+            if not render and job["status"] != "done":
+                raise RuntimeError("the analysis is not finished: nothing to correct yet")
             self.engine.validate(settings)  # validate early
             # A finished result stays on disk until the new one is complete (see outputs.py).
             # The settings that made it are kept: they come back with it if this run is cancelled.
             shown = job["settings"] if job["status"] == "done" else None
+            # the settings the video on disk was drawn with: a job analysed before they were kept has the
+            # video of its result
+            drawn = job.get("video_settings") or (shown if job.get("has_output") and not job.get("video_stale") else None)
             job = self.update(job_id, settings=settings, result_settings=shown, status="queued", stage=None,
                               progress=0.0, error=None, error_memory=None, queued_at=time.time(),
-                              cancelling=False, cancelled_at=None, cancelled_settings=None)
+                              cancelling=False, cancelled_at=None, cancelled_settings=None, render=bool(render),
+                              redraw=bool(redraw and render), correct_error=None,
+                              video_settings=drawn, video_at=job.get("video_at") or job.get("finished_at"))
             self.pending.append(job_id)
             self.wake.notify()
             return job
+
+    def correct(self, job_id: str, changes: dict) -> dict:
+        """The results of a finished job computed again with what the owner corrects (`changes`: some of
+        CORRECTABLE, the rest stays), without drawing the video: `video_stale` then says whether the video
+        still shows what the statistics say."""
+        with self.lock:
+            job = self.get(job_id)
+            if job["status"] != "done" or not job.get("settings"):
+                raise RuntimeError("the analysis is not finished: nothing to correct yet")
+            unknown = sorted(set(changes) - set(CORRECTABLE))
+            if unknown:
+                raise ValueError(f"cannot be corrected without a new analysis: {', '.join(unknown)}")
+            return self.enqueue(job_id, {**job["settings"], **changes}, render=False)
+
+    def redraw(self, job_id: str) -> dict:
+        """The HUD video of a finished job drawn again from its current settings (after corrections)."""
+        with self.lock:
+            job = self.get(job_id)
+            if job["status"] != "done" or not job.get("settings"):
+                raise RuntimeError("the analysis is not finished: no video to draw yet")
+            return self.enqueue(job_id, job["settings"], redraw=True)
 
     def cancel(self, job_id: str) -> dict:
         """Stop the analysis of a job; returns the job as it is afterwards.
@@ -232,6 +279,11 @@ class JobStore:
             with self.wake:
                 while not self.pending:
                     self.wake.wait()
+            while self.hold is not None and self.hold():  # one analysis at a time, whatever the sport
+                time.sleep(1.0)
+            with self.wake:
+                if not self.pending:  # cancelled while it waited
+                    continue
                 job_id = self.pending.popleft()
                 token = self._begin(job_id)
             if token is None:
@@ -260,9 +312,11 @@ class JobStore:
 
     def _process(self, job_id: str, token: CancelToken) -> None:
         last = [0.0]
+        render = self.get(job_id).get("render", True) is not False
+        weights = QUICK_WEIGHTS if not render else REDRAW_WEIGHTS if self.get(job_id).get("redraw") else STAGE_WEIGHTS
 
         def progress(stage: str, frac: float) -> None:
-            start, span = STAGE_WEIGHTS.get(stage, (0.0, 1.0))
+            start, span = weights.get(stage, (0.0, 1.0))
             total = start + span * frac
             now = time.time()
             if now - last[0] > 0.5 or frac >= 1.0:
@@ -273,9 +327,19 @@ class JobStore:
         try:
             settings = self.get(job_id)["settings"]
             with cancellable(token):  # the pipeline stops at its next checkpoint once the token is set
-                self.engine.run(self.video_path(job_id), self.dir(job_id), settings, progress)
+                if render:
+                    self.engine.run(self.video_path(job_id), self.dir(job_id), settings, progress)
+                else:
+                    self.engine.run(self.video_path(job_id), self.dir(job_id), settings, progress, render=False)
             # also when a cancel came too late for the pipeline to see it: the result is complete
-            end = dict(status="done", stage="done", progress=1.0, has_output=True, finished_at=time.time())
+            end = dict(status="done", stage="done", progress=1.0, finished_at=time.time())
+            if render:
+                end.update(has_output=True, video_settings=settings, video_stale=False, video_at=end["finished_at"])
+            else:
+                # the video of the previous run stays: it is stale when it was drawn with other settings
+                has_video = (self.dir(job_id) / "output.mp4").exists()
+                end.update(has_output=has_video,
+                           video_stale=has_video and said(settings) != said(self.get(job_id).get("video_settings")))
         except Cancelled:
             cancelled = True
         except Exception as exc:
@@ -283,6 +347,11 @@ class JobStore:
             # the app explains out-of-memory errors (and what to free) instead of the raw message
             memory = memory_report() if is_out_of_memory(exc) else None
             end = dict(status="error", error=str(exc), error_memory=memory)
+            shown = self.get(job_id).get("result_settings")
+            if not render and shown is not None:
+                # a correction that fails: the result it was correcting is whole, and stays shown
+                end = dict(status="done", stage="done", progress=1.0, settings=shown,
+                           correct_error=str(exc) or type(exc).__name__)
         finally:
             free_gpu()
         with self.lock:

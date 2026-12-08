@@ -51,6 +51,11 @@ KIND = {"serve_short": "serve_short", "serve_long": "serve_long", "serve": "serv
 # renamed when a finer reading of it (`Hit.variant`) is a shot of its own for players.
 VARIANT_LABEL = {("smash", "half"): "half_smash", ("drop", "slice"): "slice",
                  ("drop", "reverse_slice"): "reverse_slice", ("net_shot", "spin"): "net_spin"}
+# ... and back: the stroke and the reading a name shown stands for (a correction of the owner gives the name)
+LABEL_SHOT = {label: pair for pair, label in VARIANT_LABEL.items()}
+# the names the owner can give a shot (the app's list)
+SHOT_NAMES = ("serve_short", "serve_long", "smash", "half_smash", "net_kill", "clear", "drop", "slice",
+              "reverse_slice", "drive", "push", "block", "lift", "net_shot", "net_spin")
 SMASH_KMH = 140       # an overhead shot leaving the racket faster than this is a smash
 HALF_SMASH_KMH = 150  # a smash slower than this, or than HALF_SMASH_SHARE of the hitter's best, is a half smash
 HALF_SMASH_SHARE = 0.7
@@ -107,6 +112,7 @@ class Hit:
     course: str = ""           # straight | middle | cross: where it was sent, across the court
     height: str = ""           # high | mid | low | very_low: contact height against the net tape
     jump_m: float = 0.0        # how high the hitter's feet were off the floor (overhead strokes)
+    reviewed: bool = False     # its name or its player comes from the owner (hit_overrides), not from the rules
 
     @property
     def kind(self) -> str:
@@ -160,6 +166,7 @@ class Rally:
             "duration_s": round((self.end - self.start) / fps, 2),
             "shots": len(self.hits),
             "winner_side": self.winner_side,
+            "auto_winner_side": self.auto_winner,   # what the detection said, under a manual correction
             "reason": self.reason,
             "confident": self.confident,
             "landing": None if self.landing_court is None else [round(v, 2) for v in self.landing_court],
@@ -235,7 +242,7 @@ class EventAnalyzer:
     def __init__(self, analysis: Analysis, shuttle_raw: np.ndarray, score_start=(0, 0),
                  overrides: dict | None = None, camera: Camera | None = None,
                  score_final: tuple[int, int] | None = None, score_sequence: list | None = None,
-                 handed: dict | None = None):
+                 hit_overrides: dict | None = None, handed: dict | None = None):
         self.a = analysis
         # racket hand chosen by the user for some players: {pid: "left" | "right"}
         self.chosen_hands = {int(k): v for k, v in (handed or {}).items() if v in ("left", "right")}
@@ -263,6 +270,8 @@ class EventAnalyzer:
         self.score_sequence = [tuple(int(v) for v in sc) for sc in (score_sequence or [])] or None
         # {str(rally start frame): winner side (0, 1) or -1 for "no point"}
         self.overrides = {str(k): int(v) for k, v in (overrides or {}).items()}
+        # {str(hit frame): {"shot": name shown, "pid": player}}: what the owner says of a shot (see _review)
+        self.hit_overrides = {str(k): dict(v) for k, v in (hit_overrides or {}).items() if v}
         # image direction pointing from side A towards side B (court long axis)
         ca = analysis.court.to_image(np.array([COURT_WIDTH / 2, NET_Y - 3.0]))
         cb = analysis.court.to_image(np.array([COURT_WIDTH / 2, NET_Y + 3.0]))
@@ -776,7 +785,28 @@ class EventAnalyzer:
         for r in rallies:
             self._classify(r)
         self._variants(rallies)
+        self._review(rallies)
         return rallies
+
+    def _review(self, rallies: list[Rally]) -> None:
+        """What the owner says of a shot wins over the rules: its name (one of SHOT_NAMES) and who played it.
+        A correction is kept under the frame of the hit, which the same video always gives back. What was
+        measured on the flight (speed, heights, where it went) stays as it was read."""
+        if not self.hit_overrides:
+            return
+        for r in rallies:
+            for h in r.hits:
+                said = self.hit_overrides.get(str(h.frame))
+                if not said:
+                    continue
+                name = said.get("shot")
+                if name in SHOT_NAMES:
+                    h.shot, h.variant = LABEL_SHOT.get(name, (name, ""))
+                    h.reviewed = True
+                pid = said.get("pid")
+                if pid is not None and 0 <= int(pid) < len(self.a.players):
+                    h.pid, h.side = int(pid), self.a.players[int(pid)].side
+                    h.reviewed = True
 
     def _alternate(self, g: list[Hit]) -> list[Hit]:
         """The sides must alternate. The hitters of a rally are chosen together (dynamic
@@ -2104,9 +2134,10 @@ def racket_hands(votes: dict[int, list[int]], chosen: dict[int, str] | None = No
 
 def analyze_events(analysis: Analysis, shuttle_raw: np.ndarray, score_start=(0, 0),
                    overrides: dict | None = None, camera: Camera | None = None,
-                   score_final=None, score_sequence=None, handed: dict | None = None,
-                   ) -> tuple[EventAnalyzer, list[Rally], dict]:
-    ev = EventAnalyzer(analysis, shuttle_raw, score_start, overrides, camera, score_final, score_sequence, handed)
+                   score_final=None, score_sequence=None, hit_overrides: dict | None = None,
+                   handed: dict | None = None) -> tuple[EventAnalyzer, list[Rally], dict]:
+    ev = EventAnalyzer(analysis, shuttle_raw, score_start, overrides, camera, score_final, score_sequence,
+                       hit_overrides, handed)
     rallies = ev.build()
     return ev, rallies, ev.timeline(rallies)
 

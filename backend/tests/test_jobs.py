@@ -34,13 +34,18 @@ class FakeEngine:
         if "corners" not in settings:
             raise TypeError("corners")
 
-    def run(self, video, out_dir, settings: dict, progress) -> None:
+    def run(self, video, out_dir, settings: dict, progress, render: bool = True) -> None:
         job_id = out_dir.name
         self.ran.append(job_id)
         progress("detect", 1.0)
         (out_dir / "detections.pkl").write_bytes(b"cache")       # a finished step leaves its cache
         if self.fail:
             raise RuntimeError("no player found")
+        if not render:                                           # a correction: the statistics, not the video
+            progress("track", 0.5)
+            with StagedResult(out_dir, keep=("output.mp4",)) as staged:
+                staged.path("stats.json").write_text(json.dumps({"settings": settings}), encoding="utf-8")
+            return
         with StagedResult(out_dir) as staged:
             staged.path("stats.json").write_text(json.dumps({"settings": settings}), encoding="utf-8")
             staged.path("output.mp4").write_bytes(b"half a video")
@@ -97,6 +102,91 @@ def test_jobs_are_analysed_one_at_a_time_in_the_order_they_were_started(store, e
     job = store.get(a)
     assert job["has_output"] and job["progress"] == 1.0 and job["stage"] == "done"
     assert (store.dir(a) / "output.mp4").read_bytes() == b"video doubles"
+
+
+def test_a_correction_computes_the_results_again_and_keeps_the_video(store):
+    a = add_job(store.root, "a1")
+    with pytest.raises(RuntimeError):
+        store.correct(a, {"rally_overrides": {"30": 1}})          # nothing to correct before a result
+    store.enqueue(a, S1)
+    wait_for(lambda: status(store, a) == "done")
+    job = store.get(a)
+    assert job["video_stale"] is False and job["video_settings"] == S1
+    drawn = job["video_at"]
+
+    store.correct(a, {"rally_overrides": {"30": 1}, "team_names": ["Reds", "Blues"]})
+    wait_for(lambda: status(store, a) == "done")
+    job = store.get(a)
+    assert job["settings"] == {**S1, "rally_overrides": {"30": 1}, "team_names": ["Reds", "Blues"]}
+    assert json.loads((store.dir(a) / "stats.json").read_text(encoding="utf-8"))["settings"] == job["settings"]
+    assert (store.dir(a) / "output.mp4").read_bytes() == b"video doubles"      # the video of the first run
+    assert job["has_output"] and job["video_stale"] is True and job["video_at"] == drawn
+    assert job["render"] is False
+
+    # the corrections taken back: the video says what the results say again
+    store.correct(a, {"rally_overrides": {}, "team_names": []})
+    wait_for(lambda: status(store, a) == "done")
+    assert store.get(a)["video_stale"] is False
+
+    # ... and what needs the video analysed again is not a correction
+    with pytest.raises(ValueError):
+        store.correct(a, {"mode": "singles"})
+
+
+def test_the_video_is_drawn_again_from_the_corrected_results(store):
+    a = add_job(store.root, "a1")
+    store.enqueue(a, S1)
+    wait_for(lambda: status(store, a) == "done")
+    assert store.correct(a, {"player_names": ["Tom", "Sam"]})["redraw"] is False
+    wait_for(lambda: status(store, a) == "done")
+    assert store.get(a)["video_stale"] is True
+    assert store.redraw(a)["redraw"] is True                       # the interface keeps the results on screen
+    wait_for(lambda: status(store, a) == "done")
+    job = store.get(a)
+    assert job["video_stale"] is False and job["render"] is True
+    assert job["video_settings"] == job["settings"] == {**S1, "player_names": ["Tom", "Sam"]}
+
+
+def test_a_racket_hand_is_a_correction_too(store):
+    a = add_job(store.root, "a1")
+    store.enqueue(a, S1)
+    wait_for(lambda: status(store, a) == "done")
+    store.correct(a, {"handed": {"1": "left"}})
+    wait_for(lambda: status(store, a) == "done")
+    job = store.get(a)
+    assert job["settings"] == {**S1, "handed": {"1": "left"}}
+    assert job["video_stale"] is True                              # forehands and backhands of the HUD changed
+
+
+def test_a_correction_that_is_cancelled_leaves_the_result_and_its_settings(store, engine):
+    a, b = add_job(store.root, "a1"), add_job(store.root, "b2")
+    store.enqueue(a, S1)
+    wait_for(lambda: status(store, a) == "done")
+    engine.hold(b)
+    store.enqueue(b, S1)                                           # another analysis runs: the correction waits
+    wait_for(lambda: status(store, b) == "processing")
+    store.correct(a, {"rally_overrides": {"30": 0}})
+    assert status(store, a) == "queued"
+    job = store.cancel(a)
+    assert job["status"] == "done" and job["settings"] == S1 and not job.get("video_stale")
+    engine.release(b)
+    wait_for(lambda: status(store, b) == "done")
+
+
+def test_a_correction_that_fails_leaves_the_result_shown(store, engine):
+    a = add_job(store.root, "a1")
+    store.enqueue(a, S1)
+    wait_for(lambda: status(store, a) == "done")
+    engine.fail = True
+    store.correct(a, {"score_start": [3, 2]})
+    wait_for(lambda: status(store, a) == "done" and store.get(a).get("correct_error"))
+    job = store.get(a)
+    assert job["settings"] == S1 and job["correct_error"] == "no player found" and not job.get("video_stale")
+    assert (store.dir(a) / "output.mp4").read_bytes() == b"video doubles"
+    engine.fail = False
+    store.correct(a, {"score_start": [3, 2]})                      # the next one forgets the error
+    wait_for(lambda: status(store, a) == "done" and store.get(a)["settings"] != S1)
+    assert store.get(a)["correct_error"] is None
 
 
 def test_a_job_cannot_be_started_twice(store, engine):

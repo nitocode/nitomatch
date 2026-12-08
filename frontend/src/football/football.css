@@ -1,0 +1,227 @@
+/*
+ * What the football screens add to NitoMatch's styles (src/styles.css), under `.fb` (the root of every football
+ * page). They use the app's own panels, buttons, badges and colours; this file only holds the layout helpers and
+ * the few elements badminton has no use for (tables, form fields, a stepper).
+ */
+.fb {
+  display: grid;
+  gap: 16px;
+  /* names the football components use for NitoMatch's colours */
+  --surface: var(--bg-2);
+  --surface-2: var(--panel-2);
+  --ink: var(--text);
+  --ink-2: var(--muted);
+  --border: var(--line);
+  --brand: var(--accent);
+  --brand-ink: #04121c;
+  --brand-text: var(--accent);
+  --good: var(--accent-2);
+  --warning: var(--orange);
+  --critical: var(--danger);
+}
+.fb.wide {
+  max-width: 1680px;
+}
+
+.fb h1 {
+  font-size: 22px;
+}
+.fb h2 {
+  font-size: 17px;
+}
+.fb h3 {
+  font-size: 15px;
+}
+.fb p {
+  margin: 0;
+}
+.fb small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* ---------- layout helpers ---------- */
+.fb .row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.fb .spread {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.fb .stack {
+  display: grid;
+  gap: 8px;
+}
+.fb .cards {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}
+.fb .cards.wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr));
+}
+.fb .panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  align-content: start;
+}
+.fb .panel > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---------- form fields ---------- */
+.fb input:not([type]),
+.fb input[type='number'],
+.fb input[type='date'],
+.fb input[type='file'],
+.fb textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: #0b1520;
+  color: var(--text);
+  font: inherit;
+}
+.fb input[type='file'] {
+  padding: 6px 10px;
+}
+.fb textarea {
+  min-height: 90px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+.fb input:focus,
+.fb textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.fb label.field {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.fb fieldset {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.fb legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+
+/* ---------- small elements ---------- */
+.fb .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+  border: 1px solid var(--line);
+}
+.fb .notice {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  background: rgba(79, 216, 255, 0.05);
+  font-size: 14px;
+}
+.fb .notice.warn {
+  border-color: rgba(255, 181, 71, 0.5);
+  background: rgba(255, 181, 71, 0.08);
+}
+.fb .progress.thin {
+  height: 6px;
+}
+.fb .seg button {
+  white-space: nowrap;
+}
+.fb .seg.sm button {
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.fb table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+.fb th,
+.fb td {
+  text-align: left;
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.fb th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+.fb td.num,
+.fb th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.fb .table-wrap {
+  overflow-x: auto;
+}
+
+.fb .thumbs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+}
+.fb .thumbs img {
+  height: 112px;
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  flex: none;
+}
+
+.fb pre.log {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12px;
+  background: #0b1520;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px;
+  white-space: pre-wrap;
+}
+
+.fb .tooltip {
+  position: fixed;
+  pointer-events: none;
+  z-index: 50;
+  background: #04121c;
+  color: var(--text);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  max-width: 240px;
+  line-height: 1.35;
+}

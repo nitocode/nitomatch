@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import JobExport from '../components/JobExport.vue'
 import JobResults from '../components/JobResults.vue'
-import { api, fmtDuration, type Hand, type Job, type JobSettings, type Stats } from '../lib/api'
+import MatchHead from '../components/match/MatchHead.vue'
+import { api, fmtDuration, type Job, type JobSettings, type Stats } from '../lib/api'
+import { correctSeconds, type Corrections } from '../lib/corrections'
+import { about } from '../lib/review'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -12,14 +16,23 @@ const id = route.params.id as string
 
 const job = ref<Job | null>(null)
 const stats = ref<Stats | null>(null)
-const tab = ref<'video' | 'rallies' | 'stats' | 'coach' | 'replay'>('video')
+const tab = ref<'video' | 'rallies' | 'stats' | 'coach' | 'replay' | 'export'>('video')
 const videoEl = ref<HTMLVideoElement>()
 const applying = ref(false)
 const loadError = ref('')
 const now = ref(Date.now() / 1000)
 let timer: number | undefined
 
-const running = computed(() => job.value && ['queued', 'processing'].includes(job.value.status))
+const active = (j: Job | null) => !!j && ['queued', 'processing'].includes(j.status)
+const running = computed(() => active(job.value))
+// a correction of the results being computed: seconds, the results stay on screen meanwhile
+const isQuick = (j: Job | null) => active(j) && j?.render === false
+const quick = computed(() => isQuick(job.value))
+// the HUD video being drawn again from the results on screen: they stay there too
+const isDrawing = (j: Job | null) => active(j) && j?.redraw === true
+const drawing = computed(() => isDrawing(job.value))
+/** the results are shown while something runs on them */
+const inPlace = computed(() => quick.value || drawing.value)
 const stages = ['detect', 'shuttle', 'track', 'render'] as const
 const stageIndex = computed(() => (job.value?.stage ? stages.indexOf(job.value.stage as never) : -1))
 // a job that waits has no start time of its own yet (the one it shows is of its previous run)
@@ -29,9 +42,21 @@ const elapsed = computed(() =>
 /** the analysis a queued job waits for */
 const blocking = ref<Job | null>(null)
 const cancelBusy = ref(false)
-const videoVersion = computed(() => Math.round(job.value?.finished_at ?? 0))
-const savedOverrides = computed(() => job.value?.settings?.rally_overrides ?? {})
-const savedHanded = computed(() => job.value?.settings?.handed ?? {})
+// the video changes when it is drawn, not when the results are corrected: it keeps playing where it is
+const videoVersion = computed(() => Math.round(job.value?.video_at ?? job.value?.finished_at ?? 0))
+const videoTime = ref(0)
+// what the bar of the corrections says
+const fix = reactive({ sending: false, error: '', done: '' })
+const fixProgress = computed(() => {
+  const j = job.value
+  if (!quick.value || !j || j.status !== 'processing' || !j.started_at || !stats.value) return 0
+  return Math.min(0.95, Math.max(j.progress, (now.value - j.started_at) / Math.max(1, correctSeconds(stats.value))))
+})
+const waitingFor = computed(() =>
+  blocking.value ? t('job.waiting', { name: blocking.value.filename, pct: Math.round(blocking.value.progress * 100) }) : '',
+)
+const fixNote = computed(() => (quick.value ? waitingFor.value : ''))
+const drawNote = computed(() => (drawing.value ? waitingFor.value : ''))
 const memory = computed(() => job.value?.error_memory ?? null)
 
 async function poll() {
@@ -39,8 +64,18 @@ async function poll() {
   try {
     const j = await api.job(id)
     const finishedNow = job.value && job.value.status !== 'done' && j.status === 'done'
+    // a run that was cancelled gives the previous results back: nothing was computed or drawn
+    const corrected = finishedNow && isQuick(job.value) && !j.cancelled_at
+    const drawn = finishedNow && isDrawing(job.value) && !j.cancelled_at
     job.value = j
-    if (j.status === 'done' && (!stats.value || finishedNow)) stats.value = await api.stats(id)
+    // while a correction is computed or the video drawn, the results are on screen
+    if ((j.status === 'done' || isQuick(j) || isDrawing(j)) && (!stats.value || finishedNow)) stats.value = await api.stats(id)
+    const took = about(Math.max(1, (j.finished_at ?? 0) - (j.started_at ?? 0)))
+    if (corrected) {
+      if (j.correct_error) fix.error = t('rallies.review.failed', { why: j.correct_error })
+      else fix.done = t('rallies.review.done', { time: took })
+    }
+    if (drawn) fix.done = t('job.redrawn', { time: took })
     blocking.value =
       j.status === 'queued' ? ((await api.jobs()).find((o) => o.status === 'processing' && o.id !== id) ?? null) : null
     if (!['queued', 'processing'].includes(j.status)) {
@@ -80,8 +115,33 @@ async function launch(settings: JobSettings) {
   }
 }
 
-function applyCorrections(overrides: Record<string, -1 | 0 | 1>, handed: Record<string, Hand>) {
-  if (job.value?.settings) launch({ ...job.value.settings, rally_overrides: overrides, handed })
+/** the results again with what the owner corrected: seconds, without drawing the video */
+async function correct(changes: Corrections) {
+  fix.error = ''
+  fix.done = ''
+  fix.sending = true
+  try {
+    job.value = await api.correct(id, changes)
+    clearInterval(timer)
+    timer = window.setInterval(poll, 700)
+  } catch (e) {
+    fix.error = (e as Error).message
+  } finally {
+    fix.sending = false
+  }
+}
+
+/** the HUD video drawn again from the corrected results */
+async function redraw() {
+  try {
+    job.value = await api.redraw(id)
+    fix.error = ''
+    fix.done = ''
+    clearInterval(timer)
+    timer = window.setInterval(poll, 1000)
+  } catch (e) {
+    alert((e as Error).message)
+  }
 }
 
 // ------------------------------------------------------------- cancel
@@ -159,20 +219,21 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <main class="container">
+  <main class="container" :class="{ wide: tab === 'video' && !!stats?.events && (job?.status === 'done' || inPlace) }">
     <div v-if="loadError" class="error-box">{{ loadError }}</div>
     <template v-else-if="job">
-      <div class="head">
-        <RouterLink :to="{ name: 'home' }" class="btn ghost sm">← {{ t('job.back') }}</RouterLink>
-        <div class="title-wrap">
-          <div class="kicker">{{ t(`status.${job.cancelling ? 'cancelling' : job.status}`) }}</div>
-          <h1 class="title" :title="job.filename">{{ job.filename }}</h1>
-        </div>
+      <MatchHead
+        class="head"
+        :back="{ name: 'home' }"
+        :back-label="t('job.back')"
+        :kicker="t(`status.${job.cancelling ? 'cancelling' : inPlace ? 'done' : job.status}`)"
+        :title="job.filename"
+      >
         <RouterLink v-if="!running" :to="{ name: 'setup', params: { id } }" class="btn sm">{{ t('job.settings') }}</RouterLink>
-      </div>
+      </MatchHead>
 
       <!-- progress -->
-      <section v-if="running" class="panel hud progress-panel">
+      <section v-if="running && !inPlace" class="panel hud progress-panel">
         <div class="row between">
           <h3>{{ t('job.progress') }}</h3>
           <span class="muted small">{{ elapsed && t('job.elapsed', { t: elapsed }) }}</span>
@@ -231,19 +292,39 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         <button class="btn sm ghost" @click="dismiss">{{ t('job.dismiss') }}</button>
       </div>
       <JobResults
-        v-if="job.status === 'done' && stats"
+        v-if="(job.status === 'done' || inPlace) && stats"
         v-model:tab="tab"
         :stats="stats"
         editable
-        :saved-overrides="savedOverrides"
-        :saved-handed="savedHanded"
-        :applying="applying"
+        :settings="job.settings"
+        :draft-key="`nitomatch.draft.${id}`"
+        :busy="quick || fix.sending"
+        :progress="fixProgress"
+        :note="fixNote"
+        :error="fix.error"
+        :done="fix.done"
+        :now="videoTime"
+        :video-stale="!!job.video_stale && !inPlace"
+        :drawing="drawing"
+        :draw-progress="job.status === 'processing' ? job.progress : 0"
+        :draw-note="drawNote"
+        :cancelling="cancelBusy || !!job.cancelling"
         :load-replay="loadReplay"
         @seek="seek"
-        @apply="applyCorrections"
+        @apply="correct"
+        @redraw="redraw"
+        @cancel-draw="cancel"
       >
         <template #video>
-          <video ref="videoEl" :src="api.videoUrl(id, videoVersion)" controls playsinline preload="metadata" class="video" />
+          <video
+            ref="videoEl"
+            :src="api.videoUrl(id, videoVersion)"
+            controls
+            playsinline
+            preload="metadata"
+            class="video"
+            @timeupdate="videoTime = videoEl?.currentTime ?? 0"
+          />
           <div class="row between">
             <div class="skip" role="group" :aria-label="t('job.skip.group')">
               <button class="btn sm" :title="t('job.skip.back')" :aria-label="t('job.skip.back')" @click="skip(-SKIP_S)">
@@ -259,6 +340,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
             <span class="small muted hint">{{ t('job.rerenderHint') }}</span>
             <a class="btn primary" :href="api.downloadUrl(id)">{{ t('job.download') }}</a>
           </div>
+        </template>
+        <template #export>
+          <JobExport :job="job" />
         </template>
       </JobResults>
     </template>
@@ -310,20 +394,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   min-width: 220px;
 }
 .head {
-  display: flex;
-  align-items: center;
-  gap: 14px;
   margin-bottom: 18px;
-}
-.title-wrap {
-  min-width: 0;
-  flex: 1;
-}
-.title {
-  font-size: 22px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .row {
   display: flex;

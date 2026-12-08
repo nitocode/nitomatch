@@ -2,6 +2,8 @@
 #   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
 # (CPU-only also works, just much slower.)
 ultralytics==8.4.220
+# linear assignment for the tracker of the football engine (Ultralytics' ByteTrack needs it)
+lap==0.5.14
 opencv-python-headless==5.1.0.95
 numpy==2.5.5
 scipy==1.18.1

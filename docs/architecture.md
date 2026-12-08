@@ -1,8 +1,9 @@
 # Multi-sport architecture
 
-Status: **proposal** (November 2026). Only badminton exists today. This document says
-what is shared between sports, what each sport must provide, and how to get there
-without breaking the badminton engine.
+Status: **proposal** (November 2026) for the racket sports; **football joined in December
+2026** with an engine of its own (section 6). This document says what is shared between
+sports, what each sport must provide, and how to get there without breaking the badminton
+engine.
 
 ## 1. What changes from one sport to another
 
@@ -150,3 +151,43 @@ acceleration and the events:
 
 Suggested order of sports: tennis → padel → table tennis → squash → volleyball, from the
 most reusable to the most different. This is open for discussion in the issues.
+
+## 6. Football: a sport with its own engine
+
+Five-a-side football came from another project (NitoFoot) with a finished pipeline that has
+little in common with a racket sport: one to N cameras fused in one pitch, ten players who
+swap places and are named once per match, no net, no HUD video. It was not rewritten onto
+the `Sport` contract above, which describes racket sports; it lives next to it:
+
+```
+backend/nitomatch/
+  exchange.py                   match bundles (.zip), the same for every sport
+  sports/football/
+    cli.py, check.py ... minimap.py   the engine: one module per step, each usable alone
+    app.py                      the application the interface drives (matches, jobs, naming, results)
+    api.py                      its routes, /api/football/..., mounted by the app
+    exchange.py                 what goes in a football bundle
+frontend/src/football/          its screens (views, components, lib), on the app's own styles
+```
+
+What every sport shares today:
+
+- **the app**: one server (`nitobad.api:app` mounts each sport's routes), one interface with a
+  sport switch, both languages;
+- **the page of a match** (`frontend/src/components/match/`, `lib/review.ts`): its head, its tabs,
+  the video with a list beside it, a line of that list with its pencil, the frame of an editor,
+  and the bar where corrections wait until "Recompute". Each sport fills them with its own list
+  (actions, rallies) and its own editor; what is corrected and how it is computed again stays in
+  each engine;
+- **the graphics card**: one analysis at a time whatever the sport (the badminton worker waits
+  while football computes and football refuses to start during a badminton analysis); the
+  device and the video encoder come from `nitobad.device` and `nitobad.encoders`;
+- **the match format**: `match.json`, one envelope, sport-specific fields
+  ([match-format.md](match-format.md), `schema/`);
+- **the bundles**: a match prepared on one computer, analysed on another, brought back.
+
+What a team sport taught the proposal above: a sport may need several cameras (a list, never
+"exactly two"), players that are not split by a net, identities that last a whole match, and a
+match file that holds what is known before the analysis. When `nitobad` moves to
+`nitomatch/core`, the device, encoder, job queue and exchange modules are the first to become
+common; calibration and tracking will tell whether they can be.

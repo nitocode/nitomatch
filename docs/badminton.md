@@ -13,7 +13,7 @@
 |---|---|---|
 | 1 — HUD & tracking | Court calibration (4 corners + automatic fit to the lines), YOLO pose detection on the GPU, badminton-specific player tracking, court map (with an optional rally path: a numbered dot per shot, an arrow following the shot in flight, then a thin line), ground rings, labels, player cards, speed / distance / energy, doubles formations, HUD video | ✅ |
 | 1b — Movement stats | Distance, speeds, sprints, front / middle / back zones, heatmap, % front-back / side-by-side | ✅ |
-| 2 — Shuttle & shots | Shuttle tracking (TrackNetV3), hit detection, shot and rally counts, landing (in / out / net), score, shuttle speed, shot type, manual correction of a rally's winner | ✅ |
+| 2 — Shuttle & shots | Shuttle tracking (TrackNetV3), hit detection, shot and rally counts, landing (in / out / net), score, shuttle speed, shot type, correction of a rally's winner and of its shots beside the video | ✅ |
 | 2b — 3D flights | 3D camera calibration (corners + net tape), physical fit (gravity + drag) of every flight: unseen landings, height above the net, apex, true speed; shadow, height and predicted landing in the HUD | ✅ |
 | Custom HUD | 4-step setup wizard (court, players, HUD, analysis); HUD designer with a live preview (the real render on a frame of the video): 3 themes (e-sport, TV, minimal), colours (accent, panels, text, shuttle, players or teams), opacity, size, ~20 elements that can be switched on and off, position of the top bar, map and cards, club name and logo; ready-made presets and saved club presets | ✅ |
 | 3 — Coaching | Explanation of every point (winner, forced or unforced error, and its cause: lift too short, net shot too high, area left open, wrong formation, late start...), priorities and strengths per team, card per player (lift depth, height at the net, overhead contact, knee bend while waiting, footwork, first step, split-step, racket up), doubles rotations; reason for the point in the HUD banner | ✅ |
@@ -54,12 +54,24 @@ analysis that already had a result shows that result again, and the settings of 
 cancelled run are offered when it is started again. Deleting the analysis in progress
 cancels it first.
 
-What you enter is kept in the browser until the analysis starts. In the **Rallies &
-score** tab, the winner of a wrongly detected rally can be corrected: the score and the
-video are recomputed without running the detection again (players and shuttle are
-cached). The **Coaching** tab gives each team's priorities, the explanation of every
-point and a card per player; every tip links to the moments of the video it is based on
-(▶).
+What you enter is kept in the browser until the analysis starts.
+
+After the analysis, the **HUD video** tab lists the rallies beside the video. Click a rally to
+watch it; its pencil corrects who won the point (or that there was no point) and, shot by
+shot, who hit and which shot it was. **Names and score**, in the same column, changes the
+names, the score at the start, the final score or the whole score sequence. The winner of a
+rally can also be changed in the **Rallies & score** tab. The changes wait in a bar ("2
+changes to apply · about 11 s") and are kept in the browser until **Recompute**: the score,
+the statistics, the coaching and the 3D replay are computed again from the detections kept
+aside (players and shuttle), without reading the video, in seconds where the analysis took
+minutes. The HUD video is not drawn again by itself: a line above it says when it still
+shows the results from before, and **Draw the video again** brings it up to date while the
+results stay on screen (more corrections can be prepared meanwhile). Computing
+an old analysis again applies the rules of the version installed: results can change beyond
+what was corrected.
+
+The **Coaching** tab gives each team's priorities, the explanation of every point and a
+card per player; every tip links to the moments of the video it is based on (▶).
 
 ### Command line
 
@@ -110,6 +122,19 @@ knowledge/         badminton knowledge base (shots, positioning, posture, thresh
 
 ### Technical points
 
+- **Corrections** (`jobs.py`, `pipeline.py`, `events.py`): `POST /api/jobs/{id}/correct` takes
+  only what the owner can say after the analysis (`rally_overrides`, `hit_overrides`, names,
+  score at the start, final score, score sequence) and runs the pipeline with `render=False`:
+  detections and shuttle come from their caches, events, statistics, coaching and replay are
+  computed again, and `output.mp4` is kept as it is. The job remembers the settings its video
+  was drawn with (`video_settings`) and is `video_stale` when they differ from the settings of
+  its results; `POST /api/jobs/{id}/render` draws the video again (`redraw` on the job: the
+  interface keeps the results on screen while it draws). A correction that fails or
+  is cancelled leaves the previous results and their settings (`correct_error` says why).
+  `hit_overrides` is keyed by the frame of the hit (`{"1234": {"shot": "push", "pid": 2}}`) and
+  applied after the rules have named the shots; such a hit is `reviewed` in `stats.json` and in
+  `match.json`. `stats.timings` (`analyse_s`, `from_cache`, `render_s`) is what the interface
+  uses to announce how long the next correction will take.
 - **Cancelling** (`cancel.py`, `jobs.py`): nothing is interrupted from outside. The queue
   sets the token of the running job; the loops over the frames (detection, shuttle,
   takes, zoomed detection, render), the score decoding and the 3D fits call
