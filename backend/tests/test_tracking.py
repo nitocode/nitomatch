@@ -228,7 +228,8 @@ def test_the_tracker_follows_four_players_on_a_beach_court():
 def test_a_line_judge_standing_still_is_ignored_when_asked():
     """A line judge sits just outside side B's sideline all match; B's left player goes
     undetected for a while near him. With ignore_static_officials the slot waits for its
-    player instead of taking the judge; by default nothing changes."""
+    player instead of taking the judge; without it (and without the guard of play_margin,
+    which keeps the judge out too) the judge is taken."""
     n = 60
     judge = (-1.0, 9.0)
     all_dets = []
@@ -238,7 +239,7 @@ def test_a_line_judge_standing_still_is_ignored_when_asked():
         if not 20 <= f < 35:
             dets.append(det(0.3, 9.6, outfit(20)))           # B's left player, near the judge
         all_dets.append(dets)
-    cfg = TrackerConfig(players_per_side=2, fps=25)
+    cfg = TrackerConfig(players_per_side=2, fps=25, play_margin=None)
     (spot,) = static_spots(all_dets, cfg)
     assert np.hypot(spot[0] - judge[0], spot[1] - judge[1]) < 0.15
     plain = track(all_dets, cfg, init_frame=0)
@@ -248,3 +249,42 @@ def test_a_line_judge_standing_still_is_ignored_when_asked():
     assert not (ruled == 2).any()                             # never the judge
     assert (ruled[2, 35:] == 4).all()                         # the player again once seen
     assert (ruled[[0, 1, 3]] == plain[[0, 1, 3]]).all()       # nobody else moves
+    guarded = track(all_dets, TrackerConfig(players_per_side=2, fps=25), init_frame=0)
+    assert not (guarded == 2).any() and (guarded[2, 35:] == 4).all()
+
+
+def spectator_behind(n: int, hidden: range, spectator_y: float = 14.9):
+    """Singles: A's player at the middle of their half, B's player near their baseline and a
+    spectator standing still 1.5 m behind it (y = 13.4 is the baseline), surer of being a
+    person than the player. B's player is not detected over `hidden`."""
+    all_dets = []
+    for f in range(n):
+        spectator = det(3.0, spectator_y, outfit(40), px=600)
+        spectator.conf = 0.95
+        dets = [det(3.0, 3.0, outfit(5), px=100), spectator]
+        if f not in hidden:
+            dets.append(det(2.8, 12.9, outfit(20), px=300))
+        all_dets.append(dets)
+    return all_dets
+
+
+def test_a_player_lost_near_a_spectator_is_not_replaced_by_them():
+    all_dets = spectator_behind(150, range(30, 90))
+    unguarded = track(all_dets, TrackerConfig(players_per_side=1, fps=30, play_margin=None), init_frame=0)
+    assert (unguarded[1, 30:90] == 1).any()                   # the spectator, before the guard
+    assign = track(all_dets, TrackerConfig(players_per_side=1, fps=30), init_frame=0)
+    assert not (assign[1] == 1).any()                          # never the spectator
+    assert (assign[1, 90:] == 2).all()                         # the player again once seen
+    assert (assign[1, 30:90] == -1).all()
+
+
+def test_a_player_who_walks_out_of_the_lines_is_still_followed():
+    """Between two rallies a player walks 3 m behind their baseline and back: followed all
+    the way, the guard only stops a lost player from being taken back out there."""
+    n = 120
+    all_dets = []
+    for f in range(n):
+        y = 12.0 + 4.4 * min(f, n - f) / (n // 2)          # 12 m -> 16.4 m -> 12 m
+        all_dets.append([det(3.0, 3.0, outfit(5), px=100), det(3.0, y, outfit(20), px=300)])
+    assign = track(all_dets, TrackerConfig(players_per_side=1, fps=30), init_frame=0)
+    assert (assign[1] == 1).all()

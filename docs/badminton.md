@@ -169,7 +169,10 @@ knowledge/         badminton knowledge base (shots, positioning, posture, thresh
   feet in the court's lines are taken first, then those who move (half a second before
   and after), and the detector's confidence only comes after: a spectator standing
   right behind a baseline is often seen more surely than a player. The players chosen in
-  the setup (`player_boxes`) win over all that.
+  the setup (`player_boxes`) win over all that. During the tracking, somebody standing
+  more than 0.75 m outside the lines (`TrackerConfig.play_margin`) is only followed as a
+  player who walked there: a player lost for more than a quarter of a second is taken
+  back in the lines, never on a line judge, an umpire or a spectator standing nearby.
 - **Hits**: a sudden change of direction of the shuttle (including on both sides of a
   short occlusion at contact) within racket reach of a player; the shuttle's direction of
   travel (towards side A or B) separates players who overlap on the image; two hits in a

@@ -125,6 +125,12 @@ Notable changes, newest first. The format follows
   first frame of the tracking is one where every player stands in the lines, when there is
   one near the frame chosen. On the 12 analyses tried, the players and the frame are the
   same as before.
+- A player the tracking lost is taken back in the court's lines (0.75 m around them), and
+  no longer on a line judge, an umpire or a spectator standing behind or beside the court:
+  somebody out there is only followed as a player who walked there. In a televised singles
+  match, the far player was being followed on a line judge for up to 12 s at a time, and in
+  a club singles on a spectator seated at the back of the hall for 22 s. The scores of the
+  five reference videos are unchanged.
 - Faster badminton analysis on a graphics card, with the same results: the frames are prepared
   for the pose model on the graphics card (resized and padded there, not by the processor), the
   next frames are read while the model works, the zoomed second look at the players goes by

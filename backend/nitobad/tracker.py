@@ -40,6 +40,12 @@ class TrackerConfig:
     gate_max: float = 4.5
     app_weight: float = 1.6
     reacquire_after_s: float = 1.5
+    # a player lost for longer than keep_outside_s, or found far from where they were heading,
+    # is only taken back within play_margin metres of the lines: the people standing farther
+    # out (spectators, an umpire, a coach) are followed only as the continuation of a player
+    # who walked there. None: anywhere the tracker looks (see _on_side)
+    play_margin: float | None = 0.75
+    keep_outside_s: float = 0.25
     # players are numbered left to right as the corners were clicked (court.mirrored)
     flip_x: bool = False
     # ignore the people who stand still just outside the lines for most of the video (line
@@ -84,6 +90,19 @@ def _on_side(det: Detection, side: int, cfg: TrackerConfig) -> bool:
     if side == 0:
         return -cfg.back_margin <= y <= cfg.net_y + cfg.net_tolerance
     return cfg.net_y - cfg.net_tolerance <= y <= cfg.court_length + cfg.back_margin
+
+
+def _in_play(det: Detection, side: int, cfg: TrackerConfig) -> bool:
+    """Feet within cfg.play_margin of the lines of the side's half court (or no guard)."""
+    if cfg.play_margin is None:
+        return True
+    x, y = det.court
+    m = cfg.play_margin
+    if not (-m <= x <= cfg.court_width + m):
+        return False
+    if side == 0:
+        return -m <= y <= cfg.net_y + cfg.net_tolerance
+    return cfg.net_y - cfg.net_tolerance <= y <= cfg.court_length + m
 
 
 def _iou(a: np.ndarray, b: np.ndarray) -> float:
@@ -290,6 +309,7 @@ def find_init_frame(all_dets: list[list[Detection]], players_per_side: int, pref
 def _run(all_dets: list[list[Detection]], order: range, slots: list[_Slot], cfg: TrackerConfig,
          assign: np.ndarray) -> None:
     reacquire = int(cfg.reacquire_after_s * cfg.fps)
+    keep_outside = int(round(cfg.keep_outside_s * cfg.fps))
     for f in order:
         dets = all_dets[f]
         for side in (0, 1):
@@ -299,6 +319,7 @@ def _run(all_dets: list[list[Detection]], order: range, slots: list[_Slot], cfg:
                 for s in side_slots:
                     s.miss()
                 continue
+            in_play = [_in_play(dets[i], side, cfg) for i in cand]
             cost = np.full((len(side_slots), len(cand)), INF)
             for a, s in enumerate(side_slots):
                 pred = s.predict()
@@ -309,6 +330,10 @@ def _run(all_dets: list[list[Detection]], order: range, slots: list[_Slot], cfg:
                     dist = float(np.linalg.norm(d.court - pred))
                     app = appearance_distance(s.app, d.app)
                     if dist > gate and not (lost and app < 0.45):
+                        continue
+                    # somebody standing away from the lines: only the player who was just
+                    # there, never a spectator taken for a player the detector lost
+                    if not in_play[b] and (s.missed > keep_outside or dist > cfg.gate_base):
                         continue
                     cost[a, b] = dist + cfg.app_weight * app + (1.0 - d.conf) * 0.5
             rows, cols = linear_sum_assignment(cost)
