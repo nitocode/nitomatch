@@ -137,10 +137,9 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
       title: 'Docker',
       blocks: [
         { p: 'Avec une carte NVIDIA : sous Linux, installe le [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) ; sous Windows, Docker Desktop (moteur WSL2) gère le GPU tout seul.' },
+        { p: 'Avec une carte AMD (sous Linux) : installe le pilote AMD (`amdgpu`) sur la machine. Docker passe la carte au conteneur comme un périphérique, aucun toolkit n’est nécessaire.' },
+        { code: `${CLONE}\ndocker compose --profile nvidia up -d --build   # GPU NVIDIA\ndocker compose --profile rocm   up -d --build   # GPU AMD\ndocker compose --profile cpu    up -d --build   # processeur seul`, lang: 'bash' },
         { p: 'Ouvre ensuite http://localhost:8000 : le serveur sert aussi l’interface. Les analyses sont gardées dans `./data`, les modèles dans un volume Docker (téléchargés au premier démarrage).' },
-        { code: `${CLONE}\ndocker compose --profile nvidia up -d --build   # GPU NVIDIA\ndocker compose --profile rocm   up -d --build   # GPU AMD\ndocker compose --profile cpu    up -d --build   # processeur`, lang: 'bash' },
-        { p: 'Sans carte NVIDIA, utilise l’image CPU :' },
-        { code: 'docker compose --profile cpu up -d --build app-cpu', lang: 'bash' },
       ],
     },
     {
@@ -335,10 +334,9 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
       title: 'Docker',
       blocks: [
         { p: 'With an NVIDIA card: on Linux, install the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html); on Windows, Docker Desktop (WSL2 engine) handles the GPU by itself.' },
+        { p: 'With an AMD card (on Linux): install the AMD driver (`amdgpu`) on the host. Docker passes the card to the container as a device, no toolkit is needed.' },
+        { code: `${CLONE}\ndocker compose --profile nvidia up -d --build   # NVIDIA GPU\ndocker compose --profile rocm   up -d --build   # AMD GPU\ndocker compose --profile cpu    up -d --build   # CPU only`, lang: 'bash' },
         { p: 'Then open http://localhost:8000: the server also serves the interface. Analyses are kept in `./data`, models in a Docker volume (downloaded on first start).' },
-        { code: `${CLONE}\ndocker compose --profile nvidia up -d --build   # NVIDIA GPU\ndocker compose --profile rocm   up -d --build   # AMD GPU\ndocker compose --profile cpu    up -d --build   # processeur`, lang: 'bash' },
-        { p: 'Without an NVIDIA card, use the CPU image:' },
-        { code: 'docker compose --profile cpu up -d --build app-cpu', lang: 'bash' },
       ],
     },
     {
