@@ -291,7 +291,9 @@ export-templates.json          your report templates
 
 Videos of another disk are used where they are, never copied: give their folders in
 `NITOMATCH_VIDEOS` (several folders: separated like `PATH` entries). The results of a match made
-from such videos go next to them (`<folder>/nitomatch/football/<match>/`).
+from such videos go next to them (`<folder>/nitomatch/football/<match>/`), unless
+`NITOMATCH_VIDEOS_READONLY` is set (folders that cannot be written, such as a storage mounted
+read-only): they then stay in the data folder like the others.
 
 ### From one computer to another
 

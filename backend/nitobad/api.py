@@ -62,8 +62,13 @@ async def service_only(request: Request, call_next):
 
 # ---------------------------------------------------------------- other sports
 # Football has its own engine and its own routes (/api/football/...). Its videos are used
-# where they are: folders given in NITOMATCH_VIDEOS (several: separated like PATH entries).
-football = FootballApp(DATA_DIR / "football", [f for f in (env_raw("VIDEOS") or "").split(os.pathsep) if f])
+# where they are: folders given in NITOMATCH_VIDEOS (several: separated like PATH entries). With
+# NITOMATCH_VIDEOS_READONLY set, nothing is written in them: the results stay in the data folder.
+football = FootballApp(
+    DATA_DIR / "football",
+    [f for f in (env_raw("VIDEOS") or "").split(os.pathsep) if f],
+    videos_read_only=bool(env_raw("VIDEOS_READONLY")),
+)
 # one analysis at a time on the graphics card, whatever the sport
 football.busy = lambda: store.running is not None
 store.hold = football.computing

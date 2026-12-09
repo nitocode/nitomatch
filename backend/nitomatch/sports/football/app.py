@@ -361,9 +361,12 @@ def slug(text: str) -> str:
 
 
 class App:
-    def __init__(self, root: Path, video_folders=()):
+    def __init__(self, root: Path, video_folders=(), videos_read_only: bool = False):
         self.root = Path(root).resolve()
         self.video_folders = [Path(f).resolve() for f in video_folders if Path(f).is_dir()]  # NITOMATCH_VIDEOS
+        # those folders cannot be written (NITOMATCH_VIDEOS_READONLY: another server's storage, mounted read-only):
+        # the results and cuts of their videos stay in the data folder instead of going next to them
+        self.videos_read_only = videos_read_only
         self.jobs: dict[str, Job] = {}
         # the other sports share the graphics card: a function that says whether one of them is analysing now
         self.busy = None
@@ -627,7 +630,7 @@ class App:
         if pitch:
             document["pitch"] = pitch
         # videos of another disk (NITOMATCH_VIDEOS): the results go next to them, not on the data disk
-        if self.root not in videos[0].parents:
+        if self.root not in videos[0].parents and not self.videos_read_only:
             document["match"]["runs"] = str(videos[0].parent / NEXT_TO_VIDEOS / match)
         score = (data.get("known") or {}).get("score") or {}
         if any(score.get(t) not in (None, "") for t in ("A", "B")):  # the final score, if the owner knows it
@@ -1332,7 +1335,8 @@ class App:
         if kept < 10:
             raise ValueError(tr("keep at least 10 seconds of video", "garde au moins 10 secondes de vidéo"))
         clip = self.root / "clips" / match / f"{camera}.mp4"
-        if self.root not in source.resolve().parents:  # a video of another disk: its cut copy stays on that disk
+        # a video of another disk: its cut copy stays on that disk, unless that disk cannot be written
+        if self.root not in source.resolve().parents and not self.videos_read_only:
             clip = source.resolve().parent / NEXT_TO_VIDEOS / match / f"{camera}.mp4"
         # the same picture size (the calibration stays right), H.264, a key frame every second (quick to seek)
         args = ["prepare", source, "-o", clip, "--height", 0, "--start", round(start, 3)]

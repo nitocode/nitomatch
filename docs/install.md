@@ -210,6 +210,7 @@ Environment variables:
 | `NITOMATCH_RENDER_WORKERS` | `0` | processes drawing the result video: `0` = one per free core, at most 4; `1` = none |
 | `NITOMATCH_DATA_DIR` | `data/` | where analyses are stored (football: `data/football/`) |
 | `NITOMATCH_VIDEOS` | (none) | football: folders of videos on other disks, offered in the app without being copied (several: separated like `PATH` entries) |
+| `NITOMATCH_VIDEOS_READONLY` | (none) | football: set when those folders cannot be written (a storage mounted read-only): the results and cuts of their matches stay in the data folder instead of going next to the videos |
 | `NITOMATCH_MODELS_DIR` | `backend/models/` | model weights |
 | `NITOMATCH_SERVICE_TOKEN` | (none) | runs the app as the service of another server: every `/api/` route but `/api/health` asks for `Authorization: Bearer <token>`, and badminton jobs can be made on a video lent through a web link (`POST /api/jobs/remote`, `{"url", "filename"}`; a new link: `PUT /api/jobs/<id>/remote`), read where it is instead of copied. The 3D replay of an analysis made by a worker: `POST /api/replay/lent`, `{"key", "stats", "scene", "tracks", "t0", "t1"}`, links to its `stats.json`, `scene.npz` and `tracks.npz`, copied once under `data/lent/<key>/` and deleted after 3 days unused. Its `match.json` and bundles: `POST /api/export/lent`, `{"key", "kind", "stats", "scene", "tracks", "settings", "video", "created_at"}` (`kind`: `match`, `setup` or `results`, the last without the HUD video). Leave it unset for the usual app |
 

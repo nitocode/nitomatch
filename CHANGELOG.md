@@ -8,6 +8,10 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Football videos on a storage that cannot be written.** With `NITOMATCH_VIDEOS_READONLY`
+  set, the videos of the `NITOMATCH_VIDEOS` folders are still used where they are, but the
+  results and cuts of their matches stay in the data folder instead of going next to them (a
+  bucket mounted read-only, for the app run as a service).
 - **The 3D replay of an analysis made elsewhere.** The app run as a service builds the 3D
   replay of an analysis that a worker made, from its files lent through links
   (`POST /api/replay/lent`: `stats.json`, `scene.npz`, `tracks.npz`). They are copied once

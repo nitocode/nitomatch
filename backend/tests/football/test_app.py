@@ -635,6 +635,25 @@ def test_videos_of_another_folder_are_used_where_they_are(tmp_path):
     assert app.run_dir(load(root / "matches" / match / "match.yaml")) == other / "nitomatch" / "football" / match
 
 
+def test_videos_of_a_read_only_folder_leave_their_results_in_the_data_folder(tmp_path):
+    """NITOMATCH_VIDEOS_READONLY: another server's storage mounted read-only. Its videos are used where they are,
+    and nothing is written next to them: the results of a match stay in the data folder."""
+    from nitomatch.sports.football.app import App
+    from nitomatch.sports.football.config import load
+
+    root = project(tmp_path / "project")
+    other = tmp_path / "bucket" / "analyses" / "a1"
+    other.mkdir(parents=True)
+    video = other / "source.mp4"
+    video.write_bytes((root / "videos" / "a.avi").read_bytes())
+    app = App(root, [tmp_path / "bucket"], videos_read_only=True)
+    match = app.create_match({"name": "Prêté", "videos": [video.as_posix()]})
+    config = load(root / "matches" / match / "match.yaml")
+    assert config.cameras[0].file.resolve() == video.resolve()
+    assert app.run_dir(config) == root / "runs" / match
+    assert not (other / "nitomatch").exists()
+
+
 def test_a_video_too_big_for_the_disk_is_refused_before_it_is_copied(server, monkeypatch):
     """The owner sent a 5 GB video with 1.5 GB free: the copy filled the disk and stopped halfway. Now it is refused
     at once, with what to do, and nothing is left behind."""
