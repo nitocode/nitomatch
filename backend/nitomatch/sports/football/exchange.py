@@ -124,11 +124,15 @@ def inspect(app, bundle: Path) -> dict:
     }
 
 
-def import_match(app, bundle: Path, mode: str = "new") -> dict:
+def import_match(
+    app, bundle: Path, mode: str = "new", videos: dict[str, Path] | None = None, job: str | None = None
+) -> dict:
     """Brings the match of a bundle into this computer and says what was done: {id, name, kind, videos}.
     `mode`, when a match of the same name is already here: "new" refuses (the interface asks), "replace"
     puts the one here aside (in `replaced/`, nothing is deleted) and takes its place, "copy" imports the
-    bundle next to it under another name. A `setup` bundle that replaces keeps the results here."""
+    bundle next to it under another name. A `setup` bundle that replaces keeps the results here.
+    `videos` ({camera: path}, checked by the caller): each camera's video, given instead of looked for by
+    name in the video folders. `job`: the job doing this import, not counted as one at work on the match."""
     import yaml
 
     from .app import slug
@@ -146,7 +150,7 @@ def import_match(app, bundle: Path, mode: str = "new") -> dict:
             folder = app.matches_dir / match
         elif mode != "replace":
             raise FileExistsError(tr(f"the match {match!r} is already here", f"le match {match!r} existe déjà ici"))
-        elif any(j.match == match and j.state in ("waiting", "running") for j in app.jobs.values()):
+        elif any(j.match == match and j.state in ("waiting", "running") and j.id != job for j in app.jobs.values()):
             raise RuntimeError(
                 tr(
                     "this match is being analysed here: stop the analysis first",
@@ -156,19 +160,22 @@ def import_match(app, bundle: Path, mode: str = "new") -> dict:
     try:
         document = yaml.safe_load(_read(bundle, "match/match.yaml"))
         document.get("match", {}).pop("runs", None)
-        here = _find_videos(app)
-        videos = []
+        here = _find_videos(app) if videos is None else {}
+        found_videos = []
         for entry in document["cameras"]:
             entry.pop("calibration", None)
             for key in ("file", "source"):
                 if not entry.get(key):
                     continue
                 name = Path(str(entry[key])).name
-                # the same name in several folders: the first one offered (data/football first)
-                path = (here.get(name.lower()) or [None])[0]
+                if videos is not None:
+                    path = videos.get(str(entry.get("id")))
+                else:
+                    # the same name in several folders: the first one offered (data/football first)
+                    path = (here.get(name.lower()) or [None])[0]
                 entry[key] = str(path) if path else name
                 if key == "file":
-                    videos.append({"camera": str(entry.get("id")), "name": name, "found": path is not None})
+                    found_videos.append({"camera": str(entry.get("id")), "name": name, "found": path is not None})
         from_dict(document, base=folder)  # checked before anything is written
     except (ConfigError, KeyError, TypeError, AttributeError, yaml.YAMLError) as error:
         raise BundleError(
@@ -219,9 +226,48 @@ def import_match(app, bundle: Path, mode: str = "new") -> dict:
         "id": match,
         "name": info.get("name") or match,
         "kind": kind,
-        "videos": videos,
+        "videos": found_videos,
         "aside": aside.name if aside.exists() else None,
     }
+
+
+def import_in_background(app, bundle: str, mode: str = "new", videos: dict | None = None):
+    """A bundle already on this computer (in the data folder, or a folder given with NITOMATCH_VIDEOS), imported
+    as a job: an analysis bundle weighs hundreds of megabytes, longer to unpack than a request may wait. For a
+    server that keeps the bundles next to the videos (a bucket mounted as a folder): `videos` ({camera: path})
+    names each camera's video, so that the folders are not searched (every video there may bear the same
+    name). Returns the job; the match is the bundle's."""
+    from .app import Step, slug
+
+    path = safe_bundle(app, bundle)
+    info = exchange.read(path, SPORT)
+    if mode not in ("new", "replace"):
+        raise ValueError(f"unknown mode: {mode!r}")
+    given = None
+    if videos is not None:
+        if not isinstance(videos, dict):
+            raise ValueError("videos: {camera: path}")
+        given = {str(camera): app.safe_video(str(video)) for camera, video in videos.items()}
+    match = slug(str(info["id"]))
+    if mode == "new" and (app.matches_dir / match).exists():
+        raise FileExistsError(tr(f"the match {match!r} is already here", f"le match {match!r} existe déjà ici"))
+
+    def run(job) -> None:
+        import_match(app, path, mode, videos=given, job=job.id)
+
+    label = tr("Import of the match", "Import du match")
+    # no kind: not a step of the analysis, kept out of its time report
+    return app.start(match, [Step(label, run)], "import", folder=app.root / "runs" / match)
+
+
+def safe_bundle(app, path: str) -> Path:
+    """A bundle the interface may name: a .zip in the data folder or a folder given with NITOMATCH_VIDEOS."""
+    given = Path(path)
+    full = (given if given.is_absolute() else app.root / path).resolve()
+    allowed = [app.root.resolve(), *(Path(f).resolve() for f in app.video_folders)]
+    if not any(base in full.parents for base in allowed) or not full.is_file() or full.suffix.lower() != ".zip":
+        raise ValueError(tr(f"not a bundle NitoMatch may use: {path}", f"pas un fichier de match utilisable : {path}"))
+    return full
 
 
 def adopt_nitofoot(app, project: Path, match: str, link: bool = False, mode: str = "new") -> dict:

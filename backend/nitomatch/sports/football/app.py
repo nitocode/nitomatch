@@ -1476,8 +1476,10 @@ class App:
                     )
         return out
 
-    def start(self, match: str, steps: list[Step], kind: str, clean: tuple = ()) -> Job:
-        folder = self.run_dir(self.config(match))
+    def start(self, match: str, steps: list[Step], kind: str, clean: tuple = (), folder: Path | None = None) -> Job:
+        """Runs `steps` in the background, one job at a time on this computer. `folder`: the results folder, for a
+        job that brings a match not here yet (an import); else the match's own."""
+        folder = folder or self.run_dir(self.config(match))
         with self.lock:
             if any(j.state in ("waiting", "running") for j in self.jobs.values()):
                 raise RuntimeError(

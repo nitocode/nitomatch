@@ -8,6 +8,10 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **A football bundle imported where it is.** `POST /api/football/import/local` imports a bundle
+  already on this computer (in the data folder or a `NITOMATCH_VIDEOS` folder) as a job: an
+  analysis bundle weighs hundreds of megabytes. `videos` names each camera's video, so that the
+  folders are not searched by name (a server's storage where every video bears the same name).
 - **Football videos on a storage that cannot be written.** With `NITOMATCH_VIDEOS_READONLY`
   set, the videos of the `NITOMATCH_VIDEOS` folders are still used where they are, but the
   results and cuts of their matches stay in the data folder instead of going next to them (a

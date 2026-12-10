@@ -9,7 +9,7 @@ from nitomatch import exchange
 from nitomatch.sports.football import exchange as football
 from nitomatch.sports.football.app import App
 from nitomatch.sports.football.config import load
-from test_app import project
+from test_app import finished, project
 
 pytest.importorskip("cv2")
 
@@ -170,3 +170,74 @@ def test_the_routes_export_and_import(tmp_path):
         assert receiver.put("/api/football/import?mode=replace", content=answer.content).status_code == 200
         assert receiver.put("/api/football/import", content=b"nothing").status_code == 400
     assert not list((tmp_path / "there" / "exports").glob("*"))  # what was received is not kept
+
+
+def a_server_with_a_bucket(tmp_path):
+    """A server whose storage is a folder of the app's videos (a bucket mounted read-only): the analysis bundle
+    and the camera's video side by side, the video under a name no import could guess."""
+    here = App(project(tmp_path / "here"))
+    (tmp_path / "here" / "runs" / "m1" / "match.json").write_text("{}", encoding="utf-8")
+    bucket = tmp_path / "bucket" / "analyses" / "x1"
+    bucket.mkdir(parents=True)
+    (bucket / "source.avi").write_bytes((tmp_path / "here" / "videos" / "a.avi").read_bytes())
+    football.export_match(here, "m1", "analysis", target=bucket / "analysis.zip")
+    server = App(tmp_path / "server", video_folders=[tmp_path / "bucket"], videos_read_only=True)
+    return server, bucket
+
+
+def test_an_analysis_bundle_on_this_computer_is_imported_as_a_job_with_its_videos_named(tmp_path):
+    server, bucket = a_server_with_a_bucket(tmp_path)
+    # the match as it was prepared there, before the analysis: the import takes its place
+    football.import_match(server, football.export_match(App(tmp_path / "here"), "m1", "setup"))
+    job = football.import_in_background(
+        server, str(bucket / "analysis.zip"), "replace", {"cam1": str(bucket / "source.avi")}
+    )
+    assert job.kind == "import" and job.match == "m1"
+    assert finished(job).state == "done", job.error
+    config = load(tmp_path / "server" / "matches" / "m1" / "match.yaml")
+    assert config.cameras[0].file.resolve() == (bucket / "source.avi").resolve()
+    assert server.match_info("m1")["results"] and (tmp_path / "server" / "runs" / "m1" / "match.json").exists()
+    # the results are not computed again: the video given is the one they were made from
+    assert {s["key"]: s["state"] for s in server.stages_view("m1")} == {
+        s["key"]: s["state"] for s in App(tmp_path / "here").stages_view("m1")
+    }
+    assert not list((tmp_path / "server" / "runs" / "m1").glob("timings*"))  # not a step of the analysis
+
+
+def test_an_import_from_this_computer_takes_only_what_it_may(tmp_path):
+    server, bucket = a_server_with_a_bucket(tmp_path)
+    outside = tmp_path / "elsewhere.zip"
+    outside.write_bytes((bucket / "analysis.zip").read_bytes())
+    with pytest.raises(ValueError, match="not a bundle"):
+        football.import_in_background(server, str(outside))
+    with pytest.raises(ValueError, match="not a video"):
+        football.import_in_background(server, str(bucket / "analysis.zip"), "new", {"cam1": str(tmp_path / "x.avi")})
+    with pytest.raises(ValueError, match="unknown mode"):
+        football.import_in_background(server, str(bucket / "analysis.zip"), "copy")
+    assert finished(football.import_in_background(server, str(bucket / "analysis.zip"))).state == "done"
+    with pytest.raises(FileExistsError):
+        football.import_in_background(server, str(bucket / "analysis.zip"))
+    # without videos named, the folders are searched by name: source.avi is not a.avi
+    assert not load(tmp_path / "server" / "matches" / "m1" / "match.yaml").cameras[0].file.exists()
+
+
+def test_the_api_imports_a_bundle_of_this_computer_in_the_background(tmp_path):
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from nitomatch.sports.football.api import build_router
+
+    server, bucket = a_server_with_a_bucket(tmp_path)
+    web = FastAPI()
+    web.include_router(build_router(server))
+    with TestClient(web) as client:
+        body = {"bundle": str(bucket / "analysis.zip"), "videos": {"cam1": str(bucket / "source.avi")}}
+        answer = client.post("/api/football/import/local", json=body)
+        assert answer.status_code == 202 and answer.json()["match"] == "m1", answer.text
+        assert finished(server.job(answer.json()["id"])).state == "done"
+        assert client.get("/api/football/matches/m1").json()["results"]
+        again = client.post("/api/football/import/local", json=body, headers={"Accept-Language": "fr"})
+        assert again.status_code == 409 and "existe déjà" in again.json()["detail"]
+        assert client.post("/api/football/import/local", json={"bundle": "/etc/passwd"}).status_code == 400
