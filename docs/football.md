@@ -315,8 +315,9 @@ dates and a video copied over is recognised by its size, so nothing is analysed 
 A server that runs the app as its service and keeps the bundles next to the videos (a storage
 mounted in a `NITOMATCH_VIDEOS` folder) imports one where it is, as a job:
 `POST /api/football/import/local` with `{"bundle": "<its path>", "mode": "new" | "replace",
-"videos": {"cam1": "<its video>"}}`. The videos named are used as they are: the folders are not
-searched, where every video may bear the same name.
+"videos": {"cam1": "<its video>"}, "match": "<its name here>"}`. The videos named are used as
+they are: the folders are not searched, where every video may bear the same name; and the match
+takes the name given, as bundles made on several computers may bear the same.
 
 ## Command line
 

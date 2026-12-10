@@ -364,12 +364,16 @@ def build_router(app: App) -> APIRouter:
 
     @router.post("/import/local", status_code=202)
     def import_local(data: Json = Body(default_factory=dict)) -> Json:
-        """A bundle already on this computer, imported in the background (a job): {bundle, mode, videos}.
+        """A bundle already on this computer, imported in the background (a job): {bundle, mode, videos, match}.
         `bundle`: its path, in the data folder or a folder given with NITOMATCH_VIDEOS; `mode`: "new" (409 when
         the match is here) or "replace"; `videos` ({camera: path}, optional): each camera's video, instead of
-        looked for by name in the video folders."""
+        looked for by name in the video folders; `match` (optional): its name here, instead of the bundle's."""
         return exchange.import_in_background(
-            app, str(data.get("bundle") or ""), str(data.get("mode") or "new"), data.get("videos")
+            app,
+            str(data.get("bundle") or ""),
+            str(data.get("mode") or "new"),
+            data.get("videos"),
+            str(data.get("match") or "") or None,
         ).to_json()
 
     # ---- report templates, the same for every match -------------------------------------------------------

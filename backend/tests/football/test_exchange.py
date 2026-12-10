@@ -241,3 +241,9 @@ def test_the_api_imports_a_bundle_of_this_computer_in_the_background(tmp_path):
         again = client.post("/api/football/import/local", json=body, headers={"Accept-Language": "fr"})
         assert again.status_code == 409 and "existe déjà" in again.json()["detail"]
         assert client.post("/api/football/import/local", json={"bundle": "/etc/passwd"}).status_code == 400
+        # the same bundle under the name the server gives it: another match, the first one untouched
+        other = client.post("/api/football/import/local", json={**body, "match": "Analyse x1"})
+        assert other.status_code == 202 and other.json()["match"] == "analyse-x1"
+        assert finished(server.job(other.json()["id"])).state == "done"
+        assert client.get("/api/football/matches/analyse-x1").json()["results"]
+        assert client.get("/api/football/matches/m1").json()["results"]

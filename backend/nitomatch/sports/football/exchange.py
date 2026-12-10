@@ -125,14 +125,20 @@ def inspect(app, bundle: Path) -> dict:
 
 
 def import_match(
-    app, bundle: Path, mode: str = "new", videos: dict[str, Path] | None = None, job: str | None = None
+    app,
+    bundle: Path,
+    mode: str = "new",
+    videos: dict[str, Path] | None = None,
+    job: str | None = None,
+    name: str | None = None,
 ) -> dict:
     """Brings the match of a bundle into this computer and says what was done: {id, name, kind, videos}.
     `mode`, when a match of the same name is already here: "new" refuses (the interface asks), "replace"
     puts the one here aside (in `replaced/`, nothing is deleted) and takes its place, "copy" imports the
     bundle next to it under another name. A `setup` bundle that replaces keeps the results here.
     `videos` ({camera: path}, checked by the caller): each camera's video, given instead of looked for by
-    name in the video folders. `job`: the job doing this import, not counted as one at work on the match."""
+    name in the video folders. `job`: the job doing this import, not counted as one at work on the match.
+    `name`: the match's name here, instead of the bundle's."""
     import yaml
 
     from .app import slug
@@ -140,7 +146,7 @@ def import_match(
 
     info = exchange.read(bundle, SPORT)
     kind = info["kind"]
-    match = slug(str(info["id"]))
+    match = slug(name or str(info["id"]))
     folder = app.matches_dir / match
     if folder.exists():
         if mode == "copy":
@@ -231,12 +237,13 @@ def import_match(
     }
 
 
-def import_in_background(app, bundle: str, mode: str = "new", videos: dict | None = None):
+def import_in_background(app, bundle: str, mode: str = "new", videos: dict | None = None, name: str | None = None):
     """A bundle already on this computer (in the data folder, or a folder given with NITOMATCH_VIDEOS), imported
     as a job: an analysis bundle weighs hundreds of megabytes, longer to unpack than a request may wait. For a
     server that keeps the bundles next to the videos (a bucket mounted as a folder): `videos` ({camera: path})
     names each camera's video, so that the folders are not searched (every video there may bear the same
-    name). Returns the job; the match is the bundle's."""
+    name), and `name` the match here (bundles from several computers may bear the same). Returns the job, of
+    the match `name` or the bundle's."""
     from .app import Step, slug
 
     path = safe_bundle(app, bundle)
@@ -248,12 +255,12 @@ def import_in_background(app, bundle: str, mode: str = "new", videos: dict | Non
         if not isinstance(videos, dict):
             raise ValueError("videos: {camera: path}")
         given = {str(camera): app.safe_video(str(video)) for camera, video in videos.items()}
-    match = slug(str(info["id"]))
+    match = slug(name or str(info["id"]))
     if mode == "new" and (app.matches_dir / match).exists():
         raise FileExistsError(tr(f"the match {match!r} is already here", f"le match {match!r} existe déjà ici"))
 
     def run(job) -> None:
-        import_match(app, path, mode, videos=given, job=job.id)
+        import_match(app, path, mode, videos=given, job=job.id, name=match)
 
     label = tr("Import of the match", "Import du match")
     # no kind: not a step of the analysis, kept out of its time report
