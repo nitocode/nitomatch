@@ -9,15 +9,25 @@ import pytest
 from nitomatch.sports.football.lens import CameraModel, look_at
 from nitomatch.sports.football.pitch import Calibration
 from nitomatch.sports.football.teams import (
+    HIST_SIZE,
+    Palette,
+    Piece,
+    Shown,
     TrackColour,
     hidden_share,
+    in_front,
+    keepers_by_end,
     lab_of,
     main_team,
     on_sideline,
+    own_colours,
     palette,
     pieces_of,
     read,
     run,
+    stands_by,
+    steady_speed,
+    strayed,
     team_at,
     torso_lab,
 )
@@ -72,6 +82,180 @@ def test_palette_finds_the_teams_and_a_colour_of_its_own():
     )
     assert pal.names[2] == ("B", "goalkeeper", "B-goalkeeper") and len(pal.names) == 3
     assert (pal.classify(samples[2000:]) == 2).mean() > 0.9
+
+
+def test_a_colour_of_the_match_file_carried_through_grey_has_strayed():
+    sky, blue, black = lab_of("sky blue"), lab_of("blue"), lab_of("black")
+    # blue shirts with yellow sleeves: seen from the side, the median of a torso falls between the two colours, a
+    # grey-brown on the other side of grey from the referee's sky blue. Seen far more often than the referee, it
+    # carried the referee's colour there
+    assert strayed(sky, np.array([54.0, 5.0, 6.0]))
+    assert strayed(sky, np.array([60.0, 30.0, 30.0]))  # another hue altogether
+    assert not strayed(sky, np.array([66.0, -14.0, -23.0]))  # sky blue as the camera sees it
+    assert not strayed(blue, np.array([60.0, 1.0, -8.0]))  # a "blue" bib seen greyish blue: the same colour
+    assert not strayed(black, np.array([54.0, 5.0, 6.0]))  # a colour without a hue goes where its crops are
+
+
+def test_a_referee_put_back_takes_the_colour_found_with_his_hue():
+    # as a camera sees them: blue shirts with yellow sleeves and their side views (a grey-brown, seen often),
+    # orange shirts, and a referee in a sky blue paler than the name says. The side views carry the referee's
+    # colour off; put back, it must end on the referee's own crops, not stay on the name where nobody is
+    blue, orange, sky = lab_of("blue"), lab_of("orange"), lab_of("sky blue")
+    seen_sky = [66.0, -14.0, -23.0]
+    samples = np.vstack(
+        [
+            lab_cloud([38.0, 25, -55], 400, 3.0, 0),
+            lab_cloud([55.0, 44, 35], 400, 3.0, 1),
+            lab_cloud([56.0, 5, 8], 300, 3.0, 2),
+            lab_cloud(seen_sky, 60, 2.5, 4),
+        ]
+    )
+    pal = palette(samples, [("A", blue), ("B", orange)], [("other", "referee", "referee", sky)])
+    label = pal.classify(samples)
+    assert [role for _, role, _ in pal.names] == ["player", "player", "referee", "unknown"]
+    assert (label[-60:] == 2).mean() > 0.95 and np.linalg.norm(pal.centres[2] - seen_sky) < 3  # his crops
+    assert (label[:-60] == 2).mean() < 0.01  # and nobody else: the side views are a colour of no team
+    assert (label[:400] == 0).mean() > 0.95 and (label[800:1100] == 3).mean() > 0.95
+
+
+def shaken(place: tuple[float, float], seconds: float, shake_m: float, rate: int = 60, seed: int = 0):
+    """Someone standing still, as a camera that follows play places him: around `place`, frame by frame."""
+    times = np.arange(int(seconds * rate)) / rate
+    return np.asarray(place, float) + np.random.default_rng(seed).normal(0, shake_m, (len(times), 2)), times
+
+
+def test_someone_standing_still_under_a_camera_that_shakes_hardly_moves():
+    metres, times = shaken((50.0, 67.5), 20.0, 0.05)
+    walked = np.linalg.norm(np.diff(metres, axis=0), axis=1).sum() / times[-1]
+    assert walked > 3.0  # frame by frame he is a sprinter...
+    assert steady_speed(metres, times) < 0.3  # ...he who did not move
+    # a player who runs does: 5 m/s along the touchline, shaken the same
+    runner = metres + np.c_[5.0 * times, np.zeros(len(times))]
+    assert 4.5 < steady_speed(runner, times) < 5.6
+    assert steady_speed(metres[:1], times[:1]) == 0.0
+
+
+def test_who_stands_by_a_long_side_or_in_front_of_the_camera_is_told():
+    coach, times = shaken((50.0, 67.6), 20.0, 0.05)
+    assert stands_by(coach, times, 68.0)
+    assert not stands_by(coach - [0.0, 5.0], times, 68.0)  # 5 m inside the pitch: a player waiting
+    assert not stands_by(coach + np.c_[5.0 * times, np.zeros(len(times))], times, 68.0)  # a winger running by
+    assert not stands_by(coach[:30], times[:30], 68.0)  # half a second: too short to tell
+    cut = np.arange(len(times)) % 10 < 7  # the bottom of the picture cuts his box 7 times in 10
+    bench, _ = shaken((50.0, 62.0), 20.0, 0.05, seed=1)  # his feet, not seen, land well inside the pitch
+    assert in_front(cut, bench, times)
+    assert not in_front(np.arange(len(times)) % 10 < 1, bench, times)  # seen whole nearly all along
+    assert not in_front(cut, bench + np.c_[4.0 * times, np.zeros(len(times))], times)  # a player running past
+
+
+def hist_of(shares: dict[int, float], n: int, seed: int) -> np.ndarray:
+    """`n` colour histograms around the given shares per bin (see colour_hist), a little noisy."""
+    base = np.zeros(HIST_SIZE)
+    for k, share in shares.items():
+        base[k] = share
+    noisy = np.abs(base + np.random.default_rng(seed).normal(0, 0.02, (n, HIST_SIZE)) * (base > 0))
+    return noisy / noisy.sum(axis=1, keepdims=True)
+
+
+def test_two_colour_shirts_go_to_the_team_whose_hues_they_show():
+    blue, orange, pink = lab_of("blue"), lab_of("orange"), lab_of("pink")
+    between = np.array([54.0, 5.0, 6.0])  # what blue with yellow sleeves averages to, seen from the side
+    black = np.array([12.0, 0.0, 0.0])  # the goalkeepers, said nowhere
+    samples = np.vstack(
+        [
+            lab_cloud(blue, 200, 3.0, 0),
+            lab_cloud(orange, 200, 3.0, 1),
+            lab_cloud(between, 150, 3.0, 2),
+            lab_cloud(pink, 40, 3.0, 3),  # the referee
+            lab_cloud(black, 60, 2.0, 4),
+        ]
+    )
+    # bins of colour_hist: 12 hues x (pale, vivid), then 4 greys from dark to light
+    blue_bin, orange_bin, yellow_bin, pink_bin, skin_bin, dark = 15, 1, 3, 21, 0, 24
+    hists = np.vstack(
+        [
+            hist_of({blue_bin: 0.75, yellow_bin: 0.15, dark: 0.1}, 200, 0),
+            hist_of({orange_bin: 0.7, yellow_bin: 0.2, dark: 0.1}, 200, 1),
+            hist_of({blue_bin: 0.45, yellow_bin: 0.45, dark: 0.1}, 150, 2),  # the side view: as much yellow as blue
+            hist_of({pink_bin: 0.8, dark: 0.2}, 40, 3),
+            hist_of({dark: 0.9, skin_bin: 0.1}, 60, 4),  # black, a little skin
+        ]
+    )
+    pal = Palette(  # as the palette finds them: the teams, the referee, then two colours of no team
+        [
+            ("A", "player", "A"),
+            ("B", "player", "B"),
+            ("other", "referee", "referee"),
+            ("other", "unknown", "other-grey"),
+            ("other", "unknown", "other-black"),
+        ],
+        np.array([blue, orange, pink, between, black]),
+        np.full(5, 3.0),
+    )
+    own = own_colours(samples, hists, pal)
+    assert set(own) == {"A", "B"} and all(len(e["hist"]) >= 150 for e in own.values())
+    shown = Shown(own, pal.mixed, tuple(own), unplaced=True)
+
+    def team_of_crops(first, last):
+        colour = TrackColour(
+            samples=list(samples[first:last]), frames=list(range(last - first)), hists=list(hists[first:last])
+        )
+        return [(p.team, p.role) for p in pieces_of(1, np.arange(last - first), colour, pal, shown)]
+
+    assert team_of_crops(410, 450) == [("A", "player")]  # by its hues, not by its median colour
+    assert team_of_crops(555, 585) == [("other", "referee")]  # a colour of the match file stays what it is
+    assert team_of_crops(595, 645) == [("other", "unknown")]  # black shows the hues of no team: left alone
+    assert team_of_crops(0, 40) == [("A", "player")] and team_of_crops(200, 240) == [("B", "player")]
+    # without the examples, the side view is in no team
+    plain = Shown({}, pal.mixed)
+    colour = TrackColour(samples=list(samples[410:450]), frames=list(range(40)), hists=list(hists[410:450]))
+    assert [p.team for p in pieces_of(1, np.arange(40), colour, pal, plain)] == ["other"]
+    # nothing to tell without a colour of no team, or with a team that wears anything
+    two = palette(samples[:400], [("A", blue), ("B", orange)])
+    assert own_colours(samples[:400], hists[:400], two) == {}
+    assert own_colours(samples, hists, palette(samples, [("A", blue), ("B", None)])) == {}
+
+
+def test_two_goalkeepers_in_the_same_colour_are_told_by_their_end():
+    def piece(track, team, role, group):
+        return Piece(track, 0, 100, team, role, 1.0, None, 10, group)
+
+    pieces = [
+        piece(1, "A", "goalkeeper", "A-goalkeeper"),  # the palette gives every black shirt to the first colour
+        piece(2, "A", "goalkeeper", "A-goalkeeper"),
+        piece(3, "A", "goalkeeper", "A-goalkeeper"),
+        piece(4, "A", "player", "A"),
+    ]
+    where = {1: [3.0, 4.0, np.nan], 2: [101.0, 99.0, 100.0], 3: [np.nan, np.nan], 4: [90.0, 95.0]}
+    assert keepers_by_end(pieces, lambda p: where[p.track_id], 105.0, "A", "B") == 1
+    assert [(p.team, p.group) for p in pieces] == [
+        ("A", "A-goalkeeper"),
+        ("B", "B-goalkeeper"),  # at the other end: the other goalkeeper
+        ("A", "A-goalkeeper"),  # placed nowhere: left as it was
+        ("A", "A"),  # not a goalkeeper: untouched
+    ]
+    # no goalkeeper colour in the match file: a colour of no team that stays by a goal is that goal's keeper
+    pieces = [
+        piece(1, "other", "unknown", "other-black"),
+        piece(2, "other", "unknown", "other-black"),
+        piece(3, "other", "unknown", "other-white"),  # a coach who walked on, near the halfway line
+        piece(4, "other", "referee", "referee"),
+        piece(5, "unknown", "unknown", "unknown"),  # no crop could be measured: nobody knows
+        piece(6, "B", "player", "B"),
+        piece(7, "other", "unknown", "other"),  # a crop like nothing seen often
+    ]
+    where = {1: [3.0, 9.0, 14.0], 2: [99.0, 101.0], 3: [40.0, 45.0], 4: [5.0, 6.0], 5: [2.0, 2.0], 6: [3.0, 4.0]}
+    where[7] = [4.0, 5.0]
+    assert keepers_by_end(pieces, lambda p: where[p.track_id], 105.0, "A", "B", within=16.8) == 2
+    assert [(p.team, p.role, p.group) for p in pieces] == [
+        ("A", "goalkeeper", "A-goalkeeper"),
+        ("B", "goalkeeper", "B-goalkeeper"),
+        ("other", "unknown", "other-white"),
+        ("other", "referee", "referee"),
+        ("unknown", "unknown", "unknown"),
+        ("B", "player", "B"),
+        ("other", "unknown", "other"),
+    ]
 
 
 def test_a_team_without_colour_wears_everything_else():

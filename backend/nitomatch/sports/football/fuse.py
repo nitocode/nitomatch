@@ -809,12 +809,13 @@ def load_balls(folder: Path, calibration, offset_s: float) -> np.ndarray:
     """A camera's ball on the pitch: rows (time, x_m, y_m, conf, height in m), in match time. The ball followed
     through the video (ball.csv, made here from detections.csv when missing or older), placed by ball.lift: where
     the bottom of its box meets the ground when it rolls, along its line of sight at the distance its width tells
-    when it flies. Then four more columns: the line of sight to the middle of the box (a unit vector on the pitch,
-    heights upwards), for `cross`, and 1 when the camera alone places that ball on the pitch (0: only its line of
-    sight is worth something, e.g. a high ball the camera places far off the pitch).
+    when it flies; and by ball.fly on the flights its path tells, where their fall says. Then four more columns:
+    the line of sight to the middle of the box (a unit vector on the pitch, heights upwards), for `cross`, and 1
+    when the camera alone places that ball on the pitch (0: only its line of sight is worth something, e.g. a high
+    ball the camera places far off the pitch, or one in the air that ball.fly cannot place).
     Without ball.csv, the ball boxes of tracks.csv, on the ground (five columns)."""
     from . import ball as following
-    from .ball import blur_px, follow_file, lift, read
+    from .ball import blur_px, fly, follow_file, lift, read
     from .drift import follow
     from .stats import on_pitch
 
@@ -830,6 +831,7 @@ def load_balls(folder: Path, calibration, offset_s: float) -> np.ndarray:
             return np.zeros((0, 5))
         boxes = calibration.still(found[:, 1], found[:, 3:7])  # as the calibration frame would show them
         place, kind = lift(calibration.model, boxes, blur_px(calibration.model, boxes), found[:, 1], found[:, 2])
+        place, kind = fly(calibration.model, boxes, found[:, 1], place, kind)  # the flights its path tells
         rolling = (kind == 0) & on_pitch(
             place[:, :2], calibration.length_m, calibration.width_m, BALL_MARGIN_M, calibration.goal_width_m
         )

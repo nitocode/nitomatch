@@ -205,8 +205,10 @@ number in a team is the same player, two numbers are two players.
   set upright in a 64 px patch, so that the number is at the same place and of the same size
   whatever the zoom and the lean of the player.
 - A small network says how many digits it sees (none, one, two), which, and how sure it is. It
-  was taught on **drawn shirts only** (`numbers_train.py`: the fonts of the computer, colours,
-  folds, blur, arms in front), so no labelled video is needed.
+  was taught on **drawn shirts only** (`numbers_train.py`: the fonts of the computer and digits
+  written with a pen the ways shirts show them — a 4 open at the top, a 1 with a flag, a 7 with a
+  hook —, colours, sleeves and a band of another colour, folds, blur, arms in front), so no
+  labelled video is needed.
 - A piece gets the number its views said the most, when enough of them said it and few said
   another one: a wrong number names another player, so the reader stays silent when in doubt. A
   two-digit number half hidden by an arm reads as one of its digits, and counts for that number.
@@ -347,10 +349,24 @@ the steps of the table above:
   percent; with an estimated size (`size_estimated`), within about 5 %.
 - **The ball** is seen about half of the frames by one camera, almost all the time by two at
   opposite ends. Passes and possession are estimates.
+- **A ball in the air, seen by one camera.** One camera knows where the ball is in the image, not
+  how far: taken to be on the ground, a ball 1 m up is drawn 13 m too far from a camera 2.5 m high
+  20 m away, 8 m too far from a stand 9 m high 60 m away, and it flies about the top view. Two
+  cameras cross their lines of sight. One camera reads the ball's path (`ball.fly`): between two
+  touches a ball in the air has one path, and its fall, which is known, tells how far it is. A
+  flight of half a second or more is placed that way, with its height; a ball that rolls or lies
+  still is left where its box meets the ground. Checked with a second camera on a five-a-side
+  match of 54
+  minutes: the balls the paths moved were 2.5 m and 1.5 m off before (the two cameras, each taken
+  alone; median), 0.45 m and 0.3 m after; balls on the ground did not move (0.35 m). The limits:
+  hops shorter than half a second stay where their boxes meet the ground (their fall bends their
+  path by less than the boxes are known); a third of the balls truly in the air are still more than
+  3 m off; and what is seen in the air without a flight to place it (a header between two short
+  flights) is left out for a moment rather than drawn metres away.
 - **Goals**: sure when the score is shown on the video or given by the owner; found from the
   kick-offs otherwise. Shots on target and saves are far better with two cameras.
 - **Identities** need the first names given once per match, and a few answers.
-- **A camera that follows play, 11-a-side** (one test so far): positions, distances and speeds are
+- **A camera that follows play, 11-a-side** (two tests so far): positions, distances and speeds are
   as good as with a fixed camera while a player is in the picture, about 12 of the 22 at a time.
   **Identities hold where the shirt number can be read, and only there.** A player leaves the
   picture every few seconds and comes back among ten team-mates in the same kit: looks and places
@@ -365,10 +381,35 @@ the steps of the table above:
   Pieces far from the camera are still given by looks and places, so the statistics of a player
   can still hold minutes of another one, and his distance counts the way from where one piece
   ends to where the next begins.
+  **The reader knows the shapes of digits it was shown drawn, and no others.** On the second test
+  (4K at 60 frames per second, 202 pieces read by eye) the kit with thin white digits was read as
+  on the first test (45 of its 91 pieces), the one with heavy round yellow digits — a 4 open at
+  the top, a 1 with a flag, a 7 with a hook — on 23 of its 111 pieces only: its views were big
+  and sharp, and answered "no number". With such digits drawn too (`numbers_train.penned`), 53 of
+  the 111 are read and none wrong, 47 of the 91 of the other kit (3 wrong where there were 5),
+  and 63 of the 95 of the first test as before, none wrong. Of the seconds of the pieces read by
+  eye, those shown under the right number went from 44 % to 83 % for that team (81 % to 82 % for
+  the other): eight of its ten outfield players are shown under their number, five before. A
+  team whose numbers stay unread on big views is a kit to draw. What is left wrong is an 11 read
+  as 17 (each 1 has a flat flag that touches the stem before it): the reader has no team sheet
+  to tell it that nobody wears 17. Teaching it on more shirts (`--thousands 1500`) gave fewer
+  wrong views and lost a number read on few views, the 9 of the other kit: the 600 thousand
+  stay.
   **The ball** is small and found on half of the frames only, 4 in 5 when the detection runs at the
   full 1920 px (`football detect --imgsz 1920`, twice as slow): its place is then known 71 % of the
   time. The goal of the test was found from the kick-off that followed it; passes are far from all
   found (the ball is given to a player a fifth of the time), and possession follows from them.
+  **Long balls** are what such a camera shows worst: from a stand 9 m high, 30 to 100 m from the
+  ball, the width of its box says nothing of its height, and on the second test (4 minutes) the
+  ball crossed the top view at speeds no ball has 102 times, turned back sharply 36 times and was
+  drawn off the pitch 7 % of the time. With the flights read from the paths (45 of them, a quarter
+  of the time the ball is known): 46, 15 and 5 %. There is no second camera to check them with;
+  two things can be: where a flight ends and the next starts at once, the ball is on the ground
+  (0.3 m up as placed, median, 1.2 m with the fall alone); and where a flight starts or ends low,
+  a player is 2.7 m away (median), as for the ball taken on the ground. The fall alone put these
+  flights 10 % too near the camera (it turns to follow the ball, and the size of the pitch was a
+  guess): a flight is put where its lower end is on the ground when that is near enough, and all
+  of them as far as the others say (`ball.paths`).
 
 ## Known limits
 

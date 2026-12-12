@@ -5,12 +5,21 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from nitomatch.sports.football.check import ERROR, WARN, assess, estimate_minutes, report
+from nitomatch.sports.football.check import ERROR, WARN, advice, assess, estimate_minutes, report
 from nitomatch.sports.football.hardware import PROFILES, pick_profile
-from nitomatch.sports.football.video import concat_list, parse_probe, pieces, prepare_command, video_kbps
+from nitomatch.sports.football.video import (
+    SDR_FILTERS,
+    concat_list,
+    parse_probe,
+    pieces,
+    prepare_command,
+    video_kbps,
+)
 
 
-def probe_json(width=1280, height=720, fps="25/1", avg="25/1", bitrate=1_930_000, audio=False, codec="h264"):
+def probe_json(
+    width=1280, height=720, fps="25/1", avg="25/1", bitrate=1_930_000, audio=False, codec="h264", transfer=None
+):
     streams = [
         {
             "codec_type": "video",
@@ -19,6 +28,7 @@ def probe_json(width=1280, height=720, fps="25/1", avg="25/1", bitrate=1_930_000
             "height": height,
             "r_frame_rate": fps,
             "avg_frame_rate": avg,
+            **({"color_transfer": transfer} if transfer else {}),
         }
     ]
     if audio:
@@ -64,6 +74,30 @@ def test_variable_frame_rate_is_flagged():
     assert any("variable frame rate" in m for _, m in found)
 
 
+def test_frame_times_that_slip_are_flagged():
+    # a phone: 60 frames a second, 59.98 on average (786400/13111) over 262 s: five frames off at the end
+    phone = parse_probe(probe_json(fps="60/1", avg="786400/13111", audio=True))
+    assert phone["duration"] == 300 and abs(phone["avg_fps"] - 59.98) < 0.001
+    found = assess(phone)
+    assert any(level == WARN and "prepare --fps 60" in m and "6 frames off" in m for level, m in found)
+    assert not any("variable frame rate" in m for _, m in found)
+    assert advice(phone)["verdict"] == WARN
+    # the usual 29.97 written two ways: nothing slips
+    steady = parse_probe(probe_json(fps="30000/1001", avg="30000/1001", audio=True))
+    assert WARN not in levels(steady) and advice(steady)["verdict"] != WARN
+
+
+def test_a_picture_in_high_dynamic_range_is_flagged():
+    for transfer in ("arib-std-b67", "smpte2084"):  # HLG (a phone, Dolby Vision over HLG), PQ
+        phone = parse_probe(probe_json(codec="hevc", transfer=transfer, audio=True))
+        assert phone["hdr"]
+        assert any(level == WARN and "prepare" in m and "HDR" in m for level, m in assess(phone))
+        assert any(i["level"] == WARN and "HDR" in i["title"] for i in advice(phone)["items"])
+    plain = parse_probe(probe_json(transfer="bt709", audio=True))
+    assert not plain["hdr"] and WARN not in levels(plain)
+    assert not parse_probe(probe_json(audio=True))["hdr"]  # nothing said: an ordinary picture
+
+
 def test_report_estimates_detection_time():
     minutes = estimate_minutes(300, 25)
     assert minutes["gpu"] < minutes["cpu"]
@@ -93,6 +127,16 @@ def test_prepare_command_options():
     assert "-vf" not in cmd and "-an" in cmd and "h264_nvenc" in cmd
     assert cmd[cmd.index("-ss") + 1] == "600" and cmd[cmd.index("-t") + 1] == "300"
     assert cmd[cmd.index("-g") + 1] == "50"
+
+
+def test_prepare_command_brings_a_picture_in_high_dynamic_range_back_to_ordinary_colours():
+    cmd = prepare_command(Path("in.mov"), Path("out.mp4"), height=None, fps=60, sdr=True)
+    filters = cmd[cmd.index("-vf") + 1]
+    assert filters == f"fps=60,{SDR_FILTERS}"  # on the frames kept; nothing else changes
+    assert "tonemap" in filters and "p=bt709" in filters and filters.endswith("format=yuv420p")
+    smaller = prepare_command(Path("in.mov"), Path("out.mp4"), height=1080, sdr=True)
+    assert smaller[smaller.index("-vf") + 1].startswith("scale=")  # converted at the size kept (quicker)
+    assert "tonemap" not in " ".join(prepare_command(Path("in.mp4"), Path("out.mp4"), height=1080, fps=25))
 
 
 def test_the_chapters_of_a_recording_come_in_name_order(tmp_path):
