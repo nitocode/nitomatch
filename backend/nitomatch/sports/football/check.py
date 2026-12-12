@@ -5,6 +5,16 @@ from .hardware import PROFILES
 
 OK, WARN, ERROR = "ok", "warn", "error"
 FULL_MATCH_S = 50 * 60
+SLIPPED_FRAMES = 3  # frame times counted from the average rate end this many frames off: worth a fixed-rate copy
+
+
+def slipped(info: dict) -> float:
+    """How many frames the times of the last frames are off when counted from the average frame rate (what OpenCV
+    gives, and so what every step counts with) instead of the pace of the frames. A phone can write 60 frames a
+    second and an average of 59.98: after five minutes the boxes are five frames late on the picture."""
+    if not info.get("avg_fps") or not info.get("fps") or not info.get("duration"):
+        return 0.0
+    return abs(info["avg_fps"] - info["fps"]) * info["duration"]
 
 
 def assess(info: dict) -> list[tuple[str, str]]:
@@ -61,6 +71,15 @@ def assess(info: dict) -> list[tuple[str, str]]:
                 f"with a fixed rate (football prepare --fps {round(fps)})",
             )
         )
+    elif slipped(info) >= SLIPPED_FRAMES:
+        found.append(
+            (
+                WARN,
+                f"{info['avg_fps']:.3f} fps on average for frames {fps:g} a second apart: counted from the "
+                f"average, the times end {slipped(info):.0f} frames off (boxes late on the picture): make a "
+                f"working copy with a fixed rate (football prepare --fps {round(fps)})",
+            )
+        )
 
     if info.get("bitrate") and fps:
         bpp = info["bitrate"] / (w * h * fps)
@@ -83,6 +102,14 @@ def assess(info: dict) -> list[tuple[str, str]]:
         found.append((WARN, "no sound: cameras cannot be synced by the clap; set offset_s by hand in match.yaml"))
     if info.get("rotation"):
         found.append((WARN, f"rotated {info['rotation']} degrees (phone?): make a working copy (football prepare)"))
+    if info.get("hdr"):
+        found.append(
+            (
+                WARN,
+                "high dynamic range (HDR, a phone?): read as it is the picture is pale and the shirt colours "
+                "change with the light: make a working copy, which brings them back (football prepare)",
+            )
+        )
     if info.get("codec") not in (None, "h264"):
         found.append((OK, f"{info['codec']}: decodes slower than H.264 on a small PC, a working copy helps"))
     return found
@@ -192,6 +219,19 @@ def advice(info: dict, profile: str | None = None) -> dict:
                 f"`prepare`, --fps {round(fps)}).",
             ),
         )
+    elif slipped(info) >= SLIPPED_FRAMES:
+        add(
+            WARN,
+            tr("Frame times that slip", "Des temps d’image qui glissent"),
+            tr(
+                f"The file says {info['avg_fps']:.3f} frames/s on average for frames {fps:g} a second apart: by the "
+                f"end the boxes would be {slipped(info):.0f} frames late on the picture. A copy at a fixed rate is "
+                f"advised (step `prepare`, --fps {round(fps)}).",
+                f"Le fichier annonce {info['avg_fps']:.3f} images/s en moyenne pour des images espacées de "
+                f"1/{fps:g} s : à la fin, les cadres auraient {slipped(info):.0f} images de retard sur la vidéo. "
+                f"Une copie à cadence fixe est conseillée (étape `prepare`, --fps {round(fps)}).",
+            ),
+        )
     if info.get("bitrate") and fps:
         mbps = f"{info['bitrate'] / 1e6:.1f}"
         if info["bitrate"] / (w * h * fps) < 0.05:
@@ -214,6 +254,19 @@ def advice(info: dict, profile: str | None = None) -> dict:
                 "offset has to be given by hand.",
                 "Les caméras se caleront sur le chrono incrusté s’il y en a un ; sinon il faudra leur décalage à "
                 "la main.",
+            ),
+        )
+    if info.get("hdr"):
+        add(
+            WARN,
+            tr("HDR picture", "Image HDR"),
+            tr(
+                "Filmed with a phone in high dynamic range? Read as it is, the picture is pale and the shirt "
+                "colours change with the light, so the teams are told apart less well. A copy in ordinary colours "
+                "is advised (step `prepare`).",
+                "Filmée au téléphone en HDR ? Lue telle quelle, l’image est délavée et la couleur des maillots "
+                "change avec la lumière : les équipes se distinguent moins bien. Une copie en couleurs normales "
+                "est conseillée (étape `prepare`).",
             ),
         )
     if info.get("rotation"):

@@ -8,6 +8,30 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Football: a ball in the air, placed by one camera.** One camera sees where the ball is in the
+  picture, not how far: taken on the ground, a ball 1 m up was drawn 8 to 13 m too far, and long
+  balls flew about the top view. The ball's path now tells (`ball.fly`): between two touches a
+  ball in the air has one path, and its fall, less what the air takes, says how far it is. A
+  flight of half a second or more is placed that way, with its height, its lower end on the
+  ground when that is near what the fall says; what is seen in the air and cannot be placed is
+  left out for a moment (or to a second camera) rather than drawn metres away. Checked with a
+  second camera on a five-a-side match: the balls the paths moved were 2.5 m and 1.5 m off, 0.45 m
+  and 0.3 m after; balls on the ground did not move. See "What quality to expect" in
+  `docs/football.md`.
+- **Football: videos filmed by a phone in HDR.** `football prepare` brings a picture in high
+  dynamic range (HLG, Dolby Vision, PQ) back to ordinary colours in its working copy, when ffmpeg
+  has the `zscale` filter: read as it was, the picture was pale and a shirt's colour changed with
+  the light. The video checks warn of an HDR picture, and of frame times that slip (60 frames a
+  second written as 59.98 on average: boxes five frames late after five minutes), which a copy at
+  a fixed rate puts right.
+- **Football: kits of two colours, and the people around the pitch.** The teams step tells a
+  kit of two colours from the other team's, finds the goalkeepers by the end they stay at, and
+  sets aside the bench, the coach and whoever stands in front of a camera that follows play.
+- **Football: shirt numbers written with a pen.** `football numbers-train` also draws digits the
+  ways shirts show them (a 4 open at the top, a 1 with a flag, a 7 with a hook): a kit with such
+  digits answered "no number" on big sharp views. On the 4K test its players shown under the
+  right number went from 44 % to 83 % of the time; the weights are to be made again
+  (`football numbers-train`).
 - **A football bundle imported where it is.** `POST /api/football/import/local` imports a bundle
   already on this computer (in the data folder or a `NITOMATCH_VIDEOS` folder) as a job: an
   analysis bundle weighs hundreds of megabytes. `videos` names each camera's video, so that the

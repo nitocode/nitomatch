@@ -2,13 +2,14 @@
 
 No video with its numbers written down is needed: the backs of players are drawn (`sample`), as numbers.torso
 frames them (shoulders at 20 % of the height, hips at 85 %), with what makes a number hard to read on a match
-video: any colours of shirt and number, the fonts of this computer, a name under the number, stripes, arms and
-other players in front, a body turned or leaning, the picture small, blurred by movement and compressed. What is
+video: any colours of shirt and number, the fonts of this computer and digits written with a pen (`penned`), a
+name or a band above or under the number, sleeves of another colour, stripes, arms and other players in front, a
+body turned or leaning, the picture small, blurred by movement and compressed. What is
 drawn too small, too blurred or half hidden is taught as "no number": the reader must say nothing rather than
 guess (a wrong number names another player).
 
-Measured on the first 11-a-side test (1080p, 24 frames per second, numbers read by eye on 95 pieces of track):
-see docs/football.md.
+Measured on the two 11-a-side tests (1080p at 24 frames per second, numbers read by eye on 95 pieces of track;
+4K at 60, on 202 pieces): see docs/football.md.
 
 The shirts are drawn by a few processes that never load PyTorch (on Windows each process that loads it takes
 gigabytes of paging file); the main one only trains. A few minutes on a graphics card.
@@ -24,6 +25,7 @@ from .numbers import PATCH
 
 BIG = 2 * PATCH  # the shirts are drawn twice as big, then made small
 GLYPH = 96  # the digits of each font, kept this tall
+PENNED = 0.4  # of the shirts: digits written with a pen (`penned`) rather than taken from a font
 BATCH, CHUNK = 256, 2048
 LETTERS = "ABCDEFGHIKLMNOPRSTUVZ"
 # thick fonts without serifs, as on shirts: the ones found on this computer are used
@@ -109,6 +111,103 @@ def glyphs() -> list[dict]:
     return _glyphs
 
 
+def _arc(cx: float, cy: float, rx: float, ry: float, start: float, end: float, corners: int) -> list:
+    """Points along an ellipse, from `start` to `end` degrees (0: to the right, 90: down); `corners` points per
+    quarter turn: 1 or 2 give cut corners, more a curve."""
+    count = max(int(round(abs(end - start) / 90 * corners)), 1)
+    return [
+        (cx + rx * np.cos(np.deg2rad(a)), cy + ry * np.sin(np.deg2rad(a))) for a in np.linspace(start, end, count + 1)
+    ]
+
+
+def strokes(digit: int, rng, corners: int) -> list[list]:
+    """A digit as the strokes of a pen, in a square of side 1 (x to the right, y down), one way of writing it
+    among the ones shirts show: 0 round or with straight sides, 4 closed at the top, open with a bar across or
+    as a cup on a stem, 1 with or without a flag (sloping or flat) and a foot, 7 with or without a hook, its
+    corner sharp or round, 2 and 3 round or with a flat top."""
+    pick = rng.random()
+    if digit == 0:
+        if pick < 0.6:
+            return [_arc(0.5, 0.5, 0.5, 0.5, -90, 270, corners)]
+        rx = rng.uniform(0.3, 0.5)  # straight sides, round ends
+        ry = 0.55 * rx
+        return [
+            _arc(1 - rx, ry, rx, ry, -90, 0, corners)
+            + _arc(1 - rx, 1 - ry, rx, ry, 0, 90, corners)
+            + _arc(rx, 1 - ry, rx, ry, 90, 180, corners)
+            + _arc(rx, ry, rx, ry, 180, 270, corners)
+            + [(1 - rx, 0.0)]
+        ]
+    if digit == 1:
+        at = rng.uniform(0.5, 0.75)
+        stem = [(at, 0.0), (at, 1.0)]
+        if pick < 0.3:
+            return [stem]
+        if rng.random() < 0.3:  # a flat flag: only its upright stem tells it from a 7 (second test: 11 read 17)
+            at = rng.uniform(0.7, 1.0)
+            return [[(at - rng.uniform(0.45, 0.7), rng.uniform(0.0, 0.1)), (at, 0.0), (at, 1.0)]]
+        flag = [(rng.uniform(0.0, 0.25), rng.uniform(0.18, 0.35))] + stem
+        return [flag] if pick < 0.75 else [flag, [(0.15, 1.0), (1.0, 1.0)]]
+    if digit == 2:
+        top = _arc(0.5, 0.3, 0.5, 0.3, -180, 30, corners) if pick < 0.7 else [(0.0, 0.0), (1.0, 0.0), (1.0, 0.4)]
+        return [top + [(0.0, 1.0), (1.0, 1.0)]]
+    if digit == 3:
+        low = _arc(0.45, 0.74, 0.55, 0.26, -90, 160, corners)
+        if pick < 0.7:
+            return [_arc(0.45, 0.25, 0.5, 0.25, -160, 90, corners) + low[1:]]
+        return [[(0.0, 0.0), (0.95, 0.0), (0.45, 0.48)] + low[1:]]
+    if digit == 4:
+        if pick < 0.4:  # closed at the top
+            return [[(0.75, 1.0), (0.75, 0.0), (0.0, 0.68), (1.0, 0.68)]]
+        if pick < 0.7:  # open: a hook with a bar across the stem
+            lean = rng.uniform(0.0, 0.25)
+            return [[(lean, 0.0), (0.0, 0.62), (1.0, 0.62)], [(0.75, rng.uniform(0.0, 0.3)), (0.75, 1.0)]]
+        # open: a cup on the left of a stem as tall as the digit (second test: read as no number, or as 9)
+        at, low = rng.uniform(0.8, 1.0), rng.uniform(0.52, 0.68)
+        cup = [(0.08, 0.0)] + _arc(0.4, low - 0.22, 0.32, 0.22, 180, 90, corners) + [(at, low)]
+        return [cup, [(at, 0.0), (at, 1.0)]]
+    if digit == 5:
+        return [[(0.95, 0.0), (0.15, 0.0), (0.1, 0.45)] + _arc(0.45, 0.69, 0.5, 0.31, -110, 150, corners)]
+    if digit in (6, 9):
+        # 6: a back that comes down from the top right and goes away from the bowl it ends in (9: turned round)
+        back = [
+            ((1 - t) ** 2 * 0.88, (1 - t) ** 2 * 0.02 + 2 * t * (1 - t) * 0.05 + t * t * 0.68)
+            for t in np.linspace(0, 1, 2 * corners + 1)
+        ]
+        six = back[:-1] + _arc(0.5, 0.68, 0.5, 0.32, -180, 180, corners)
+        return [six if digit == 6 else [(1 - x, 1 - y) for x, y in six]]
+    if digit == 7:
+        foot = (rng.uniform(0.25, 0.7), 1.0)
+        if rng.random() < 0.3:  # a round corner and a stem that hardly leans: without a foot, not a 2
+            bar = [(0.0, 0.0)] + _arc(0.6, 0.3, 0.4, 0.3, -90, 0, corners) + [(rng.uniform(0.45, 0.85), 1.0)]
+        else:
+            bar = [(0.0, 0.0), (1.0, 0.0), foot]
+        return [bar if pick < 0.6 else [(0.0, 0.2)] + bar]
+    return [_arc(0.5, 0.26, 0.42, 0.26, 90, 450, corners), _arc(0.5, 0.74, 0.5, 0.26, -90, 270, corners)]
+
+
+def penned(rng) -> dict:
+    """The ten digits written with a pen, as masks GLYPH pixels tall: the fonts of a computer are not the ones of
+    shirts (second test: thick digits with round ends, an open 4, a 1 with a flag, read as no number at all).
+    One hand for the ten: how thick, how wide, round or with cut corners."""
+    import cv2
+
+    thick = int(GLYPH * rng.uniform(0.12, 0.25))
+    # wide enough for the holes of 0, 6, 8, 9 to stay open
+    wide = max(rng.uniform(0.42, 0.78), (2 * thick + 0.18 * GLYPH) / GLYPH)
+    corners = int(rng.choice([2, 3, 8]))
+    out = {}
+    for digit in range(10):
+        width = max(int(GLYPH * wide * (rng.uniform(0.45, 0.7) if digit == 1 else 1.0)), thick + 4)
+        mask = np.zeros((GLYPH, width), np.uint8)
+        room = np.array([width - thick - 1, GLYPH - thick - 1])
+        for stroke in strokes(digit, rng, corners):
+            points = (np.array(stroke) * room + thick / 2).round().astype(np.int32)
+            cv2.polylines(mask, [points], False, 255, thick, cv2.LINE_AA)
+        out[str(digit)] = mask
+    return out
+
+
 def text_mask(masks: dict, text: str, gap: float) -> tuple[np.ndarray, list[tuple[int, int]]]:
     """The characters side by side, GLYPH tall, and the columns of each one."""
     spans, x = [], 0
@@ -192,9 +291,15 @@ def sample(rng) -> tuple[np.ndarray, int, int, int]:
     )
     shirt_dark = rng.random() < 0.6
     shirt = colour(rng, shirt_dark)
+    ink = colour(rng, not shirt_dark)  # the colour of the number
     body = np.zeros((BIG, BIG), np.uint8)
     cv2.fillPoly(body, [shape], 255)
     skin = colour(rng, rng.random() < 0.5)
+    # sleeves of another colour than the shirt, often the number's: next to the digits they look like a stroke
+    # more (second test, blue shirts with yellow sleeves and numbers: 42 was read 92, 22 or 12)
+    sleeve = shirt
+    if rng.random() < 0.3:
+        sleeve = np.clip(ink + rng.normal(0, 10, 3), 0, 255) if rng.random() < 0.6 else colour(rng)
     for side in (-1, 1):  # arms: the sleeve of the shirt, then the skin
         if rng.random() < 0.85:
             sx, sy = mid + side * shoulders * 0.95, top + 8
@@ -203,10 +308,23 @@ def sample(rng) -> tuple[np.ndarray, int, int, int]:
             cut = rng.uniform(0.25, 0.6)
             elbow = (int(sx + (ex - sx) * cut), int(sy + (ey - sy) * cut))
             cv2.line(canvas, (int(sx), int(sy)), (int(ex), int(ey)), skin.tolist(), thick)
-            cv2.line(canvas, (int(sx), int(sy)), elbow, shirt.tolist(), thick + 2)
+            cv2.line(canvas, (int(sx), int(sy)), elbow, sleeve.tolist(), thick + 2)
             if rng.random() < 0.3:  # a cuff of another colour
                 cv2.circle(canvas, elbow, thick // 2 + 1, colour(rng, not shirt_dark).tolist(), -1)
     canvas[body > 0] = shirt
+    if sleeve is not shirt and rng.random() < 0.6:  # sewn from the collar to the armpit: they come onto the back
+        for side in (-1, 1):
+            wedge = np.array(
+                [
+                    [mid + side * shoulders * rng.uniform(0.3, 0.6), top - 2],
+                    [mid + side * shoulders, top + 6],
+                    [mid + side * (shoulders + hips) / 2, top + BIG * rng.uniform(0.1, 0.22)],
+                ],
+                np.int32,
+            )
+            onto = np.zeros_like(body)
+            cv2.fillPoly(onto, [wedge], 255)
+            canvas[(onto > 0) & (body > 0)] = sleeve
     if rng.random() < 0.25:  # stripes, or a band across
         other = colour(rng)
         marks = np.zeros_like(body)
@@ -234,10 +352,13 @@ def sample(rng) -> tuple[np.ndarray, int, int, int]:
     # the number
     count = int(rng.choice([0, 1, 2], p=[0.2, 0.3, 0.5]))
     masks = every[int(rng.integers(len(every)))]
-    ink = colour(rng, not shirt_dark)
+    if rng.random() < PENNED:
+        masks = {**masks, **penned(rng)}  # the letters stay the font's
     first = second = 0
     readable = count > 0
     angle, shear = rng.normal(0, 6), rng.normal(0, 0.08)
+    if rng.random() < 0.25:  # digits that lean forward, as many kits have them
+        shear -= rng.uniform(0.08, 0.3)
     cx = mid + shoulders * rng.normal(0, 0.12)
     cy = BIG * rng.uniform(0.4, 0.54)
     height = BIG * rng.uniform(0.22, 0.38)
@@ -247,6 +368,9 @@ def sample(rng) -> tuple[np.ndarray, int, int, int]:
         first = int(rng.integers(0, 10)) if count == 1 else int(rng.integers(1, 10))
         second = int(rng.integers(0, 10)) if count == 2 else 0
         mask, spans = text_mask(masks, str(first) if count == 1 else f"{first}{second}", rng.uniform(0.04, 0.16))
+        if rng.random() < 0.35:  # strokes thicker than any font of the computer: the holes of 4, 6, 8, 9 nearly shut
+            thicker = int(rng.integers(3, 10))
+            mask = cv2.dilate(mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (thicker, thicker)))
         # a number is as wide as the back lets it be: narrower on a body seen at an angle
         room = 2 * shoulders * rng.uniform(0.6, 0.95)
         squeeze = min(room / (mask.shape[1] * height / GLYPH), 1.0) * rng.uniform(0.8, 1.0)
@@ -280,7 +404,12 @@ def sample(rng) -> tuple[np.ndarray, int, int, int]:
             mask, _ = text_mask(masks, word.replace(" ", ""), 0.12)
             tall = BIG * rng.uniform(0.04, 0.09)
             narrow = min(2 * shoulders * rng.uniform(0.5, 0.95) / (mask.shape[1] * tall / GLYPH), 1.0)
-            paint(canvas, place(mask, tall, narrow, angle, 0, cx, where), ink, body, rng.uniform(0.6, 1))
+            if rng.random() < 0.25:  # written on a band of the number's colour: a bar next to the digits
+                band = np.full((GLYPH, mask.shape[1] + GLYPH), 255, np.uint8)
+                paint(canvas, place(band, tall * rng.uniform(1.2, 1.8), narrow, angle, 0, cx, where), ink, body)
+                paint(canvas, place(mask, tall, narrow, angle, 0, cx, where), shirt, body, rng.uniform(0.5, 1))
+            else:
+                paint(canvas, place(mask, tall, narrow, angle, 0, cx, where), ink, body, rng.uniform(0.6, 1))
     # light and folds
     canvas *= cv2.resize(rng.normal(1, 0.12, (5, 5)).astype(np.float32), (BIG, BIG), interpolation=cv2.INTER_CUBIC)[
         ..., None

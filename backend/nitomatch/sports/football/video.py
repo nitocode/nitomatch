@@ -93,6 +93,17 @@ class VideoOut:
         return self.path
 
 
+# A picture in high dynamic range (the default of recent phones: HLG, Dolby Vision over HLG, or PQ). OpenCV hands
+# its numbers over as they are: read as an ordinary picture it is pale, and a shirt's colour changes with the light.
+HDR_TRANSFERS = ("arib-std-b67", "smpte2084")
+# ffmpeg filters that bring such a picture back to ordinary colours (BT.709): linear light where 203 nits (the
+# white of a sheet of paper in HDR) is the white of the copy, what is brighter folded in softly.
+SDR_FILTERS = (
+    "zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius:desat=0,"
+    "zscale=t=bt709:m=bt709:r=tv,format=yuv420p"
+)
+
+
 def _rate(text: str | None) -> float:
     if not text or text == "0/0":
         return 0.0
@@ -122,6 +133,7 @@ def parse_probe(info: dict) -> dict:
         "size_bytes": int(fmt.get("size") or 0),
         "has_audio": any(s.get("codec_type") == "audio" for s in streams),
         "rotation": rotation,
+        "hdr": video.get("color_transfer") in HDR_TRANSFERS,
     }
 
 
@@ -164,6 +176,7 @@ def probe_any(src: Path) -> dict:
             "size_bytes": size,
             "has_audio": None,
             "rotation": 0,
+            "hdr": None,
         }
 
 
@@ -276,6 +289,7 @@ def prepare_command(
     joined: bool = False,
     kbps: int | None = None,
     encoder: str | None = None,
+    sdr: bool = False,
 ) -> list[str]:
     """ffmpeg command for a working copy: H.264, constant frame rate, a keyframe every second (fast seeking),
     never upscaled. The original stays untouched: calibrations are made on the working copy.
@@ -284,7 +298,8 @@ def prepare_command(
     it is (none added, none dropped: frame N of the copy is frame N of the pieces).
     kbps = video bitrate to aim at instead of a quality (`crf`): the weight of the file is what is asked, so the
     encoder takes its time (about 100 frames per second in 1080p on 8 cores) and key frames come every 2 s.
-    gpu = encode on the graphics card, with `encoder` (the one `hardware_encoder` found on this machine)."""
+    gpu = encode on the graphics card, with `encoder` (the one `hardware_encoder` found on this machine).
+    sdr = the source is in high dynamic range: the copy is brought back to ordinary colours (`SDR_FILTERS`)."""
     cmd = [ffmpeg, "-y", "-v", "error", "-stats"]
     if start:
         cmd += ["-ss", str(start)]
@@ -300,6 +315,8 @@ def prepare_command(
         filters.append(f"scale=-2:'min({height},ih)'")
     if fps:
         filters.append(f"fps={fps:g}")
+    if sdr:  # last: on the frames kept, at the size kept
+        filters.append(SDR_FILTERS)
     if filters:
         cmd += ["-vf", ",".join(filters)]
     gop = keyint or round(fps or 30)
@@ -345,6 +362,16 @@ def hardware_encoder(ffmpeg: str) -> str:
         return encoders.SOFTWARE
 
 
+def tone_maps(ffmpeg: str) -> bool:
+    """Whether this ffmpeg has the filters of `SDR_FILTERS` (zscale is not in every build)."""
+    try:
+        listed = subprocess.run([ffmpeg, "-hide_banner", "-filters"], capture_output=True, text=True).stdout
+    except OSError:
+        return False
+    names = {line.split()[1] for line in listed.splitlines() if len(line.split()) > 2}
+    return {"zscale", "tonemap"} <= names
+
+
 def frame_rate(src: Path) -> float:
     """Frames per second: ffprobe when there is one, else OpenCV (the imageio-ffmpeg copy has no ffprobe)."""
     try:
@@ -370,6 +397,15 @@ def prepare(src, dst: Path, size_gb: float | None = None, **options) -> Path:
     ffmpeg = _need("ffmpeg")
     if options.get("gpu"):
         options["encoder"] = hardware_encoder(ffmpeg)
+    if probe_any(sources[0]).get("hdr"):
+        options["sdr"] = tone_maps(ffmpeg)
+        print(
+            "  picture in high dynamic range (a phone?): the copy is brought back to ordinary colours"
+            if options["sdr"]
+            else "  picture in high dynamic range (a phone?) and this ffmpeg has no zscale filter: the copy keeps "
+            "its pale colours, and the teams may be told apart less well (a full build of ffmpeg converts them)",
+            flush=True,
+        )
     source, listing = sources[0], None
     if len(sources) > 1:
         source = listing = dst.with_name(f"{dst.stem}.pieces.txt")
