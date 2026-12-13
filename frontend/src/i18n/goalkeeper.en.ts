@@ -166,9 +166,14 @@ export default {
     },
     points: '{n} point | {n} point | {n} points',
     clickMark:
-      'Click this point on the picture. If it is out of the picture, click where it would be. Select a mark already placed to place it again.',
+      'Click this point on the picture. If it is out of the picture, click where it would be, in the margin around it (+ to widen it). Select a mark already placed to place it again.',
     clickLine: 'Click several points along this line (3 or more): it corrects the bending of a wide-angle lens.',
     notEnough: 'Not enough marks yet to place the camera: go on.',
+    margin: 'margin {n} %',
+    marginHelp: 'Room around the picture, for a post the camera does not see whole',
+    lessMargin: 'Less margin',
+    moreMargin: 'More margin',
+    outside: 'out of the picture',
     quality: {
       good: 'Precise fit',
       fair: 'Fair fit',

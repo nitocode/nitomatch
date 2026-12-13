@@ -96,6 +96,19 @@ def test_camera_fitted_from_behind_the_goal():
     assert np.allclose(view.across(hand, 0.8)[0], [1.2, 1.5], atol=0.15)
 
 
+def test_camera_fitted_on_posts_out_of_the_picture():
+    goal = GOALS["five"]
+    # a camera close behind the net sees neither post whole: the owner clicks them where they would be, in the
+    # margin around the picture, and their pixels are negative or beyond the width / height
+    true = model_at([0.6, -1.0, 1.2], [0.6, 6.0, 1.4], k1=camera.LENSES["action"][1])
+    clicks = clicks_of(true, goal)
+    out = [n for n, (u, v) in clicks["marks"].items() if u < 0 or v < 0 or u > SIZE[0] or v > SIZE[1]]
+    assert {"left_foot", "right_foot"} <= set(out)
+    fitted = camera.from_clicks(goal, clicks, *SIZE)
+    assert fitted.rms_px < 2.0
+    assert np.allclose(fitted.position, [0.6, -1.0, 1.2], atol=0.6)
+
+
 def test_marks_on_the_ground_place_the_camera_better():
     goal = GOALS["eleven"]
     true = model_at([1.0, -4.0, 1.5], [0.0, 6.0, 1.0], k1=camera.LENSES["action"][1])

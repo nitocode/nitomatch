@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // The goal marked on the views of the video (optional): the list of the views, then for one of them its picture
 // where the owner clicks the foot and the top of each post. The camera is fitted on those clicks as they are
-// made, and the goal it gives is drawn over the picture: right when the drawing follows the real goal.
+// made, and the goal it gives is drawn over the picture: right when the drawing follows the real goal. A margin
+// around the picture, as on the badminton court step, takes a post the camera does not see whole: its point is
+// clicked where it would be, its pixel is then negative or beyond the width / height and is kept as it is.
 import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -107,15 +109,47 @@ function refit() {
 }
 onUnmounted(() => clearTimeout(waiting))
 
+// ---- the margin around the picture -----------------------------------------------------------------------
+const MARGINS = [0, 0.1, 0.25, 0.5, 1]
+const MAX_MARGIN = MARGINS[MARGINS.length - 1]
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+const margin = ref(0.1)
+const points = computed(() => [...Object.values(clicks.value.marks), ...Object.values(clicks.value.lines).flat()])
+/** the margin needed to show every clicked point (a view marked before may have some far out) */
+const needed = computed(() => {
+  if (!state.value) return 0
+  const [w, h] = state.value.size
+  let out = 0
+  for (const [u, v] of points.value) out = Math.max(out, -u / w, u / w - 1, -v / h, v / h - 1)
+  return MARGINS.find((m) => m >= out - 1e-9) ?? MAX_MARGIN
+})
+const shownMargin = computed(() => Math.max(margin.value, needed.value))
+function marginBy(d: number) {
+  margin.value = MARGINS[clamp(MARGINS.indexOf(shownMargin.value) + d, 0, MARGINS.length - 1)]
+}
+/** what is shown, in pixels of the picture: the picture and the margin around it */
+const view = computed(() => {
+  const [w, h] = state.value?.size || [1, 1]
+  const mx = shownMargin.value * w
+  const my = shownMargin.value * h
+  return { x: -mx, y: -my, w: w + 2 * mx, h: h + 2 * my }
+})
+const outside = ([u, v]: Point) =>
+  !!state.value && (u < 0 || v < 0 || u > state.value.size[0] || v > state.value.size[1])
+const outOf = (target: Target) =>
+  target.kind === 'mark' && !!clicks.value.marks[target.name] && outside(clicks.value.marks[target.name])
+
 const picture = ref<HTMLElement | null>(null)
 const cursor = ref<{ x: number; y: number; w: number; h: number } | null>(null)
+/** the pixel of the picture under the pointer: in the margin too, but within what is shown */
 function where(event: MouseEvent): Point | null {
   if (!picture.value || !state.value) return null
   const box = picture.value.getBoundingClientRect()
-  const [w, h] = state.value.size
+  const v = view.value
+  const at = (x: number) => Math.round((x + Number.EPSILON) * 10) / 10
   return [
-    Math.round((((event.clientX - box.left) / box.width) * w + Number.EPSILON) * 10) / 10,
-    Math.round((((event.clientY - box.top) / box.height) * h + Number.EPSILON) * 10) / 10,
+    at(clamp(v.x + ((event.clientX - box.left) / box.width) * v.w, v.x, v.x + v.w)),
+    at(clamp(v.y + ((event.clientY - box.top) / box.height) * v.h, v.y, v.y + v.h)),
   ]
 }
 function move(event: MouseEvent) {
@@ -188,12 +222,17 @@ const ZOOM = 3
 const loupe = computed(() => {
   const c = cursor.value
   if (!c || !state.value || !active.value) return null
+  // the picture's place in what is shown, in screen pixels: the loupe shows the margin as black
+  const scale = c.w / view.value.w
+  const left = -view.value.x * scale
+  const top = -view.value.y * scale
+  const [w, h] = state.value.size
   return {
     left: `${Math.min(Math.max(c.x + 24, 0), c.w - 150)}px`,
     top: `${c.y > 180 ? c.y - 170 : c.y + 24}px`,
     backgroundImage: `url(${state.value.picture})`,
-    backgroundSize: `${c.w * ZOOM}px ${c.h * ZOOM}px`,
-    backgroundPosition: `${-c.x * ZOOM + 75}px ${-c.y * ZOOM + 75}px`,
+    backgroundSize: `${w * scale * ZOOM}px ${h * scale * ZOOM}px`,
+    backgroundPosition: `${-(c.x - left) * ZOOM + 75}px ${-(c.y - top) * ZOOM + 75}px`,
   }
 })
 onMounted(() => window.scrollTo({ top: 0 }))
@@ -249,43 +288,54 @@ onMounted(() => window.scrollTo({ top: 0 }))
     <p v-if="error" class="error-box">{{ error }}</p>
     <p v-if="!state && !error" class="muted">{{ t('football.loading') }}</p>
     <div v-if="state" class="marker">
-      <div
-        ref="picture"
-        class="picture"
-        :class="{ aiming: !!active }"
-        :style="{ aspectRatio: `${state.size[0]} / ${state.size[1]}` }"
-        @click="click"
-        @mousemove="move"
-        @mouseleave="cursor = null"
-      >
-        <img :src="state.picture" alt="" draggable="false" />
-        <svg :viewBox="`0 0 ${state.size[0]} ${state.size[1]}`" preserveAspectRatio="none">
-          <g v-if="outline" class="drawn">
-            <path v-for="(line, k) in outline.grid" :key="'g' + k" :d="path(line)" class="ground" />
-            <path v-for="(line, k) in outline.frame" :key="'f' + k" :d="path(line)" class="frame" />
-          </g>
-          <template v-for="x in targets" :key="x.key">
-            <g v-if="x.kind === 'mark' && clicks.marks[x.name]" :class="{ on: active === x.key }" class="click">
-              <circle :cx="clicks.marks[x.name][0]" :cy="clicks.marks[x.name][1]" :r="state.size[0] / 130" />
-              <circle
-                :cx="clicks.marks[x.name][0]"
-                :cy="clicks.marks[x.name][1]"
-                :r="state.size[0] / 640"
-                class="dot"
-              />
+      <div class="stack tight">
+        <div class="tools" :title="t('goalkeeper.goal.marginHelp')">
+          <button
+            class="btn ghost sm"
+            :disabled="shownMargin <= needed"
+            :aria-label="t('goalkeeper.goal.lessMargin')"
+            @click="marginBy(-1)"
+          >
+            −
+          </button>
+          <small>{{ t('goalkeeper.goal.margin', { n: Math.round(shownMargin * 100) }) }}</small>
+          <button
+            class="btn ghost sm"
+            :disabled="shownMargin >= MAX_MARGIN"
+            :aria-label="t('goalkeeper.goal.moreMargin')"
+            @click="marginBy(1)"
+          >
+            +
+          </button>
+        </div>
+        <div
+          ref="picture"
+          class="picture"
+          :class="{ aiming: !!active }"
+          :style="{ aspectRatio: `${view.w} / ${view.h}` }"
+          @click="click"
+          @mousemove="move"
+          @mouseleave="cursor = null"
+        >
+          <svg :viewBox="`${view.x} ${view.y} ${view.w} ${view.h}`" preserveAspectRatio="none">
+            <image :href="state.picture" x="0" y="0" :width="state.size[0]" :height="state.size[1]" />
+            <rect v-if="shownMargin" x="0" y="0" :width="state.size[0]" :height="state.size[1]" class="edge" />
+            <g v-if="outline" class="drawn">
+              <path v-for="(line, k) in outline.grid" :key="'g' + k" :d="path(line)" class="ground" />
+              <path v-for="(line, k) in outline.frame" :key="'f' + k" :d="path(line)" class="frame" />
             </g>
-            <g v-else-if="x.kind === 'line'" class="click line">
-              <circle
-                v-for="(p, k) in clicks.lines[x.name] || []"
-                :key="k"
-                :cx="p[0]"
-                :cy="p[1]"
-                :r="state.size[0] / 260"
-              />
-            </g>
-          </template>
-        </svg>
-        <div v-if="loupe" class="loupe" :style="loupe"><i></i></div>
+            <template v-for="x in targets" :key="x.key">
+              <g v-if="x.kind === 'mark' && clicks.marks[x.name]" :class="{ on: active === x.key }" class="click">
+                <circle :cx="clicks.marks[x.name][0]" :cy="clicks.marks[x.name][1]" :r="view.w / 130" />
+                <circle :cx="clicks.marks[x.name][0]" :cy="clicks.marks[x.name][1]" :r="view.w / 640" class="dot" />
+              </g>
+              <g v-else-if="x.kind === 'line'" class="click line">
+                <circle v-for="(p, k) in clicks.lines[x.name] || []" :key="k" :cx="p[0]" :cy="p[1]" :r="view.w / 260" />
+              </g>
+            </template>
+          </svg>
+          <div v-if="loupe" class="loupe" :style="loupe"><i></i></div>
+        </div>
       </div>
 
       <aside class="panel side">
@@ -320,6 +370,7 @@ onMounted(() => window.scrollTo({ top: 0 }))
               {{ x.label }}
               <small v-if="x.kind === 'line' && count(x)">{{ t('goalkeeper.goal.points', count(x)) }}</small>
               <small v-else-if="!x.required && !placed(x)">{{ t('football.optional') }}</small>
+              <small v-if="outOf(x)">{{ t('goalkeeper.goal.outside') }}</small>
             </span>
             <button v-if="placed(x)" class="btn ghost sm" :title="t('football.remove')" @click.stop="clear(x)">
               ×
@@ -403,18 +454,29 @@ onMounted(() => window.scrollTo({ top: 0 }))
   position: relative;
   border-radius: var(--radius);
   overflow: hidden;
-  background: #000;
+  background: #1b2731; /* the margin around the picture, as on the court step */
   user-select: none;
 }
 .picture.aiming {
   cursor: crosshair;
 }
-.picture img,
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
 .picture svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+}
+.edge {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.6);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 .drawn path {
   fill: none;

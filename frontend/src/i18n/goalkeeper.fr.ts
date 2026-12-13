@@ -169,10 +169,15 @@ export default {
     },
     points: '{n} point | {n} point | {n} points',
     clickMark:
-      'Clique ce point sur l’image. S’il sort de l’image, clique là où il serait. Un repère déjà posé se replace en le sélectionnant.',
+      'Clique ce point sur l’image. S’il sort de l’image, clique là où il serait, dans la marge autour (+ pour l’agrandir). Un repère déjà posé se replace en le sélectionnant.',
     clickLine:
       'Clique plusieurs points le long de cette ligne (3 ou plus) : cela corrige la courbure d’un grand angle.',
     notEnough: 'Pas encore assez de repères pour placer la caméra : continue.',
+    margin: 'marge {n} %',
+    marginHelp: 'De la place autour de l’image, pour un poteau que la caméra ne voit pas en entier',
+    lessMargin: 'Moins de marge',
+    moreMargin: 'Plus de marge',
+    outside: 'hors de l’image',
     quality: {
       good: 'Calage précis',
       fair: 'Calage correct',
