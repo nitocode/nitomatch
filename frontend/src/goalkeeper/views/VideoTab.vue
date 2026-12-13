@@ -3,16 +3,19 @@
 // them, each action is played from just before the shot, and the owner says in one click what the analysis could
 // not see (save or goal), corrects what it got wrong, adds what it missed. Each change is saved at once and the
 // results follow.
-import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 import ReviewLayout from '../../components/match/ReviewLayout.vue'
 import ReviewRow from '../../components/match/ReviewRow.vue'
 import AngleDiagram from '../components/AngleDiagram.vue'
+const Replay3D = defineAsyncComponent(() => import('../components/Replay3D.vue'))
 import { api, type Action, type Correction, type Document, type Pin, type SessionInfo, type Tracks } from '../lib/api'
 import { clock, metres, said, seconds, title, tone } from '../lib/format'
 
 const props = defineProps<{ session: string; info: SessionInfo }>()
 const { t } = useI18n()
+const router = useRouter()
 const reload = inject<() => Promise<void>>('reload', async () => {})
 
 const doc = ref<Document | null>(null)
@@ -123,6 +126,11 @@ function wanted(time: number) {
   const found = tracks.get(key)
   return found && found !== 'loading' ? found : null
 }
+// the goalkeeper's skeleton (blue standing, orange on the ground) and the corners of their box: shown or not, as the
+// owner last chose on this browser (the ball and the clicks are always drawn)
+const SKELETON_KEY = 'nitomatch.goalkeeper.skeleton'
+const skeleton = ref(localStorage.getItem(SKELETON_KEY) !== '0')
+watch(skeleton, (on) => localStorage.setItem(SKELETON_KEY, on ? '1' : '0'))
 const BONES: [number, number][] = [
   [5, 6], [5, 7], [7, 9], [6, 8], [8, 10], [5, 11], [6, 12], [11, 12], [11, 13], [13, 15], [12, 14], [14, 16],
 ] // prettier-ignore
@@ -154,7 +162,7 @@ function draw() {
       else hi = mid
     }
     if (lo > 0 && Math.abs(found.frames[lo - 1] - frame) < Math.abs(found.frames[lo] - frame)) lo -= 1
-    if (Math.abs(found.frames[lo] - frame) <= 2) {
+    if (Math.abs(found.frames[lo] - frame) <= 2 && skeleton.value) {
       const colour = found.down[lo] ? '#ffb547' : '#4fd8ff'
       const points = found.points[lo]
       ctx.lineWidth = 2 * unit
@@ -196,6 +204,8 @@ function draw() {
         }
         ctx.stroke()
       }
+    }
+    if (Math.abs(found.frames[lo] - frame) <= 2) {
       const ball = found.ball[lo]
       if (ball) {
         ctx.strokeStyle = '#fff36b'
@@ -332,9 +342,26 @@ function clearPins() {
   save()
 }
 /** the view of an action has its goal marked: the shot can be placed on the pitch */
-const marked = (action: Action) => {
-  const view = props.info.sequences.find((s) => s.id === action.sequence)?.view
-  return !!props.info.views.find((v) => v.id === view)?.marked
+const viewOf = (action: Action) => props.info.sequences.find((s) => s.id === action.sequence)?.view
+const marked = (action: Action) => !!props.info.views.find((v) => v.id === viewOf(action))?.marked
+
+// ---- the 3D replay of an action: from just before the strike to just after the move, on its own sequence ------
+const replay3d = ref<{ t0: number; t1: number; title: string; view: number | null | undefined } | null>(null)
+function open3d(action: Action) {
+  video.value?.pause()
+  replay3d.value = {
+    t0: Math.max(0, (action.shot?.t ?? action.t) - BEFORE_S),
+    t1: action.end_s + AFTER_S,
+    title: title(action),
+    view: viewOf(action),
+  }
+}
+function markGoal() {
+  const view = replay3d.value?.view
+  router.push({
+    name: 'goalkeeper-session',
+    params: { id: props.session, tab: 'goal', ...(view ? { arg: String(view) } : {}) },
+  })
 }
 
 // keys: 1 save, 2 goal, 3 off target, R replay, N next to confirm
@@ -415,6 +442,14 @@ const measures = computed(() => {
         <div class="row">
           <button class="btn sm" :title="t('goalkeeper.video.previous')" @click="neighbour(-1)">⏮</button>
           <button class="btn sm" :disabled="!selected" @click="replay">↺ {{ t('goalkeeper.video.replay') }}</button>
+          <button
+            class="btn sm"
+            :disabled="!selected"
+            :title="selected && !marked(selected) ? t('goalkeeper.replay.needsGoal') : t('goalkeeper.replay.openHint')"
+            @click="selected && open3d(selected)"
+          >
+            3D
+          </button>
           <button class="btn sm" :title="t('goalkeeper.video.next')" @click="neighbour(1)">⏭</button>
           <span class="sep"></span>
           <button class="btn sm ghost" :title="t('goalkeeper.video.frameBack')" @click="step(-1)">−1</button>
@@ -426,6 +461,15 @@ const measures = computed(() => {
           </div>
         </div>
         <div class="row">
+          <button
+            class="btn sm ghost"
+            :class="{ on: skeleton }"
+            :aria-pressed="skeleton"
+            :title="t('goalkeeper.video.skeletonHelp')"
+            @click="skeleton = !skeleton"
+          >
+            {{ t('goalkeeper.video.skeleton') }}
+          </button>
           <button class="btn sm ghost" :class="{ on: mode === 'pin' }" @click="aim('pin')">
             {{ t('goalkeeper.video.pin') }}
           </button>
@@ -626,6 +670,15 @@ const measures = computed(() => {
         <p v-else-if="doc" class="muted">{{ t('goalkeeper.video.pick') }}</p>
       </template>
     </ReviewLayout>
+    <Replay3D
+      v-if="replay3d"
+      :session="session"
+      :t0="replay3d.t0"
+      :t1="replay3d.t1"
+      :title="replay3d.title"
+      @close="replay3d = null"
+      @mark-goal="markGoal"
+    />
   </div>
 </template>
 

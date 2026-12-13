@@ -8,6 +8,11 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **The goalkeeper's 3D replay.** An action of a goalkeeper session replayed in 3D in front of
+  the marked goal: the goalkeeper's body and the ball, the shooting angle, views from the camera,
+  behind the goal, the shooter's eye, the side and above; frame by frame, captures, a coach's
+  drawing over the frozen picture and a video recording, as on badminton. The goalkeeper's
+  skeleton over the video can be hidden.
 - **The goalkeeper's analysis.** A part of football with its own journey, under **Goalkeeper**:
   one video of a goalkeeper filmed in their goal (from behind it, in the net or in front), from
   five-a-side and futsal to the full-size goal. Dives, blocks, high balls, catches and
@@ -242,6 +247,10 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **The goalkeeper is followed without jumps.** The path of the person followed never jumps to
+  another player: it moves at most six body sizes a second and starts again near where it was
+  after a gap, and someone in another shirt is never followed. On the futsal test video this
+  removed three goals wrongly counted (they were saves).
 - In Docker, drawing the HUD video no longer risks killing the server. The processes that
   draw it pass the frames through shared memory, 75 MB with four of them in 1080p, where
   Docker gives a container 64 MB: `docker-compose.yml` now gives 1 GB (`shm_size`), the

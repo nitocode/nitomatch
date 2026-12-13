@@ -2,8 +2,12 @@
 
 The camera is in or behind the goal: the goalkeeper is the person it sees the largest for the longest. `follow`
 finds them the way football's ball.py finds the ball: the path through the people of every frame that collects the
-most size without ever jumping further than a person can move. A click of the owner ("the goalkeeper is here")
-pins the path where the camera was fooled (a team-mate on the line at a corner, someone walking past the lens).
+most size without ever jumping further than a person can move. The path never teleports: from one box to the next,
+however long the goalkeeper was unseen in between, it goes no further than a goalkeeper runs or dives in that time,
+and never further than REACH_MAX of their size. Once their shirt is known, the people in another colour are not
+followed at all (a player running past while the goalkeeper is a blur). A click of the owner ("the goalkeeper is
+here") pins the path where the camera was fooled (a team-mate on the line at a corner, someone walking past the
+lens).
 
 From the goalkeeper's 17 points, `Body` then gives, on every frame:
 
@@ -39,17 +43,20 @@ SEEN = 0.3  # a point is used from this score
 SURE = 0.5  # ...and measured with (the scale) from this one
 # following the goalkeeper
 CANDIDATES = 6  # per frame, the largest people
-LINK_S = 1.5  # the path goes from a box to another at most this long after
-REACH = 0.5  # ...and at most this many times the person's size further, per frame...
-REACH_MAX = 3.0  # ...this many times at most, however long after
+LINK_S = 1.5  # the path goes from a box to another at most this long after (later: a restart, below)
+# ...and at most this many times the person's size further, per second (a dive: the middle of the body at 5 m/s,
+# the box changing from standing to lying on top; a person's size is about 1 m). The size is the smaller of the two
+# boxes: a player nearer the camera, larger, does not lengthen the step towards them...
+REACH_S = 6.0
+REACH_MAX = 3.0  # ...this many times at most, however long after: the goalkeeper keeps their goal
 SLACK_PX = 12.0
 SIZE_CHANGE = 1.7  # a person does not get this many times larger or smaller between two boxes
 GAP_COST = 0.3  # of the score of a box, per frame unseen on the way
 JUMP_COST = 1.0  # of the score of a box, for a step as long as allowed
-RESTART_S = 1.0  # seen again after LINK_S: only for this long of presence
+RESTART_S = 1.0  # seen again after LINK_S: only for this long of presence, within REACH_MAX of where they were
 SMALLER = 0.45  # ...and only someone at least this size, against the goalkeeper's usual one
 PIN = 1000.0  # what a click of the owner is worth
-OTHER_SHIRT = 80.0  # a shirt this far from the goalkeeper's (B, G, R) is worth half; twice as far, less than nothing
+OTHER_SHIRT = 80.0  # a shirt this far from the goalkeeper's (B, G, R) is worth half; 1.5 times as far, not followed
 # the body
 SMOOTH_S = 0.1  # the points are averaged over this long (the detector's jitter)
 BRIDGE_S = 0.35  # unseen for this long at most, the goalkeeper is placed between where they were and are
@@ -68,22 +75,28 @@ def size_of(boxes: np.ndarray) -> np.ndarray:
 def _best_path(frame, centre, size, gain, weight, fps, restart, allowed) -> np.ndarray:
     """The path through the boxes (rows in frame order) that collects the most `gain`: indices, one per frame at
     most. `weight`: what a box is worth for its size alone (the costs are shares of it); `restart`: what
-    starting again after LINK_S unseen costs (inf: never); `allowed`: the boxes it may start again on."""
+    starting again after LINK_S unseen costs (inf: never), within REACH_MAX of the person's size of where the path
+    was; `allowed`: the boxes it may start again on."""
     n = len(frame)
     window = LINK_S * fps
     first = np.searchsorted(frame, frame - window, "left")
     before = np.searchsorted(frame, frame, "left")
     best, back = np.empty(n), np.full(n, -1)
-    top, top_at = np.full(n + 1, -np.inf), np.full(n + 1, -1)
     for j in range(n):
         value, origin = 0.0, -1
         lo, hi = first[j], before[j]
-        if allowed[j] and lo > 0 and top[lo] - restart > value:
-            value, origin = top[lo] - restart, top_at[lo]
+        if allowed[j] and lo > 0 and np.isfinite(restart):
+            # seen again: near where the path was, never across the picture
+            reach = REACH_MAX * np.minimum(size[:lo], size[j]) + SLACK_PX
+            near = np.linalg.norm(centre[:lo] - centre[j], axis=1) <= reach
+            if near.any():
+                k = int(np.argmax(np.where(near, best[:lo], -np.inf)))
+                if best[k] - restart > value:
+                    value, origin = best[k] - restart, k
         if hi > lo:
             steps = frame[j] - frame[lo:hi]
             larger = np.maximum(size[lo:hi], size[j])
-            reach = np.minimum(REACH * steps, REACH_MAX) * larger + SLACK_PX
+            reach = np.minimum(REACH_S * steps / fps, REACH_MAX) * np.minimum(size[lo:hi], size[j]) + SLACK_PX
             dist = np.linalg.norm(centre[lo:hi] - centre[j], axis=1)
             ratio = larger / np.minimum(size[lo:hi], size[j])
             cost = (GAP_COST * (steps - 1) + JUMP_COST * (dist / reach) ** 2) * np.minimum(weight[lo:hi], weight[j])
@@ -94,7 +107,6 @@ def _best_path(frame, centre, size, gain, weight, fps, restart, allowed) -> np.n
                 value, origin = link[k], lo + k
         best[j] = value + gain[j]
         back[j] = origin
-        top[j + 1], top_at[j + 1] = (best[j], j) if best[j] > top[j] else (top[j], top_at[j])
     out, at = [], int(np.argmax(best)) if n else -1
     while at >= 0:
         out.append(at)
@@ -149,6 +161,9 @@ def follow(
             away = np.linalg.norm(colours - np.median(worn, axis=0), axis=1)
             factor = np.clip(1.5 - away / OTHER_SHIRT, -0.5, 1.0)
             gain = w * np.where(np.isfinite(factor), factor, 0.7)
+            # someone in another colour is not the goalkeeper: left out, unless the owner clicked them
+            other = (factor < 0) & (bonus[index] == 0)
+            index, f, s, w, c, gain = index[~other], f[~other], s[~other], w[~other], c[~other], gain[~other]
     path = _best_path(f, c, s, gain + bonus[index], w, fps, restart, s >= SMALLER * usual)
     return index[path]
 

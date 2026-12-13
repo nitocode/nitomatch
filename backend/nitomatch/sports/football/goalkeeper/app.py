@@ -514,20 +514,62 @@ class App:
         return self.view_state(session, view)
 
     # ---- what the interface draws over the video --------------------------------------------------------------
-    def tracks(self, session: str, start: float, end: float) -> dict:
-        """The goalkeeper and the ball between two times of the video (at most WINDOW_S): per frame analysed,
-        the goalkeeper's box and points, whether they are down, the ball."""
-        folder = self.folder(session)
-        path = folder / "tracks.npz"
+    def _tracks_of(self, session: str) -> dict | None:
+        """tracks.npz of a session, read once while it does not change; None before the analysis."""
+        path = self.folder(session) / "tracks.npz"
         if not path.is_file():
-            return {"fps": None, "frames": []}
+            return None
         stamp = path.stat().st_mtime
         cached = self._tracks.get(session)
         if not cached or cached[0] != stamp:
             with np.load(path) as data:
                 cached = (stamp, {k: data[k] for k in data.files})
             self._tracks[session] = cached
-        data = cached[1]
+        return cached[1]
+
+    def replay(self, session: str, t0: float, t1: float) -> dict:
+        """A moment of the video in 3D (replay.py), within one sequence: the one at the middle of t0..t1. Its
+        view must have its goal marked."""
+        from . import keeper, replay
+        from .measure import View
+
+        scan = self.scan_of(session)
+        data = self._tracks_of(session)
+        if not scan or data is None:
+            raise LookupError(tr("this session is not analysed yet", "cette séance n'est pas encore analysée"))
+        fps = scan.get("fps") or 25.0
+        t0, t1 = float(t0), float(t1)
+        if not (t1 > t0):
+            raise ValueError(tr("the moment ends before it starts", "le moment finit avant de commencer"))
+        middle = (t0 + t1) / 2 * fps
+        sequence = next((s for s in scan["sequences"] if s["start"] <= middle < s["end"]), None)
+        if sequence is None:
+            raise LookupError(tr("nothing was analysed at that moment", "rien n'a été analysé à ce moment"))
+        saved = (self.settings(session).get("views") or {}).get(str(sequence["view"])) or {}
+        view = View.load(saved.get("fit"))
+        if view is None:
+            raise ValueError(
+                tr(
+                    "mark the goal of this view first: the 3D replay places everything in front of it",
+                    "marque d'abord le but de cette vue : le replay 3D place tout devant lui",
+                )
+            )
+        t0 = max(t0, sequence["start"] / fps)
+        t1 = min(t1, sequence["end"] / fps, t0 + replay.MAX_SPAN_S)
+        keep = (data["frame"] >= t0 * fps) & (data["frame"] < t1 * fps) & (data["sequence"] == sequence["id"])
+        if keep.sum() < 2:
+            raise LookupError(tr("the goalkeeper was not followed then", "le gardien n'a pas été suivi à ce moment"))
+        rows = {k: data[k][keep] for k in ("frame", "box", "points", "state", "ball")}
+        height = (self.settings(session).get("goalkeeper") or {}).get("height_m") or keeper.HEIGHT_M
+        events = self.results(session).get("events", [])
+        return replay.scene(view, rows, fps, t0, t1, events, float(height))
+
+    def tracks(self, session: str, start: float, end: float) -> dict:
+        """The goalkeeper and the ball between two times of the video (at most WINDOW_S): per frame analysed,
+        the goalkeeper's box and points, whether they are down, the ball."""
+        data = self._tracks_of(session)
+        if data is None:
+            return {"fps": None, "frames": []}
         fps = (self.scan_of(session) or {}).get("fps") or 25.0
         end = min(end, start + WINDOW_S)
         keep = (data["frame"] >= start * fps) & (data["frame"] < end * fps)

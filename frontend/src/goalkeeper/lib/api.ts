@@ -4,6 +4,7 @@
  * sent with its own calls (football/lib/api.ts).
  */
 import { call, isRunning, type Job } from '../../football/lib/api'
+import type { ReplayScene } from './replay3d'
 
 export const API = '/api/goalkeeper'
 export { isRunning, type Job }
@@ -307,6 +308,8 @@ export const api = {
   cancel: (id: string) => call<Job>('POST', `${API}/jobs/${id}/cancel`),
   results: (id: string) => call<Document>('GET', `${s(id)}/results`),
   tracks: (id: string, start: number, end: number) => call<Tracks>('GET', `${s(id)}/tracks?start=${start}&end=${end}`),
+  replay: (id: string, t0: number, t1: number) =>
+    call<ReplayScene>('GET', `${s(id)}/replay?t0=${t0.toFixed(3)}&t1=${t1.toFixed(3)}`),
   review: (id: string, data: { corrections?: Correction[]; pins?: Pin[] }) =>
     call<{ session: SessionInfo; results: Document | null }>('PUT', `${s(id)}/review`, data),
   view: (id: string, view: number) => call<ViewState>('GET', `${s(id)}/views/${view}`),

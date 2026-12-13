@@ -34,6 +34,46 @@ def test_a_click_names_another_goalkeeper():
     assert 61 in chosen
 
 
+def _scene(keeper_at, other_at, frames, other_shirt=(40, 40, 200), unseen=(), other_on=None):
+    """Two people of a sequence, rows in frame order: the goalkeeper in red (box 70 px wide, standing at
+    `keeper_at`), unseen on `unseen`, and someone else (larger, nearer the camera, at `other_at`) on the frames
+    `other_on` (all of them by default)."""
+    frame, box, shirt = [], [], []
+    for f in range(frames):
+        if f not in unseen:
+            x, y = keeper_at
+            frame.append(f), box.append([x - 35, y - 140, x + 35, y]), shirt.append((40, 40, 200))
+        if other_on is None or f in other_on:
+            x, y = other_at
+            frame.append(f), box.append([x - 50, y - 200, x + 50, y]), shirt.append(other_shirt)
+    return np.array(frame), np.array(box, float), np.array(shirt, float)
+
+
+def test_the_path_never_teleports_to_someone_else():
+    # the goalkeeper stands at the left of the picture for 100 frames, then leaves it; from then on, a player is
+    # seen at the right. The path may start again once the goalkeeper was unseen for LINK_S, but only near where
+    # they were: never on someone across the picture
+    frame, box = [], []
+    for f in range(200):
+        if f < 100:
+            frame.append(f), box.append([265, 260, 335, 400])
+        else:
+            frame.append(f), box.append([1080, 295, 1130, 400])
+    frame, box = np.array(frame), np.array(box, float)
+    chosen = keeper.follow(frame, box, 30.0, [], None)
+    assert len(chosen) == 100
+    assert (box[chosen, 0] == 265).all()
+
+
+def test_someone_in_another_shirt_is_not_followed():
+    # the goalkeeper in red stands in the goal, a larger player in white passes close in front of the camera
+    # for 2 s: the path stays on the goalkeeper, however large the player is
+    frame, box, shirt = _scene((600, 400), (680, 450), 150, other_shirt=(230, 230, 230), other_on=range(40, 100))
+    chosen = keeper.follow(frame, box, 30.0, [], shirt)
+    assert len(chosen) == 150
+    assert ((box[chosen, 2] - box[chosen, 0]) == 70).all()
+
+
 def test_body_scale_and_posture():
     found = read()
     body = found["body"]

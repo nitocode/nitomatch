@@ -124,6 +124,11 @@ def build_router(app: App) -> APIRouter:
         )
         return {"id": found}
 
+    @router.get("/sessions/{session}/replay")
+    def replay(session: str, t0: float, t1: float) -> Json:
+        """A moment of the video in 3D, in metres in front of the goal (replay.py): its view must be marked."""
+        return app.replay(session, t0, t1)
+
     @router.get("/sessions/{session}/views/{view}")
     def view_state(session: str, view: int) -> Json:
         return app.view_state(session, view)

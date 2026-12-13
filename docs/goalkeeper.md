@@ -23,7 +23,12 @@ In the app, under **Goalkeeper** (`/goalkeeper`):
    drawn over it. One click or one key says how an action ended when the ball was not seen to the
    end (`1` save, `2` goal, `3` off target), corrects its kind, side or height, the moment the
    ball was struck, or sets it aside. An action the analysis missed is added where the video is
-   paused; when another person was followed, a click on the goalkeeper puts it right.
+   paused; when another person was followed, a click on the goalkeeper puts it right. The
+   skeleton can be hidden (**Skeleton**, remembered by the browser). **3D** replays the action
+   selected in 3D, once the goal of its view is marked: the goalkeeper and the ball placed in
+   front of the goal, seen from the camera, behind the goal, the shooter's eye, the side or above,
+   with the shooting angle; frame by frame, as a capture, a drawing over the frozen picture, or a
+   video (`GET /api/goalkeeper/sessions/<session>/replay?t0&t1`, `replay.py`).
 4. **Goal** (optional): on a picture of each camera placement, click the feet and the top of the
    posts, and points along the bar and posts. Lengths then become metres in front of the real
    goal, and the position at the strike is measured: distance off the line, distance from the
@@ -162,7 +167,12 @@ what follows is what was observed while reviewing them, not a measured accuracy.
 ## Known limits
 
 - One goalkeeper per session; the person followed is the largest and most present one, which a
-  coach standing nearer the camera can be: one click puts it right.
+  coach standing nearer the camera can be: one click puts it right. The path never jumps: from
+  one frame to the next it moves at most six body sizes a second, and after a gap it starts
+  again near where it was; someone in another shirt is never followed.
+- The 3D replay places each point of the body on the upright plane through the feet that faces
+  the camera: right seen from the camera, approximate seen from the side. The ball is placed by
+  its apparent width, when it is seen wide enough.
 - A ball that goes in while hidden by the goalkeeper is "unknown", not a goal.
 - Distribution is read when the ball is held then released in the picture: throws and kicks,
   how long the ball was held, to which side. Where the ball goes, and who was free, is not seen
