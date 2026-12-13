@@ -316,6 +316,72 @@ def test_a_football_job_the_server_sent_wrong_is_not_tried_again(fake, tmp_path)
     assert failed["retry"] is False and "not calibrated: cam2" in failed["error"]
 
 
+KEEPER = {
+    "players": [
+        {
+            "id": "goalkeeper",
+            "name": "Sam",
+            "stats": {
+                "seconds": 646.4,
+                "actions": 42,
+                "shots": 34,
+                "saves": 14,
+                "goals": 1,
+                "unknown": 19,
+                "save_rate": 0.933,
+                "dives": {"count": 11},
+                "distribution": {"count": 8},
+            },
+        }
+    ]
+}
+
+
+def test_a_goalkeeper_job_sends_back_the_session_and_its_results(fake, tmp_path):
+    def run(job, folder, fetch, progress):
+        # the goalkeeper engine fetches its video (sports/football/goalkeeper/worker.py)
+        fetch(job["video"]["url"], folder / "video.mp4", job["video"]["size"])
+        progress("detect", 0.5)
+        (folder / "analysis.zip").write_bytes(b"the whole session")
+        (folder / "match.json").write_text(json.dumps(KEEPER))
+        return [
+            ("analysis.zip", folder / "analysis.zip", "application/zip"),
+            ("match.json", folder / "match.json", "application/json"),
+        ], KEEPER
+
+    asked = {**job(), "sport": "goalkeeper", "settings": {"goal": {"format": "futsal"}, "lang": "fr"}}
+    assert worker.work(server(fake), asked, tmp_path, "Test GPU", run) == "done"
+    assert set(fake.files) == {"analysis.zip", "match.json"}
+    (done,) = fake.named("/done/")
+    assert done["summary"] == {
+        "goalkeeper": "Sam",
+        "actions": 42,
+        "shots": 34,
+        "saves": 14,
+        "goals": 1,
+        "unknown": 19,
+        "save_rate": 0.933,
+        "seconds": 646.4,
+        "dives": 11,
+        "distributions": 8,
+        "processing_s": done["summary"]["processing_s"],
+        "device": "Test GPU",
+    }
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_goalkeeper_job_the_server_sent_wrong_is_not_tried_again(fake, tmp_path):
+    from nitomatch.sports.football.goalkeeper.worker import JobError
+
+    def run(*args):
+        raise JobError("a goalkeeper job comes with its video (video.url)")
+
+    asked = {**job(), "sport": "goalkeeper", "settings": {}}
+    assert worker.work(server(fake), asked, tmp_path, run=run) == "failed"
+    (failed,) = fake.named("/failed/")
+    assert failed["retry"] is False and "video.url" in failed["error"]
+
+
 def main(fake, monkeypatch, tmp_path, *argv, token=TOKEN):
     monkeypatch.setattr(worker, "ready", lambda sports: "Test GPU")
     monkeypatch.setenv("NITOMATCH_WORKER_TOKEN", token)
@@ -325,7 +391,9 @@ def main(fake, monkeypatch, tmp_path, *argv, token=TOKEN):
 
 def test_once_without_work_asks_and_stops(fake, monkeypatch, tmp_path):
     assert main(fake, monkeypatch, tmp_path) == 0
-    assert fake.calls == [("claim/", {"sports": ["badminton", "football"], "version": "nitomatch worker, Test GPU"})]
+    assert fake.calls == [
+        ("claim/", {"sports": ["badminton", "football", "goalkeeper"], "version": "nitomatch worker, Test GPU"})
+    ]
 
 
 def test_a_worker_takes_only_the_sports_it_is_told(fake, monkeypatch, tmp_path, capsys):

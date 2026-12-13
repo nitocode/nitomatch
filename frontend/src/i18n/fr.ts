@@ -1,7 +1,9 @@
 import football from './football.fr'
+import goalkeeper from './goalkeeper.fr'
 
 export default {
   football,
+  goalkeeper,
   app: {
     tagline: 'Analyse vidéo de sport',
     gpu: 'GPU',
@@ -29,6 +31,10 @@ export default {
     football: {
       name: 'Football',
       desc: 'Foot à 5 avec une ou plusieurs caméras : joueurs nommés une fois, passes, tirs, buts, distance, vitesse, cartes de chaleur et rapport de match.',
+    },
+    goalkeeper: {
+      name: 'Gardien de but',
+      desc: 'Le gardien filmé dans ses cages : plongeons, duels, prises de balle et relances retrouvés, placement et temps mesurés, arrêts par zone du but, conseils chiffrés.',
     },
     tennis: { name: 'Tennis', desc: 'Balle et rebonds, jeux, sets et tie-break.' },
     padel: { name: 'Padel', desc: 'Rebonds sur les vitres, double, score du tennis.' },

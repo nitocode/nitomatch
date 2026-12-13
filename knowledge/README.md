@@ -10,6 +10,10 @@ exist in French and English.
 | `positioning.yaml` | BWF dimensions, zones, singles base, doubles formations and rotations, split-step, ready posture, numeric rules and FR/EN explanation templates | Zones and formations (stats), coaching |
 | `coaching.yaml` | Thresholds of the coaching engine (short lift, net shot too high, knee bend, footwork, first step, rotations, return of serve, who lifts first, positions...) and all FR/EN texts: point explanations, tips, advice per level (beginner / intermediate / advanced), what the other side should play against each weakness (game plan), how a player's level is estimated | `backend/nitobad/coach.py` and `tactics.py`, read again on every analysis |
 
+The goalkeeper's analysis (a part of football) has its own base in
+[`goalkeeper/`](goalkeeper/README.md): what a goalkeeper coach looks at, the thresholds and the
+FR/EN texts of its advice.
+
 ## Principles
 
 - **Singles**: central base, recover after every hit, split-step at the opponent's hit.

@@ -25,6 +25,13 @@ defineProps<{ id: SportId; size?: number }>()
       <path d="M24 15 L32 21 L29 30 H19 L16 21 Z" fill="currentColor" fill-opacity="0.25" />
       <path d="M24 15 V8 M32 21 L39 18 M29 30 L33 37 M19 30 L15 37 M16 21 L9 18" />
     </template>
+    <template v-else-if="id === 'goalkeeper'">
+      <path d="M6 40 V10 H42 V40" />
+      <path d="M6 18 H42 M6 26 H42 M15 10 V26 M24 10 V26 M33 10 V26" stroke-width="1" opacity="0.45" />
+      <circle cx="22" cy="24" r="3" />
+      <path d="M22 27 V34 M22 34 L18 41 M22 34 L27 40 M22 29 L15 25 M22 29 L30 22" />
+      <circle cx="33" cy="19" r="2.6" fill="currentColor" fill-opacity="0.25" />
+    </template>
     <template v-else-if="id === 'tennis'">
       <circle cx="24" cy="24" r="16" />
       <path d="M11 13 Q20 24 11 35 M37 13 Q28 24 37 35" />

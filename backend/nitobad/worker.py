@@ -14,7 +14,7 @@ behind a home router works as well as a rented graphics card.
 The protocol. Every call is a POST with a JSON body under `<server>/api/worker/`, with
 the header `Authorization: Bearer <token>`:
 
-    claim/                {"sports": ["badminton", "football"], "version": "..."}
+    claim/                {"sports": ["badminton", "football", "goalkeeper"], "version": "..."}
                           -> {"job": null}, or {"job": {...}} now this worker's
     jobs/<id>/progress/   {"stage": "detect", "progress": 0.4}; also the sign of life
     jobs/<id>/outputs/    {"name": "output.mp4", "content_type": "video/mp4"}
@@ -27,7 +27,9 @@ A job is `{"id", "sport", "attempt", "settings", "video": {"url", "name", "size"
 says nothing for `silence_seconds` loses its job to another one. From then on, and when
 the job was deleted, every call about it answers 409: the worker drops it at once.
 A football job also has `videos` (every camera) and `setup` (the match's bundle): see
-nitomatch/sports/football/worker.py.
+nitomatch/sports/football/worker.py. A goalkeeper job (one video of a goalkeeper in their
+goal, a part of football) has the session's `settings`: see
+nitomatch/sports/football/goalkeeper/worker.py.
 """
 
 from __future__ import annotations
@@ -49,7 +51,7 @@ from urllib.parse import urljoin, urlsplit
 
 from .cancel import Cancelled, CancelToken, cancellable
 
-SPORTS = ("badminton", "football")
+SPORTS = ("badminton", "football", "goalkeeper")
 CHUNK = 1024 * 1024
 # what a run leaves in its folder that the server gets, with the type to announce
 OUTPUTS = {
@@ -211,6 +213,24 @@ def football_summary(match: dict, seconds: float, device: str) -> dict:
     return {**football(match), "processing_s": round(seconds, 1), "device": device}
 
 
+def analyse_goalkeeper(job: dict, folder: Path, fetch, progress: Callable[[str, float], None]):
+    """A goalkeeper session: its video fetched, analysed, ((name, path, type) to send, match.json).
+    See nitomatch/sports/football/goalkeeper/worker.py."""
+    from nitomatch.sports.football.goalkeeper.worker import analyse as goalkeeper
+
+    return goalkeeper(job, folder, fetch, progress)
+
+
+def goalkeeper_summary(match: dict, seconds: float, device: str) -> dict:
+    from nitomatch.sports.football.goalkeeper.worker import summary as goalkeeper
+
+    return {**goalkeeper(match), "processing_s": round(seconds, 1), "device": device}
+
+
+# the sports that fetch their own files and say what to send: (the whole job, its summary)
+OWN = {"football": (analyse_football, football_summary), "goalkeeper": (analyse_goalkeeper, goalkeeper_summary)}
+
+
 def is_own_trouble(exc: BaseException) -> bool:
     """Would another attempt, here or on another machine, have a chance? Yes when this
     machine was the problem (memory, disk, network), no when the video or its settings
@@ -224,9 +244,10 @@ def work(server: Server, job: dict, workdir: Path, device: str = "", run=None) -
     """One job, from its video to its results. Returns "done", "failed" or "dropped" (the
     server took the job back). The job's folder is removed whatever happens: the video of
     a member does not stay on a worker. `run` stands for `analyse` (`analyse_football` for
-    a football job) in the tests."""
+    a football job, `analyse_goalkeeper` for a goalkeeper one) in the tests."""
     football = job.get("sport") == "football"
-    run = run or (analyse_football if football else analyse)
+    own = OWN.get(job.get("sport"))
+    run = run or (own[0] if own else analyse)
     job_id, video = job["id"], job["video"]
     log(
         f"analysis {job_id}: {video.get('duration_s') or 0:.0f} s of {job['sport']}"
@@ -239,7 +260,7 @@ def work(server: Server, job: dict, workdir: Path, device: str = "", run=None) -
     started = time.time()
     try:
         with Reporter(server, job_id, token, every) as report, cancellable(token):
-            if football:
+            if own:
                 results, found = run(job, folder, server.download, report)
             else:
                 # the name comes from the server: only its last part is used, inside the folder
@@ -259,7 +280,7 @@ def work(server: Server, job: dict, workdir: Path, device: str = "", run=None) -
                 server.upload(job_id, name, path, content_type)
                 sent.append({"name": name, "content_type": content_type})
                 report("upload", (index + 1) / len(results))
-        told = football_summary(found, seconds, device) if football else summary(found, seconds, device)
+        told = (own[1] if own else summary)(found, seconds, device)
         server.post(f"jobs/{job_id}/done/", {"outputs": sent, "summary": told})
         log(f"analysis {job_id}: done in {seconds:.0f} s")
         return "done"
@@ -306,6 +327,11 @@ def ready(sports: list[str]) -> str:
             import nitomatch.sports.football.worker  # noqa: F401
         except ImportError as exc:
             raise Stop(f"football cannot be analysed here ({exc}): leave it out with --sports badminton") from exc
+    if "goalkeeper" in sports:
+        try:
+            import nitomatch.sports.football.goalkeeper.worker  # noqa: F401
+        except ImportError as exc:
+            raise Stop(f"goalkeeper cannot be analysed here ({exc}): leave it out with --sports") from exc
     return chosen.name if chosen.accelerated else "CPU"
 
 

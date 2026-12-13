@@ -7,6 +7,8 @@ spreadsheet, another app. It is NitoMatch's public format, the same envelope for
   **Export** tab of a match. Schema: [`schema/football.match.schema.json`](../schema/football.match.schema.json).
 - Badminton: given by the **Export** tab of an analysis, and by `GET /api/jobs/<id>/match.json`.
   Schema: [`schema/badminton.match.schema.json`](../schema/badminton.match.schema.json).
+- Goalkeeper: written with the results of a session (`data/goalkeeper/sessions/<session>/match.json`),
+  also given by its **Results** tab. Schema: [`schema/goalkeeper.match.schema.json`](../schema/goalkeeper.match.schema.json).
 
 `stats.json` (badminton) and the other files of a results folder are what the app itself reads:
 they follow the engine and change with it. Build on `match.json`.
@@ -39,7 +41,7 @@ they follow the engine and change with it. Build on `match.json`.
 | Field | Meaning |
 |---|---|
 | `format`, `version` | `nitomatch.match` and the format version. Files made by NitoFoot, the project football comes from, say `nitofoot.match` (versions 0.1 to 0.7) and have no `sport`: read them as football |
-| `sport` | `football` or `badminton`: which fields the rest of the file has |
+| `sport` | `football`, `badminton` or `goalkeeper` (since 0.9): which fields the rest of the file has |
 | `players[].id` | Stable **within the file**: the team's letter and a number (`A1`, `B3`) |
 | `players[].name` | The name given in the app, `null` when nobody was named |
 | `players[].number` | Football: the shirt number, given in the match file or read on the video; `null` when neither |
@@ -162,9 +164,69 @@ Court plan: `x` across the court (0 to 6.1 m), `y` along it (0 to 13.4 m, the ne
 | shot: `contact_height_m`, `apex_m`, `net_clearance_m` | From the 3D flight, when it could be fitted |
 | `events[].reviewed` | `true` when it comes from the owner's review in the app (the list beside the video): who won the rally (its `reason` is then `manual`), the name or the player of the shot. It comes before what the analysis found |
 
+## Goalkeeper
+
+One goalkeeper filmed in their goal: `players` has one entry (`id`: `goalkeeper`), there are no
+`teams`, and `events` are the goalkeeper's actions. Lengths are metres; `x` runs along the goal
+line from the middle of the goal, positive to the goalkeeper's right as they face the pitch, `y`
+out on the pitch from the goal line.
+
+```json
+{
+  "format": "nitomatch.match", "version": "0.9", "sport": "goalkeeper",
+  "match": {
+    "name": "Tuesday", "date": "2026-12-12",
+    "goal": { "id": "eleven", "width_m": 7.32, "height_m": 2.44, "hold_s": 8.0 },
+    "sources": [{ "name": "session.mp4", "fps": 29.97, "duration_s": 650.35, "analysed_s": 646.4 }],
+    "sequences": [{ "id": 1, "start_s": 0.0, "end_s": 6.874, "view": 1, "skip": false }],
+    "views": [{ "id": 1, "seconds": 171.04, "marked": true, "camera": { "x_m": 3.08, "behind_m": 1.76, "height_m": 0.16 } }]
+  },
+  "players": [{ "id": "goalkeeper", "name": "Sam", "height_m": 1.84, "stats": {
+    "shots": 34, "saves": 14, "goals": 1, "unknown": 19, "save_rate": 0.933,
+    "sides": { "left": { "shots": 8, "saves": 3, "goals": 1, "save_rate": 0.75 } },
+    "dives": { "count": 11, "move_s": 1.08, "left": { "count": 3, "reach_m": 0.86, "on_goal": 0, "reach_goal_m": null } },
+    "set": { "known": 34, "set": 18, "share": 0.529 }, "reaction_s": 0.8, "reactions": 1, "recovery_s": 0.77,
+    "position": { "known": 12, "depth_m": 0.0, "off_line_m": 0.37, "angles": 5, "by_size": 11 },
+    "distribution": { "count": 8, "throws": 7, "kicks": 1, "hold_s": 0.8, "over_limit": 0 } } }],
+  "advice": [{ "id": "not_set", "theme": "set", "good": false,
+    "finding": { "en": "You are still moving when the ball is struck on 16 shots out of 34 (47%).", "fr": "…" },
+    "advice": { "en": "Get set just before the strike: …", "fr": "…" } }],
+  "events": [
+    { "id": "a4", "t": 22.523, "end_s": 23.49, "frame": 675, "sequence": 8, "kind": "catch",
+      "outcome": "save", "handling": "caught", "sure": true, "side": "centre", "height": null,
+      "shot": { "t": 22.122, "source": "ball" },
+      "keeper": { "set": true, "set_speed_ms": 0.64, "stance_m": 0.23, "hands": "mid" },
+      "position": { "x_m": 0.27, "depth_m": 0.0, "source": "size", "from": { "x_m": 0.69, "y_m": 5.78, "source": "size" },
+                    "ball_m": 5.82, "angle_deg": 64.2, "off_line_m": 0.07, "open_left_m": 2.91, "open_right_m": 2.4 },
+      "zone": null, "replay_of": null, "source": "auto",
+      "notes": [{ "id": "set", "good": true, "text": { "en": "Set when the ball was struck.", "fr": "…" } }] },
+    { "id": "a5", "t": 23.457, "end_s": 23.991, "kind": "distribution", "outcome": null, "side": "right",
+      "keeper": { "hold_s": 0.9, "how": "throw" } }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `match.goal` | The goal played on (`id`: `eleven`, `eight`, `five`, `futsal` or `custom`) and `hold_s`, how long the laws let the ball be held |
+| `match.sequences[]`, `match.views[]` | The video between two cuts, and the camera placements they show. `views[].marked`: the owner marked the goal on it, its actions are measured in metres in front of the real goal |
+| `events[].kind` | `dive` (to ground, sideways), `block` (to ground on the spot or forward), `jump` (a high ball), `catch` (taken standing), `distribution` (the ball released after it was held) |
+| `events[].outcome` | `save`, `goal`, `off_target`, or `unknown`: neither seen nor told by the owner. `null` for a distribution. `sure`: seen plainly, or told |
+| `events[].shot` | When the ball was struck, and how it is known: seen on the `ball`, `estimated` from the first move, or told by the `user` |
+| `events[].keeper` | The body: `set` at the strike, `reaction_s`, `move_s` (first move to landing), `recovery_s`, `reach_m` and `reach_height_m` of the furthest hand, `sideways_m`. `scale`: `goal` when measured in front of a marked goal, else `body` (at the scale of the goalkeeper's height) |
+| `events[].position` | On a marked view: where the goalkeeper stood at the strike (`x_m`, `depth_m` off the line), `from` where the ball was struck, the angle the goal fills from there, `off_line_m` from its bisector (negative: towards the left post), `open_left_m` / `open_right_m` of goal left open. `source`: `feet` or `size` (a camera too low to see the ground: within about half a metre) |
+| `events[].zone` | The part of the goal the hand covered: `column` (`left`, `centre`, `right`), `row` (`low`, `mid`, `high`), `on_target` |
+| `events[].replay_of`, `ignored` | A move an edited video shows again (the `id` of its first showing), an action the owner set aside: neither is counted |
+| `events[].source` | `user` when the owner corrected or added the action |
+| `events[].notes[]`, `advice[]` | What a coach would say of the action, and of the session: texts in French and English from `knowledge/goalkeeper/coaching.yaml` |
+| `players[].stats` | Counts on known outcomes only (`unknown` aside), by `sides`, `heights` and `zones`; `dives` per side (`reach_goal_m`: on a marked goal, the one to compare); `set`, `reaction_s` (on `reactions` shots), `recovery_s`; `position`; `distribution` |
+
+How the actions are found is told in [goalkeeper.md](goalkeeper.md).
+
 ## Versions
 
 | Version | Change |
 |---|---|
+| 0.9 | A third sport, `goalkeeper`, with `advice`. Files of the other sports are unchanged and still say 0.8 |
 | 0.8 | The format is named `nitomatch.match` and has a `sport`; badminton files exist. The football fields are those of `nitofoot.match` 0.7 |
 | 0.1 to 0.7 | `nitofoot.match`, football only (NitoFoot): `definitions`, heat maps and sprints (0.2), actions and `teams` (0.3), `goals_from` (0.4), kick-offs (0.5), steals and goal checks (0.6), `reviewed`, several cameras for shots and saves (0.7) |

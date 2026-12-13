@@ -1,7 +1,9 @@
 import football from './football.en'
+import goalkeeper from './goalkeeper.en'
 
 export default {
   football,
+  goalkeeper,
   app: {
     tagline: 'Sports video analysis',
     gpu: 'GPU',
@@ -29,6 +31,10 @@ export default {
     football: {
       name: 'Football',
       desc: 'Five-a-side from one or more cameras: players named once, passes, shots, goals, distance, speed, heat maps and a match report.',
+    },
+    goalkeeper: {
+      name: 'Goalkeeper',
+      desc: 'The goalkeeper filmed in goal: dives, blocks, catches and distribution found, positioning and timings measured, saves by part of the goal, advice with figures.',
     },
     tennis: { name: 'Tennis', desc: 'Ball and bounces, games, sets and tie-breaks.' },
     padel: { name: 'Padel', desc: 'Bounces off the glass, doubles, tennis scoring.' },

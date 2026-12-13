@@ -325,7 +325,7 @@ export class ImportConflict extends Error {}
 /** The screens that name players and calibrate cameras exchange looser data: described where it is used. */
 export type Loose = Record<string, any>
 
-async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
+export async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { 'Accept-Language': i18n.global.locale.value }
   const options: RequestInit = { method, headers }
   if (body !== undefined) {

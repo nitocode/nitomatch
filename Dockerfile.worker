@@ -36,7 +36,7 @@ COPY scripts/download_models.py scripts/download_models.py
 RUN python scripts/download_models.py \
     && cd backend \
     && python -c "from pathlib import Path; from ultralytics.utils.downloads import attempt_download_asset; from nitobad.config import MODELS_DIR, settings; from nitomatch.sports.football.hardware import PROFILES; names = [settings.pose_model, PROFILES['gpu'].model]; paths = [Path(attempt_download_asset(MODELS_DIR / n)) for n in names]; assert all(p.is_file() and p.stat().st_size > 1_000_000 for p in paths), paths" \
-    && python -c "import nitomatch.sports.football.worker" \
+    && python -c "import nitomatch.sports.football.worker, nitomatch.sports.football.goalkeeper.worker" \
     && test -s /workspace/models/tracknetv3/TrackNet_best.pt \
     && test -s /workspace/models/tracknetv3/InpaintNet_best.pt
 

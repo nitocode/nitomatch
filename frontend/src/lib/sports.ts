@@ -4,7 +4,8 @@
  * Adding a sport means adding its engine on the backend and its screens here: see
  * docs/architecture.md.
  */
-export type SportId = 'badminton' | 'football' | 'tennis' | 'padel' | 'squash' | 'table_tennis' | 'volleyball'
+export type SportId =
+  'badminton' | 'football' | 'goalkeeper' | 'tennis' | 'padel' | 'squash' | 'table_tennis' | 'volleyball'
 
 export interface Sport {
   id: SportId
@@ -41,6 +42,8 @@ export function lastSport(): AvailableSport {
 export const SPORTS: Sport[] = [
   { id: 'badminton', status: 'available', route: '/badminton', formats: '1v1 · 2v2', object: 'shuttle' },
   { id: 'football', status: 'available', route: '/football', formats: '5v5', object: 'ball' },
+  // a part of football with its own app: one goalkeeper, filmed from behind their goal
+  { id: 'goalkeeper', status: 'available', route: '/goalkeeper', formats: '1 cam', object: 'ball' },
   { id: 'tennis', status: 'planned', formats: '1v1 · 2v2', object: 'ball' },
   { id: 'padel', status: 'planned', formats: '2v2', object: 'ball' },
   { id: 'squash', status: 'planned', formats: '1v1', object: 'ball' },

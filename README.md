@@ -43,7 +43,16 @@ Football (five-a-side), from one or more fixed cameras:
 - **Results and report**: rankings, speed profile, pass map, player cards, the top view drawn
   live on the video, and a report as a web page, a PDF, images or spreadsheet tables.
 
-Both:
+Goalkeeper (five-a-side and futsal to the full-size goal), from one camera behind or in the goal:
+
+- **Every intervention**: dives, blocks, high balls, catches and distribution found in the video,
+  each replayed with the goalkeeper's skeleton; save or goal in one key when the ball was not seen.
+- **What a goalkeeper coach measures**: set position at the strike, reaction, time of the dive,
+  reach, recovery, saves by side, height and zone of the goal; with the goal marked on the
+  picture, the distance off the line and from the bisector of each shot.
+- **Advice from the figures**, from an editable knowledge base (`knowledge/goalkeeper/`).
+
+All:
 
 - **Your data is yours**: every analysis exports as `match.json`, a documented format
   ([docs/match-format.md](docs/match-format.md)), and travels to another computer as one file:
@@ -61,6 +70,7 @@ browser — no install, no real video.
 |---|---|
 | Badminton (singles, doubles) | ✅ available |
 | Football (five-a-side, 1 to N cameras) | ✅ available |
+| Goalkeeper (a part of football: one goalkeeper filmed in their goal) | ✅ available |
 | Tennis, padel, squash, table tennis | 🔜 planned |
 | Volleyball | 🔜 planned |
 
@@ -104,17 +114,20 @@ video ─► court calibration (4 corners → homography → 3D camera from the 
 ```
 backend/nitobad/                    badminton engine + FastAPI app (will become nitomatch/{core,sports/badminton})
 backend/nitomatch/sports/football/  football engine, its application and its routes
+backend/nitomatch/sports/football/goalkeeper/  the goalkeeper's analysis, a part of football
 backend/nitomatch/exchange.py       match bundles, shared by every sport
 backend/tests/                      tests that run without models or GPU
 frontend/                           Vue 3 + Vite + vue-i18n: website (landing, demo, docs) and the analysis app
 frontend/src/football/              the football screens
-knowledge/                          badminton knowledge base: shots, positioning, coaching thresholds and texts
+frontend/src/goalkeeper/            the goalkeeper screens
+knowledge/                          knowledge bases (badminton, goalkeeper): what to recognise, thresholds and texts
 schema/                             JSON schemas of the match format, one per sport
 scripts/                            PyTorch and model download, commit message check
 docs/                               install guide, architecture, engine notes, match format, development guidelines
 ```
 
-Engine details: [docs/badminton.md](docs/badminton.md), [docs/football.md](docs/football.md).
+Engine details: [docs/badminton.md](docs/badminton.md), [docs/football.md](docs/football.md),
+[docs/goalkeeper.md](docs/goalkeeper.md).
 
 ## Contributing
 

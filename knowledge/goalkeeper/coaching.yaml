@@ -1,0 +1,195 @@
+# Goalkeeper coaching: thresholds and texts, FR / EN.
+#
+# Loaded by backend/nitomatch/sports/football/goalkeeper/advice.py on every analysis:
+# edit freely, the next analysis (or "recompute") uses the new values.
+#
+# Each rule compares one figure of the session's statistics with a threshold and, when
+# it fires, says what was measured (`finding`) and what to work on (`advice`).
+# Placeholders in {braces} are filled by the engine, numbers already formatted for each
+# language (decimal comma in French). A rule needs `min_samples` actions to speak.
+#
+# Where the thresholds come from is in README.md (FIFA Training Centre, DFB, IFAB Laws,
+# Ibrahim et al. 2019 on the diving save). Those marked "ours" are working values to
+# refine on real sessions.
+
+thresholds:
+  min_samples: 4           # a rule says nothing on fewer actions than this
+  set_share_low: 0.75      # set on fewer than this share of the shots: get set earlier (elite: 0.87, FIFA WWC 2023)
+  set_share_good: 0.85
+  off_line_m: 0.5          # median distance from the bisector at the strike, 11-a-side and 8-a-side (ours)
+  off_line_small_m: 0.3    # ...on a 3 or 4 m goal (futsal, five-a-side)
+  close_shot_m: 12.0       # a shot from nearer than this is a close one (6 m on a small goal)...
+  close_shot_small_m: 6.0
+  on_line_m: 0.5           # ...faced from less than this off the line: a step out cuts the angle
+  long_shot_m: 18.0        # a shot from further than this is a long one...
+  off_line_long_m: 3.0     # ...faced from further off the line than this: exposed to the lob (elite: under 1 m)
+  side_gap: 0.25           # save rate of one side under the other's by this much
+  goals_one_side: 0.6      # this share of the goals conceded on one side
+  goals_low: 0.6           # this share of the goals conceded low
+  recovery_s: 1.5          # median time back on the feet after going down (Catapult's bands: 0-1, 1-1.5, 1.5+)
+  recovery_good_s: 1.0
+  dive_s: 1.1              # median time from the first move to landing (elite, signal to contact: about 1.0 s)
+  reaction_slow_s: 0.4     # median time from the strike to the first move (decision time: 0.24-0.31 s)
+  reach_gap: 0.2           # the dives of one side this much shorter than the other's
+  hold_share: 0.2          # this share of the distributions released late...
+  hold_margin_s: 2.0       # ...within this of the law's limit (8 s, 4 s in futsal)
+  save_rate_good: 0.75     # (model-expected save rates are about 0.70)
+
+rules:
+  not_set:
+    theme: set
+    finding:
+      fr: "Tu es encore en mouvement au moment de la frappe sur {count} tirs sur {total} ({share})."
+      en: "You are still moving when the ball is struck on {count} shots out of {total} ({share})."
+    advice:
+      fr: "Stabilise tes appuis juste avant la frappe : un petit saut d'allègement quand le tireur arme, les deux pieds au sol, poids sur l'avant du pied, mains prêtes. Un gardien en position d'attente au moment du tir arrête nettement plus de ballons (plus de 20 % d'écart mesuré par la FIFA)."
+      en: "Get set just before the strike: a small hop as the shooter winds up, both feet down, weight on the balls of the feet, hands ready. A goalkeeper who is set when the ball is struck saves clearly more shots (over 20 % more in FIFA's measures)."
+  set_good:
+    theme: set
+    good: true
+    finding:
+      fr: "Tu es en position d'attente au moment de la frappe sur {share} des tirs."
+      en: "You are set when the ball is struck on {share} of the shots."
+    advice:
+      fr: "C'est le niveau des gardiennes et gardiens de haut niveau (87 %). Garde cette habitude sur les tirs de près, où le temps manque."
+      en: "That is the level of top goalkeepers (87 %). Keep the habit on close shots, where time is short."
+  off_line:
+    theme: angle
+    finding:
+      fr: "Au moment de la frappe, tu es en moyenne à {distance} de la bissectrice, côté {side}."
+      en: "When the ball is struck you stand {distance} off the bisector on average, towards your {side}."
+    advice:
+      fr: "Replace-toi sur la ligne ballon – centre du but avant chaque tir : tu laisses plus de place côté {open}. Repère-toi avec le point de penalty et tes poteaux, et ajuste par petits pas chassés pendant que le ballon circule."
+      en: "Get back on the ball-to-centre-of-goal line before each shot: you leave more room on your {open} side. Use the penalty spot and your posts as landmarks, and adjust with small side steps while the ball moves."
+  on_line_close:
+    theme: depth
+    finding:
+      fr: "Sur {count} tirs de près (moins de {close}), tu es resté à moins de {depth} de ta ligne."
+      en: "On {count} close shots (from under {close}) you stayed within {depth} of your line."
+    advice:
+      fr: "Avance d'un ou deux pas quand le tireur est proche : chaque pas vers le ballon ferme l'angle et réduit la largeur à couvrir. Sors au moment où le ballon quitte le pied du passeur, pas pendant la frappe."
+      en: "Take a step or two out when the shooter is close: each step towards the ball narrows the angle and the width to cover. Come out as the pass is played, not during the strike."
+  far_out_long:
+    theme: depth
+    finding:
+      fr: "Sur {count} tirs de loin (plus de {long}), tu étais à plus de {depth} de ta ligne."
+      en: "On {count} long shots (from over {long}) you were more than {depth} off your line."
+    advice:
+      fr: "Sur les frappes lointaines, redescends vers ta ligne : tu gagnes du temps de réaction et tu protèges le lob. Les gardiens de haut niveau sont à moins d'un mètre de leur ligne sur ces tirs."
+      en: "On long-range strikes, drop back towards your line: you gain reaction time and protect against the lob. Top goalkeepers stand less than a metre off their line on those shots."
+  weak_side:
+    theme: side
+    finding:
+      fr: "Tu arrêtes {weak_rate} des tirs sur ta {weak}, contre {strong_rate} sur ta {strong}."
+      en: "You save {weak_rate} of the shots to your {weak}, against {strong_rate} to your {strong}."
+    advice:
+      fr: "Travaille les plongeons côté {weak} : pas d'attaque vers le ballon avec le pied {weak_foot}, poussée complète de la jambe d'appui, main du dessus qui vient couvrir. Fais des séries du côté faible en premier, quand tu es frais."
+      en: "Work on dives to your {weak}: power step towards the ball with the {weak_foot} foot, full push from the standing leg, top hand coming over. Do the weak-side sets first, while you are fresh."
+  goals_one_side:
+    theme: side
+    finding:
+      fr: "{count} buts encaissés sur {total} l'ont été sur ta {weak} ({share})."
+      en: "{count} of the {total} goals conceded were to your {weak} ({share})."
+    advice:
+      fr: "Vérifie d'abord ton placement (trop ouvert de ce côté ?), puis travaille le déplacement et le plongeon côté {weak}."
+      en: "Check your positioning first (too open on that side?), then work on footwork and dives to your {weak}."
+  goals_low:
+    theme: height
+    finding:
+      fr: "{count} buts encaissés sur {total} sont passés au ras du sol ({share})."
+      en: "{count} of the {total} goals conceded went in along the ground ({share})."
+    advice:
+      fr: "Travaille la descente rapide au sol : jambe côté ballon qui s'efface, mains qui partent en premier vers le ballon, corps derrière. Garde les mains basses en position d'attente quand le tireur est proche."
+      en: "Work on getting down fast: the ball-side leg collapses, the hands go to the ball first, the body behind them. Keep your hands low in the set position when the shooter is close."
+  slow_recovery:
+    theme: recovery
+    finding:
+      fr: "Après une intervention au sol, tu mets {time} en médiane à te relever."
+      en: "After going to ground, you take {time} (median) to get back on your feet."
+    advice:
+      fr: "Enchaîne plongeon et relevé à l'entraînement : pousse sur la main du haut et ramène la jambe du dessus pour être debout face au ballon en moins d'une seconde. La deuxième action se joue là."
+      en: "Train the dive-and-recover sequence: push off the top hand and swing the top leg through to be up and facing the ball within a second. Second saves are decided there."
+  recovery_good:
+    theme: recovery
+    good: true
+    finding:
+      fr: "Tu te relèves en {time} en médiane après une intervention au sol."
+      en: "You are back on your feet in {time} (median) after going to ground."
+    advice:
+      fr: "Tu es vite disponible pour le deuxième ballon : continue à enchaîner les relevés à l'entraînement."
+      en: "You are quickly ready for the second ball: keep chaining recoveries in training."
+  slow_dive:
+    theme: dive
+    finding:
+      fr: "Tes plongeons durent {time} en médiane entre le premier appui et l'arrivée au sol."
+      en: "Your dives take {time} (median) from the first step to landing."
+    advice:
+      fr: "Gagne du temps au départ : position d'attente ni trop basse ni trop étroite (pieds un peu plus larges que les épaules, genoux fléchis à mi-course), puis un pas d'attaque court vers le ballon plutôt qu'un pas en arrière."
+      en: "Save time at the start: a set position that is neither too low nor too narrow (feet a little wider than the shoulders, knees half bent), then a short power step towards the ball rather than a step back."
+  slow_reaction:
+    theme: reaction
+    finding:
+      fr: "Tu démarres {time} après la frappe en médiane, sur {total} tirs où elle est visible."
+      en: "You start moving {time} after the strike (median), on the {total} shots where it is seen."
+    advice:
+      fr: "Regarde le ballon et le pied de frappe, pas le joueur ; travaille la vitesse de réaction sur des frappes masquées ou déviées, et la position d'attente au moment de la frappe."
+      en: "Watch the ball and the striking foot, not the player; train reaction speed on screened or deflected strikes, and being set at the strike."
+  reach_gap:
+    theme: side
+    finding:
+      fr: "Tes plongeons vont à {short} en moyenne sur ta {weak}, contre {long} sur ta {strong}."
+      en: "Your dives reach {short} on average to your {weak}, against {long} to your {strong}."
+    advice:
+      fr: "Renforce la poussée de la jambe {weak_foot} (bonds latéraux, plongeons depuis un genou) et vérifie que ton pas d'attaque part bien vers l'avant de ce côté."
+      en: "Strengthen the push of your {weak_foot} leg (lateral bounds, dives from one knee) and check that your power step goes forward on that side."
+  hold_long:
+    theme: distribution
+    finding:
+      fr: "Sur {count} relances sur {total}, tu as gardé le ballon plus de {limit}."
+      en: "On {count} distributions out of {total}, you held the ball for more than {limit}."
+    advice:
+      fr: "La règle laisse {law} ballon en main. Décide avant de capter : regarde où sont tes partenaires pendant que le ballon arrive, et relance vite quand l'adversaire est désorganisé."
+      en: "The law allows {law} with the ball in hand. Decide before you catch: look where your team-mates are while the ball comes, and release fast when the opponents are out of shape."
+  save_rate_good:
+    theme: saves
+    good: true
+    finding:
+      fr: "Tu arrêtes {share} des tirs dont l'issue est connue ({saves} arrêts, {goals} buts)."
+      en: "You save {share} of the shots whose outcome is known ({saves} saves, {goals} goals)."
+    advice:
+      fr: "C'est au-dessus de ce qu'on attend en moyenne d'un gardien (environ 70 %). Regarde les buts encaissés un par un : c'est là que se trouvent les progrès."
+      en: "That is above what is expected of a goalkeeper on average (about 70 %). Go through the goals conceded one by one: that is where the progress is."
+
+# What is said of one action (shown next to it in the video screen).
+notes:
+  not_set:
+    fr: "En mouvement au moment de la frappe ({speed})."
+    en: "Still moving when the ball was struck ({speed})."
+  set:
+    fr: "En position d'attente au moment de la frappe."
+    en: "Set when the ball was struck."
+  off_line:
+    fr: "À {distance} de la bissectrice, côté {side} : plus de place laissée côté {open}."
+    en: "{distance} off the bisector, towards your {side}: more room left on your {open} side."
+  on_line:
+    fr: "Bien placé sur la bissectrice (écart {distance})."
+    en: "Well placed on the bisector ({distance} off)."
+  deep:
+    fr: "À {depth} de ta ligne pour un tir de {from}."
+    en: "{depth} off your line for a shot from {from}."
+  reaction:
+    fr: "Premier mouvement {time} après la frappe."
+    en: "First move {time} after the strike."
+  recovery:
+    fr: "Relevé en {time}."
+    en: "Back up in {time}."
+  hold:
+    fr: "Ballon gardé {time} avant la relance."
+    en: "Ball held for {time} before the release."
+  estimated:
+    fr: "Le ballon n'a pas été vu au départ du tir : le moment de la frappe est estimé. Marque-le sur la vidéo pour mesurer le temps de réaction."
+    en: "The ball was not seen when it was struck: the moment of the strike is estimated. Mark it on the video to measure the reaction time."
+
+words:
+  left: {fr: "gauche", en: "left"}
+  right: {fr: "droite", en: "right"}

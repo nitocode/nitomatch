@@ -53,6 +53,26 @@ const pages: RouteRecordRaw[] = [
     component: SITE ? localOnly : () => import('./football/views/FootballMatch.vue'),
     meta: { app: true, sport: 'football' },
   },
+  // the goalkeeper (a part of football): the sessions, a new one, then a session and its tabs (analysis, goal,
+  // video, results; goal/<view> marks the goal on one view)
+  {
+    path: '/goalkeeper',
+    name: 'goalkeeper-home',
+    component: SITE ? localOnly : () => import('./goalkeeper/views/GoalkeeperHome.vue'),
+    meta: { app: true, sport: 'goalkeeper' },
+  },
+  {
+    path: '/goalkeeper/new',
+    name: 'goalkeeper-new',
+    component: SITE ? localOnly : () => import('./goalkeeper/views/NewSession.vue'),
+    meta: { app: true, sport: 'goalkeeper' },
+  },
+  {
+    path: '/goalkeeper/sessions/:id/:tab?/:arg?',
+    name: 'goalkeeper-session',
+    component: SITE ? localOnly : () => import('./goalkeeper/views/GoalkeeperSession.vue'),
+    meta: { app: true, sport: 'goalkeeper' },
+  },
   // links of the first versions
   { path: '/jobs/:id/setup', redirect: (to) => `/badminton/jobs/${to.params.id}/setup` },
   { path: '/jobs/:id', redirect: (to) => `/badminton/jobs/${to.params.id}` },

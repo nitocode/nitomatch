@@ -8,6 +8,28 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **The goalkeeper's analysis.** A part of football with its own journey, under **Goalkeeper**:
+  one video of a goalkeeper filmed in their goal (from behind it, in the net or in front), from
+  five-a-side and futsal to the full-size goal. Dives, blocks, high balls, catches and
+  distribution are found and replayed with the goalkeeper's skeleton; each shot ends as a save or
+  a goal, in one key when the ball was not seen to the end. Measured: set position at the strike,
+  reaction, time of the dive, reach, recovery, saves by side, height and zone of the goal; with
+  the goal marked on a picture of the view, the distance off the line, the bisector of each
+  shot's angle and the goal left open. Advice comes from the session's own figures and an
+  editable knowledge base (`knowledge/goalkeeper/`). An edited video is cut back into its
+  sequences and a replay is counted once. Corrections never start the analysis again. See
+  [docs/goalkeeper.md](docs/goalkeeper.md).
+- **The worker analyses goalkeeper sessions.** A server hands one out as its video and what its
+  owner said (goal, goalkeeper's name and height); the worker sends back the session as a bundle
+  (`analysis.zip`: everything but the video) with `match.json`. The app makes a session of that
+  bundle (`POST /api/goalkeeper/import/local`) and gives one back
+  (`GET /api/goalkeeper/sessions/<session>/bundle`): corrections, the marked goal and the
+  results computed again need no graphics card. A worker takes goalkeeper sessions by default
+  (`--sports`). See "Goalkeeper" in `docs/worker.md`.
+- **`match.json` 0.9: a third sport.** `sport: "goalkeeper"`, its actions as `events`, its
+  figures under the one player, and `advice`
+  ([schema/goalkeeper.match.schema.json](schema/goalkeeper.match.schema.json)). Football and
+  badminton files are unchanged.
 - **Football: a ball in the air, placed by one camera.** One camera sees where the ball is in the
   picture, not how far: taken on the ground, a ball 1 m up was drawn 8 to 13 m too far, and long
   balls flew about the top view. The ball's path now tells (`ball.fly`): between two touches a

@@ -1,0 +1,338 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nitocode/nitomatch/schema/goalkeeper.match.schema.json",
+  "title": "NitoMatch match stats: goalkeeper",
+  "description": "One file per session of a goalkeeper filmed in their goal (match.json), since 0.9. A stat set to null means 'not measured on this video', never zero. Lengths are metres, times seconds of the video. x runs along the goal line from the middle of the goal, positive to the goalkeeper's right as they face the pitch; y runs out on the pitch from the goal line; z up.",
+  "type": "object",
+  "required": ["format", "version", "sport", "generator", "match", "players", "events"],
+  "properties": {
+    "format": { "const": "nitomatch.match" },
+    "sport": { "const": "goalkeeper" },
+    "version": { "type": "string", "description": "Format version (major.minor). Minor changes only add fields." },
+    "generator": {
+      "type": "object",
+      "properties": { "name": { "type": "string" }, "version": { "type": "string" } }
+    },
+    "definitions": {
+      "type": ["object", "null"],
+      "description": "Thresholds behind the stats of this file",
+      "properties": {
+        "set_speed_ms": { "type": "number", "description": "The goalkeeper is set when their body moves slower than this..." },
+        "set_window_s": { "type": "number", "description": "...over this long before the strike, standing" },
+        "estimated_reaction_s": { "type": "number", "description": "When the ball was not seen coming, the strike is placed this long before the first move (shot.source: estimated)" },
+        "dive_sideways_m": { "type": "number", "description": "Going to ground this far sideways is a dive; less, a block" },
+        "ball_held_s": { "type": "number", "description": "The ball is held when it stays at the goalkeeper this long..." },
+        "ball_near_m": { "type": "number", "description": "...this near their hands or body" },
+        "reach_standing_m": { "type": "number", "description": "What a goalkeeper covers each side of where they stand, for the goal left open (position.open_left_m, open_right_m)" },
+        "ground_trust": { "type": "number", "description": "From this trust in the ground (0 to 1, the angle the camera sees it at) the goalkeeper is placed by their feet; under it, by their size (position.source)" }
+      }
+    },
+    "match": {
+      "type": "object",
+      "properties": {
+        "name": { "type": ["string", "null"] },
+        "date": { "type": ["string", "null"], "description": "ISO date of the session" },
+        "goal": {
+          "type": "object",
+          "description": "The goal the session was played on",
+          "properties": {
+            "id": { "type": "string", "description": "eleven, eight, five, futsal or custom" },
+            "width_m": { "type": "number" },
+            "height_m": { "type": "number" },
+            "ball_m": { "type": "number", "description": "Width of the ball" },
+            "spot_m": { "type": ["number", "null"], "description": "The penalty spot, from the goal line" },
+            "area_m": { "type": ["array", "null"], "items": { "type": "number" }, "description": "The goal area: its depth, how far it goes past each post" },
+            "box_m": { "type": ["array", "null"], "items": { "type": "number" }, "description": "The penalty area: the same" },
+            "arc_m": { "type": ["number", "null"], "description": "Futsal: radius of the penalty area around each post" },
+            "hold_s": { "type": "number", "description": "How long the laws let a goalkeeper keep the ball in their hands" }
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": ["string", "null"] },
+              "fps": { "type": ["number", "null"] },
+              "width": { "type": ["integer", "null"] },
+              "height": { "type": ["integer", "null"] },
+              "duration_s": { "type": ["number", "null"] },
+              "analysed_s": { "type": ["number", "null"], "description": "Seconds of the video that were analysed (its sequences of a second or more)" }
+            }
+          }
+        },
+        "sequences": {
+          "type": "array",
+          "description": "The video between two cuts: one for a video filmed in one go, many for an edited one",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "integer" },
+              "start_s": { "type": "number" },
+              "end_s": { "type": "number" },
+              "view": { "type": ["integer", "null"], "description": "match.views[].id: the sequences that show the same camera placement" },
+              "skip": { "type": "boolean", "description": "Too short to be analysed" }
+            }
+          }
+        },
+        "views": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "integer" },
+              "seconds": { "type": "number" },
+              "marked": { "type": "boolean", "description": "The owner marked the goal on this view: its actions are measured in metres in front of the real goal" },
+              "camera": {
+                "type": ["object", "null"],
+                "description": "Where the fitted camera is",
+                "properties": {
+                  "x_m": { "type": "number" },
+                  "behind_m": { "type": "number", "description": "Behind the goal line (negative: in front of it, on the pitch)" },
+                  "height_m": { "type": "number" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "players": {
+      "type": "array",
+      "description": "One player: the goalkeeper",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "const": "goalkeeper" },
+          "name": { "type": ["string", "null"] },
+          "height_m": { "type": "number", "description": "Given by the owner (1.80 when not): the scale of what is measured on the body" },
+          "stats": {
+            "type": "object",
+            "description": "Actions set aside by the owner and replays are not counted",
+            "properties": {
+              "seconds": { "type": "number", "description": "Seconds of video analysed" },
+              "actions": { "type": "integer" },
+              "replays": { "type": "integer", "description": "Moves an edited video shows a second time" },
+              "shots": { "type": "integer", "description": "Actions that answer a shot (every kind but distribution)" },
+              "saves": { "type": "integer" },
+              "goals": { "type": "integer" },
+              "unknown": { "type": "integer", "description": "Shots whose outcome was neither seen nor told" },
+              "off_target": { "type": "integer" },
+              "save_rate": { "type": ["number", "null"], "description": "saves / (saves + goals), 0 to 1" },
+              "caught": { "type": "integer" },
+              "parried": { "type": "integer" },
+              "kinds": { "type": "object", "description": "Count per kind: dive, block, jump, catch, distribution", "additionalProperties": { "type": "integer" } },
+              "sides": { "type": "object", "description": "left, centre, right (the goalkeeper's own): shots, saves, goals, save_rate", "additionalProperties": { "$ref": "#/$defs/split" } },
+              "heights": { "type": "object", "description": "low, mid, high: the same", "additionalProperties": { "$ref": "#/$defs/split" } },
+              "zones": {
+                "type": "object",
+                "description": "Per part of the goal, '<row>-<column>' (low-left ... high-right): saves and goals. Only for actions with a zone",
+                "additionalProperties": { "type": "object", "properties": { "saves": { "type": "integer" }, "goals": { "type": "integer" } } }
+              },
+              "dives": {
+                "type": "object",
+                "properties": {
+                  "count": { "type": "integer" },
+                  "left": { "$ref": "#/$defs/diveSide" },
+                  "right": { "$ref": "#/$defs/diveSide" },
+                  "move_s": { "type": ["number", "null"], "description": "Median time from the first move to landing" },
+                  "reach_m": { "type": ["number", "null"], "description": "Average reach" },
+                  "best_reach_m": { "type": ["number", "null"] },
+                  "airborne": { "type": "integer", "description": "Dives with both feet off the ground" }
+                }
+              },
+              "set": {
+                "type": "object",
+                "properties": {
+                  "known": { "type": "integer", "description": "Shots where it could be told" },
+                  "set": { "type": "integer" },
+                  "share": { "type": ["number", "null"] }
+                }
+              },
+              "reaction_s": { "type": ["number", "null"], "description": "Median time from the strike to the first move, on the shots where the ball was seen struck" },
+              "reactions": { "type": "integer", "description": "How many shots that median is made of" },
+              "recovery_s": { "type": ["number", "null"], "description": "Median time from landing to standing again" },
+              "position": {
+                "type": "object",
+                "description": "On the views where the goal is marked",
+                "properties": {
+                  "known": { "type": "integer", "description": "Shots where the goalkeeper was placed" },
+                  "depth_m": { "type": ["number", "null"], "description": "Median distance off the line at the strike" },
+                  "off_line_m": { "type": ["number", "null"], "description": "Median distance from the bisector of the shot's angle" },
+                  "off_line_side_m": { "type": ["number", "null"], "description": "Its average with its sign: which side the goalkeeper leans to (negative: their left post)" },
+                  "angles": { "type": "integer", "description": "Shots whose origin is known" },
+                  "by_size": { "type": "integer", "description": "Of `known`, those placed by the body's apparent size (position.source: size)" }
+                }
+              },
+              "distribution": {
+                "type": "object",
+                "properties": {
+                  "count": { "type": "integer" },
+                  "throws": { "type": "integer" },
+                  "kicks": { "type": "integer" },
+                  "hold_s": { "type": ["number", "null"], "description": "Median time the ball is held before it is released" },
+                  "longest_hold_s": { "type": ["number", "null"] },
+                  "over_limit": { "type": "integer", "description": "Releases after match.goal.hold_s" },
+                  "sides": { "type": "object", "additionalProperties": { "type": "integer" } }
+                }
+              },
+              "depth": {
+                "type": "object",
+                "description": "Shots judged on the distance off the line",
+                "properties": {
+                  "on_line_close": { "type": "integer", "description": "Close shots faced from the line" },
+                  "far_out_long": { "type": "integer", "description": "Long shots faced far off the line" }
+                }
+              },
+              "holds": { "type": "object", "properties": { "late": { "type": "integer" } } }
+            }
+          }
+        }
+      }
+    },
+    "advice": {
+      "type": "array",
+      "description": "What the figures of the session say, strongest first: rules of knowledge/goalkeeper/coaching.yaml",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "description": "The rule" },
+          "theme": { "type": "string" },
+          "good": { "type": "boolean", "description": "true: a strength; false: something to work on" },
+          "finding": { "$ref": "#/$defs/text" },
+          "advice": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "description": "The goalkeeper's actions, in time order",
+      "items": {
+        "type": "object",
+        "required": ["id", "t", "kind"],
+        "properties": {
+          "id": { "type": "string", "description": "a1, a2...: stable for a given analysis and set of corrections" },
+          "sequence": { "type": ["integer", "null"], "description": "match.sequences[].id" },
+          "t": { "type": "number", "description": "When the action starts (the first move, the catch, the release)" },
+          "end_s": { "type": "number", "description": "When it ends (landed, ball held, ball gone)" },
+          "frame": { "type": "integer", "description": "The frame of `t`" },
+          "kind": { "enum": ["dive", "block", "jump", "catch", "distribution"], "description": "dive: to ground, sideways; block: to ground on the spot or forward (a duel, a low ball); jump: a high ball; catch: taken standing; distribution: the ball released after it was held" },
+          "outcome": { "enum": ["save", "goal", "off_target", "unknown", null], "description": "null for a distribution. unknown: the ball was not seen to the end and the owner has not told" },
+          "handling": { "enum": ["caught", "parried", null] },
+          "sure": { "type": "boolean", "description": "The outcome was seen plainly, or told by the owner" },
+          "side": { "enum": ["left", "centre", "right", null], "description": "The goalkeeper's own side. Without a marked goal, read from the image and from where they face" },
+          "height": { "enum": ["low", "mid", "high", null] },
+          "shot": {
+            "type": ["object", "null"],
+            "properties": {
+              "t": { "type": "number", "description": "When the ball was struck" },
+              "source": { "enum": ["ball", "estimated", "user"], "description": "ball: seen on the ball; estimated: definitions.estimated_reaction_s before the first move; user: told by the owner" }
+            }
+          },
+          "keeper": {
+            "type": "object",
+            "properties": {
+              "set": { "type": "boolean", "description": "Standing still at the strike (definitions.set_speed_ms)" },
+              "set_speed_ms": { "type": "number" },
+              "stance_m": { "type": "number", "description": "Distance between the feet at the strike" },
+              "hands": { "enum": ["low", "mid", "high"], "description": "Where the hands were at the strike" },
+              "reaction_s": { "type": "number", "description": "From the strike to the first move; only when shot.source is ball or user" },
+              "move_s": { "type": ["number", "null"], "description": "From the first move to landing" },
+              "recovery_s": { "type": ["number", "null"], "description": "From landing to standing again" },
+              "sideways_m": { "type": ["number", "null"], "description": "How far the body went along the goal line" },
+              "reach_m": { "type": ["number", "null"], "description": "The furthest hand, from where the body was when the move started" },
+              "reach_height_m": { "type": ["number", "null"], "description": "How high that hand was" },
+              "speed_ms": { "type": ["number", "null"], "description": "Top speed of the body in the move" },
+              "airborne": { "type": "boolean" },
+              "scale": { "enum": ["goal", "body"], "description": "goal: lengths measured in front of a marked goal; body: at the scale of the goalkeeper's height (a move towards the camera looks longer)" },
+              "hold_s": { "type": "number", "description": "Distribution: how long the ball was held" },
+              "how": { "enum": ["throw", "kick"], "description": "Distribution" }
+            }
+          },
+          "position": {
+            "type": ["object", "null"],
+            "description": "Where the goalkeeper stood at the strike, on a view with its goal marked",
+            "properties": {
+              "x_m": { "type": "number" },
+              "depth_m": { "type": "number", "description": "Off the goal line" },
+              "source": { "enum": ["feet", "size"], "description": "feet: read where the feet are on the ground; size: from the body's apparent size, when the camera is too low to see the ground (within about half a metre)" },
+              "from": {
+                "type": ["object", "null"],
+                "description": "Where the ball was struck from",
+                "properties": {
+                  "x_m": { "type": "number" },
+                  "y_m": { "type": "number" },
+                  "source": { "enum": ["ground", "size", "user", null], "description": "ground: the ball on the ground; size: from the ball's apparent width; user: clicked by the owner" }
+                }
+              },
+              "ball_m": { "type": ["number", "null"], "description": "Distance of the shot from the middle of the goal" },
+              "angle_deg": { "type": ["number", "null"], "description": "The angle the goal fills from there" },
+              "off_line_m": { "type": ["number", "null"], "description": "Distance from the bisector of that angle (negative: towards the goalkeeper's left post)" },
+              "open_left_m": { "type": ["number", "null"], "description": "Width of goal left open on the goalkeeper's left, on the goal line" },
+              "open_right_m": { "type": ["number", "null"] }
+            }
+          },
+          "zone": {
+            "type": ["object", "null"],
+            "description": "The part of the goal the hand covered (marked goal), or told by the owner",
+            "properties": {
+              "column": { "enum": ["left", "centre", "right"] },
+              "row": { "enum": ["low", "mid", "high"] },
+              "on_target": { "type": "boolean" }
+            }
+          },
+          "ball": {
+            "type": "object",
+            "properties": {
+              "seen": { "type": "boolean" },
+              "touch_m": { "type": ["number", "null"], "description": "How near the goalkeeper the ball came" },
+              "touch_s": { "type": ["number", "null"] },
+              "out_side": { "enum": ["left", "right", null], "description": "Side of the image it went back out to" },
+              "jolt": { "type": ["number", "null"], "description": "How hard the camera was shaken as the ball arrived, against its usual tremor (a ball in the net shakes a camera fixed to it)" }
+            }
+          },
+          "replay_of": { "type": ["string", "null"], "description": "events[].id of the first showing of this move in an edited video; not counted in the stats" },
+          "ignored": { "type": "boolean", "description": "Set aside by the owner; not counted" },
+          "source": { "enum": ["auto", "user"], "description": "user: corrected or added by the owner" },
+          "notes": {
+            "type": "array",
+            "description": "What a coach would say of this action",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "good": { "type": ["boolean", "null"] },
+                "text": { "$ref": "#/$defs/text" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "object",
+      "properties": { "fr": { "type": "string" }, "en": { "type": "string" } }
+    },
+    "split": {
+      "type": "object",
+      "properties": {
+        "shots": { "type": "integer" },
+        "saves": { "type": "integer" },
+        "goals": { "type": "integer" },
+        "save_rate": { "type": ["number", "null"] }
+      }
+    },
+    "diveSide": {
+      "type": "object",
+      "properties": {
+        "count": { "type": "integer" },
+        "reach_m": { "type": ["number", "null"] },
+        "move_s": { "type": ["number", "null"] },
+        "on_goal": { "type": "integer", "description": "Of them, those measured in front of a marked goal" },
+        "reach_goal_m": { "type": ["number", "null"], "description": "Their average reach: the one to compare between sides" }
+      }
+    }
+  }
+}

@@ -23,6 +23,8 @@ from PIL import Image
 
 from nitomatch.sports.football.api import build_router as football_router
 from nitomatch.sports.football.app import App as FootballApp
+from nitomatch.sports.football.goalkeeper.api import build_router as goalkeeper_router
+from nitomatch.sports.football.goalkeeper.app import App as GoalkeeperApp
 
 from . import exchange, hud_preview, replay, service
 from .config import DATA_DIR, ROOT_DIR, env_raw, settings
@@ -69,10 +71,15 @@ football = FootballApp(
     [f for f in (env_raw("VIDEOS") or "").split(os.pathsep) if f],
     videos_read_only=bool(env_raw("VIDEOS_READONLY")),
 )
+# The goalkeeper analysis is a part of football with its own sessions and routes (/api/goalkeeper/...): it
+# reads football's videos where they are.
+goalkeeper = GoalkeeperApp(DATA_DIR / "goalkeeper", football)
 # one analysis at a time on the graphics card, whatever the sport
-football.busy = lambda: store.running is not None
-store.hold = football.computing
+football.busy = lambda: store.running is not None or goalkeeper.computing()
+goalkeeper.busy = lambda: store.running is not None or football.computing()
+store.hold = lambda: football.computing() or goalkeeper.computing()
 app.include_router(football_router(football))
+app.include_router(goalkeeper_router(goalkeeper))
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
 

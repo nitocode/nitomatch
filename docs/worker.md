@@ -21,7 +21,7 @@ a command line can be read by the other users of the machine.
 | `--workdir` | where a video is kept while it is analysed (default: the temporary folder) |
 | `--poll` | seconds between two questions when there is no work (default 10) |
 | `--once` | stop after one analysis, or at once when there is none |
-| `--sports` | the sports to take, e.g. `badminton` (default: `badminton,football`; or `NITOMATCH_WORKER_SPORTS`) |
+| `--sports` | the sports to take, e.g. `badminton` (default: `badminton,football,goalkeeper`; or `NITOMATCH_WORKER_SPORTS`) |
 
 What to know before leaving it running:
 
@@ -126,3 +126,26 @@ and each player's distance and top speed.
 The shirt numbers are read only where the reader's weights are
 (`football numbers-train`, see [football.md](football.md)): `Dockerfile.worker` does not
 hold them yet, so its players are told apart by their looks alone.
+
+## Goalkeeper
+
+A goalkeeper session ([goalkeeper.md](goalkeeper.md)) needs no preparation: one video and what
+its owner said of it.
+
+| Field | What |
+|---|---|
+| `sport` | `"goalkeeper"`: only given to a worker that claims it |
+| `video` | `{"url", "name", "size"}`: the session's one video |
+| `settings` | all optional: `name`, `date`, `goalkeeper` (`{"name", "height_m"}`), `goal` (`{"format": "eleven"}`, `eight`, `five`, `futsal`, or `{"format": "custom", "width_m", "height_m"}`), `lang` |
+
+The worker runs the analysis the way the app does: `scan` (the sequences and the views of the
+video), `detect` (the goalkeeper and the ball, nearly all of the time) and `results`, the stages
+it reports after `download`. A goal no pitch has is refused without a retry.
+
+It sends back `analysis.zip`, the session's bundle (what was said, the sequences, what the
+detector saw, the results and a picture of each view, never the video), and `match.json`. With
+the bundle the app (`POST /api/goalkeeper/import/local`) shows the session, takes its
+corrections, marks its goal and computes the results again in seconds, without a graphics card.
+The summary holds the goalkeeper's name and the counts of the session: `actions`, `shots`,
+`saves`, `goals`, `unknown` (shots whose end was not seen), `save_rate`, `dives`,
+`distributions`, and `seconds` of video analysed.

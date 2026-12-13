@@ -186,6 +186,14 @@ What every sport shares today:
   ([match-format.md](match-format.md), `schema/`);
 - **the bundles**: a match prepared on one computer, analysed on another, brought back.
 
+**A part of a sport with a journey of its own.** The goalkeeper's analysis
+(`sports/football/goalkeeper`, `/api/goalkeeper/...`, `frontend/src/goalkeeper/`) is listed like a
+sport in the app, but it is football: it uses football's video library, its pose and ball models
+and its place in the graphics card's queue, and lives inside the football package so that no
+sport imports another's code. Its sessions (one video, one goalkeeper, no pitch to calibrate)
+have their own folder, `data/goalkeeper/`, and their own fields in `match.json`
+([goalkeeper.md](goalkeeper.md)).
+
 What a team sport taught the proposal above: a sport may need several cameras (a list, never
 "exactly two"), players that are not split by a net, identities that last a whole match, and a
 match file that holds what is known before the analysis. When `nitobad` moves to
