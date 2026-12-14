@@ -1,7 +1,7 @@
 """Analyse videos for a server that hands out work: the hosted NitoMatch service, or any
 server that speaks the same few HTTP calls.
 
-    python -m nitobad.worker --server https://app.nitomatch.com --token nmw_...
+    python -m nitobad.worker --server https://nitomatch.com --token nmw_...
 
 or with NITOMATCH_WORKER_SERVER and NITOMATCH_WORKER_TOKEN set (a token given on the
 command line can be read by the other users of the machine).
@@ -348,7 +348,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--server",
         default=os.environ.get("NITOMATCH_WORKER_SERVER", ""),
-        help="address of the server, e.g. https://app.nitomatch.com (or NITOMATCH_WORKER_SERVER)",
+        help="address of the server, e.g. https://nitomatch.com (or NITOMATCH_WORKER_SERVER)",
     )
     ap.add_argument(
         "--token",

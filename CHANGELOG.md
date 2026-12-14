@@ -189,6 +189,9 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- **The project's website moves to open.nitomatch.com**, and the hosted service to
+  nitomatch.com: the worker's examples use `--server https://nitomatch.com`.
+
 - **Docker: every image now has its own profile.** `docker compose up -d --build` without
   `--profile` starts nothing any more: use `docker compose --profile nvidia up -d --build`
   for the NVIDIA image (the former default), `--profile rocm` for AMD or `--profile cpu`

@@ -7,7 +7,7 @@ same results.
 
 ```bash
 cd backend
-NITOMATCH_WORKER_TOKEN=nmw_... python -m nitobad.worker --server https://app.nitomatch.com
+NITOMATCH_WORKER_TOKEN=nmw_... python -m nitobad.worker --server https://nitomatch.com
 ```
 
 On Windows (PowerShell): `$env:NITOMATCH_WORKER_TOKEN = "nmw_..."` first. The server's
