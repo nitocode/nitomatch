@@ -73,6 +73,40 @@ const pages: RouteRecordRaw[] = [
     component: SITE ? localOnly : () => import('./goalkeeper/views/GoalkeeperSession.vue'),
     meta: { app: true, sport: 'goalkeeper' },
   },
+  // volleyball: the matches, a new one, then a match and its tabs (analysis, court, video, stats, coach,
+  // highlights, replay, export; court/<view> marks the court on one view, replay/<rally> opens a rally in 3D).
+  // Two versions with the same screens, each a sport of its own: vB (/volleyball) and vA (/volleyball-va, bokc's
+  // tracker and ball model); a match page is shared, the match says its version.
+  {
+    path: '/volleyball',
+    name: 'volleyball-home',
+    component: SITE ? localOnly : () => import('./volleyball/views/VolleyballHome.vue'),
+    meta: { app: true, sport: 'volleyball', engine: 'vb' },
+  },
+  {
+    path: '/volleyball/new',
+    name: 'volleyball-new',
+    component: SITE ? localOnly : () => import('./volleyball/views/NewMatch.vue'),
+    meta: { app: true, sport: 'volleyball', engine: 'vb' },
+  },
+  {
+    path: '/volleyball-va',
+    name: 'volleyball-va-home',
+    component: SITE ? localOnly : () => import('./volleyball/views/VolleyballHome.vue'),
+    meta: { app: true, sport: 'volleyball_va', engine: 'va' },
+  },
+  {
+    path: '/volleyball-va/new',
+    name: 'volleyball-va-new',
+    component: SITE ? localOnly : () => import('./volleyball/views/NewMatch.vue'),
+    meta: { app: true, sport: 'volleyball_va', engine: 'va' },
+  },
+  {
+    path: '/volleyball/match/:id/:tab?/:arg?',
+    name: 'volleyball-match',
+    component: SITE ? localOnly : () => import('./volleyball/views/VolleyballMatch.vue'),
+    meta: { app: true },
+  },
   // links of the first versions
   { path: '/jobs/:id/setup', redirect: (to) => `/badminton/jobs/${to.params.id}/setup` },
   { path: '/jobs/:id', redirect: (to) => `/badminton/jobs/${to.params.id}` },

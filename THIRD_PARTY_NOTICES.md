@@ -16,7 +16,7 @@ install or image with RF-DETR holds no Ultralytics code or weights.
 | DINOv2 (the backbone inside RF-DETR) | (part of RF-DETR) | Apache-2.0 | https://github.com/facebookresearch/dinov2 |
 | ByteTrack (method and code, ported in `backend/nitomatch/sports/football/bytetrack.py`) | football: tracking | MIT | https://github.com/ifzhang/ByteTrack |
 | TrackNetV3 + InpaintNet (architecture adapted in `backend/nitobad/shuttle.py`, checkpoints) | shuttle tracking | MIT | https://github.com/qaz812345/TrackNetV3 |
-| TrackNetV3 fine-tuned on beach volleyball (`tracknet_best.pt`, downloaded only with `--beach-volleyball`)¹ | beach volleyball: ball (not used yet) | MIT | https://huggingface.co/deadfast/beach-volley-vision-models |
+| TrackNetV3 fine-tuned on beach volleyball (`tracknet_best.pt`, downloaded only with `--beach-volleyball`)¹ | volleyball vA: ball | MIT | https://huggingface.co/deadfast/beach-volley-vision-models |
 
 ¹ Fine-tuned from TrackNetV3 on 12 hand-annotated beach volleyball rally clips. The model card
 does not say where those clips come from, and they have no stated licence; the weights are

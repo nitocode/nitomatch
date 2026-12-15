@@ -5,7 +5,7 @@ import { useRoute } from 'vue-router'
 import SiteFooter from './components/SiteFooter.vue'
 import { api } from './lib/api'
 import { BETA, REPO_URL, SITE } from './lib/site'
-import { AVAILABLE, lastSport, type SportId } from './lib/sports'
+import { AVAILABLE, lastSport, shownSport, type SportId } from './lib/sports'
 import { LANGS, setLang, type Lang } from './i18n'
 
 const { t, locale } = useI18n()
@@ -14,7 +14,7 @@ const health = ref<{ gpu: boolean; device: string } | null>(null)
 const offline = ref(false)
 const inApp = computed(() => !!route.meta.app)
 /** the sport of the page shown, inside the app */
-const sport = computed(() => (route.meta.sport as SportId | undefined) ?? null)
+const sport = computed(() => shownSport.value ?? (route.meta.sport as SportId | undefined) ?? null)
 // where "Open the app" goes: the sport used last on this browser (read when the page changes)
 const appRoute = computed(() => (route.path ? lastSport().route : '/badminton'))
 

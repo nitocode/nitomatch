@@ -1,0 +1,291 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nitocode/nitomatch/schema/volleyball.match.schema.json",
+  "title": "NitoMatch match stats: volleyball",
+  "description": "One file per volleyball match (match.json), since 0.10. A stat set to null means 'not measured on this video', never zero. Lengths are metres, times seconds of the video, speeds km/h. The court plan: x across (0 to 9, 8 on sand), y along (0 to 18, 16 on sand), z up; team A is the half y < length / 2 at the start of the video, team B the other one.",
+  "type": "object",
+  "required": ["format", "version", "sport", "generator", "match", "teams", "players", "events"],
+  "properties": {
+    "format": { "const": "nitomatch.match" },
+    "sport": { "const": "volleyball" },
+    "version": { "type": "string", "description": "Format version (major.minor). Minor changes only add fields." },
+    "generator": {
+      "type": "object",
+      "properties": { "name": { "type": "string" }, "version": { "type": "string" } }
+    },
+    "definitions": {
+      "type": ["object", "null"],
+      "description": "Thresholds and formulas behind the stats of this file",
+      "properties": {
+        "rally_short_s": { "type": "number", "description": "A rally shorter than this is a short one" },
+        "rally_long_s": { "type": "number", "description": "A rally longer than this is a long one" },
+        "run_points": { "type": "number", "description": "Points in a row that make a run" },
+        "sprint_kmh": { "type": "number" },
+        "attack_efficiency": { "type": "string" },
+        "side_out": { "type": "string" },
+        "break_point": { "type": "string" }
+      }
+    },
+    "match": {
+      "type": "object",
+      "required": ["name", "court", "score"],
+      "properties": {
+        "name": { "type": "string" },
+        "date": { "type": ["string", "null"] },
+        "level": { "enum": ["beginner", "club", "competitive", "pro", null], "description": "What the advice is measured against" },
+        "court": {
+          "type": "object",
+          "properties": {
+            "kind": { "enum": ["indoor", "beach"] },
+            "length": { "type": "number" },
+            "width": { "type": "number" },
+            "net_height": { "type": "number" },
+            "attack_line": { "type": ["number", "null"], "description": "Metres from the net; null on sand" }
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "fps": { "type": "number" },
+              "duration_s": { "type": "number" },
+              "analysed_s": { "type": "number", "description": "Seconds filmed on a view whose court is marked" },
+              "width": { "type": "integer" },
+              "height": { "type": "integer" }
+            }
+          }
+        },
+        "views": {
+          "type": "array",
+          "description": "The camera placements of the video (a camera that turns stays one view; a cut to another camera starts a new one)",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "integer" },
+              "seconds": { "type": "number" },
+              "marked": { "type": "boolean", "description": "Its court was marked: it is analysed" },
+              "camera": {
+                "type": ["object", "null"],
+                "properties": {
+                  "position": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+                  "target": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "description": "The place of the floor in the middle of the picture" },
+                  "fov_deg": { "type": "number", "description": "Horizontal field of view" }
+                }
+              }
+            }
+          }
+        },
+        "score": {
+          "type": "object",
+          "properties": {
+            "points": { "$ref": "#/$defs/perTeam", "description": "Rallies won in the video" },
+            "sets": { "type": "array", "items": { "$ref": "#/$defs/perTeam" }, "description": "Points per set; the last one is the set being played" },
+            "sets_won": { "$ref": "#/$defs/perTeam" }
+          }
+        },
+        "ball": {
+          "type": "object",
+          "properties": { "tracked": { "type": ["number", "null"], "description": "Share of the rallies' pictures on which the ball is seen" } }
+        }
+      }
+    },
+    "teams": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "enum": ["A", "B"] },
+          "name": { "type": "string" },
+          "color": { "type": "string" },
+          "stats": {
+            "type": "object",
+            "description": "The team's match sheet",
+            "properties": {
+              "points": { "type": "integer" },
+              "points_serving": { "type": "integer" },
+              "points_receiving": { "type": "integer" },
+              "opponent_errors": { "type": "integer", "description": "Points given by the other team's errors" },
+              "side_out": { "$ref": "#/$defs/rate", "description": "Rallies won when receiving" },
+              "break_point": { "$ref": "#/$defs/rate", "description": "Rallies won when serving" },
+              "serve": { "type": "object", "description": "total, aces, errors, ace_rate, error_rate, speed_kmh (mean), top_speed_kmh" },
+              "reception": { "type": "object", "description": "total, errors, good (followed by an attack), good_rate" },
+              "attack": { "type": "object", "description": "total, kills, errors, blocked, efficiency, kill_rate, speed_kmh, top_speed_kmh, by_zone (left, middle, right, back) and, when they can be told apart, first ball and transition" },
+              "set": { "type": "object", "description": "total and distribution by zone" },
+              "block": { "type": "object", "description": "total, points, touches" },
+              "dig": { "type": "object", "description": "total" },
+              "free_balls": { "type": "integer", "description": "Balls sent over without an attack" },
+              "errors": { "type": "integer" },
+              "touches_per_rally": { "type": ["number", "null"] },
+              "runs": { "type": "object", "description": "Points in a row: the longest" },
+              "rallies": { "type": "object", "description": "By length (short, medium, long): total, won, rate" },
+              "distance_m": { "type": ["number", "null"] },
+              "jumps": { "type": ["integer", "null"] }
+            }
+          }
+        }
+      }
+    },
+    "players": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "team"],
+        "properties": {
+          "id": { "type": "string", "description": "A1 to A8, B1 to B8: the most seen first" },
+          "team": { "enum": ["A", "B"] },
+          "name": { "type": ["string", "null"] },
+          "number": { "type": ["integer", "null"] },
+          "role": { "enum": ["libero", null] },
+          "color": { "type": ["string", "null"], "description": "The shirt seen" },
+          "seen_s": { "type": "number" },
+          "stats": {
+            "type": "object",
+            "properties": {
+              "distance_m": { "type": ["number", "null"] },
+              "top_speed_kmh": { "type": ["number", "null"] },
+              "sprints": { "type": ["integer", "null"] },
+              "jumps": { "type": ["integer", "null"] },
+              "jump_height_m": { "type": ["number", "null"], "description": "The highest jump" },
+              "touches": { "type": "object", "description": "By kind" },
+              "points": { "type": "integer" },
+              "aces": { "type": "integer" },
+              "kills": { "type": "integer" },
+              "blocks": { "type": "integer" },
+              "errors": { "type": "integer" },
+              "attack": { "type": "object" },
+              "serve": { "type": "object" },
+              "reception": { "type": "object" }
+            }
+          },
+          "heatmap": {
+            "type": ["object", "null"],
+            "properties": {
+              "cell_m": { "type": "number" },
+              "share": { "type": "array", "description": "Rows along y, columns along x; shares of the time on the court", "items": { "type": "array", "items": { "type": "number" } } }
+            }
+          }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "description": "Rallies and their touches, in time order",
+      "items": {
+        "oneOf": [{ "$ref": "#/$defs/rally" }, { "$ref": "#/$defs/touch" }]
+      }
+    },
+    "advice": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "theme", "good", "finding", "advice"],
+        "properties": {
+          "id": { "type": "string" },
+          "rule": { "type": "string", "description": "The rule of knowledge/volleyball/coaching.yaml" },
+          "team": { "enum": ["A", "B", null] },
+          "theme": { "type": "string", "description": "The part of the game it is about, as in knowledge/volleyball/coaching.yaml (serve, reception, setting, attack, block, defence, rhythm, physical...)" },
+          "good": { "type": "boolean", "description": "A strength (true) or something to work on" },
+          "finding": { "$ref": "#/$defs/text" },
+          "advice": { "$ref": "#/$defs/text" },
+          "drill": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "highlights": {
+      "type": "array",
+      "description": "The moments worth showing again, in time order",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "rally", "t", "end_t", "score"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "enum": ["long_rally", "block", "ace", "save", "kill", "comeback", "decisive"] },
+          "rally": { "type": "integer" },
+          "t": { "type": "number" },
+          "end_t": { "type": "number" },
+          "score": { "type": "number", "description": "0 to 1: how much it stands out" },
+          "title": { "$ref": "#/$defs/text" },
+          "why": { "$ref": "#/$defs/text" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "perTeam": {
+      "type": "object",
+      "properties": { "A": { "type": "integer" }, "B": { "type": "integer" } }
+    },
+    "rate": {
+      "type": "object",
+      "properties": { "total": { "type": "integer" }, "won": { "type": "integer" }, "rate": { "type": ["number", "null"] } }
+    },
+    "text": {
+      "type": "object",
+      "properties": { "en": { "type": "string" }, "fr": { "type": "string" } }
+    },
+    "place": {
+      "type": ["object", "null"],
+      "properties": { "x": { "type": "number" }, "y": { "type": "number" } }
+    },
+    "rally": {
+      "type": "object",
+      "required": ["type", "id", "t", "end_t"],
+      "properties": {
+        "type": { "const": "rally" },
+        "id": { "type": "integer" },
+        "t": { "type": "number", "description": "The serve (or the first picture of a rally already under way)" },
+        "end_t": { "type": "number" },
+        "duration_s": { "type": "number" },
+        "set": { "type": "integer" },
+        "view": { "type": "integer" },
+        "serving": { "enum": ["A", "B", null] },
+        "server": { "type": ["string", "null"] },
+        "winner": { "enum": ["A", "B", null], "description": "null: not seen, to be said by the owner; the rally is not counted" },
+        "reason": {
+          "enum": ["ace", "serve_error", "kill", "attack_error", "block", "blocked_out", "ball_down", "out", "net", "fault", "unknown"],
+          "description": "Why the point was won"
+        },
+        "by": { "type": ["string", "null"], "description": "The player who made the point or the error" },
+        "score_after": { "oneOf": [{ "$ref": "#/$defs/perTeam" }, { "type": "null" }] },
+        "touches": { "type": "integer" },
+        "crossings": { "type": "integer", "description": "Times the ball crossed the net" },
+        "landing": {
+          "type": ["object", "null"],
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "in": { "type": "boolean" },
+            "side": { "enum": ["A", "B"] }
+          }
+        },
+        "confident": { "type": "boolean", "description": "false: the end was not seen clearly, the winner is a guess to check" },
+        "reviewed": { "type": "boolean", "description": "The owner checked or corrected it" },
+        "source": { "enum": ["auto", "manual"], "description": "manual: added by the owner" },
+        "ignored": { "type": "boolean", "description": "Set aside by the owner: counted nowhere" }
+      }
+    },
+    "touch": {
+      "type": "object",
+      "required": ["type", "t", "rally", "kind"],
+      "properties": {
+        "type": { "const": "touch" },
+        "t": { "type": "number" },
+        "rally": { "type": "integer" },
+        "player": { "type": ["string", "null"] },
+        "team": { "enum": ["A", "B", null] },
+        "kind": { "enum": ["serve", "reception", "set", "attack", "block", "dig", "free_ball", "other"] },
+        "x": { "type": ["number", "null"] },
+        "y": { "type": ["number", "null"] },
+        "z": { "type": ["number", "null"], "description": "Height of the ball when touched" },
+        "to": { "$ref": "#/$defs/place", "description": "Where the ball went: the next touch or the floor" },
+        "speed_kmh": { "type": ["number", "null"], "description": "Of the ball leaving the touch, when its flight was seen" },
+        "jump_height_m": { "type": ["number", "null"] },
+        "zone": { "enum": ["left", "middle", "right", "back", null], "description": "Of an attack (where it is hit from) or a set (where it is sent), as the team sees its net" },
+        "result": { "enum": ["point", "error", "blocked", "continue", null] }
+      }
+    }
+  }
+}

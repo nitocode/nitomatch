@@ -194,6 +194,13 @@ sport imports another's code. Its sessions (one video, one goalkeeper, no pitch 
 have their own folder, `data/goalkeeper/`, and their own fields in `match.json`
 ([goalkeeper.md](goalkeeper.md)).
 
+**Volleyball** (`sports/volleyball`, `/api/volleyball/...`, `frontend/src/volleyball/`) is a sport
+of its own package, built the same way: an engine of modules usable alone, `analyse.py` as the
+one door the application goes through, `app.py` and `api.py` around it, its bundle and its
+worker job. It is the first rally sport outside `nitobad`: its court and lens model, its ball
+flights and its rally logic are written for it and share nothing with badminton's yet
+([volleyball.md](volleyball.md)).
+
 What a team sport taught the proposal above: a sport may need several cameras (a list, never
 "exactly two"), players that are not split by a net, identities that last a whole match, and a
 match file that holds what is known before the analysis. When `nitobad` moves to

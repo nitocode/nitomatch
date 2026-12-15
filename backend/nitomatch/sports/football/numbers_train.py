@@ -17,6 +17,7 @@ gigabytes of paging file); the main one only trains. A few minutes on a graphics
 
 import multiprocessing
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -28,6 +29,29 @@ GLYPH = 96  # the digits of each font, kept this tall
 PENNED = 0.4  # of the shirts: digits written with a pen (`penned`) rather than taken from a font
 BATCH, CHUNK = 256, 2048
 LETTERS = "ABCDEFGHIKLMNOPRSTUVZ"
+
+
+@dataclass(frozen=True)
+class Kit:
+    """What the shirts of a sport look like, as the reader is taught them (sizes over the patch's side)."""
+
+    grass: float = 0.7  # of the backs: drawn on grass (else any colour: a floor, a board)
+    sleeveless: float = 0.0  # of the shirts: tank tops, the arms bare from the shoulder
+    height: tuple[float, float] = (0.22, 0.38)  # the number on the back: its height...
+    centre: tuple[float, float] = (0.4, 0.54)  # ...and where its middle is, from the top
+    front: float = 0.0  # of the numbers: on the chest, smaller and higher, read as well
+    front_height: tuple[float, float] = (0.1, 0.2)
+    front_centre: tuple[float, float] = (0.28, 0.42)
+    badge_digits: bool = True  # a front with no number to read may carry a small one (taught as no number)
+
+
+# football: big numbers in the middle of the back, the front's small number is not read. Volleyball: the number
+# sits higher and smaller on a tank top or a short-sleeved shirt, on an indoor floor, and is on the chest too
+# (FIVB: 15 cm on the chest, 20 cm on the back)
+KITS = {
+    "football": Kit(),
+    "volleyball": Kit(grass=0.0, sleeveless=0.5, height=(0.13, 0.32), centre=(0.3, 0.5), front=0.3, badge_digits=False),
+}
 # thick fonts without serifs, as on shirts: the ones found on this computer are used
 FONTS = [
     "impact.ttf",
@@ -246,9 +270,9 @@ def paint(canvas: np.ndarray, mask: np.ndarray, ink: np.ndarray, on: np.ndarray,
     canvas[:] = canvas * (1 - alpha) + ink * alpha
 
 
-def sample(rng) -> tuple[np.ndarray, int, int, int]:
+def sample(rng, kit: Kit = KITS["football"]) -> tuple[np.ndarray, int, int, int]:
     """One drawn back: (patch PATCH x PATCH in grey levels, how many digits, the first, the second). 0 digits: no
-    number, or one that cannot be read (too small, too blurred, half hidden)."""
+    number, or one that cannot be read (too small, too blurred, half hidden). `kit`: the sport's shirts."""
     import cv2
 
     every = glyphs()
@@ -256,7 +280,7 @@ def sample(rng) -> tuple[np.ndarray, int, int, int]:
     # what is behind the player: grass most of the time
     canvas[:] = (
         np.array([rng.uniform(40, 110), rng.uniform(80, 150), rng.uniform(40, 110)])
-        if rng.random() < 0.7
+        if rng.random() < kit.grass
         else colour(rng)
     )
     if rng.random() < 0.3:  # a line, a board, somebody
@@ -298,7 +322,9 @@ def sample(rng) -> tuple[np.ndarray, int, int, int]:
     # sleeves of another colour than the shirt, often the number's: next to the digits they look like a stroke
     # more (second test, blue shirts with yellow sleeves and numbers: 42 was read 92, 22 or 12)
     sleeve = shirt
-    if rng.random() < 0.3:
+    if kit.sleeveless and rng.random() < kit.sleeveless:
+        sleeve = skin
+    elif rng.random() < 0.3:
         sleeve = np.clip(ink + rng.normal(0, 10, 3), 0, 255) if rng.random() < 0.6 else colour(rng)
     for side in (-1, 1):  # arms: the sleeve of the shirt, then the skin
         if rng.random() < 0.85:
@@ -360,8 +386,10 @@ def sample(rng) -> tuple[np.ndarray, int, int, int]:
     if rng.random() < 0.25:  # digits that lean forward, as many kits have them
         shear -= rng.uniform(0.08, 0.3)
     cx = mid + shoulders * rng.normal(0, 0.12)
-    cy = BIG * rng.uniform(0.4, 0.54)
-    height = BIG * rng.uniform(0.22, 0.38)
+    cy = BIG * rng.uniform(*kit.centre)
+    height = BIG * rng.uniform(*kit.height)
+    if count and kit.front and rng.random() < kit.front:
+        cy, height = BIG * rng.uniform(*kit.front_centre), BIG * rng.uniform(*kit.front_height)
     squeeze = 1.0
     digits = []  # each digit alone, to know how much of it is hidden
     if count:
@@ -382,8 +410,9 @@ def sample(rng) -> tuple[np.ndarray, int, int, int]:
         if rng.random() < 0.25:  # an outline
             paint(canvas, cv2.dilate(number, np.ones((5, 5), np.uint8)), colour(rng, shirt_dark), body)
         paint(canvas, number, ink, body)
-    elif rng.random() < 0.5:  # the front of a shirt: a badge, a small number
-        mask, _ = text_mask(masks, str(int(rng.integers(1, 100))), 0.1)
+    elif rng.random() < 0.5:  # the front of a shirt: a badge, a small number (or letters)
+        badge = str(int(rng.integers(1, 100))) if kit.badge_digits else "".join(rng.choice(list(LETTERS), 2))
+        mask, _ = text_mask(masks, badge, 0.1)
         paint(
             canvas,
             place(
@@ -465,14 +494,15 @@ def sample(rng) -> tuple[np.ndarray, int, int, int]:
     return (grey, count, first, second) if readable else (grey, 0, 0, 0)
 
 
-def chunk(args: tuple[int, int]) -> tuple[np.ndarray, np.ndarray]:
-    """Many drawn backs at once, for a pool of processes: (patches (n, PATCH, PATCH), labels (n, 3))."""
-    seed, n = args
+def chunk(args: tuple) -> tuple[np.ndarray, np.ndarray]:
+    """Many drawn backs at once, for a pool of processes: (patches (n, PATCH, PATCH), labels (n, 3)).
+    args = (seed, n) or (seed, n, the name of the kit)."""
+    seed, n, kit = (*args, "football")[:3]
     rng = np.random.default_rng([seed, 20261206])
     grey = np.empty((n, PATCH, PATCH), np.uint8)
     labels = np.empty((n, 3), np.int64)
     for i in range(n):
-        grey[i], *labels[i] = sample(rng)
+        grey[i], *labels[i] = sample(rng, KITS[kit])
     return grey, labels
 
 
@@ -497,8 +527,11 @@ def loss_of(answers, labels):
     return loss, right
 
 
-def train(out: Path, thousands: int = 600, workers: int = 6, device: str | None = None, log=print) -> Path:
-    """Teaches a new reader on `thousands` thousand drawn backs and writes its weights to `out`."""
+def train(
+    out: Path, thousands: int = 600, workers: int = 6, device: str | None = None, log=print, kit: str = "football"
+) -> Path:
+    """Teaches a new reader on `thousands` thousand drawn backs (of `kit`, a name of KITS) and writes its weights
+    to `out`."""
     import torch
 
     from .numbers import network, normalise
@@ -513,7 +546,7 @@ def train(out: Path, thousands: int = 600, workers: int = 6, device: str | None 
     start, step, seen, good = time.time(), 0, 0, 0
     model.train()
     with multiprocessing.Pool(workers) as pool:
-        for grey, labels in pool.imap_unordered(chunk, [(seed, CHUNK) for seed in range(chunks)]):
+        for grey, labels in pool.imap_unordered(chunk, [(seed, CHUNK, kit) for seed in range(chunks)]):
             for at in range(0, CHUNK, BATCH):
                 x = normalise(torch.from_numpy(grey[at : at + BATCH]).to(device))
                 y = torch.from_numpy(labels[at : at + BATCH]).to(device)

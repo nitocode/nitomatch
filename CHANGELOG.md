@@ -31,6 +31,51 @@ Notable changes, newest first. The format follows
   behind the goal, the shooter's eye, the side and above; frame by frame, captures, a coach's
   drawing over the frozen picture and a video recording, as on badminton. The goalkeeper's
   skeleton over the video can be hidden.
+- **Volleyball, a first version.** A new sport with its own journey, under **Volleyball**: one
+  video of a match, indoor or beach, from a phone on a tripod or a broadcast (a camera that
+  turns is followed, a cut to another camera starts a view of its own). The court is marked on
+  a picture of each view (four marks are enough; a camera with its lens is fitted). Found: the
+  rallies, their touches (serve, reception, set, attack, block, dig), who won each point and
+  why, the score. A rally whose end was not seen is flagged and corrected in one click; nothing
+  reads the video again. Statistics as on a match sheet (aces and serve errors, reception,
+  attack efficiency, kills, blocks, digs, side-out and break-point, zones, runs, each player's
+  line and heat map), advice by theme from an editable knowledge base (`knowledge/volleyball/`,
+  with its sources), highlights (the longest rallies and the points that stand out), every
+  rally replayed in 3D with the drawing tools, and a video of the match, its rallies or its
+  highlights with the score, a plan of the court, the players, the ball and the arrows of each
+  rally drawn over it. Its **HUD** step is badminton's: ready-made looks and HUDs saved by name,
+  three themes, palettes and colours, the club's name and logo, the HUD's own language, each
+  layer with its details and the corners, all chosen on a live preview and kept with the match. Players are followed on steady tracks (short losses
+  filled and marked as estimated, never across a cut), so the boxes and the plan do not shake
+  and distances do not count the shaking; one person is never drawn twice. The ball's trail
+  follows its flight through short losses (drawn paler there) and never joins two different
+  things by a line across the picture. People around the court (referees, line judges, coaches, spectators)
+  are left out; an optional **Players** step confirms who plays on a picture of the match
+  (pre-filled by the analysis, one click a person), so a referee or a spectator is never taken
+  for a player and each player keeps their identity. Shirt numbers are read on the back and the
+  chest (a reader taught on drawn volleyball shirts, `numbers-train`): a track that swaps players
+  is cut where its number changes, the same number is one player, and the number read is shown.
+  On a television video, the channel's score and logos no longer make two cameras one view: each
+  camera gets its own court to mark. The court and lens model come from nitocode/nitomatch#13 (#43). What is
+  measured and what is not yet: [docs/volleyball.md](docs/volleyball.md). It detects with YOLO by
+  default; `NITOMATCH_DETECTOR=rfdetr` runs it with RF-DETR, not tuned for volleyball yet.
+- **Volleyball in two versions, shown as two sports.** **Volleyball vB** (`/volleyball`, the
+  default) is the analysis above. **Volleyball vA** (`/volleyball-va`) is the same journey with
+  bokc's work from nitocode/nitomatch#13: his shared player tracker (one fixed place per player)
+  and his ball model taught on beach volleyball (#40, `scripts/download_models.py
+  --beach-volleyball`), without shirt numbers nor the **Players** step. A match keeps the version
+  it was created with (`"engine"` in its `info.json`); the worker analyses vB.
+- **The worker analyses volleyball matches.** A server hands one out as its video and what its
+  owner said (teams, court, net, level, and the court marked on the first picture when it
+  was); the worker sends back the match as a bundle (`analysis.zip`: what was seen, a picture
+  of each view, never the video) and `match.json` when the court was marked. The app opens the
+  bundle (`POST /api/volleyball/import/local`): the court is marked, the match corrected and
+  the results computed again without the video and without a graphics card. A worker takes
+  volleyball by default (`--sports`). See "Volleyball" in `docs/worker.md`.
+- **`match.json` 0.10: a fourth sport.** `sport: "volleyball"`, rallies and touches as
+  `events`, the match sheet under `teams` and `players`, `advice` and `highlights`
+  ([schema/volleyball.match.schema.json](schema/volleyball.match.schema.json)). Files of the
+  other sports are unchanged.
 - **The goalkeeper's analysis.** A part of football with its own journey, under **Goalkeeper**:
   one video of a goalkeeper filmed in their goal (from behind it, in the net or in front), from
   five-a-side and futsal to the full-size goal. Dives, blocks, high balls, catches and

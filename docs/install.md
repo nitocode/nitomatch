@@ -203,10 +203,11 @@ downloaded on first start. Logs: `docker compose logs -f`.
 |---|---|---|---|
 | YOLO11m-pose (Ultralytics) | players + 17 keypoints | AGPL-3.0 | downloaded on first analysis to `backend/models/` |
 | TrackNetV3 + InpaintNet | shuttle | MIT | `scripts/download_models.py` → `backend/models/tracknetv3/` |
-| TrackNetV3 fine-tuned on beach volleyball | beach volleyball ball (not used yet) | MIT | `scripts/download_models.py --beach-volleyball` → `backend/models/tracknetv3-beach-volleyball/` |
+| TrackNetV3 fine-tuned on beach volleyball | volleyball vA: ball | MIT | `scripts/download_models.py --beach-volleyball` → `backend/models/tracknetv3-beach-volleyball/` |
 | YOLO11n / s / m (Ultralytics) | football: players and ball (the size follows the graphics card) | AGPL-3.0 | downloaded on first analysis to `backend/models/` |
-| RF-DETR Keypoint (Roboflow), with `rfdetr` | players + 17 keypoints (badminton, goalkeeper, shirt numbers) | Apache-2.0 | downloaded on first analysis to `backend/models/`, checked against its MD5 |
-| RF-DETR Nano / Medium / Large (Roboflow), with `rfdetr` | football: players and ball (the size follows the graphics card) | Apache-2.0 | downloaded on first analysis to `backend/models/`, checked against its MD5 |
+| RF-DETR Keypoint (Roboflow), with `rfdetr` | players + 17 keypoints (badminton, goalkeeper, shirt numbers, volleyball) | Apache-2.0 | downloaded on first analysis to `backend/models/`, checked against its MD5 |
+| RF-DETR Nano / Medium / Large (Roboflow), with `rfdetr` | football: players and ball (the size follows the graphics card); volleyball: Large, people and ball | Apache-2.0 | downloaded on first analysis to `backend/models/`, checked against its MD5 |
+| YOLO11m and YOLO11m-pose (Ultralytics) | volleyball: people, ball candidates and postures | AGPL-3.0 | downloaded on first analysis to `backend/models/` |
 
 If the TrackNetV3 download fails (Google Drive quota), get `TrackNetV3_ckpts.zip` from
 [qaz812345/TrackNetV3](https://github.com/qaz812345/TrackNetV3) and put

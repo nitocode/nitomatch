@@ -25,6 +25,8 @@ from nitomatch.sports.football.api import build_router as football_router
 from nitomatch.sports.football.app import App as FootballApp
 from nitomatch.sports.football.goalkeeper.api import build_router as goalkeeper_router
 from nitomatch.sports.football.goalkeeper.app import App as GoalkeeperApp
+from nitomatch.sports.volleyball.api import build_router as volleyball_router
+from nitomatch.sports.volleyball.app import App as VolleyballApp
 
 from . import exchange, hud_preview, replay, service
 from .config import DATA_DIR, ROOT_DIR, env_raw, settings
@@ -74,12 +76,17 @@ football = FootballApp(
 # The goalkeeper analysis is a part of football with its own sessions and routes (/api/goalkeeper/...): it
 # reads football's videos where they are.
 goalkeeper = GoalkeeperApp(DATA_DIR / "goalkeeper", football)
+# Volleyball has its own engine, matches and routes (/api/volleyball/...), and its own videos: those sent to it,
+# and the same folders of NITOMATCH_VIDEOS, used where they are.
+volleyball = VolleyballApp(DATA_DIR / "volleyball", football.video_folders, videos_read_only=football.videos_read_only)
 # one analysis at a time on the graphics card, whatever the sport
-football.busy = lambda: store.running is not None or goalkeeper.computing()
-goalkeeper.busy = lambda: store.running is not None or football.computing()
-store.hold = lambda: football.computing() or goalkeeper.computing()
+football.busy = lambda: store.running is not None or goalkeeper.computing() or volleyball.computing()
+goalkeeper.busy = lambda: store.running is not None or football.computing() or volleyball.computing()
+volleyball.busy = lambda: store.running is not None or football.computing() or goalkeeper.computing()
+store.hold = lambda: football.computing() or goalkeeper.computing() or volleyball.computing()
 app.include_router(football_router(football))
 app.include_router(goalkeeper_router(goalkeeper))
+app.include_router(volleyball_router(volleyball))
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
 

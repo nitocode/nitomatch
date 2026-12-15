@@ -21,7 +21,7 @@ a command line can be read by the other users of the machine.
 | `--workdir` | where a video is kept while it is analysed (default: the temporary folder) |
 | `--poll` | seconds between two questions when there is no work (default 10) |
 | `--once` | stop after one analysis, or at once when there is none |
-| `--sports` | the sports to take, e.g. `badminton` (default: `badminton,football,goalkeeper`; or `NITOMATCH_WORKER_SPORTS`) |
+| `--sports` | the sports to take, e.g. `badminton` (default: `badminton,football,goalkeeper,volleyball`; or `NITOMATCH_WORKER_SPORTS`) |
 
 What to know before leaving it running:
 
@@ -149,3 +149,27 @@ corrections, marks its goal and computes the results again in seconds, without a
 The summary holds the goalkeeper's name and the counts of the session: `actions`, `shots`,
 `saves`, `goals`, `unknown` (shots whose end was not seen), `save_rate`, `dives`,
 `distributions`, and `seconds` of video analysed.
+
+## Volleyball
+
+A volleyball match ([volleyball.md](volleyball.md)) is one video and what its owner said of it.
+
+| Field | What |
+|---|---|
+| `sport` | `"volleyball"`: only given to a worker that claims it |
+| `video` | `{"url", "name", "size"}`: the match's one video |
+| `settings` | all optional: `name`, `date`, `level` (`beginner`, `club`, `competitive`, `pro`), `court` (`{"kind": "indoor"}` or `beach`, `"net"`: `men`, `women`, `mixed` or a height in metres), `teams` (`{"A": {"name", "color"}, "B": {...}}`), `views` (`{"0": {"points": {...}, "lines": {...}}}`: the court marked on the first picture of the video, as the app's Court tab keeps it), `lang` |
+
+The worker runs the analysis the way the app does: `detect` (people, postures, ball, the camera's
+moves, nearly all of the time), then `results` when the court was marked, the stages it reports
+after `download`. A net no court has, or marks that place no camera, are refused without a retry.
+
+It always sends back `analysis.zip`, the match's bundle: what was said, what the detector saw, a
+picture of each view and the marks, never the video. The app
+(`POST /api/volleyball/import/local`) opens it: the court is marked or marked again on the
+pictures, the rallies are corrected and the results computed in seconds, without the video and
+without a graphics card (the video is only needed to watch it and to make an annotated video).
+When the court was marked in `settings`, it also sends `match.json`; when it was not, the match
+comes back to be marked and the summary says `marked: false`. The summary holds `marked`, the
+`teams`' names, `points` and `sets`, the count of `rallies`, `longest_rally_s` and the count of
+`highlights`.

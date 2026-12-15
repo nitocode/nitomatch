@@ -36,13 +36,14 @@ COPY knowledge knowledge
 COPY scripts/download_models.py scripts/download_models.py
 
 # The shuttle weights, then the detector family's weights: the pose model (badminton, goalkeeper,
-# shirt numbers) and the player and ball detector of a graphics card's profile (football,
-# hardware.py), the way the engine fetches them itself (nitobad/detectors/__main__.py).
+# shirt numbers), the player and ball detector of a graphics card's profile (football,
+# hardware.py) and volleyball's two, the way the engine fetches them itself
+# (nitobad/detectors/__main__.py).
 # The build fails if one is missing: a worker without them is of no use.
 RUN python scripts/download_models.py \
     && cd backend \
     && python -m nitobad.detectors \
-    && python -c "import nitomatch.sports.football.worker, nitomatch.sports.football.goalkeeper.worker" \
+    && python -c "import nitomatch.sports.football.worker, nitomatch.sports.football.goalkeeper.worker, nitomatch.sports.volleyball.worker" \
     && test -s /workspace/models/tracknetv3/TrackNet_best.pt \
     && test -s /workspace/models/tracknetv3/InpaintNet_best.pt
 

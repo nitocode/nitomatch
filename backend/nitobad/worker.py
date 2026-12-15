@@ -14,7 +14,7 @@ behind a home router works as well as a rented graphics card.
 The protocol. Every call is a POST with a JSON body under `<server>/api/worker/`, with
 the header `Authorization: Bearer <token>`:
 
-    claim/                {"sports": ["badminton", "football", "goalkeeper"], "version": "..."}
+    claim/                {"sports": ["badminton", "football", "goalkeeper", "volleyball"], "version": "..."}
                           -> {"job": null}, or {"job": {...}} now this worker's
     jobs/<id>/progress/   {"stage": "detect", "progress": 0.4}; also the sign of life
     jobs/<id>/outputs/    {"name": "output.mp4", "content_type": "video/mp4"}
@@ -30,6 +30,8 @@ A football job also has `videos` (every camera) and `setup` (the match's bundle)
 nitomatch/sports/football/worker.py. A goalkeeper job (one video of a goalkeeper in their
 goal, a part of football) has the session's `settings`: see
 nitomatch/sports/football/goalkeeper/worker.py.
+A volleyball job (one video of a match) has the match's `settings`, with the court marked on
+its first picture when the owner did it before sending: see nitomatch/sports/volleyball/worker.py.
 """
 
 from __future__ import annotations
@@ -51,7 +53,7 @@ from urllib.parse import urljoin, urlsplit
 
 from .cancel import Cancelled, CancelToken, cancellable
 
-SPORTS = ("badminton", "football", "goalkeeper")
+SPORTS = ("badminton", "football", "goalkeeper", "volleyball")
 CHUNK = 1024 * 1024
 # what a run leaves in its folder that the server gets, with the type to announce
 OUTPUTS = {
@@ -227,8 +229,26 @@ def goalkeeper_summary(match: dict, seconds: float, device: str) -> dict:
     return {**goalkeeper(match), "processing_s": round(seconds, 1), "device": device}
 
 
+def analyse_volleyball(job: dict, folder: Path, fetch, progress: Callable[[str, float], None]):
+    """A volleyball match: its video fetched, analysed, ((name, path, type) to send, match.json).
+    See nitomatch/sports/volleyball/worker.py."""
+    from nitomatch.sports.volleyball.worker import analyse as volleyball
+
+    return volleyball(job, folder, fetch, progress)
+
+
+def volleyball_summary(match: dict, seconds: float, device: str) -> dict:
+    from nitomatch.sports.volleyball.worker import summary as volleyball
+
+    return {**volleyball(match), "processing_s": round(seconds, 1), "device": device}
+
+
 # the sports that fetch their own files and say what to send: (the whole job, its summary)
-OWN = {"football": (analyse_football, football_summary), "goalkeeper": (analyse_goalkeeper, goalkeeper_summary)}
+OWN = {
+    "football": (analyse_football, football_summary),
+    "goalkeeper": (analyse_goalkeeper, goalkeeper_summary),
+    "volleyball": (analyse_volleyball, volleyball_summary),
+}
 
 
 def is_own_trouble(exc: BaseException) -> bool:
@@ -244,7 +264,8 @@ def work(server: Server, job: dict, workdir: Path, device: str = "", run=None) -
     """One job, from its video to its results. Returns "done", "failed" or "dropped" (the
     server took the job back). The job's folder is removed whatever happens: the video of
     a member does not stay on a worker. `run` stands for `analyse` (`analyse_football` for
-    a football job, `analyse_goalkeeper` for a goalkeeper one) in the tests."""
+    a football job, `analyse_goalkeeper` for a goalkeeper one, `analyse_volleyball` for a volleyball one) in
+    the tests."""
     football = job.get("sport") == "football"
     own = OWN.get(job.get("sport"))
     run = run or (own[0] if own else analyse)
@@ -332,6 +353,11 @@ def ready(sports: list[str]) -> str:
             import nitomatch.sports.football.goalkeeper.worker  # noqa: F401
         except ImportError as exc:
             raise Stop(f"goalkeeper cannot be analysed here ({exc}): leave it out with --sports") from exc
+    if "volleyball" in sports:
+        try:
+            import nitomatch.sports.volleyball.worker  # noqa: F401
+        except ImportError as exc:
+            raise Stop(f"volleyball cannot be analysed here ({exc}): leave it out with --sports") from exc
     return chosen.name if chosen.accelerated else "CPU"
 
 

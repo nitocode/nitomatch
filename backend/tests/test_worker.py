@@ -382,6 +382,63 @@ def test_a_goalkeeper_job_the_server_sent_wrong_is_not_tried_again(fake, tmp_pat
     assert failed["retry"] is False and "video.url" in failed["error"]
 
 
+VOLLEY = {
+    "match": {"score": {"points": {"A": 25, "B": 21}, "sets": [{"A": 25, "B": 21}], "sets_won": {"A": 1, "B": 0}}},
+    "teams": [{"id": "A", "name": "Home"}, {"id": "B", "name": "Away"}],
+    "events": [
+        {"type": "rally", "id": 1, "duration_s": 6.5, "winner": "A"},
+        {"type": "touch", "rally": 1, "kind": "serve"},
+        {"type": "rally", "id": 2, "duration_s": 18.2, "winner": "B"},
+        {"type": "rally", "id": 3, "duration_s": 40.0, "winner": "B", "ignored": True},
+    ],
+    "highlights": [{"id": "rally-2"}],
+}
+
+
+def test_a_volleyball_job_sends_back_the_match_and_its_results(fake, tmp_path):
+    def run(job, folder, fetch, progress):
+        # the volleyball engine fetches its video (sports/volleyball/worker.py)
+        fetch(job["video"]["url"], folder / "video.mp4", job["video"]["size"])
+        progress("detect", 0.5)
+        (folder / "analysis.zip").write_bytes(b"the whole match")
+        (folder / "match.json").write_text(json.dumps(VOLLEY))
+        return [
+            ("analysis.zip", folder / "analysis.zip", "application/zip"),
+            ("match.json", folder / "match.json", "application/json"),
+        ], VOLLEY
+
+    asked = {**job(), "sport": "volleyball", "settings": {"court": {"kind": "indoor", "net": "women"}, "lang": "fr"}}
+    assert worker.work(server(fake), asked, tmp_path, "Test GPU", run) == "done"
+    assert set(fake.files) == {"analysis.zip", "match.json"}
+    (done,) = fake.named("/done/")
+    assert done["summary"] == {
+        "marked": True,
+        "teams": {"A": "Home", "B": "Away"},
+        "points": {"A": 25, "B": 21},
+        "sets": [{"A": 25, "B": 21}],
+        "rallies": 2,
+        "longest_rally_s": 18.2,
+        "highlights": 1,
+        "processing_s": done["summary"]["processing_s"],
+        "device": "Test GPU",
+    }
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_volleyball_job_whose_court_is_not_marked_sends_what_was_read(fake, tmp_path):
+    waiting = {"format": "nitomatch.match", "sport": "volleyball", "match": {"name": "Cup", "views": [{"id": 0}]}}
+
+    def run(job, folder, fetch, progress):
+        (folder / "analysis.zip").write_bytes(b"the video read, the court to mark")
+        return [("analysis.zip", folder / "analysis.zip", "application/zip")], waiting
+
+    asked = {**job(), "sport": "volleyball", "settings": {}}
+    assert worker.work(server(fake), asked, tmp_path, "Test GPU", run) == "done"
+    assert set(fake.files) == {"analysis.zip"}
+    (done,) = fake.named("/done/")
+    assert done["summary"]["marked"] is False and done["summary"]["rallies"] == 0
+
+
 def main(fake, monkeypatch, tmp_path, *argv, token=TOKEN):
     monkeypatch.setattr(worker, "ready", lambda sports: "Test GPU")
     monkeypatch.setenv("NITOMATCH_WORKER_TOKEN", token)
@@ -392,7 +449,10 @@ def main(fake, monkeypatch, tmp_path, *argv, token=TOKEN):
 def test_once_without_work_asks_and_stops(fake, monkeypatch, tmp_path):
     assert main(fake, monkeypatch, tmp_path) == 0
     assert fake.calls == [
-        ("claim/", {"sports": ["badminton", "football", "goalkeeper"], "version": "nitomatch worker, Test GPU"})
+        (
+            "claim/",
+            {"sports": ["badminton", "football", "goalkeeper", "volleyball"], "version": "nitomatch worker, Test GPU"},
+        )
     ]
 
 
