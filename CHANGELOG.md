@@ -8,6 +8,11 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **A football camera lined up by hand.** `POST /api/football/matches/<match>/offset` with
+  `{camera, at_s, first_at_s}` (one moment, a kick-off or a ball going out, seen at `at_s` in that
+  camera's video and at `first_at_s` in the first camera's) sets its `offset_s`; without the two
+  times it is forgotten. The sync step leaves a camera lined up this way as it is: two cameras
+  without a shared sound and without a clock on the picture no longer stop the analysis.
 - **RF-DETR as football's other detector.** `NITOMATCH_DETECTOR=rfdetr` finds the players and the
   ball with RF-DETR (Apache-2.0) instead of Ultralytics YOLO: Large at 1280 px on a card of 6 GB
   or more, Medium at 704 px below, Nano on the processor. On SportsMOT it finds more of the

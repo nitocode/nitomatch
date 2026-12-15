@@ -68,7 +68,7 @@ results folder of the match.
 |---|---|---|
 | `check` | Is this video good enough? Definition, frame rate, compression, sound, rotation | (a report) |
 | `prepare` | A lighter working copy: H.264, fixed frame rate, the chapters of an action camera joined, a part cut out | a video |
-| `sync` | Lines up the cameras: their soundtracks, else the clock shown on the video | `offset_s` in the match file |
+| `sync` | Lines up the cameras: their soundtracks, else the clock shown on the video; a camera already lined up by hand (`POST /api/football/matches/<match>/offset` with `{camera, at_s, first_at_s}`: one moment seen in both videos) is left as it is | `offset_s` in the match file |
 | `calibrate` | Fits the camera (position, direction, lens) from marks and lines of the pitch; estimates the pitch size when it is not given | `calib/<camera>.json` |
 | `detect` | Players and ball on every frame (YOLO11 or RF-DETR, `NITOMATCH_DETECTOR`), then each player followed from frame to frame (ByteTrack) | `detections.csv`, `tracks.csv` |
 | `drift` | How the camera turned since the frame it was calibrated on, all along the video; for a camera that follows play, where it looks on every frame | `drift.json` |

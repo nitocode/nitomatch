@@ -96,6 +96,12 @@ def build_router(app: App) -> APIRouter:
     def known(match: str, data: Json = Body(default_factory=dict)) -> Json:
         return app.save_known(match, data)
 
+    @router.post("/matches/{match}/offset")
+    def offset(match: str, data: Json = Body(default_factory=dict)) -> Json:
+        """A camera lined up by hand on the first one ({camera, at_s, first_at_s}: one moment, in each video), or
+        its offset forgotten (no times): see App.set_offset."""
+        return app.set_offset(match, str(data.get("camera") or ""), data.get("at_s"), data.get("first_at_s"))
+
     @router.post("/matches/{match}/composition")
     def composition(match: str, data: Json = Body(default_factory=dict)) -> Json:
         """The teams and players of the match ({teams: [...], players: [...]}), and its game when given

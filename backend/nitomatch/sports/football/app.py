@@ -14,6 +14,7 @@ Videos of another disk are used where they are (folders given to the server): ne
 
 import functools
 import json
+import math
 import os
 import re
 import shutil
@@ -1141,6 +1142,58 @@ class App:
             + yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
             encoding="utf-8",
         )
+
+    def set_offset(self, match: str, camera: str, at_s=None, first_at_s=None) -> dict:
+        """A camera lined up by hand on the first one: one moment seen by both (a kick-off, a ball going out),
+        `at_s` seconds into this camera's video and `first_at_s` into the first camera's. Its offset is then known
+        and the sync step leaves it as it is (a camera without sound, a complex without a clock on the picture).
+        Both times None: the offset is forgotten, the sync step looks for it again. The match file changes, so
+        what was fused from the old offset is to make again."""
+        import yaml
+
+        config = self.config(match)
+        ids = [c.id for c in config.cameras]
+        if camera not in ids:
+            raise LookupError(f"no camera {camera!r}")
+        if camera == ids[0]:
+            raise ValueError(
+                tr(
+                    "the first camera is the match's clock: line the others up on it",
+                    "la première caméra donne l'heure du match : cale les autres sur elle",
+                )
+            )
+        path = Path(config.path)
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        entry = next(c for c in data["cameras"] if str(c.get("id")) == camera)
+        if at_s is None and first_at_s is None:
+            entry["offset_s"] = None
+        else:
+            try:
+                at, first_at = float(at_s), float(first_at_s)
+            except (TypeError, ValueError):
+                raise ValueError(
+                    tr(
+                        "give the moment in both videos (at_s and first_at_s, in seconds)",
+                        "donne le moment dans les deux vidéos (at_s et first_at_s, en secondes)",
+                    )
+                ) from None
+            for t, cam in ((at, next(c for c in config.cameras if c.id == camera)), (first_at, config.cameras[0])):
+                total = self.length(cam.file)[1]
+                if not math.isfinite(t) or t < 0 or (total and t > total + 0.5):
+                    raise ValueError(
+                        tr(
+                            f"{cam.id}: {t:g} s is not in its video",
+                            f"{cam.id} : {t:g} s n'est pas dans sa vidéo",
+                        )
+                    )
+            # time in this video + offset = match time, the first camera's own offset being its start (a cut video)
+            entry["offset_s"] = round((config.cameras[0].offset_s or 0.0) + first_at - at, 3)
+        path.write_text(
+            "# NitoMatch football match file (camera offset set by the interface).\n"
+            + yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
+            encoding="utf-8",
+        )
+        return {"camera": camera, "offset_s": entry["offset_s"]}
 
     # cutting a video: keep a part of a camera's original video (an advert at the start, the warm-up...) --------
     def save_known(self, match: str, data: dict) -> dict:
