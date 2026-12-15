@@ -14,6 +14,12 @@ Notable changes, newest first. The format follows
   players a crowd hides (68 % against 56 %) and its boxes flicker half as much; the ball is seen
   about as often. YOLO stays the default. Football is followed by NitoMatch's own ByteTrack
   (ported from the authors' MIT code), which gives the same tracks as the one Ultralytics shipped.
+- **RF-DETR's poses.** With `NITOMATCH_DETECTOR=rfdetr`, badminton's players, the goalkeeper and
+  the shirt-number reader get their 17 points from RF-DETR's keypoint model (Apache-2.0) instead of
+  YOLO pose: 576 px, people kept from a score of 0.15. On the four badminton truth jobs it finds
+  the same points as YOLO11m-pose (79 of 80) and one winner fewer (73 right against 74); the shirt
+  numbers are read as well (165 pieces right and 2 wrong against 163 and 3). An analysis made
+  with the other family detects its players again and keeps its shuttle track.
 - **The goalkeeper's 3D replay.** An action of a goalkeeper session replayed in 3D in front of
   the marked goal: the goalkeeper's body and the ball, the shooting angle, views from the camera,
   behind the goal, the shooter's eye, the side and above; frame by frame, captures, a coach's

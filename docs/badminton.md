@@ -480,8 +480,10 @@ visible on the floor at the end of a rally.
 | Variable | Default | Role |
 |---|---|---|
 | `NITOMATCH_DEVICE` | `auto` | where the models run (`device.py`): `auto`, `cpu`, `cuda`, `cuda:1`, `xpu`, `mps` |
-| `NITOMATCH_POSE_MODEL` | `yolo11m-pose.pt` | Ultralytics model (e.g. `yolo11l-pose.pt`, more accurate) |
-| `NITOMATCH_POSE_IMGSZ` | `1280` | inference resolution |
+| `NITOMATCH_DETECTOR` | `yolo` | `rfdetr`: the poses come from RF-DETR's keypoint model (Apache-2.0) instead of Ultralytics YOLO |
+| `NITOMATCH_POSE_MODEL` | `yolo11m-pose.pt` (`rfdetr-keypoint` with `rfdetr`) | pose model (e.g. `yolo11l-pose.pt`, more accurate) |
+| `NITOMATCH_POSE_IMGSZ` | `1280` (`576` with `rfdetr`) | inference resolution |
+| `NITOMATCH_POSE_CONF` | `0.25` (`0.15` with `rfdetr`) | lowest score of a person |
 | `NITOMATCH_BATCH_SIZE` | `8` | batch size |
 | `NITOMATCH_ENCODER` | `auto` | the card's encoder when it works (`encoders.py`), else `libx264` |
 | `NITOMATCH_RENDER_WORKERS` | `0` | processes drawing the HUD (`render_pool.py`): `0` = one per free core, at most 4 |

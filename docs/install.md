@@ -203,9 +203,10 @@ Environment variables:
 | Variable | Default | Role |
 |---|---|---|
 | `NITOMATCH_DEVICE` | `auto` | where the models run: `auto`, `cpu`, `cuda`, `cuda:1`, `xpu`, `mps` |
-| `NITOMATCH_DETECTOR` | `yolo` | football players and ball: `yolo` (Ultralytics, AGPL-3.0) or `rfdetr` (RF-DETR, Apache-2.0: finds the players a crowd hides better, a little slower; `pip install rfdetr==1.13.2` first). Badminton poses stay on YOLO for now |
-| `NITOMATCH_POSE_MODEL` | `yolo11m-pose.pt` | Ultralytics pose model (`yolo11l-pose.pt` is more precise, slower) |
-| `NITOMATCH_POSE_IMGSZ` | `1280` | inference resolution |
+| `NITOMATCH_DETECTOR` | `yolo` | the detector family of every sport: `yolo` (Ultralytics, AGPL-3.0) or `rfdetr` (RF-DETR, Apache-2.0; `pip install rfdetr==1.13.2` first). With `rfdetr`, football finds the players a crowd hides better, and the poses (badminton, goalkeeper, shirt numbers) come from RF-DETR's keypoint model |
+| `NITOMATCH_POSE_MODEL` | `yolo11m-pose.pt` (`rfdetr-keypoint` with `rfdetr`) | badminton pose model (`yolo11l-pose.pt` is more precise, slower) |
+| `NITOMATCH_POSE_IMGSZ` | `1280` (`576` with `rfdetr`) | inference resolution |
+| `NITOMATCH_POSE_CONF` | `0.25` (`0.15` with `rfdetr`) | lowest score of a person (RF-DETR's scores run lower than YOLO's) |
 | `NITOMATCH_BATCH_SIZE` | `8` | batch size (lower it when the card runs out of memory) |
 | `NITOMATCH_ENCODER` | `auto` | `h264_nvenc`, `h264_amf`, `h264_qsv`, `h264_videotoolbox` or `libx264` |
 | `NITOMATCH_RENDER_WORKERS` | `0` | processes drawing the result video: `0` = one per free core, at most 4; `1` = none |

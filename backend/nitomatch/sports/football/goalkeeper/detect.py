@@ -6,7 +6,8 @@ action never costs another reading of the video.
 
 On every frame of the sequences kept:
 
-- the people and their posture (17 points each: shoulders, hips, knees, wrists...), with Ultralytics' pose model;
+- the people and their posture (17 points each: shoulders, hips, knees, wrists...), with the pose model of the
+  detector family (YOLO pose, or RF-DETR's keypoint model when the profile runs RF-DETR);
 - the colour of their shirt (the middle of the chest), to tell the two teams apart later;
 - the ball, with the stock detector at a low score (the path through the boxes is found later, as in football's
   ball.py). The image is enlarged for it (BALL_ZOOM): a ball 30 m from a goal camera is a few pixels wide, and
@@ -28,6 +29,9 @@ PERSON, BALL = 0, 32  # COCO classes
 POSE_MODEL = {"cpu": "yolo11n-pose.pt", "gpu-small": "yolo11s-pose.pt", "gpu": "yolo11m-pose.pt"}
 POSE_CONF = 0.25
 POSE_SIZE = 960  # the goalkeeper is the nearest person: their posture needs no more (12 ms a frame against 20)
+RFDETR_POSE = "rfdetr-keypoint"  # RF-DETR has one keypoint model, for every profile...
+RFDETR_POSE_SIZE = 576  # ...at the size it was trained at
+RFDETR_POSE_CONF = 0.15  # its scores run lower than YOLO's (badminton truth jobs)
 PEOPLE = 24  # per frame, the largest ones
 BALL_CONF = 0.05
 BALL_ZOOM = 1.5  # the ball is looked for on the image enlarged this much...
@@ -126,10 +130,7 @@ def detect(video: Path, out: Path, sequences: list[dict], profile: str = "auto",
     """Reads the frames of `sequences` (their `start` and `end`, those marked `skip` left out) and writes what is
     seen on them to `out` (detections.npz)."""
     import cv2
-    from ultralytics import YOLO
-
     from nitobad.detectors import family
-    from nitobad.detectors.yolo import on_card_predictor, precision
 
     from ..hardware import resolve, weights
 
@@ -146,18 +147,26 @@ def detect(video: Path, out: Path, sequences: list[dict], profile: str = "auto",
     ball_size = int(min(BALL_SIZE, max(chosen.imgsz, round(long * BALL_ZOOM / 32) * 32)))
     if chosen.name == "cpu":  # quick tests: the size the profile gives, no enlarging
         ball_size = chosen.imgsz
-    pose = YOLO(weights(POSE_MODEL.get(chosen.name, POSE_MODEL["gpu"])))
     rfdetr = family(chosen.model) == "rfdetr"
     if rfdetr:  # RF-DETR sees the ball at the profile's size: enlarged as YOLO's, it would not fit an 8 GB card
         from nitobad.detectors.rfdetr import Detector
 
+        pose_name = RFDETR_POSE
+        pose = Detector.shared(RFDETR_POSE, RFDETR_POSE_SIZE)
+        pose_size = pose.size
         ball = Detector.shared(chosen.model, chosen.imgsz)
         ball_size = ball.size
     else:
+        from ultralytics import YOLO
+
+        from nitobad.detectors.yolo import on_card_predictor, precision
+
+        pose_name = POSE_MODEL.get(chosen.name, POSE_MODEL["gpu"])
+        pose = YOLO(weights(pose_name))
         ball = YOLO(weights(chosen.model))
-    common = {"device": chosen.device, "verbose": False, **precision(chosen.half)}
-    # the enlarged frames are resized on the card (see football's detect.py): 36 ms a frame against 45
-    on_card = {"predictor": on_card_predictor(), "channels_last": chosen.half} if chosen.name != "cpu" else {}
+        common = {"device": chosen.device, "verbose": False, **precision(chosen.half)}
+        # the enlarged frames are resized on the card (see football's detect.py): 36 ms a frame against 45
+        on_card = {"predictor": on_card_predictor(), "channels_last": chosen.half} if chosen.name != "cpu" else {}
     wanted = sorted((int(s["start"]), int(s["end"])) for s in sequences if not s.get("skip"))
     found = {k: [] for k in ("frame", "shake", "p_frame", "p_box", "p_conf", "p_points", "p_shirt")}
     found.update({k: [] for k in ("b_frame", "b_box", "b_conf")})
@@ -166,23 +175,28 @@ def detect(video: Path, out: Path, sequences: list[dict], profile: str = "auto",
     def flush(frames: list[np.ndarray], numbers: list[int]):
         if not frames:
             return
-        people = pose.predict(frames, conf=POSE_CONF, imgsz=pose_size, classes=[PERSON], **common)
         if rfdetr:
+            people = [(seen.xyxy, seen.conf, seen.points) for seen in pose.find(frames, RFDETR_POSE_CONF, (PERSON,))]
             balls = []
             for seen in ball.find(frames, BALL_CONF, classes=(BALL,)):
                 surest = np.argsort(-seen.conf, kind="stable")[:BALLS]
                 balls.append((seen.xyxy[surest], seen.conf[surest]))
         else:
+            people = [
+                (
+                    seen.boxes.xyxy.cpu().numpy(),
+                    seen.boxes.conf.cpu().numpy(),
+                    seen.keypoints.data.cpu().numpy() if seen.keypoints is not None else np.zeros((0, 17, 3)),
+                )
+                for seen in pose.predict(frames, conf=POSE_CONF, imgsz=pose_size, classes=[PERSON], **common)
+            ]
             balls = [
                 (seen.boxes.xyxy.cpu().numpy(), seen.boxes.conf.cpu().numpy())
                 for seen in ball.predict(
                     frames, conf=BALL_CONF, imgsz=ball_size, classes=[BALL], max_det=BALLS, **common, **on_card
                 )
             ]
-        for image, number, person, (ball_boxes, ball_scores) in zip(frames, numbers, people, balls):
-            boxes = person.boxes.xyxy.cpu().numpy()
-            scores = person.boxes.conf.cpu().numpy()
-            points = person.keypoints.data.cpu().numpy() if person.keypoints is not None else np.zeros((0, 17, 3))
+        for image, number, (boxes, scores, points), (ball_boxes, ball_scores) in zip(frames, numbers, people, balls):
             order = np.argsort(-(boxes[:, 3] - boxes[:, 1]))[:PEOPLE] if len(boxes) else []
             for k in order:
                 found["p_frame"].append(number)
@@ -225,7 +239,7 @@ def detect(video: Path, out: Path, sequences: list[dict], profile: str = "auto",
         "height": height,
         "stride": stride,
         "profile": chosen.name,
-        "pose_model": POSE_MODEL.get(chosen.name, POSE_MODEL["gpu"]),
+        "pose_model": pose_name,
         "ball_model": chosen.model,
         "pose_size": pose_size,
         "ball_size": ball_size,

@@ -12,8 +12,9 @@ def precision(half: bool) -> dict:
     return {"quantize": 16} if "quantize" in DEFAULT_CFG_DICT else {"half": True}
 
 
-def on_card_predictor():
-    """Ultralytics' detection predictor, resizing and padding the frames on the graphics card.
+def on_card_predictor(pose: bool = False):
+    """Ultralytics' detection predictor (its pose predictor with `pose`), resizing and padding the frames on the
+    graphics card.
 
     The stock predictor letterboxes every frame on the processor (OpenCV: about 5 ms for a 1080p frame) while the
     card waits. This one sends the decoded frame as it is and letterboxes it there, with the geometry of Ultralytics'
@@ -24,8 +25,9 @@ def on_card_predictor():
     import torch.nn.functional as F
     from ultralytics.data.augment import LetterBox
     from ultralytics.models.yolo.detect import DetectionPredictor
+    from ultralytics.models.yolo.pose import PosePredictor
 
-    class OnCardPredictor(DetectionPredictor):
+    class OnCardPredictor(PosePredictor if pose else DetectionPredictor):
         def preprocess(self, im):
             if isinstance(im, torch.Tensor) or self.device.type == "cpu" or len({x.shape for x in im}) != 1:
                 return super().preprocess(im)
@@ -37,7 +39,7 @@ def on_card_predictor():
             h, w = im[0].shape[:2]
             x = torch.empty((len(im), h, w, 3), dtype=torch.uint8, device=self.device)
             for i, frame in enumerate(im):
-                x[i].copy_(torch.from_numpy(frame))
+                x[i].copy_(torch.from_numpy(frame))  # a crop is a strided view: torch copies what it needs
             x = x.permute(0, 3, 1, 2).flip(1).float()  # BHWC BGR -> BCHW RGB
             new_w, new_h = p["new_unpad"]
             if (new_h, new_w) != (h, w):
