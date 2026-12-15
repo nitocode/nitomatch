@@ -251,3 +251,14 @@ def test_the_reader_answers_three_things_and_learns_from_drawn_shirts():
     assert [tuple(a.shape) for a in answers] == [(16, 3), (16, 10), (16, 10)]
     loss, right = numbers_train.loss_of(answers, torch.from_numpy(labels))
     assert loss.item() > 0 and right.shape == (16,)
+
+
+def test_the_fonts_of_the_list_are_found_as_ttf_or_otf(tmp_path, monkeypatch):
+    from nitomatch.sports.football import numbers_train
+
+    (tmp_path / "urw-base35").mkdir()
+    for name in ("urw-base35/NimbusSans-Bold.otf", "DejaVuSans-Bold.TTF", "NimbusSans-Regular.otf", "notes.txt"):
+        (tmp_path / name).write_bytes(b"")
+    monkeypatch.setattr(numbers_train, "FONT_FOLDERS", [str(tmp_path)])
+    found = numbers_train.fonts()
+    assert sorted(p.name for p in found) == ["DejaVuSans-Bold.TTF", "NimbusSans-Bold.otf"]

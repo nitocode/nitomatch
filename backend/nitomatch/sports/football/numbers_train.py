@@ -74,6 +74,10 @@ FONTS = [
     "roboto-bold.ttf",
     "ubuntu-b.ttf",
     "freesansbold.ttf",
+    "liberationsansnarrow-bold.ttf",
+    "notosansdisplay-bold.ttf",
+    "nimbussans-bold.otf",
+    "nimbussansnarrow-bold.otf",
     "arial bold.ttf",
     "arial black.ttf",
     "verdana bold.ttf",
@@ -99,8 +103,8 @@ def fonts() -> list[Path]:
     for folder in FONT_FOLDERS:
         folder = Path(folder).expanduser()
         if folder.is_dir():
-            for path in folder.rglob("*.[tT][tT][fF]"):
-                if path.name.lower() in wanted:
+            for path in folder.rglob("*"):
+                if path.suffix.lower() in (".ttf", ".otf") and path.name.lower() in wanted:
                     found.setdefault(path.name.lower(), path)
     return [found[name] for name in FONTS if name in found]
 
