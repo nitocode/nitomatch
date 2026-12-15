@@ -13,7 +13,9 @@ On every frame of the sequences kept:
   ball.py). The image is enlarged for it (BALL_ZOOM): a ball 30 m from a goal camera is a few pixels wide, and
   twice as many of them were found on our test videos at one and a half times the size;
 - how much the whole picture moved since the frame before (`shake`): a camera clipped to the net jumps when the
-  ball hits the net or a post.
+  ball hits the net or a post;
+- how much each part of the picture changed since the frame before, once that jolt is taken out (`stir`, a grid
+  of STIR_CELLS): the net moves where a ball hits it, which tells a goal from a ball gone past the post.
 
 Written as detections.npz (see `write`), under a temporary name until it is complete.
 """
@@ -39,6 +41,9 @@ BALL_SIZE = 1920  # ...up to this size (long side)
 BALLS = 12  # per frame, the surest ones
 BATCH = 8
 SHAKE_SIZE = (160, 90)  # the jolts are measured on pictures this small
+STIR_SIZE = (320, 180)  # what changed is measured on pictures this small...
+STIR_CELLS = (16, 9)  # ...in this many squares (across, down)...
+STIR_UNIT = 4.0  # ...and kept as whole numbers: grey levels times this, at most 255
 FAST_FPS = 40.0  # above this frame rate, one frame out of two is read
 CHEST = 0.4  # a shoulder or a hip is trusted from this score to place the chest
 
@@ -72,38 +77,50 @@ def shirt(frame: np.ndarray, box, points) -> tuple[float, float, float]:
 
 
 class Shake:
-    """How far the whole picture moved between two frames in a row (pixels of the video, x and y)."""
+    """How far the whole picture moved between two frames in a row (pixels of the video, x and y), and how much
+    each part of it changed once that move is taken out (`stir`: the last frame's grid of STIR_CELLS)."""
 
     def __init__(self, width: int, height: int):
         self.scale = (width / SHAKE_SIZE[0], height / SHAKE_SIZE[1])
         self.window = None
         self.last = None
+        self.last_fine = None
+        self.stir = np.zeros(STIR_CELLS[::-1], np.uint8)
 
     def __call__(self, frame: np.ndarray, fresh: bool) -> tuple[float, float]:
         import cv2
 
         small = cv2.cvtColor(cv2.resize(frame, SHAKE_SIZE, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
         small = small.astype(np.float32)
+        fine = cv2.cvtColor(cv2.resize(frame, STIR_SIZE, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+        fine = fine.astype(np.float32)
         if self.window is None:
             self.window = cv2.createHanningWindow(SHAKE_SIZE, cv2.CV_32F)
         moved = (0.0, 0.0)
+        self.stir = np.zeros(STIR_CELLS[::-1], np.uint8)
         if self.last is not None and not fresh:
             (dx, dy), _ = cv2.phaseCorrelate(self.last, small, self.window)
             moved = (dx * self.scale[0], dy * self.scale[1])
-        self.last = small
+            step = np.float32([[1, 0, dx * STIR_SIZE[0] / SHAKE_SIZE[0]], [0, 1, dy * STIR_SIZE[1] / SHAKE_SIZE[1]]])
+            before = cv2.warpAffine(self.last_fine, step, STIR_SIZE, borderMode=cv2.BORDER_REPLICATE)
+            changed = cv2.resize(cv2.absdiff(fine, before), STIR_CELLS, interpolation=cv2.INTER_AREA)
+            self.stir = np.clip(np.rint(changed * STIR_UNIT), 0, 255).astype(np.uint8)
+        self.last, self.last_fine = small, fine
         return moved
 
 
 def write(path: Path, found: dict, meta: dict) -> Path:
-    """detections.npz: `frame` (the frames read), `shake` (dx, dy of each), the people (`p_frame`, `p_box`,
-    `p_conf`, `p_points` (17 x (x, y, score)), `p_shirt` (B, G, R)), the ball boxes (`b_frame`, `b_box`,
-    `b_conf`) and `meta` (fps, size, stride, models) as JSON."""
+    """detections.npz: `frame` (the frames read), `shake` (dx, dy of each), `stir` (what changed on each, a grid of
+    STIR_CELLS, in STIR_UNIT), the people (`p_frame`, `p_box`, `p_conf`, `p_points` (17 x (x, y, score)),
+    `p_shirt` (B, G, R)), the ball boxes (`b_frame`, `b_box`, `b_conf`) and `meta` (fps, size, stride, models)
+    as JSON. Files written before `stir` have none."""
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".part.npz")
     np.savez_compressed(
         part,
         frame=np.asarray(found["frame"], np.int32),
         shake=np.asarray(found["shake"], np.float32).reshape(-1, 2),
+        stir=np.asarray(found.get("stir", []), np.uint8).reshape(-1, STIR_CELLS[1], STIR_CELLS[0]),
         p_frame=np.asarray(found["p_frame"], np.int32),
         p_box=np.asarray(found["p_box"], np.float32).reshape(-1, 4),
         p_conf=np.asarray(found["p_conf"], np.float32),
@@ -168,7 +185,7 @@ def detect(video: Path, out: Path, sequences: list[dict], profile: str = "auto",
         # the enlarged frames are resized on the card (see football's detect.py): 36 ms a frame against 45
         on_card = {"predictor": on_card_predictor(), "channels_last": chosen.half} if chosen.name != "cpu" else {}
     wanted = sorted((int(s["start"]), int(s["end"])) for s in sequences if not s.get("skip"))
-    found = {k: [] for k in ("frame", "shake", "p_frame", "p_box", "p_conf", "p_points", "p_shirt")}
+    found = {k: [] for k in ("frame", "shake", "stir", "p_frame", "p_box", "p_conf", "p_points", "p_shirt")}
     found.update({k: [] for k in ("b_frame", "b_box", "b_conf")})
     shake = Shake(width, height)
 
@@ -223,6 +240,7 @@ def detect(video: Path, out: Path, sequences: list[dict], profile: str = "auto",
                 break
             found["frame"].append(number)
             found["shake"].append(shake(image, fresh=number == start))
+            found["stir"].append(shake.stir)
             frames.append(image)
             numbers.append(number)
             if len(frames) == BATCH:
@@ -243,5 +261,6 @@ def detect(video: Path, out: Path, sequences: list[dict], profile: str = "auto",
         "ball_model": chosen.model,
         "pose_size": pose_size,
         "ball_size": ball_size,
+        "stir_unit": STIR_UNIT,
     }
     return write(out, found, meta)

@@ -10,8 +10,11 @@ its goal marked (measure.py). Each move then becomes an action:
   ("estimated": the measures that hang on it say so);
 - *was the goalkeeper set*: still (SET_SPEED) and on their feet in the instants before the strike;
 - *how it ended*: "save" when the goalkeeper has the ball afterwards (caught) or it goes back out on the pitch
-  (parried); "goal" when it ends behind them; "unknown" when the ball was not seen well enough to tell. The
-  owner settles those in one click, and the statistics only count what is known;
+  (parried); "goal" when it ends behind them AND is shown in the goal: seen between the posts and past the line
+  when the goal is marked (measure.in_goal), else the net moving where it went (net.py). A ball behind them that
+  a marked goal shows wide or over is a save (parried) when they touched it, else off target. "unknown" when the
+  ball was not seen well enough to tell, or went behind them with nothing to show it went in. The owner settles
+  those in one click, and the statistics only count what is known;
 - *where*: the goalkeeper's side and the height of the hand; with a marked goal, the part of the goal and the
   goalkeeper's place against the shooter's angle.
 
@@ -26,7 +29,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from . import ballpath, keeper, measure, moves
+from . import ballpath, keeper, measure, moves, net
 from .goal import Goal
 
 REACTION_S = 0.25  # a strike nobody saw is placed this long before the goalkeeper moves
@@ -111,6 +114,8 @@ def sequence(
     inside = (data["frame"] >= item["start"]) & (data["frame"] < item["end"])
     frames = data["frame"][inside]
     shake = data["shake"][inside]
+    stir = data["stir"][inside] if len(data.get("stir", ())) == len(data["frame"]) else None
+    stir_unit = float(data["meta"].get("stir_unit", 4.0))
     people = (data["p_frame"] >= item["start"]) & (data["p_frame"] < item["end"])
     p_frame, p_box, p_points = data["p_frame"][people], data["p_box"][people], data["p_points"][people]
     empty = {"actions": [], "body": None, "ball": None, "state": None, "place": None}
@@ -192,10 +197,20 @@ def sequence(
         shot, strike_row = shot_of(start_row, evidence, move["start_s"])
         ready = before_strike(strike_row)
         touched = evidence["touch_m"] is not None and evidence["touch_m"] <= TOUCH_M
+        went_in, net_moved = None, None
+        if evidence["behind"] and body.facing == "behind" and not evidence["held"]:
+            rows = evidence["behind_rows"]
+            if view is not None:
+                went_in = measure.in_goal(view, ball.centre[rows], ball.width[rows], goal.ball_m)
+            net_moved = net.moved(stir, stir_unit, size, t, ball.centre, ball.width, rows, strike_row)
         if evidence["held"]:
             outcome, handling, sure = "save", "caught", True
-        elif evidence["behind"] and body.facing == "behind":
+        elif (went_in == "in" and net_moved is not False) or (went_in is None and net_moved):
             outcome, handling, sure = "goal", None, bool(touched or evidence["coming"])
+        elif went_in == "out":
+            outcome, handling, sure = ("save", "parried", True) if touched else ("off_target", None, True)
+        elif evidence["behind"] and body.facing == "behind":
+            outcome, handling, sure = "unknown", None, False
         elif evidence["out"]:
             outcome, handling, sure = "save", "parried", bool(touched)
         else:
@@ -243,6 +258,8 @@ def sequence(
                 "touch_s": round(when_touched, 3) if when_touched is not None else None,
                 "out_side": evidence["out_side"],
                 "jolt": _jolt(shake, t, when_touched if when_touched is not None else move["landed_s"]),
+                "in_goal": went_in,
+                "net": net_moved,
             },
             "replay_of": None,
             "source": "auto",

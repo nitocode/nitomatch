@@ -310,6 +310,15 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **A ball parried past the post is no longer a goal.** A ball that went behind the goalkeeper
+  counted as a goal; parried past the post, it passes nearer the camera too. A goal now needs the
+  ball shown in the goal: on a marked goal, between the posts, under the bar and past the line
+  (seen wide or over, it is a save or off target); else the net moving where it went, which the
+  detection pass now measures (how much each part of the picture changes). Without either, the
+  action is left for the owner to confirm, with a note saying why. On the futsal test video
+  (every shot saved) the six goals found are gone; on the goalkeeper POV video, the ball tipped
+  over the bar is a save. Sessions detected before keep their saves and catches, and their balls
+  behind the goalkeeper are asked rather than counted as goals until they are analysed again.
 - **The goalkeeper is followed without jumps.** The path of the person followed never jumps to
   another player: it moves at most six body sizes a second and starts again near where it was
   after a gap, and someone in another shirt is never followed. On the futsal test video this

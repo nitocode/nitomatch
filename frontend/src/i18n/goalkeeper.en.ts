@@ -198,6 +198,8 @@ export default {
     frameForward: 'Next frame',
     skeleton: 'Skeleton',
     skeletonHelp: 'Show or hide the goalkeeper’s skeleton (blue standing, orange on the ground)',
+    ball: 'Ball',
+    ballHelp: 'Show or hide the yellow circle around the ball',
     pin: 'Not the right goalkeeper?',
     clearPins: 'Remove my click | Remove my click | Remove my {n} clicks',
     add: 'Add an action here',

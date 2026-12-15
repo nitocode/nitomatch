@@ -202,6 +202,8 @@ export default {
     frameForward: 'Image suivante',
     skeleton: 'Squelette',
     skeletonHelp: 'Afficher ou cacher le squelette du gardien (bleu debout, orange au sol)',
+    ball: 'Ballon',
+    ballHelp: 'Afficher ou cacher le cercle jaune autour du ballon',
     pin: 'Ce n’est pas le bon gardien ?',
     clearPins: 'Retirer mon clic | Retirer mon clic | Retirer mes {n} clics',
     add: 'Ajouter une action ici',
