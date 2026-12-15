@@ -260,6 +260,7 @@ def health() -> dict:
         "gpu": chosen.accelerated,
         "device": chosen.name if chosen.accelerated else "cpu",
         "accelerator": chosen.kind,
+        "detector": settings.detector,  # yolo or rfdetr (NITOMATCH_DETECTOR)
         "pose_model": settings.pose_model,
         "shuttle_model": ShuttleTracker.available(),
     }

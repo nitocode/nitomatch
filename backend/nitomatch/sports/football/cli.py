@@ -46,7 +46,10 @@ def cmd_doctor(a):
             if info["accelerated"]
             else "gpu      none usable by PyTorch: detection runs on the CPU (fine for short tests)"
         )
+    from nitobad.detectors import chosen
+
     p = pick_profile(info["accelerated"], info["vram_gb"])
+    print(f"detector {chosen()} (NITOMATCH_DETECTOR: yolo or rfdetr)")
     print(f"profile  {p.name}: {p.model}, {p.imgsz} px, 1 frame out of {p.stride} ({p.note})")
 
 

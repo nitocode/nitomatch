@@ -1,7 +1,7 @@
 """Is a video good enough to analyse? Turns the filming guidelines (docs/football.md) into checks."""
 
 from .i18n import tr
-from .hardware import PROFILES
+from .hardware import profiles
 
 OK, WARN, ERROR = "ok", "warn", "error"
 FULL_MATCH_S = 50 * 60
@@ -117,7 +117,7 @@ def assess(info: dict) -> list[tuple[str, str]]:
 
 def estimate_minutes(duration_s: float, fps: float) -> dict[str, float]:
     """Rough detection time per profile, in minutes, for one camera."""
-    return {name: duration_s * fps / p.stride / p.expected_fps / 60 for name, p in PROFILES.items()}
+    return {name: duration_s * fps / p.stride / p.expected_fps / 60 for name, p in profiles().items()}
 
 
 def report(name: str, info: dict) -> str:

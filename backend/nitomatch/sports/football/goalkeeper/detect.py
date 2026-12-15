@@ -128,7 +128,9 @@ def detect(video: Path, out: Path, sequences: list[dict], profile: str = "auto",
     import cv2
     from ultralytics import YOLO
 
-    from ..detect import _on_card_predictor, _precision
+    from nitobad.detectors import family
+    from nitobad.detectors.yolo import on_card_predictor, precision
+
     from ..hardware import resolve, weights
 
     chosen = resolve(profile)
@@ -145,10 +147,17 @@ def detect(video: Path, out: Path, sequences: list[dict], profile: str = "auto",
     if chosen.name == "cpu":  # quick tests: the size the profile gives, no enlarging
         ball_size = chosen.imgsz
     pose = YOLO(weights(POSE_MODEL.get(chosen.name, POSE_MODEL["gpu"])))
-    ball = YOLO(weights(chosen.model))
-    common = {"device": chosen.device, "verbose": False, **_precision(chosen.half)}
+    rfdetr = family(chosen.model) == "rfdetr"
+    if rfdetr:  # RF-DETR sees the ball at the profile's size: enlarged as YOLO's, it would not fit an 8 GB card
+        from nitobad.detectors.rfdetr import Detector
+
+        ball = Detector.shared(chosen.model, chosen.imgsz)
+        ball_size = ball.size
+    else:
+        ball = YOLO(weights(chosen.model))
+    common = {"device": chosen.device, "verbose": False, **precision(chosen.half)}
     # the enlarged frames are resized on the card (see football's detect.py): 36 ms a frame against 45
-    on_card = {"predictor": _on_card_predictor(), "channels_last": chosen.half} if chosen.name != "cpu" else {}
+    on_card = {"predictor": on_card_predictor(), "channels_last": chosen.half} if chosen.name != "cpu" else {}
     wanted = sorted((int(s["start"]), int(s["end"])) for s in sequences if not s.get("skip"))
     found = {k: [] for k in ("frame", "shake", "p_frame", "p_box", "p_conf", "p_points", "p_shirt")}
     found.update({k: [] for k in ("b_frame", "b_box", "b_conf")})
@@ -158,10 +167,19 @@ def detect(video: Path, out: Path, sequences: list[dict], profile: str = "auto",
         if not frames:
             return
         people = pose.predict(frames, conf=POSE_CONF, imgsz=pose_size, classes=[PERSON], **common)
-        balls = ball.predict(
-            frames, conf=BALL_CONF, imgsz=ball_size, classes=[BALL], max_det=BALLS, **common, **on_card
-        )
-        for image, number, person, seen in zip(frames, numbers, people, balls):
+        if rfdetr:
+            balls = []
+            for seen in ball.find(frames, BALL_CONF, classes=(BALL,)):
+                surest = np.argsort(-seen.conf, kind="stable")[:BALLS]
+                balls.append((seen.xyxy[surest], seen.conf[surest]))
+        else:
+            balls = [
+                (seen.boxes.xyxy.cpu().numpy(), seen.boxes.conf.cpu().numpy())
+                for seen in ball.predict(
+                    frames, conf=BALL_CONF, imgsz=ball_size, classes=[BALL], max_det=BALLS, **common, **on_card
+                )
+            ]
+        for image, number, person, (ball_boxes, ball_scores) in zip(frames, numbers, people, balls):
             boxes = person.boxes.xyxy.cpu().numpy()
             scores = person.boxes.conf.cpu().numpy()
             points = person.keypoints.data.cpu().numpy() if person.keypoints is not None else np.zeros((0, 17, 3))
@@ -172,7 +190,7 @@ def detect(video: Path, out: Path, sequences: list[dict], profile: str = "auto",
                 found["p_conf"].append(scores[k])
                 found["p_points"].append(points[k])
                 found["p_shirt"].append(shirt(image, boxes[k], points[k]))
-            for box, score in zip(seen.boxes.xyxy.cpu().numpy(), seen.boxes.conf.cpu().numpy()):
+            for box, score in zip(ball_boxes, ball_scores):
                 found["b_frame"].append(number)
                 found["b_box"].append(box)
                 found["b_conf"].append(score)

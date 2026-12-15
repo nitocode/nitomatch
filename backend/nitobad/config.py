@@ -31,6 +31,8 @@ def _env(name: str, default):
 
 @dataclass
 class Settings:
+    # the detector family: "yolo" (Ultralytics, AGPL-3.0) or "rfdetr" (RF-DETR, Apache-2.0); see nitobad/detectors
+    detector: str = _env("DETECTOR", "yolo")
     pose_model: str = _env("POSE_MODEL", "yolo11m-pose.pt")
     pose_imgsz: int = _env("POSE_IMGSZ", 1280)
     pose_conf: float = _env("POSE_CONF", 0.25)

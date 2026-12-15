@@ -8,6 +8,12 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **RF-DETR as football's other detector.** `NITOMATCH_DETECTOR=rfdetr` finds the players and the
+  ball with RF-DETR (Apache-2.0) instead of Ultralytics YOLO: Large at 1280 px on a card of 6 GB
+  or more, Medium at 704 px below, Nano on the processor. On SportsMOT it finds more of the
+  players a crowd hides (68 % against 56 %) and its boxes flicker half as much; the ball is seen
+  about as often. YOLO stays the default. Football is followed by NitoMatch's own ByteTrack
+  (ported from the authors' MIT code), which gives the same tracks as the one Ultralytics shipped.
 - **The goalkeeper's 3D replay.** An action of a goalkeeper session replayed in 3D in front of
   the marked goal: the goalkeeper's body and the ball, the shooting angle, views from the camera,
   behind the goal, the shooter's eye, the side and above; frame by frame, captures, a coach's
