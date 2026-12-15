@@ -59,6 +59,20 @@ class TrackerConfig:
     # put the partners' names back after a crossing, from their outfits (fix_swaps); a sport
     # whose partners always wear one kit turns it off: their outfits cannot tell them apart
     fix_swaps: bool = True
+    # when the initialisation frame does not show every player (6 a side filmed from behind an
+    # end line: part of the far team is always hidden), start with the players it shows and give
+    # each empty slot to somebody who then stands in its side's lines (see _take_up). Off: track
+    # raises when the initialisation frame does not show every player
+    partial_start: bool = False
+    # (alpha, beta) of an alpha-beta filter on each slot's position: the slot moves alpha of the
+    # way from where it expected the player to the detection matched, and corrects its velocity
+    # by beta of the difference, so the next frame is searched from a steadier point (a far
+    # player's floor point shakes by up to a metre from one frame to the next). The detections
+    # matched are unchanged. None: the slot jumps to each detection matched
+    position_smoothing: tuple[float, float] | None = None
+
+
+MAX_SPEED_MS = 9.0  # a sprinting player, the cap on a smoothed slot's velocity at any frame rate
 
 
 class _Slot:
@@ -73,13 +87,23 @@ class _Slot:
     def predict(self) -> np.ndarray:
         return self.pos + self.vel * min(self.missed + 1, 6)
 
-    def update(self, det: Detection, update_app: bool) -> None:
-        new = det.court
-        step = new - self.pos
-        self.vel = 0.55 * self.vel * (0.85**self.missed) + 0.45 * step / (self.missed + 1)
+    def update(self, det: Detection, update_app: bool, cfg: TrackerConfig | None = None) -> None:
+        if cfg is not None and cfg.position_smoothing is not None:
+            alpha, beta = cfg.position_smoothing
+            steps = self.missed + 1
+            expected = self.pos + self.vel * steps
+            off = det.court - expected
+            new = expected + alpha * off
+            self.vel = self.vel * (0.85**self.missed) + beta * off / steps
+            cap = MAX_SPEED_MS / cfg.fps
+        else:
+            new = det.court
+            step = new - self.pos
+            self.vel = 0.55 * self.vel * (0.85**self.missed) + 0.45 * step / (self.missed + 1)
+            cap = 0.3  # ~9 m/s at 30 fps: physical limit for a sprinting player
         speed = np.linalg.norm(self.vel)
-        if speed > 0.3:  # ~9 m/s at 30 fps: physical limit for a sprinting player
-            self.vel *= 0.3 / speed
+        if speed > cap:
+            self.vel *= cap / speed
         self.pos = new.copy()
         self.missed = 0
         if update_app and det.app is not None:
@@ -351,6 +375,92 @@ def find_init_frame(
     return best
 
 
+TAKE_UP_S = 0.5  # partial_start: an empty slot is given to somebody seen this long in its side's lines,
+TAKE_UP_STEP_M = 0.6  # moving at most this much from one frame to the next,
+TAKE_UP_AWAY_M = 1.0  # and farther than this from every player the side's slots hold
+
+
+def partial_players(dets: list[Detection], cfg: TrackerConfig) -> list[tuple[int, int]]:
+    """The players a single frame shows (partial_start): on each side the people with their feet in
+    its lines, the surest first, players_per_side at most, two boxes of one person counted once;
+    (side, det_index) ordered side A then side B, each side by court x as in initial_players."""
+    chosen: list[tuple[int, int]] = []
+    for side in (0, 1):
+        cands = [i for i, d in enumerate(dets) if _in_lines(d, side, cfg.court_width, cfg.court_length, cfg.net_y)]
+        cands.sort(key=lambda i: -dets[i].conf)
+        picked: list[int] = []
+        for i in cands:
+            if any(_iou(dets[i].bbox, dets[j].bbox) > 0.3 for j in picked):
+                continue
+            picked.append(i)
+            if len(picked) == cfg.players_per_side:
+                break
+        picked.sort(key=lambda i: -dets[i].court[0] if cfg.flip_x else dets[i].court[0])
+        chosen += [(side, i) for i in picked]
+    return chosen
+
+
+def find_partial_start(all_dets: list[list[Detection]], cfg: TrackerConfig) -> int:
+    """The frame of the first third of the video that shows the most players (partial_players),
+    the surest of them on a tie: where a partial_start tracking begins."""
+    best, best_score = 0, (-1, -1.0)
+    for f in range(max(1, len(all_dets) // 3)):
+        init = partial_players(all_dets[f], cfg)
+        score = (len(init), float(np.mean([all_dets[f][i].conf for _, i in init])) if init else 0.0)
+        if score > best_score:
+            best, best_score = f, score
+    return best
+
+
+def _take_up(
+    all_dets: list[list[Detection]],
+    order: range,
+    slots: list[_Slot],
+    cfg: TrackerConfig,
+    assign: np.ndarray,
+    on_side=None,
+) -> None:
+    """_run forward over `order`, giving each empty slot of a side to somebody no slot holds who
+    stands in that side's lines for TAKE_UP_S in a row, each step within TAKE_UP_STEP_M, and
+    farther than TAKE_UP_AWAY_M from the side's players (partial_start). The slots taken up are
+    appended to `slots`."""
+    per = cfg.players_per_side
+    held_pids = {s.pid for s in slots}
+    free = {side: [p for p in range(side * per, (side + 1) * per) if p not in held_pids] for side in (0, 1)}
+    need = max(1, round(TAKE_UP_S * cfg.fps))
+    pending: list[dict] = []  # somebody seen in a side's lines: {side, pos, count, last}
+    for f in order:
+        _run(all_dets, range(f, f + 1), slots, cfg, assign, on_side)
+        if not (free[0] or free[1]):
+            continue
+        dets = all_dets[f]
+        held = {int(i) for i in assign[:, f] if i >= 0}
+        seen: list[int] = []
+        for i, d in enumerate(dets):
+            if i in held or any(_iou(d.bbox, dets[j].bbox) > 0.3 for j in held):
+                continue
+            for side in (0, 1):
+                if not free[side] or not _in_lines(d, side, cfg.court_width, cfg.court_length, cfg.net_y):
+                    continue
+                if any(s.side == side and np.linalg.norm(s.pos - d.court) < TAKE_UP_AWAY_M for s in slots):
+                    continue
+                near = [p for p in pending if p["side"] == side and p["last"] == f - 1]
+                p = min(near, key=lambda p: np.linalg.norm(p["pos"] - d.court), default=None)
+                if p is None or np.linalg.norm(p["pos"] - d.court) > TAKE_UP_STEP_M or id(p) in seen:
+                    p = {"side": side, "pos": d.court.copy(), "count": 0, "last": f}
+                    pending.append(p)
+                p["pos"], p["count"], p["last"] = d.court.copy(), p["count"] + 1, f
+                seen.append(id(p))
+                if p["count"] >= need:
+                    pid = free[side].pop(0)
+                    slots.append(_Slot(pid, side, d))
+                    assign[pid, f] = i
+                    pending = [q for q in pending if q is not p]
+                    held.add(i)
+                break
+        pending = [p for p in pending if p["last"] == f]
+
+
 def _run(
     all_dets: list[list[Detection]],
     order: range,
@@ -398,7 +508,7 @@ def _run(
                 continue
             s, i = slots[a], cand[b]
             crowded = any(_iou(dets[i].bbox, dets[j].bbox) > 0.15 for j in range(len(dets)) if j != i)
-            s.update(dets[i], update_app=not crowded)
+            s.update(dets[i], update_app=not crowded, cfg=cfg)
             assign[s.pid, f] = i
             matched.add(a)
         for a, s in enumerate(slots):
@@ -662,24 +772,34 @@ def _track(
         init = initial_players(
             all_dets[init_frame], cfg.players_per_side, cfg.flip_x, cfg.court_width, cfg.court_length, cfg.net_y
         )
+    partial = init is None and cfg.partial_start
+    if partial:
+        init = partial_players(all_dets[init_frame], cfg)
     if init is None:
         raise ValueError("players not visible on the initialisation frame")
+    # slot of each player given: side A's first, then side B's (all of them unless partial)
+    pids, count = [], [0, 0]
+    for side, _ in init:
+        pids.append(side * cfg.players_per_side + count[side])
+        count[side] += 1
 
     def make_slots() -> list[_Slot]:
-        return [_Slot(pid, side, all_dets[init_frame][i]) for pid, (side, i) in enumerate(init)]
+        return [_Slot(pid, side, all_dets[init_frame][i]) for pid, (side, i) in zip(pids, init)]
 
-    for pid, (_, i) in enumerate(init):
-        assign[pid, init_frame] = i
-    _run(all_dets, range(init_frame + 1, n), make_slots(), cfg, assign)
-    _run(all_dets, range(init_frame - 1, -1, -1), make_slots(), cfg, assign)
+    def run(on_side=None) -> None:
+        for pid, (_, i) in zip(pids, init):
+            assign[pid, init_frame] = i
+        # with a partial start, the players taken up on the way are followed forward only
+        forward = _take_up if partial else _run
+        forward(all_dets, range(init_frame + 1, n), make_slots(), cfg, assign, on_side)
+        _run(all_dets, range(init_frame - 1, -1, -1), make_slots(), cfg, assign, on_side)
+
+    run()
     if cfg.one_outfit_per_side:
         rule = _outfit_rule(all_dets, assign, cfg)
         if rule is not None:
             assign[:] = -1
-            for pid, (_, i) in enumerate(init):
-                assign[pid, init_frame] = i
-            _run(all_dets, range(init_frame + 1, n), make_slots(), cfg, assign, rule)
-            _run(all_dets, range(init_frame - 1, -1, -1), make_slots(), cfg, assign, rule)
+            run(rule)
     swapped = fix_swaps(all_dets, assign, cfg, init_frame) if cfg.fix_swaps else 0
     if swapped:
         print(f"[nitobad] tracking: partners' names put back on {swapped} frames ({swapped / cfg.fps:.1f} s)")

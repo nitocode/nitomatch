@@ -6,7 +6,9 @@ What is his, as he left it:
   - the players are followed by the shared tracker (nitobad.tracker), set for volleyball as his pull requests
     allow: the court's size (#16), the people who stand still by the lines left out (#29), one outfit per side
     of the net (#31), no partner swap fix since team-mates wear one kit (#39); a fixed number of players per
-    side (2 on the beach, 6 indoors, the number his tracker was not made for), each one an identity;
+    side (2 on the beach, 6 indoors, the number his tracker was not made for), each one an identity; when no
+    frame shows them all, a start with those one frame shows, the others taken up as they appear, and each
+    slot's position smoothed (TrackerConfig.partial_start and position_smoothing);
   - the ball is found by TrackNetV3 fine-tuned on beach volleyball (#40, public weights, heatmap threshold 0.3,
     with the shuttle's InpaintNet since it ships none), one place per picture of the video.
 What stays ours, since he has none of it: the court marked (his court.py and lens.py, in both), the camera
@@ -31,6 +33,7 @@ from .calibration import Calibration
 CACHE = "bokc.npz"
 VERSION = 1
 THRESHOLD = 0.3  # the heatmap threshold bokc measured the beach weights with
+SMOOTHING = (0.3, 0.05)  # TrackerConfig.position_smoothing as bokc measured it on 10 indoor venues (#13)
 GAP_ROWS = 3  # TrackNet's ball lost this many frames read in a row: a new piece of path
 
 
@@ -117,7 +120,15 @@ def read(video: Path, folder: Path, found: dict, say=print) -> Path:
 def players_of(found: dict, calibration: Calibration, cache: dict) -> tuple[players.People, players.Roster]:
     """The players as bokc's tracker follows them: one fixed slot per player, his settings for volleyball."""
     from nitobad.detect import Detection
-    from nitobad.tracker import STATIC_RADIUS_M, TrackerConfig, find_init_frame, pick_players, static_spots, track
+    from nitobad.tracker import (
+        STATIC_RADIUS_M,
+        TrackerConfig,
+        find_init_frame,
+        find_partial_start,
+        pick_players,
+        static_spots,
+        track,
+    )
 
     fps = found["meta"]["fps"] / found["meta"]["stride"]
     people = players.place(found, calibration)
@@ -150,6 +161,8 @@ def players_of(found: dict, calibration: Calibration, cache: dict) -> tuple[play
         ignore_static_officials=True,
         one_outfit_per_side=True,
         fix_swaps=False,
+        partial_start=True,
+        position_smoothing=SMOOTHING,
         **dims,
     )
     # his rule for the officials who stand still by the lines, applied before the players of the first frame are
@@ -164,9 +177,10 @@ def players_of(found: dict, calibration: Calibration, cache: dict) -> tuple[play
     cfg.ignore_static_officials = False
     gap = max(1, int(round(0.5 * fps)))
     start = find_init_frame(all_dets, per_side, preferred=0, gap=gap, **dims)
-    if start is None:
-        raise RuntimeError("bokc: no frame where every player is seen on the court")
-    known = pick_players(all_dets, start, per_side, False, court.width, court.length, court.net_y, gap)
+    if start is None:  # from behind an end line, part of the far team is always hidden
+        start, known = find_partial_start(all_dets, cfg), None
+    else:
+        known = pick_players(all_dets, start, per_side, False, court.width, court.length, court.net_y, gap)
     assign = track(all_dets, cfg, start, known)
     people.track = np.full(len(people.row), -1, np.int32)
     for slot in range(assign.shape[0]):
