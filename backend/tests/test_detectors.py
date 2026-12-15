@@ -105,6 +105,7 @@ def _caches(folder, key=None):
 
 
 def test_another_pose_model_detects_again_but_keeps_the_shuttle(tmp_path):
+    pytest.importorskip("torch")  # the pipeline imports the shuttle tracker
     from nitobad.pipeline import _reset_caches
 
     _caches(tmp_path, {"trim": None})  # written before the model was in the key: YOLO's default
