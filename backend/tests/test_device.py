@@ -36,11 +36,13 @@ def test_an_unknown_device_is_refused(wanted):
 
 
 def test_each_device_in_the_spelling_ultralytics_expects():
-    assert Device("cuda", "x").ultralytics == 0
-    assert Device("cuda:1", "x").ultralytics == 1
-    assert Device("xpu", "x").ultralytics == "xpu:0"
-    assert Device("mps", "x").ultralytics == "mps"
-    assert Device("cpu", "x").ultralytics == "cpu"
+    from nitobad.detectors.yolo import device_name
+
+    assert device_name(Device("cuda", "x")) == 0
+    assert device_name(Device("cuda:1", "x")) == 1
+    assert device_name(Device("xpu", "x")) == "xpu:0"
+    assert device_name(Device("mps", "x")) == "mps"
+    assert device_name(Device("cpu", "x")) == "cpu"
 
 
 def test_half_precision_only_where_it_is_proven():

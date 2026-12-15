@@ -1,6 +1,8 @@
 # The worker alone, for a rented graphics card (docs/worker.md): no web interface, and the
 # model weights inside the image, because such a machine starts from nothing every time.
 #   docker build -f Dockerfile.worker -t nitomatch-worker .
+#   docker build -f Dockerfile.worker --build-arg DETECTOR=rfdetr -t nitomatch-worker .   (RF-DETR, Apache-2.0:
+#       nothing of Ultralytics in the image)
 #   docker run --rm --gpus all --shm-size=1g -e NITOMATCH_WORKER_SERVER=https://... -e NITOMATCH_WORKER_TOKEN=nmw_... nitomatch-worker
 # PyTorch wheels bring their own CUDA libraries: the host only needs the NVIDIA driver.
 # OVHcloud AI Training replaces the entrypoint with the job's command: give it whole there.
@@ -9,6 +11,7 @@
 
 FROM python:3.12-slim
 ARG TORCH_INDEX=https://download.pytorch.org/whl/cu126
+ARG DETECTOR=yolo
 # /workspace as the home, owned by user 42420: what OVHcloud AI Training runs an image
 # as. Any other host runs it the same way.
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -17,25 +20,28 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     HOME=/workspace \
     NITOMATCH_MODELS_DIR=/workspace/models \
-    NITOMATCH_DATA_DIR=/workspace/data
+    NITOMATCH_DATA_DIR=/workspace/data \
+    NITOMATCH_DETECTOR=${DETECTOR}
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace
 RUN pip install torch torchvision --index-url ${TORCH_INDEX}
-COPY backend/requirements.txt backend/requirements.txt
-RUN pip install -r backend/requirements.txt
+COPY backend/requirements*.txt backend/
+RUN pip install -r backend/requirements-${DETECTOR}.txt \
+    && if [ "${DETECTOR}" = rfdetr ]; then ! python -c "import ultralytics" 2>/dev/null; fi
 COPY backend/nitobad backend/nitobad
 COPY backend/nitomatch backend/nitomatch
 COPY knowledge knowledge
 COPY scripts/download_models.py scripts/download_models.py
 
-# The shuttle weights, then the pose weights (badminton) and the player and ball detector of
-# a graphics card's profile (football, hardware.py), the way the engine fetches them itself.
+# The shuttle weights, then the detector family's weights: the pose model (badminton, goalkeeper,
+# shirt numbers) and the player and ball detector of a graphics card's profile (football,
+# hardware.py), the way the engine fetches them itself (nitobad/detectors/__main__.py).
 # The build fails if one is missing: a worker without them is of no use.
 RUN python scripts/download_models.py \
     && cd backend \
-    && python -c "from pathlib import Path; from ultralytics.utils.downloads import attempt_download_asset; from nitobad.config import MODELS_DIR, settings; from nitomatch.sports.football.hardware import PROFILES; names = [settings.pose_model, PROFILES['gpu'].model]; paths = [Path(attempt_download_asset(MODELS_DIR / n)) for n in names]; assert all(p.is_file() and p.stat().st_size > 1_000_000 for p in paths), paths" \
+    && python -m nitobad.detectors \
     && python -c "import nitomatch.sports.football.worker, nitomatch.sports.football.goalkeeper.worker" \
     && test -s /workspace/models/tracknetv3/TrackNet_best.pt \
     && test -s /workspace/models/tracknetv3/InpaintNet_best.pt

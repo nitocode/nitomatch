@@ -108,11 +108,12 @@ def system_info() -> dict:
         return info
     info["torch"] = torch.__version__
     from nitobad import device  # the device every sport runs on (decided once per process)
+    from nitobad.detectors.yolo import device_name  # the spelling the profiles keep (RF-DETR reads nitobad.device)
 
     chosen = device.current()
     if chosen.accelerated:
         info.update(
-            accelerated=True, device=chosen.ultralytics, half=chosen.half, gpu=chosen.name, vram_gb=_memory_gb(chosen)
+            accelerated=True, device=device_name(chosen), half=chosen.half, gpu=chosen.name, vram_gb=_memory_gb(chosen)
         )
     return info
 

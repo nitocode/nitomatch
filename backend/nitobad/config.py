@@ -29,8 +29,16 @@ def _env(name: str, default):
     return type(default)(raw)
 
 
+def _installed_detector() -> str:
+    """The family when NITOMATCH_DETECTOR is not set: yolo, unless only RF-DETR is installed (requirements-rfdetr.txt).
+    Looked up without importing either library."""
+    from importlib.util import find_spec
+
+    return "rfdetr" if find_spec("ultralytics") is None and find_spec("rfdetr") is not None else "yolo"
+
+
 # the detector family: "yolo" (Ultralytics, AGPL-3.0) or "rfdetr" (RF-DETR, Apache-2.0); see nitobad/detectors
-_DETECTOR = (env_raw("DETECTOR") or "yolo").strip().lower()
+_DETECTOR = (env_raw("DETECTOR") or _installed_detector()).strip().lower()
 # the badminton players' poses with each family when NITOMATCH_POSE_* are not set: (model, input size, lowest score)
 POSE_DEFAULTS = {
     "yolo": ("yolo11m-pose.pt", 1280, 0.25),

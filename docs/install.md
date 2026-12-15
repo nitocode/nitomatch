@@ -89,6 +89,17 @@ cd nitomatch
 `setup.sh` looks at your graphics card and installs the PyTorch build that matches it:
 NVIDIA, AMD, Intel Arc or Apple silicon, the CPU build otherwise.
 
+## The detector family
+
+The players, the ball and the poses are found by **Ultralytics YOLO** (AGPL-3.0) by
+default, or by **RF-DETR** (Apache-2.0). The setup installs one of them:
+`./setup.sh --detector=rfdetr` (Windows: `.\setup.ps1 -Detector rfdetr`), or by hand
+`pip install -r backend/requirements-rfdetr.txt` in place of `requirements.txt`. With
+RF-DETR alone installed it is used without any setting; with both, set
+`NITOMATCH_DETECTOR=rfdetr`. RF-DETR finds the football players a crowd hides better; on
+badminton both find the same points. An analysis made with the other family detects its
+players again (the shuttle track is kept).
+
 ## Graphics cards
 
 The analysis runs on the graphics card PyTorch can use. The installer
@@ -178,6 +189,10 @@ is the largest: PyTorch's ROCm build alone is a 6.2 GB download (its size once b
 not measured). Each image has its own profile, so a command only ever starts its own. An
 Intel or Apple card is not driven in Docker: use the direct install, or the CPU image.
 
+The detector family is chosen when the image is built (YOLO by default):
+`DETECTOR=rfdetr docker compose --profile nvidia up -d --build` builds an image with
+RF-DETR and nothing of Ultralytics.
+
 Open <http://localhost:8000> (the server also serves the interface). Analyses are stored
 in `./data` (same layout as a direct install), model weights in the `models` volume,
 downloaded on first start. Logs: `docker compose logs -f`.
@@ -190,6 +205,8 @@ downloaded on first start. Logs: `docker compose logs -f`.
 | TrackNetV3 + InpaintNet | shuttle | MIT | `scripts/download_models.py` → `backend/models/tracknetv3/` |
 | TrackNetV3 fine-tuned on beach volleyball | beach volleyball ball (not used yet) | MIT | `scripts/download_models.py --beach-volleyball` → `backend/models/tracknetv3-beach-volleyball/` |
 | YOLO11n / s / m (Ultralytics) | football: players and ball (the size follows the graphics card) | AGPL-3.0 | downloaded on first analysis to `backend/models/` |
+| RF-DETR Keypoint (Roboflow), with `rfdetr` | players + 17 keypoints (badminton, goalkeeper, shirt numbers) | Apache-2.0 | downloaded on first analysis to `backend/models/`, checked against its MD5 |
+| RF-DETR Nano / Medium / Large (Roboflow), with `rfdetr` | football: players and ball (the size follows the graphics card) | Apache-2.0 | downloaded on first analysis to `backend/models/`, checked against its MD5 |
 
 If the TrackNetV3 download fails (Google Drive quota), get `TrackNetV3_ckpts.zip` from
 [qaz812345/TrackNetV3](https://github.com/qaz812345/TrackNetV3) and put
@@ -203,7 +220,7 @@ Environment variables:
 | Variable | Default | Role |
 |---|---|---|
 | `NITOMATCH_DEVICE` | `auto` | where the models run: `auto`, `cpu`, `cuda`, `cuda:1`, `xpu`, `mps` |
-| `NITOMATCH_DETECTOR` | `yolo` | the detector family of every sport: `yolo` (Ultralytics, AGPL-3.0) or `rfdetr` (RF-DETR, Apache-2.0; `pip install rfdetr==1.13.2` first). With `rfdetr`, football finds the players a crowd hides better, and the poses (badminton, goalkeeper, shirt numbers) come from RF-DETR's keypoint model |
+| `NITOMATCH_DETECTOR` | `yolo` (`rfdetr` when only RF-DETR is installed) | the detector family of every sport: `yolo` (Ultralytics, AGPL-3.0) or `rfdetr` (RF-DETR, Apache-2.0; see [The detector family](#the-detector-family)). With `rfdetr`, football finds the players a crowd hides better, and the poses (badminton, goalkeeper, shirt numbers) come from RF-DETR's keypoint model |
 | `NITOMATCH_POSE_MODEL` | `yolo11m-pose.pt` (`rfdetr-keypoint` with `rfdetr`) | badminton pose model (`yolo11l-pose.pt` is more precise, slower) |
 | `NITOMATCH_POSE_IMGSZ` | `1280` (`576` with `rfdetr`) | inference resolution |
 | `NITOMATCH_POSE_CONF` | `0.25` (`0.15` with `rfdetr`) | lowest score of a person (RF-DETR's scores run lower than YOLO's) |

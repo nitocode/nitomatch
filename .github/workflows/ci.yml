@@ -58,11 +58,11 @@ jobs:
           python-version: '3.12'
       # the tests cover the parts that run without models or GPU (geometry, score decoding,
       # shot rules, the football application and its routes): the engines' light dependencies
-      # only, pinned as in requirements.txt; httpx is what FastAPI's test client needs.
+      # only, pinned as in requirements-base.txt; httpx is what FastAPI's test client needs.
       # ruff is held to the minor version of ruff.toml: its formatting changes between them
       - name: Install test dependencies
         run: |
-          python -m pip install pytest "ruff>=0.17,<0.18" httpx $(grep -E '^(numpy|scipy|opencv-python-headless|pyyaml|pillow|fastapi)==' backend/requirements.txt)
+          python -m pip install pytest "ruff>=0.17,<0.18" httpx $(grep -E '^(numpy|scipy|opencv-python-headless|pyyaml|pillow|fastapi)==' backend/requirements-base.txt)
       - name: Lint (ruff.toml)
         run: ruff check .
       - name: Formatting (ruff.toml; `ruff format .` fixes it)

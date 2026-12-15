@@ -47,7 +47,7 @@ download when it starts. It runs as user 42420 with `/workspace` as its home, wh
 what OVHcloud AI Training requires; other hosts run it the same way.
 
 ```bash
-docker build -f Dockerfile.worker -t nitomatch-worker .
+docker build -f Dockerfile.worker -t nitomatch-worker .   # --build-arg DETECTOR=rfdetr: RF-DETR, no Ultralytics
 docker run --rm --gpus all --shm-size=1g -e NITOMATCH_WORKER_SERVER=https://... -e NITOMATCH_WORKER_TOKEN=nmw_... nitomatch-worker --once
 ```
 

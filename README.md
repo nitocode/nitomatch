@@ -18,7 +18,7 @@ all on your own PC.
 
 Badminton:
 
-- **Players**: pose of every player (YOLO11-pose, 17 keypoints), tracking on the court,
+- **Players**: pose of every player (17 keypoints, YOLO11-pose or RF-DETR), tracking on the court,
   speed, distance, heatmaps, doubles formations, knee bend and footwork.
 - **Shuttle**: TrackNetV3 tracking, hits and rallies, 3D flights (gravity + drag) from a
   single camera: speed off the racket, net clearance, landing in / out / net even when unseen.
@@ -104,7 +104,7 @@ Full guide, graphics cards, command line and troubleshooting: [docs/install.md](
 
 ```
 video ─► court calibration (4 corners → homography → 3D camera from the net height)
-      ─► players: YOLO11-pose ─► tracking (N players per side) ─► movement stats
+      ─► players: pose (YOLO11 or RF-DETR) ─► tracking (N players per side) ─► movement stats
       ─► shuttle: TrackNetV3 + InpaintNet ─► hits, rallies ─► 3D flights (gravity + drag)
       ─► events: shot types, landings ─► score decoder (rules of the game, dynamic programming)
       ─► coaching (rules in knowledge/*.yaml) ─► HUD video (ffmpeg) + stats JSON
@@ -141,7 +141,10 @@ with score sheets, and help with new sports. Read [CONTRIBUTING.md](CONTRIBUTING
 NitoMatch is released under the [GNU AGPL-3.0](LICENSE). It builds on
 [Ultralytics YOLO](https://github.com/ultralytics/ultralytics) (AGPL-3.0), so the whole
 stays AGPL: you may use, modify and share it, including as a hosted service, as long as
-you publish your changes under the same licence. Third-party components and their licences:
+you publish your changes under the same licence. The detectors can also be
+[RF-DETR](https://github.com/roboflow/rf-detr) (Apache-2.0): installed with
+`--detector=rfdetr`, Ultralytics is then neither installed nor loaded
+([docs/install.md](docs/install.md)); NitoMatch itself stays AGPL-3.0. Third-party components and their licences:
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 The name "NitoMatch" and its logo are not covered by the code licence: forks keep the
@@ -152,5 +155,5 @@ code, change the name ([TRADEMARKS.md](TRADEMARKS.md)).
 - Shuttle tracking: TrackNetV3 — Chen et al., *TrackNetV3: Enhancing ShuttleCock Tracking
   with Augmentations and Trajectory Rectification* (2023), MIT licence.
 - Monocular 3D trajectories inspired by MonoTrack — Liu & Wang (CVPR Workshops 2022).
-- Pose and detection: Ultralytics YOLO11.
+- Pose and detection: Ultralytics YOLO11, or RF-DETR (Roboflow, Apache-2.0).
 - Football engine: born as NitoFoot, by the same author.

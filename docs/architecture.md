@@ -46,7 +46,7 @@ So "different ways of computing movements" splits into three layers:
 backend/nitomatch/
   core/                         sport-agnostic
     video.py                    decoding, frames, ffmpeg rendering
-    pose.py                     YOLO pose (today detect.py)
+    pose.py                     pose model, YOLO or RF-DETR (today detect.py over nitobad/detectors)
     tracking.py                 N players per side or shared court (today tracker.py)
     court.py                    CourtModel: lines, keypoints, homography, snapping (court_detect.py)
     camera.py                   3D camera from the court + a known height (net, tin, table)

@@ -1,0 +1,15 @@
+# What every detector family needs. Install PyTorch with CUDA first from the PyTorch index, e.g.
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+# (CPU-only also works, just much slower.) Then one family on top of this file:
+#   requirements-yolo.txt   (Ultralytics YOLO, AGPL-3.0; the default, what requirements.txt installs)
+#   requirements-rfdetr.txt (RF-DETR, Apache-2.0; set NITOMATCH_DETECTOR=rfdetr)
+# linear assignment for the tracker of the football engine (ByteTrack)
+lap==0.5.14
+opencv-python-headless==5.1.0.95
+numpy==2.5.5
+scipy==1.18.1
+pillow==13.0.0
+pyyaml==6.0.4
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34

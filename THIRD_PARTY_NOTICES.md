@@ -2,15 +2,17 @@
 
 NitoMatch is licensed under the GNU AGPL-3.0 (see [LICENSE](LICENSE)). It uses the
 following third-party software and models. Model weights are downloaded at install or
-first use and are not stored in this repository.
+first use and are not stored in this repository. The detectors come from one of two families,
+chosen at install (`requirements-yolo.txt`, the default, or `requirements-rfdetr.txt`): an
+install or image with RF-DETR holds no Ultralytics code or weights.
 
 ## Models
 
 | Component | Use | Licence | Source |
 |---|---|---|---|
-| Ultralytics YOLO11 (code and `yolo11m-pose.pt` weights) | player pose | AGPL-3.0 | https://github.com/ultralytics/ultralytics |
+| Ultralytics YOLO11 (code and `yolo11m-pose.pt` weights; the default detector family) | player pose (badminton, goalkeeper, shirt numbers) | AGPL-3.0 | https://github.com/ultralytics/ultralytics |
 | Ultralytics YOLO11 (`yolo11n.pt`, `yolo11s.pt`, `yolo11m.pt` weights) | football: players and ball (default detector) | AGPL-3.0 | https://github.com/ultralytics/ultralytics |
-| RF-DETR (code, and the Nano, Medium, Large and Keypoint Preview weights, downloaded only with `NITOMATCH_DETECTOR=rfdetr`) | football: players and ball (other detector) | Apache-2.0 | https://github.com/roboflow/rf-detr |
+| RF-DETR (code, and the Nano, Medium, Large and Keypoint Preview weights; the other detector family, installed with `requirements-rfdetr.txt`) | football: players and ball; player pose (badminton, goalkeeper, shirt numbers) | Apache-2.0 | https://github.com/roboflow/rf-detr |
 | DINOv2 (the backbone inside RF-DETR) | (part of RF-DETR) | Apache-2.0 | https://github.com/facebookresearch/dinov2 |
 | ByteTrack (method and code, ported in `backend/nitomatch/sports/football/bytetrack.py`) | football: tracking | MIT | https://github.com/ifzhang/ByteTrack |
 | TrackNetV3 + InpaintNet (architecture adapted in `backend/nitobad/shuttle.py`, checkpoints) | shuttle tracking | MIT | https://github.com/qaz812345/TrackNetV3 |

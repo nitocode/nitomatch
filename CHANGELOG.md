@@ -20,6 +20,12 @@ Notable changes, newest first. The format follows
   the same points as YOLO11m-pose (79 of 80) and one winner fewer (73 right against 74); the shirt
   numbers are read as well (165 pieces right and 2 wrong against 163 and 3). An analysis made
   with the other family detects its players again and keeps its shuttle track.
+- **One detector family per install.** The dependencies are split: `requirements-yolo.txt`
+  (Ultralytics, what `requirements.txt` still installs) or `requirements-rfdetr.txt` (RF-DETR,
+  Apache-2.0), on top of `requirements-base.txt`. `setup --detector=rfdetr` and the Docker build
+  argument `DETECTOR=rfdetr` install RF-DETR alone: the image then holds nothing of Ultralytics.
+  Without `NITOMATCH_DETECTOR`, the family installed is used (YOLO when both are). The worker
+  image downloads the weights of its family (`python -m nitobad.detectors`).
 - **The goalkeeper's 3D replay.** An action of a goalkeeper session replayed in 3D in front of
   the marked goal: the goalkeeper's body and the ball, the shooting angle, views from the camera,
   behind the goal, the shooter's eye, the side and above; frame by frame, captures, a coach's

@@ -70,7 +70,7 @@ results folder of the match.
 | `prepare` | A lighter working copy: H.264, fixed frame rate, the chapters of an action camera joined, a part cut out | a video |
 | `sync` | Lines up the cameras: their soundtracks, else the clock shown on the video | `offset_s` in the match file |
 | `calibrate` | Fits the camera (position, direction, lens) from marks and lines of the pitch; estimates the pitch size when it is not given | `calib/<camera>.json` |
-| `detect` | Players and ball on every frame (YOLO11), then each player followed from frame to frame (ByteTrack) | `detections.csv`, `tracks.csv` |
+| `detect` | Players and ball on every frame (YOLO11 or RF-DETR, `NITOMATCH_DETECTOR`), then each player followed from frame to frame (ByteTrack) | `detections.csv`, `tracks.csv` |
 | `drift` | How the camera turned since the frame it was calibrated on, all along the video; for a camera that follows play, where it looks on every frame | `drift.json` |
 | `teams` | The team of each piece of track, from the colour of the shirts as this camera sees them | `teams.csv` |
 | `identify` | Reads the shirt numbers where they can be read, then joins the pieces of tracks into as many players as the match file says, with the numbers read and the names and answers given | `players.json`, `numbers.npz` |

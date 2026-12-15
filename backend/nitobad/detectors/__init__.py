@@ -36,3 +36,22 @@ def chosen() -> str:
     if name not in FAMILIES:
         raise SystemExit(f"NITOMATCH_DETECTOR={settings.detector!r}: use one of {', '.join(FAMILIES)}")
     return name
+
+
+def fetch(model: str) -> Path:
+    """The weights of `model` in NitoMatch's models folder, downloaded first when they are missing: by Ultralytics
+    for YOLO, from RF-DETR's own list (checked against its MD5) for RF-DETR. A path to YOLO weights is kept as is."""
+    from ..config import MODELS_DIR
+
+    MODELS_DIR.mkdir(parents=True, exist_ok=True)
+    if family(model) == "rfdetr":
+        from rfdetr.assets.model_weights import download_pretrain_weights
+
+        from .rfdetr import MODELS
+
+        path = MODELS_DIR / MODELS[model][1]
+        download_pretrain_weights(str(path))
+        return path
+    from ultralytics.utils.downloads import attempt_download_asset
+
+    return Path(attempt_download_asset(model if Path(model).parent != Path(".") else MODELS_DIR / model))

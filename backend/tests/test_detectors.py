@@ -125,3 +125,17 @@ def test_shirt_numbers_read_with_another_pose_model_are_read_again(tmp_path):
     weights.write_bytes(b"weights")
     assert numbers.stamp(weights) == numbers.stamp(weights, numbers.POSE)  # YOLO's readings stay valid
     assert numbers.stamp(weights, "rfdetr-keypoint") == numbers.stamp(weights) + ":rfdetr-keypoint"
+
+
+def test_without_the_setting_the_family_is_the_one_installed(monkeypatch):
+    import importlib.util
+
+    from nitobad import config
+
+    installed = set()
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: object() if name in installed else None)
+    assert config._installed_detector() == "yolo"  # neither: the default
+    installed.add("rfdetr")
+    assert config._installed_detector() == "rfdetr"  # requirements-rfdetr.txt alone
+    installed.add("ultralytics")
+    assert config._installed_detector() == "yolo"  # both: YOLO stays the default

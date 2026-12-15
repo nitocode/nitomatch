@@ -3,6 +3,13 @@
 from __future__ import annotations
 
 
+def device_name(device) -> int | str:
+    """A device of nitobad.device in the spelling Ultralytics expects: an index for CUDA, a string for the others."""
+    if device.kind == "cuda":
+        return device.index
+    return f"xpu:{device.index}" if device.kind == "xpu" else device.spec
+
+
 def precision(half: bool) -> dict:
     """Half precision option: `quantize=16` in recent Ultralytics, `half=True` in older ones."""
     if not half:

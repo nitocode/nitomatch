@@ -152,13 +152,13 @@ class PoseDetector:
         from ultralytics import YOLO
         from ultralytics.utils.downloads import attempt_download_asset
 
-        from .detectors.yolo import on_card_predictor
+        from .detectors.yolo import device_name, on_card_predictor
 
         MODELS_DIR.mkdir(parents=True, exist_ok=True)
         weights = Path(attempt_download_asset(MODELS_DIR / self.model_name))
         self.model = YOLO(str(weights))
         chosen = device.current()
-        self.device = chosen.ultralytics
+        self.device = device_name(chosen)
         self.half = chosen.half
         # channels-last memory: the layout the card's tensor cores read best (12 to 20 % faster
         # on an RTX 4060); only where half precision is proven (CUDA, ROCm)
