@@ -11,8 +11,9 @@ What is his, as he left it:
     with the shuttle's InpaintNet since it ships none), one place per picture of the video.
 What stays ours, since he has none of it: the court marked (his court.py and lens.py, in both), the camera
 followed when it turns (motion.py), the people detected (detect.py), the steady paths and the jumps
-(players.settle), the ball's flights, the rallies, the touches, the score, the statistics. No shirt number and
-no line-up: they are ours.
+(players.settle), the ball's flights, the rallies, the touches, the score, the statistics. The shirt numbers
+are read as for ours (numbers.py) and put back the team-mates his tracker exchanged (numbers.repair_slots); no
+line-up.
 
 `read` reads the video once more (the ball, and a colour histogram of each person as his tracker wants it) into
 bokc.npz; `players` and `ball` then give build() what players.read and follow_ball give it otherwise."""
@@ -26,6 +27,7 @@ import numpy as np
 
 from . import ball as balls
 from . import motion, players
+from . import numbers as shirts
 from .calibration import Calibration
 
 CACHE = "bokc.npz"
@@ -114,8 +116,11 @@ def read(video: Path, folder: Path, found: dict, say=print) -> Path:
     return out
 
 
-def players_of(found: dict, calibration: Calibration, cache: dict) -> tuple[players.People, players.Roster]:
-    """The players as bokc's tracker follows them: one fixed slot per player, his settings for volleyball."""
+def players_of(
+    found: dict, calibration: Calibration, cache: dict, readings: dict | None = None
+) -> tuple[players.People, players.Roster]:
+    """The players as bokc's tracker follows them: one fixed slot per player, his settings for volleyball; with
+    the shirt numbers read (`readings`, numbers.py), team-mates exchanged put back and each slot's number."""
     from nitobad.detect import Detection
     from nitobad.tracker import STATIC_RADIUS_M, TrackerConfig, find_init_frame, pick_players, static_spots, track
 
@@ -172,6 +177,9 @@ def players_of(found: dict, calibration: Calibration, cache: dict) -> tuple[play
     for slot in range(assign.shape[0]):
         for row in np.flatnonzero(assign[slot] >= 0):
             people.track[index[row][assign[slot, row]]] = slot
+    people.track, numbered, moved = shirts.repair_slots(people.track, people.row, people.floor, per_side, readings, fps)
+    if moved:
+        print(f"bokc: team-mates put back by their shirt numbers on {moved} frames ({moved / fps:.1f} s)")
     players.settle(people, calibration, fps)
     people.player = people.track.copy()
     people.team = np.where(people.track >= 0, people.track // per_side, -1).astype(np.int32)
@@ -184,7 +192,7 @@ def players_of(found: dict, calibration: Calibration, cache: dict) -> tuple[play
         roster.team.append(side)
         roster.libero.append(False)
         roster.colour.append(tuple(float(c) for c in (np.median(colours, axis=0) if len(colours) else np.zeros(3))))
-        roster.number.append(None)
+        roster.number.append(numbered.get(slot))
     for side in (0, 1):
         colours = people.shirt[(people.team == side) & (people.shirt.sum(axis=1) > 0)]
         if len(colours):

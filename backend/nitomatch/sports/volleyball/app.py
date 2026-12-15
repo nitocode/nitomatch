@@ -443,12 +443,13 @@ class App:
                     total_frames=frames,
                 )
             )
-        elif video.is_file() and getattr(engine(), "bokc_wanted", lambda folder: False)(folder):
-            # a vA match (bokc.py) detected before his tracker and ball model read the video: they read it now
-            steps.append(Step(tr("step_va"), self.cli("bokc", video, folder), "bokc"))
-        elif video.is_file() and getattr(engine(), "numbers_wanted", lambda folder: False)(folder):
-            # analysed before the shirt numbers could be read (or with another reader): only they are read
-            steps.append(Step(tr("step_numbers"), self.cli("numbers", video, folder), "numbers"))
+        elif video.is_file():
+            if getattr(engine(), "bokc_wanted", lambda folder: False)(folder):
+                # a vA match (bokc.py) detected before his tracker and ball model read the video: they read it now
+                steps.append(Step(tr("step_va"), self.cli("bokc", video, folder), "bokc"))
+            if getattr(engine(), "numbers_wanted", lambda folder: False)(folder):
+                # analysed before the shirt numbers could be read (or with another reader): only they are read
+                steps.append(Step(tr("step_numbers"), self.cli("numbers", video, folder), "numbers"))
         steps.append(self.results_step(match))
         return steps
 

@@ -142,3 +142,55 @@ def test_a_track_that_reads_two_numbers_is_cut_where_it_leaps():
     readings["number"][4] = 7  # one view of 12 only after the 7s: not enough to cut
     readings["number"][5] = 7
     assert (numbers.cut(track, rows, box, readings) == 0).all()
+
+
+def crossing(swapped_from: int | None, rows: int = 100):
+    """Fixed slots (vA's tracker), 2 a side: on side A, #7 walks from x 2 to 6 and #12 from 6 to 2, so they cross
+    around row 50; side B's two players stand still and are never read. The tracker gave slot 0 to #7 and slot 1
+    to #12, exchanged from `swapped_from` on. Each A player is read every 5 rows."""
+    slot, row, floor, index, number = [], [], [], [], []
+    for r in range(rows):
+        x7 = 2.0 + 4.0 * r / (rows - 1)
+        swapped = swapped_from is not None and r >= swapped_from
+        for person, x, side_slot in ((7, x7, 0), (12, 8.0 - x7, 1)):
+            k = len(slot)
+            slot.append(1 - side_slot if swapped else side_slot)
+            row.append(r)
+            floor.append((x, 4.0))
+            if r % 5 == 0:
+                index.append(k)
+                number.append(person)
+        for s, x in ((2, 3.0), (3, 6.0)):
+            slot.append(s)
+            row.append(r)
+            floor.append((x, 14.0))
+    readings = {
+        "index": np.array(index),
+        "number": np.array(number),
+        "sure": np.full(len(index), 0.8, np.float32),
+        "turned": np.full(len(index), 0.5, np.float32),
+    }
+    return np.array(slot), np.array(row), np.array(floor), readings
+
+
+def test_team_mates_exchanged_by_the_slots_are_put_back_by_their_numbers():
+    from nitomatch.sports.volleyball import numbers
+
+    slot, row, floor, readings = crossing(swapped_from=60)
+    fixed, named, moved = numbers.repair_slots(slot, row, floor, 2, readings, FPS)
+    assert named == {0: 7, 1: 12}  # the number each slot read the most
+    read = dict(zip(readings["index"].tolist(), readings["number"].tolist()))
+    apart = [k for k in read if abs(2 * floor[k, 0] - 8.0) >= numbers.MEET_M]  # not while they stand together
+    assert all(read[k] == (7 if fixed[k] == 0 else 12) for k in apart)  # every view on its own slot again
+    assert any(read[k] != (7 if slot[k] == 0 else 12) for k in apart)  # which was not so before
+    assert moved > 0
+    assert (fixed[slot >= 2] == slot[slot >= 2]).all()  # side B untouched
+
+
+def test_slots_that_were_never_exchanged_are_left_alone():
+    from nitomatch.sports.volleyball import numbers
+
+    slot, row, floor, readings = crossing(swapped_from=None)
+    fixed, named, moved = numbers.repair_slots(slot, row, floor, 2, readings, FPS)
+    assert (fixed == slot).all() and moved == 0 and named == {0: 7, 1: 12}
+    assert numbers.repair_slots(slot, row, floor, 2, None, FPS) == (slot, {}, 0)  # nothing read

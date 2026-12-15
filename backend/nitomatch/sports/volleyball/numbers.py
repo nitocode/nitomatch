@@ -13,6 +13,11 @@ substitution, a player found again could be any of their team-mates. The number 
 - **the cut**: a track that reads one number for a while, then another one for a while, followed two people (the
   tracker went from one to the other when they crossed): it is cut where its box leaps the most between the two
   (`cut`);
+- **the slots** (vA, whose tracker keeps one slot per player for the whole video and follows places): two
+  team-mates who cross or stand close may come out exchanged. Each slot is cut into pieces where a team-mate
+  comes within MEET_M or where it is lost for GAP_S; each slot is named with the number its pieces said the
+  most (one number per slot of a side); a piece that says another slot's number is given back to that slot,
+  and what that slot held then goes the other way (`repair_slots`);
 - **the vote**: a track's number is the one its views said the most (`number_of`). The numbers of a tank top are
   small: the reader is seldom very sure, but what it says fairly surely (SURE) agrees from one view to the next.
   So a number counts from SURE, and a track gets it when two views at least said it and little else was said:
@@ -42,6 +47,8 @@ AGREE = 2  # a track's number: said by this many views at least...
 SHARE = 0.6  # ...and this share of all that was said (each view counting for how sure it was)
 RUN = 3  # a track is cut between two numbers each read this many times in a row at least
 PART = 0.5  # one digit of a two-digit number said more often: counts this much for it (15 half hidden reads 5)
+MEET_M = 1.5  # the slots: team-mates closer than this on the floor may have been exchanged by the tracker
+GAP_S = 1.0  # ...and so may a slot lost this long
 
 
 def reader_path() -> Path:
@@ -256,3 +263,103 @@ def of_tracks(track: np.ndarray, readings: dict | None) -> dict[int, int]:
         if number is not None:
             out[n] = int(number)
     return out
+
+
+def _said(readings: dict | None) -> dict[int, tuple[int, float]]:
+    """detection -> (number, sure) of the firm readings."""
+    firm = _firm(readings)
+    if not firm.any():
+        return {}
+    return {
+        int(k): (int(n), float(s))
+        for k, n, s in zip(readings["index"][firm], readings["number"][firm], readings["sure"][firm])
+    }
+
+
+def _slot_pieces(held: np.ndarray, floor: np.ndarray, per_side: int, gap: int) -> list[tuple[int, int, int]]:
+    """(slot, first row, last row) of each piece of the slots (held[slot, row]: the detection, -1): a piece ends
+    where a team-mate stands within MEET_M (those rows belong to no piece) or the slot is lost more than `gap`."""
+    out = []
+    for slot in range(held.shape[0]):
+        side = slot // per_side
+        mates = [m for m in range(side * per_side, (side + 1) * per_side) if m != slot]
+        start = last = None
+        for row in np.flatnonzero(held[slot] >= 0):
+            here = floor[held[slot, row]]
+            meet = any(held[m, row] >= 0 and float(np.linalg.norm(floor[held[m, row]] - here)) < MEET_M for m in mates)
+            if start is not None and (meet or row - last > gap):
+                out.append((slot, start, last))
+                start = None
+            if start is None and not meet:
+                start = int(row)
+            last = int(row)
+        if start is not None:
+            out.append((slot, start, last))
+    return out
+
+
+def _between(held: np.ndarray, said: dict, slot: int, a: int, b: int) -> list[tuple[int, float]]:
+    return [said[k] for k in held[slot, a : b + 1] if k >= 0 and k in said]
+
+
+def _weight(readings: list[tuple[int, float]], number: int) -> float:
+    return sum(sure for n, sure in readings if n == number)
+
+
+def repair_slots(
+    slot: np.ndarray, row: np.ndarray, floor: np.ndarray, per_side: int, readings: dict | None, fps: float
+) -> tuple[np.ndarray, dict[int, int], int]:
+    """A fixed-slot tracking (slot of each detection, -1: none; `row` its frame among the frames read, `floor` its
+    place on the court) with the team-mates it exchanged put back by their shirt numbers. Returns the slots, the
+    number of each slot that has one, and how many frames changed slot."""
+    from scipy.optimize import linear_sum_assignment
+
+    said = _said(readings)
+    slots = 2 * per_side
+    if not said or not len(row):
+        return slot, {}, 0
+    held = np.full((slots, int(row.max()) + 1), -1, np.int64)
+    for k in np.flatnonzero((slot >= 0) & (slot < slots)):
+        held[slot[k], row[k]] = k
+    pieces = _slot_pieces(held, floor, per_side, max(1, round(GAP_S * fps)))
+    named: dict[int, int] = {}
+    for side in (0, 1):
+        mine = list(range(side * per_side, (side + 1) * per_side))
+        weight: dict[tuple[int, int], float] = defaultdict(float)
+        for s, a, b in pieces:
+            if s in mine:
+                reads = _between(held, said, s, a, b)
+                number = number_of(reads)
+                if number is not None:
+                    weight[s, number] += _weight(reads, number)
+        candidates = sorted({n for _, n in weight})
+        if not candidates:
+            continue
+        cost = np.array([[-weight.get((s, n), 0.0) for n in candidates] for s in mine])
+        for r, c in zip(*linear_sum_assignment(cost)):
+            if cost[r, c] < 0:
+                named[mine[r]] = candidates[c]
+    owner = {number: s for s, number in named.items()}
+    todo = []
+    for s, a, b in pieces:
+        reads = _between(held, said, s, a, b)
+        number = number_of(reads)
+        other = owner.get(number)
+        if number is None or named.get(s) == number or other is None or other // per_side != s // per_side:
+            continue
+        todo.append((_weight(reads, number), s, other, a, b))
+    moved = 0
+    for _, s, other, a, b in sorted(todo, reverse=True):
+        if number_of(_between(held, said, other, a, b)) == named.get(other):
+            continue  # that slot's own views say it is them over those frames
+        if number_of(_between(held, said, s, a, b)) != named.get(other):
+            continue  # an exchange made before changed this piece
+        held[[s, other], a : b + 1] = held[[other, s], a : b + 1]
+        moved += int(((held[s, a : b + 1] >= 0) | (held[other, a : b + 1] >= 0)).sum())
+    out = np.full(len(slot), -1, slot.dtype)
+    for s in range(slots):
+        ks = held[s][held[s] >= 0]
+        out[ks] = s
+    rest = slot >= slots
+    out[rest] = slot[rest]
+    return out, named, moved

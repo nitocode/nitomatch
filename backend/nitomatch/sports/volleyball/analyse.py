@@ -90,8 +90,7 @@ def detect(video: Path, folder: Path, say=print) -> None:
     detection.detect(Path(video), folder / DETECTIONS, say=say)
     if bokc.chosen(_json(folder / "info.json", {})):
         read_bokc(video, folder, say)
-    else:
-        read_numbers(video, folder, say)
+    read_numbers(video, folder, say)
     shutil.rmtree(folder / PICTURES, ignore_errors=True)
     (folder / PICTURES).mkdir(parents=True, exist_ok=True)
     for view in (facts(folder) or {}).get("views", []):
@@ -141,11 +140,7 @@ def bokc_wanted(folder: Path) -> bool:
 def numbers_wanted(folder: Path) -> bool:
     """Would `read_numbers` read anything (a reader, and no reading of this detection)?"""
     folder = Path(folder)
-    return (
-        (folder / DETECTIONS).is_file()
-        and not bokc.chosen(_json(folder / "info.json", {}))  # vA reads no number
-        and shirts.wanted(folder, _found(folder))
-    )
+    return (folder / DETECTIONS).is_file() and shirts.wanted(folder, _found(folder))
 
 
 def facts(folder: Path) -> dict | None:
@@ -483,10 +478,10 @@ def build(folder: Path, say=print) -> dict | None:
     lab = bokc.load(folder, found) if bokc.chosen(info) else None
     if bokc.chosen(info) and lab is None:
         raise RuntimeError("bokc: the video is not read for his tracker and ball yet (bokc step)")
-    if lab is not None:  # bokc's tracker and ball model (bokc.py): no line-up, no shirt numbers
-        people, roster = bokc.players_of(found, calibration, lab)
+    readings = shirts.load(folder, found)
+    if lab is not None:  # bokc's tracker and ball model (bokc.py): no line-up
+        people, roster = bokc.players_of(found, calibration, lab, readings)
     else:
-        readings = shirts.load(folder, found)
         people, roster = players.read(found, calibration, lineup, readings, said if lineup else None)
     say(tr("log_ball"))
     track = bokc.ball_of(found, lab) if lab is not None else follow_ball(found, calibration, people)
