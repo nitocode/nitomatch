@@ -133,6 +133,16 @@ class Cancelled(Exception):
     pass
 
 
+def parallel_jobs() -> int:
+    """How many jobs of different matches run together (NITOMATCH_PARALLEL_JOBS): 1 by default, the graphics
+    card's share on a computer; a server whose jobs run on its processors (corrections, imports, clips) takes
+    more. A match has one job at a time whatever it says."""
+    try:
+        return max(1, int(os.environ.get("NITOMATCH_PARALLEL_JOBS", "1")))
+    except ValueError:
+        return 1
+
+
 FRAME = re.compile(r"frame (\d+) \(|frame=\s*(\d+)")  # our steps' progress lines, and ffmpeg's
 
 
@@ -1530,11 +1540,20 @@ class App:
         return out
 
     def start(self, match: str, steps: list[Step], kind: str, clean: tuple = (), folder: Path | None = None) -> Job:
-        """Runs `steps` in the background, one job at a time on this computer. `folder`: the results folder, for a
-        job that brings a match not here yet (an import); else the match's own."""
+        """Runs `steps` in the background, one job at a time on this computer (parallel_jobs: more, of different
+        matches). `folder`: the results folder, for a job that brings a match not here yet (an import); else the
+        match's own."""
         folder = folder or self.run_dir(self.config(match))
         with self.lock:
-            if any(j.state in ("waiting", "running") for j in self.jobs.values()):
+            active = [j for j in self.jobs.values() if j.state in ("waiting", "running")]
+            if any(j.match == match for j in active):
+                raise RuntimeError(
+                    tr(
+                        "this match is already being computed: wait for it to end, or stop it",
+                        "ce match est déjà en calcul : attends qu'il finisse ou arrête-le",
+                    )
+                )
+            if len(active) >= parallel_jobs():
                 raise RuntimeError(
                     tr(
                         "something is already being computed: wait for it to end, or stop it (Analysis tab)",

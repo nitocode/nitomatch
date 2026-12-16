@@ -3,6 +3,7 @@ called through a test client (no network)."""
 
 import json
 import os
+import shutil
 import sys
 import time
 import urllib.error
@@ -235,6 +236,35 @@ def test_a_job_stops_at_once_and_leaves_the_old_results(tmp_path):
     record = read_timings(run)[-1]
     assert record["state"] == "cancelled" and record["steps"][0]["kind"] == "detect"
     assert record["steps"][0]["duration_s"] > 0 and record["steps"][1]["duration_s"] is None
+
+
+def test_jobs_of_different_matches_run_together_when_allowed(tmp_path, monkeypatch):
+    from nitomatch.sports.football.app import App, Step
+
+    root = project(tmp_path)
+    shutil.copytree(root / "matches" / "m1", root / "matches" / "m2")
+    app = App(root)
+    waiting = [sys.executable, "-c", "import time; time.sleep(60)"]
+
+    def long_job(match: str):
+        return app.start(match, [Step("Statistiques", list(waiting), "stats", None, 60.0)], "answers")
+
+    monkeypatch.delenv("NITOMATCH_PARALLEL_JOBS", raising=False)
+    first = long_job("m1")
+    try:
+        # one job at a time by default: a computer's graphics card is shared
+        with pytest.raises(RuntimeError, match="already being computed"):
+            long_job("m2")
+        monkeypatch.setenv("NITOMATCH_PARALLEL_JOBS", "2")
+        second = long_job("m2")
+        # a match has one job at a time, whatever the setting
+        with pytest.raises(RuntimeError, match="this match is already being computed"):
+            long_job("m1")
+        app.cancel(second.id)
+        assert finished(second).state == "cancelled"
+    finally:
+        app.cancel(first.id)
+        finished(first)
 
 
 def test_time_report(server):
