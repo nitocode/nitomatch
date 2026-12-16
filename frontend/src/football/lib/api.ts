@@ -55,6 +55,8 @@ export interface Camera {
   offset_s: number | null
   /** a camera that follows play counts as calibrated once its marks were clicked on several frames */
   calibrated: boolean
+  /** ...or will be by the analysis: said to follow play, its marks are found on the video once its movement is known */
+  calibrates_itself?: boolean
   /** it turns and zooms to follow play: said by the owner, or seen by the `drift` step */
   follows: boolean
   drift: Drift | null

@@ -784,6 +784,7 @@ async function save() {
     <section v-if="state && follows && !state.motion" class="panel">
       <h3>{{ t('football.calibrate.motionTitle') }}</h3>
       <p>{{ t('football.calibrate.motionHelp') }}</p>
+      <p class="muted">{{ t('football.calibrate.orLaunch') }}</p>
       <template v-if="motionJob && measuring">
         <div class="spread">
           <b>{{ t('football.calibrate.motionRunning', { pct: Math.round(jobShare(motionJob) * 100) }) }}</b>

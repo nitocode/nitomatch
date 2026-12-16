@@ -80,6 +80,7 @@ export default {
     sync: 'Caler les caméras',
     detect: 'Détection',
     drift: 'Mouvement de la caméra',
+    calibrate: 'Trouver les repères',
     teams: 'Équipes',
     identify: 'Identités',
     scoreboard: 'Lire le score affiché',
@@ -468,6 +469,9 @@ export default {
       'Cette caméra tourne et zoome pour suivre le jeu : son mouvement est mesuré sur toute la vidéo, et ses repères se cliquent sur plusieurs images.',
     calibrate: 'Calibrer',
     recalibrate: 'Recalibrer',
+    selfCalibrated: 'pendant l’analyse',
+    selfCalibratedHelp:
+      'Cette caméra suit le jeu : l’analyse mesure son mouvement puis trouve ses repères sur la vidéo, sans clic. Tu peux aussi les placer toi-même avant (Calibrer).',
     calibrateHelp:
       'À faire une fois par position de caméra : « Calibrer » ouvre une page où tu relies quelques repères du terrain entre le plan et l’image (sur ce PC ou au téléphone), puis tu lances l’analyse.',
     cutHelp:
@@ -571,6 +575,8 @@ export default {
     motionHelp:
       'Avant de cliquer les repères, le PC lit toute la vidéo pour savoir où la caméra regarde à chaque instant (détection des joueurs, puis mouvement de la caméra). À faire une seule fois : c’est l’étape la plus longue.',
     motionStart: 'Mesurer le mouvement',
+    orLaunch:
+      'Tu peux aussi lancer l’analyse directement : elle mesure le mouvement puis trouve les repères sur la vidéo toute seule. Les images de contrôle de la calibration seront ici après.',
     motionRunning: 'Mesure du mouvement… {pct} %',
     motionClose: 'tu peux fermer la page, le PC continue',
     autoTitle: 'Trouver les repères tout seul',

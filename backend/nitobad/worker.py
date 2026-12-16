@@ -344,6 +344,13 @@ def work(server: Server, job: dict, workdir: Path, device: str = "", run=None) -
         stopped = isinstance(exc, KeyboardInterrupt)
         text = "the worker was stopped" if stopped else f"{type(exc).__name__}: {exc}"
         log(f"{what} {job_id}: failed ({text})")
+        # what the stopped analysis measured that is worth keeping (the movement of a camera that follows play
+        # whose marks were not found): sent first, the server keeps it when it is told
+        for name, path, content_type in [] if stopped else getattr(exc, "kept", None) or []:
+            try:
+                server.upload(job_id, name, path, content_type)
+            except Exception as kept_error:  # the failure is still told
+                log(f"{what} {job_id}: {name} not sent ({kept_error})")
         try:
             # a worker stopped by its owner gives the job back at once, rather than
             # leaving the server to notice its silence

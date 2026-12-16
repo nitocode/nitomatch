@@ -490,6 +490,11 @@ class App:
             self._motions = {str(path): cached}  # one at a time: a match is thousands of 3x3 maps
         return cached[1]
 
+    def calibrates_itself(self, config, camera) -> bool:
+        """A camera said to follow play and not calibrated yet: the analysis finds its marks on the video itself
+        (autocalib.py), once its movement is measured, instead of stopping for them to be clicked."""
+        return camera.follows is True and not self.calibrated(config, camera)
+
     def calibrated(self, config, camera) -> bool:
         """Is this camera calibrated? A camera that follows play needs its own kind of calibration, made from
         marks clicked on several frames: one made on a single frame, as for a fixed camera, does not count."""
@@ -529,6 +534,8 @@ class App:
                     "video_found": Path(c.file).exists(),
                     "offset_s": c.offset_s,
                     "calibrated": self.calibrated(config, c),
+                    # ...or will be by the analysis itself: a camera said to follow play, its marks found on the video
+                    "calibrates_itself": self.calibrates_itself(config, c),
                     "follows": self.camera_follows(config, c),
                     "drift": self.drift_of(folder),
                     "detected": (folder / "tracks.csv").exists(),
@@ -789,6 +796,7 @@ class App:
             # clicked on several frames, which only make sense once its movement is known): its movement does not
             # depend on its calibration, and what places its players does
             follows = self.camera_follows(config, c)
+            itself = self.calibrates_itself(config, c)
             items += [
                 (
                     f"detect:{cid}",
@@ -825,6 +833,22 @@ class App:
                         total_frames=frames,
                     ),
                 ),
+            ]
+            if itself:
+                # its marks found on the video once its movement is known: what places its players comes after
+                items.append(
+                    (
+                        f"calibrate:{cid}",
+                        f"Find the marks ({cid})",
+                        "calibrate",
+                        cid,
+                        None,
+                        [],
+                        [f"drift:{cid}"],
+                        lambda c=c: self.found_marks_step(match, c.id),
+                    )
+                )
+            items += [
                 (
                     f"teams:{cid}",
                     f"Teams ({cid})",
@@ -832,8 +856,8 @@ class App:
                     cid,
                     folder / "teams.csv",
                     [folder / "tracks.csv", folder / "names.yaml", run / COMPOSITION, folder / "drift.json"]
-                    + ([cal] if follows else []),
-                    [f"detect:{cid}", f"drift:{cid}"],
+                    + ([cal] if follows or itself else []),
+                    [f"detect:{cid}", f"drift:{cid}", f"calibrate:{cid}"],
                     lambda c=c, folder=folder, length=length: Step(
                         f"Teams ({c.id})",
                         self.cli("teams", folder / "tracks.csv", "--match", fiche, "--camera", c.id),
@@ -1009,7 +1033,8 @@ class App:
     def plan(self, match: str, redo=frozenset(), minimap: bool = False, video_lang: str | None = None) -> list[Step]:
         """The steps still to do for a match: those not done or asked again (see stages)."""
         config = self.config(match)
-        missing = [c.id for c in config.cameras if not self.calibrated(config, c)]
+        itself = {c.id for c in config.cameras if self.calibrates_itself(config, c)}
+        missing = [c.id for c in config.cameras if not self.calibrated(config, c) and c.id not in itself]
         if missing:
 
             def stop(job, missing=missing):
@@ -1026,9 +1051,44 @@ class App:
         # `drift` may find that a camera calibrated as a fixed one follows play: what comes after it would place
         # everybody with a calibration that means nothing
         return [
-            then(s, lambda camera=s.camera: self.check_follows(match, camera)) if s.kind == "drift" else s
+            then(s, lambda camera=s.camera: self.check_follows(match, camera))
+            if s.kind == "drift" and s.camera not in itself
+            else s
             for s in steps
         ]
+
+    def found_marks_step(self, match: str, camera: str) -> Step:
+        """The step of an analysis that calibrates a camera that follows play by itself (`calibrate --auto`): when
+        the lines of the pitch do not hold it, the analysis stops and says to click its marks, its movement kept."""
+        config = self.config(match)
+        label = tr(f"Find the marks ({camera})", f"Trouver les repères ({camera})")
+        step = Step(
+            label,
+            self.cli("calibrate", "--match", config.path, "--camera", camera, "--no-window", "--auto"),
+            "calibrate",
+            camera,
+        )
+        step.total_frames = 100  # its progress lines count to a hundred
+        command = step.run
+
+        def run(job: Job):
+            try:
+                run_command(job, step, command)
+            except RuntimeError:
+                if job.cancelled:
+                    raise
+                raise RuntimeError(
+                    tr(
+                        f"the marks of {camera} were not found on the video (lines of the pitch too little seen): "
+                        "its movement is measured, click its marks (Calibrate), then start the analysis again",
+                        f"les repères de {camera} n'ont pas été trouvés sur la vidéo (lignes du terrain trop peu "
+                        "visibles) : son mouvement est mesuré, clique ses repères (Calibrer), puis relance "
+                        "l'analyse",
+                    )
+                ) from None
+
+        step.run = run
+        return step
 
     def check_follows(self, match: str, camera: str):
         """After `drift`: a camera found to follow play needs its calibration on several frames first."""
@@ -1716,6 +1776,8 @@ class App:
             "follows": follows,
             "said": cam.follows,
             "motion": follows and self.motion_of(config, cam) is not None,
+            # said to follow play, its marks not clicked yet: the analysis finds them itself
+            "calibrates_itself": self.calibrates_itself(config, cam),
             "checks": self.calibration_checks(match, camera) if follows else [],
         }
 

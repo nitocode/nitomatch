@@ -80,6 +80,7 @@ export default {
     sync: 'Sync the cameras',
     detect: 'Detection',
     drift: 'Camera movement',
+    calibrate: 'Find the marks',
     teams: 'Teams',
     identify: 'Identities',
     scoreboard: 'Read the score shown',
@@ -467,6 +468,9 @@ export default {
       'This camera turns and zooms to follow play: its movement is measured over the whole video, and its marks are clicked on several frames.',
     calibrate: 'Calibrate',
     recalibrate: 'Calibrate again',
+    selfCalibrated: 'during the analysis',
+    selfCalibratedHelp:
+      'This camera follows play: the analysis measures its movement then finds its marks on the video, without a click. You can also place them yourself before (Calibrate).',
     calibrateHelp:
       'Once per camera position: "Calibrate" opens a page where you link a few marks of the pitch between the plan and the picture (on this PC or on a phone), then you run the analysis.',
     cutHelp:
@@ -563,6 +567,8 @@ export default {
     motionHelp:
       'Before the marks are clicked, the PC reads the whole video to know where the camera looks at every moment (detection of the players, then movement of the camera). Done only once: it is the longest step.',
     motionStart: 'Measure the movement',
+    orLaunch:
+      "You can also run the analysis straight away: it measures the movement then finds the marks on the video by itself. The calibration's check pictures will be here afterwards.",
     motionRunning: 'Measuring the movement… {pct} %',
     motionClose: 'you can close the page, the PC goes on',
     autoTitle: 'Find the marks by itself',

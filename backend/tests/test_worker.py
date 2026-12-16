@@ -210,6 +210,24 @@ def test_a_failure_says_whether_another_attempt_is_worth_it(fake, tmp_path, erro
     assert not fake.named("/done/") and list(tmp_path.iterdir()) == []
 
 
+def test_what_a_failed_analysis_kept_is_sent_before_the_failure(fake, tmp_path):
+    """A football camera whose marks were not found: its measured movement goes back to the server, then the
+    failure, which is not worth another attempt (the same video would stop the same way)."""
+    movement = tmp_path / "kept.json"
+    movement.write_text('{"follows": true}', encoding="utf-8")
+
+    def run(video, out, settings, progress):
+        error = RuntimeError("the marks of cam1 were not found on the video")
+        error.kept = [("drift-cam1.json", movement, "application/json")]
+        raise error
+
+    assert worker.work(server(fake), job(), tmp_path, run=run) == "failed"
+    assert fake.files["drift-cam1.json"] == ("application/json", b'{"follows": true}')
+    (failed,) = fake.named("/failed/")
+    assert failed["retry"] is False and "marks of cam1" in failed["error"]
+    assert [p for p, _ in fake.calls if p.endswith(("/outputs/", "/failed/"))][-1].endswith("/failed/")
+
+
 def test_a_video_that_arrives_incomplete_is_not_analysed(fake, tmp_path):
     def run(*args):
         pytest.fail("an incomplete video must not be analysed")

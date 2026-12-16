@@ -163,10 +163,11 @@ def test_the_owner_says_that_a_camera_follows_play(served):
     french = client.get(PAGE, headers={"Accept-Language": "fr"}).json()
     assert next(m for m in french["marks"] if m["name"] == "left penalty spot")["label"] == "Point de penalty gauche"
 
-    # its calibration, made on one frame as for a fixed camera, does not count any more: the analysis waits for it
+    # its calibration, made on one frame as for a fixed camera, does not count any more: the analysis finds its
+    # marks itself once its movement is measured, unless they are clicked before
     camera = client.get(BASE).json()["cameras"][0]
-    assert camera["follows"] and not camera["calibrated"]
-    assert [s.label for s in app.plan("m1")] == ["Calibration"]
+    assert camera["follows"] and not camera["calibrated"] and camera["calibrates_itself"]
+    assert [s.kind for s in app.plan("m1")][:2] == ["drift", "calibrate"]
     assert {s["key"]: s["state"] for s in app.stages("m1")}["drift:cam1"] == "todo"
     refused = client.post(f"{PAGE}/fit", json=clicked())  # no clicking before its movement is measured
     assert refused.status_code == 400 and "movement" in refused.json()["detail"]
@@ -333,7 +334,11 @@ def test_the_preparation_carries_the_movement_its_calibration_was_made_through(s
     client, app, root = served
     client.post(f"{PAGE}/follows", json={"follows": True})
     measured(root)
+    # its marks not clicked yet, the analysis would find them through this same movement
+    assert "run/cam1/drift.json" in zipfile.ZipFile(exchange.export_match(app, "m1", "setup")).namelist()
+    client.post(f"{PAGE}/follows", json={"follows": None})  # nobody says: a one-frame calibration, no movement
     assert "run/cam1/drift.json" not in zipfile.ZipFile(exchange.export_match(app, "m1", "setup")).namelist()
+    client.post(f"{PAGE}/follows", json={"follows": True})
     job = finished(client, client.post(PAGE, json=clicked()).json())
     assert job["state"] == "done", job["log"]
     bundle = exchange.export_match(app, "m1", "setup")
@@ -425,3 +430,65 @@ def test_a_movement_of_another_video_is_refused(tmp_path):
     app.set_follows("m1", "cam1", True)
     with pytest.raises(ValueError, match="not measured on the video of cam1|pas été mesuré sur la vidéo de cam1"):
         app.take_motion("m1", "cam1", str(bucket / "short.json"))  # 3 frames, the video holds 75
+
+
+def test_a_camera_said_to_follow_play_finds_its_own_marks_during_the_analysis(served):
+    """Said to follow play and not calibrated: the analysis does not stop for clicks. It measures the movement,
+    then finds the marks on the video (`calibrate --auto`), then goes on; a camera nobody said anything about
+    still waits for its calibration."""
+    client, app, root = served
+    (root / "matches" / "m1" / "calib" / "cam1.json").unlink()
+    assert app.plan("m1")[0].label == "Calibration"  # nothing said: calibrate it first
+    client.post(f"{PAGE}/follows", json={"follows": True})
+    assert client.get(BASE).json()["cameras"][0]["calibrates_itself"] and client.get(PAGE).json()["calibrates_itself"]
+    steps = app.plan("m1")
+    kinds = [s.kind for s in steps]
+    assert kinds.index("drift") + 1 == kinds.index("calibrate") < kinds.index("teams")
+    drift, found = steps[kinds.index("drift")], steps[kinds.index("calibrate")]
+    assert isinstance(drift.run, list)  # no check of the calibration after it: it comes next
+    assert found.camera == "cam1" and callable(found.run) and found.total_frames == 100
+    measured(root)
+    states = {s["key"]: s["state"] for s in app.stages("m1")}
+    assert states["drift:cam1"] == "done" and states["calibrate:cam1"] == "todo"
+    assert states["teams:cam1"] == "todo"
+
+
+def test_marks_not_found_stop_the_analysis_with_what_to_do(served, monkeypatch):
+    """The lines of the pitch do not hold the camera: the analysis stops and says to click its marks, its
+    movement being measured already."""
+    from types import SimpleNamespace
+
+    import nitomatch.sports.football.app as football_app
+
+    client, app, root = served
+    client.post(f"{PAGE}/follows", json={"follows": True})
+
+    def failed(job, step, command=None):
+        raise RuntimeError(f"{step.label}: failed (see the log)")
+
+    monkeypatch.setattr(football_app, "run_command", failed)
+    step = app.found_marks_step("m1", "cam1")
+    with pytest.raises(RuntimeError, match="click its marks"):
+        step.run(SimpleNamespace(cancelled=False))
+
+
+def test_the_movement_measured_before_goes_with_the_preparation_and_comes_back_after_a_failure(served, tmp_path):
+    """Measured before the launch (a motion job), the movement of a camera that finds its own marks goes with the
+    preparation: the worker does not measure it again. When its marks are not found, it is what the stopped
+    analysis sends back."""
+    import zipfile
+
+    from nitomatch.sports.football import exchange
+    from nitomatch.sports.football.worker import kept_movements
+
+    client, app, root = served
+    (root / "matches" / "m1" / "calib" / "cam1.json").unlink()
+    client.post(f"{PAGE}/follows", json={"follows": True})
+    assert kept_movements(app, "m1") == []  # nothing measured yet
+    measured(root)
+    bundle = exchange.export_match(app, "m1", "setup", tmp_path / "setup.zip")
+    assert "run/cam1/drift.json" in zipfile.ZipFile(bundle).namelist()
+    ((name, path, kind),) = kept_movements(app, "m1")
+    assert (name, kind) == ("drift-cam1.json", "application/json") and path == root / "runs" / "m1" / "cam1" / FILE
+    client.post(f"{PAGE}/follows", json={"follows": False})  # a fixed camera: its movement is no preparation
+    assert "run/cam1/drift.json" not in zipfile.ZipFile(exchange.export_match(app, "m1", "setup")).namelist()

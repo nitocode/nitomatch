@@ -300,6 +300,14 @@ turns around one point: every frame is the same view redrawn, and a 3x3 map send
   centre circle the worst (73 px: the clip's lens bends its lines a little, and the camera is fitted
   without lens terms). It needs the lines to be seen: a pitch without painted lines, or a camera
   that never shows both goals, is still clicked.
+- **During the analysis.** A camera said to follow play (`follows: true`) and not calibrated on
+  several frames does not stop the analysis: after its movement (`drift`) comes a step that finds
+  its marks (`calibrate:<camera>`, the same `--auto`), then what places its players. Nothing is
+  measured nor clicked before the launch (`calibrates_itself` in the match's cameras says so). A
+  movement measured already goes with the preparation and is not measured again. When the lines
+  do not hold the camera the analysis stops and says to click its marks; a worker then sends the
+  movement it measured back (`drift-<camera>.json`, see `worker.md`), so that the marks are
+  clicked without measuring it again.
 - A pitch is **full-size** when its goals are (`pitch.goal_width_m` of 7 m or more, 7.32 by the
   laws), or when the match file says ten or eleven a side. The public is then all around: people
   who stay behind a goal line are put aside like those on a touchline, and somebody in a

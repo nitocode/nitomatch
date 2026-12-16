@@ -124,7 +124,7 @@ watchValue([redo, minimap], loadStages, { deep: true })
 const running = computed(() => isRunning(job.value))
 const share = computed(() => jobShare(job.value))
 const left = computed(() => (running.value ? remaining(job.value, rates.value) : null))
-const uncalibrated = computed(() => info.value?.cameras.filter((c) => !c.calibrated) || [])
+const uncalibrated = computed(() => info.value?.cameras.filter((c) => !c.calibrated && !c.calibrates_itself) || [])
 const todo = computed(() => stages.value.filter((s) => s.state !== 'done'))
 function toggle(key: string) {
   redo.value = redo.value.includes(key) ? redo.value.filter((k) => k !== key) : [...redo.value, key]
@@ -194,6 +194,7 @@ const KINDS = [
   'sync',
   'detect',
   'drift',
+  'calibrate',
   'teams',
   'identify',
   'scoreboard',
@@ -341,7 +342,15 @@ const yesNo = (v: boolean) => t(v ? 'football.yes' : 'football.no')
                   }}
                 </td>
                 <td>
-                  <span class="badge" :class="c.calibrated ? 'done' : 'uploaded'">{{ yesNo(c.calibrated) }}</span>
+                  <span
+                    v-if="!c.calibrated && c.calibrates_itself"
+                    class="badge done"
+                    :title="t('football.analysis.selfCalibratedHelp')"
+                    >{{ t('football.analysis.selfCalibrated') }}</span
+                  >
+                  <span v-else class="badge" :class="c.calibrated ? 'done' : 'uploaded'">{{
+                    yesNo(c.calibrated)
+                  }}</span>
                   <span v-if="c.follows" class="badge" :title="t('football.analysis.followsHelp')">{{
                     t('football.analysis.follows')
                   }}</span>

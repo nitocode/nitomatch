@@ -123,6 +123,13 @@ app imports to name the players and correct the actions without analysing again)
 summary holds the score (`score_end`, team A first), each team's goals, passes and shots,
 and each player's distance and top speed.
 
+A camera that follows play may come without its marks: the analysis measures its movement, then
+finds them on the video (see "A camera that follows play" in `football.md`). When they are not
+found the analysis fails (`retry` false) and, just before saying so, the worker sends the movement
+it measured as `drift-<camera>.json` (`application/json`): the server may give it to the app that
+prepares the match as the camera's measured movement (`.../motion/local`), whose marks are then
+clicked without a `motion` job.
+
 ### The movement of a camera that follows play
 
 A camera that turns and zooms from a fixed spot needs its movement measured (`drift`) before

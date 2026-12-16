@@ -17,6 +17,11 @@ Notable changes, newest first. The format follows
   with an endless zoom. It also finds the marks of a wide view that barely zooms, with small pitches
   painted across the big one: the ground is looked for among cameras held level.
 
+- **A camera that follows play calibrated by the analysis itself.** A camera said to follow play and
+  not calibrated yet gets a `calibrate:<camera>` step after its movement: nothing to measure nor
+  click before the launch. A worker sends the measured movement back when its marks are not found
+  (`drift-<camera>.json`).
+
 - **Football jobs of different matches together.** `NITOMATCH_PARALLEL_JOBS` (default `1`, as before) lets
   a server whose jobs run on its processors compute that many matches at once. A match still has one job
   at a time, and a second one is refused with its own words: "this match is already being computed".

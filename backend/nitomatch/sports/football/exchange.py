@@ -52,9 +52,12 @@ def _run_files(run: Path, kind: str) -> list[tuple[str, Path]]:
 def _movement(app, config, camera) -> list[tuple[str, Path]]:
     """What a `setup` bundle carries of a camera that follows play, calibrated on several frames: the movement its
     calibration was made through (drift.json), measured once on the computer that prepared the match. Measured
-    again elsewhere, its maps would not be quite the ones the marks were clicked through."""
+    again elsewhere, its maps would not be quite the ones the marks were clicked through. Of one that finds its
+    own marks during the analysis (App.calibrates_itself), the movement measured already: not measured again."""
     path = app.run_dir(config) / camera.id / MOVEMENT
-    if not path.is_file() or not app.camera_follows(config, camera) or not app.calibrated(config, camera):
+    if not path.is_file() or not app.camera_follows(config, camera):
+        return []
+    if not app.calibrated(config, camera) and not app.calibrates_itself(config, camera):
         return []
     return [(f"run/{camera.id}/{MOVEMENT}", path)]
 

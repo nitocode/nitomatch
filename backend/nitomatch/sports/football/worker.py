@@ -110,7 +110,7 @@ def fetch_all(
 
 def prepare(root: Path, bundle: Path, videos: dict[str, Path]):
     """The match of the bundle imported into the data folder `root`, its cameras pointed at `videos`:
-    (app, match). Refused when a camera has no video or no calibration."""
+    (app, match). Refused when a camera has no video, or no calibration and cannot find its own marks."""
     from ...exchange import BundleError
     from .app import App
     from .exchange import import_match, relink_video
@@ -129,7 +129,8 @@ def prepare(root: Path, bundle: Path, videos: dict[str, Path]):
             raise JobError(f"{camera.id} was cut on the computer that prepared the match: send the match uncut")
         relink_video(app, match, camera.id, str(videos[camera.id]))
     config = app.config(match)
-    missing = [c.id for c in config.cameras if not app.calibrated(config, c)]
+    # a camera that follows play may come without its marks: the analysis finds them (App.calibrates_itself)
+    missing = [c.id for c in config.cameras if not app.calibrated(config, c) and not app.calibrates_itself(config, c)]
     if missing:
         raise JobError(f"not calibrated: {', '.join(missing)}")
     return app, match
@@ -195,7 +196,11 @@ def analyse(
     set_lang(settings.get("lang"))  # the steps' own messages, in the member's language
     bundle, videos = fetch_all(job, folder, fetch, progress)
     app, match = prepare(folder / "football", bundle, videos)
-    run(app, match, bool(settings.get("minimap")), progress, video_lang(settings.get("video_lang")))
+    try:
+        run(app, match, bool(settings.get("minimap")), progress, video_lang(settings.get("video_lang")))
+    except Exception as error:
+        error.kept = kept_movements(app, match)  # sent back before the server is told (nitobad.worker.work)
+        raise
     config = app.config(match)
     results = app.run_dir(config)
     if not (results / "match.json").exists():
@@ -208,6 +213,19 @@ def analyse(
         if (results / c.id / "minimap.mp4").is_file()
     ]
     return sent, json.loads((results / "match.json").read_text(encoding="utf-8"))
+
+
+def kept_movements(app, match: str) -> list[tuple[str, Path, str]]:
+    """What a stopped analysis measured that is worth keeping: the movement of each camera that was to find its
+    own marks and did not (lines of the pitch too little seen), as (name, path, type). Back on the server it is the
+    camera's measured movement (as a motion job's): its marks are clicked without measuring it again."""
+    config = app.config(match)
+    run = app.run_dir(config)
+    return [
+        (f"drift-{c.id}.json", run / c.id / MOVEMENT, "application/json")
+        for c in config.cameras
+        if app.calibrates_itself(config, c) and (run / c.id / MOVEMENT).is_file()
+    ]
 
 
 def _frames(video: Path) -> int:
