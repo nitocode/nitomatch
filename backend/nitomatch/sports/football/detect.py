@@ -1,10 +1,12 @@
-"""Detects players and the ball on every frame, locally (Ultralytics YOLO). The tracking is done by track.py.
+"""Detects players and the ball on every frame, locally: Ultralytics YOLO, or RF-DETR when the model is one of its
+(NITOMATCH_DETECTOR=rfdetr picks them, see hardware.py). The tracking is done by track.py.
 
 Runs on the graphics card when there is one PyTorch can use, or on the CPU for quick tests: see hardware.py.
 """
 
 import csv
 from collections import defaultdict
+from itertools import chain
 from pathlib import Path
 
 import numpy as np
@@ -14,64 +16,43 @@ from .track import DETECT_MIN_CONF, DETECTION_FIELDS
 PERSON, BALL = 0, 32  # COCO classes
 
 
-def _precision(half: bool) -> dict:
-    """Half precision option: `quantize=16` in recent Ultralytics, `half=True` in older ones."""
-    if not half:
-        return {}
-    from ultralytics.cfg import DEFAULT_CFG_DICT
-
-    return {"quantize": 16} if "quantize" in DEFAULT_CFG_DICT else {"half": True}
+# RF-DETR scores people on another scale than YOLO: its 0.5 is about YOLO's 0.25 (below, spectators and shadows
+# come in). Its people under this score are not written; its balls are, down to `conf`, as YOLO's.
+RFDETR_PERSON_CONF = 0.5
 
 
-def _on_card_predictor():
-    """Ultralytics' detection predictor, resizing and padding the frames on the graphics card.
+def _rfdetr(model: str, imgsz: int):
+    from nitobad.detectors.rfdetr import Detector
 
-    The stock predictor letterboxes every frame on the processor (OpenCV: about 5 ms for a 1080p frame) while the
-    card waits. This one sends the decoded frame as it is and letterboxes it there, with the geometry of Ultralytics'
-    LetterBox (its own parameters), so the boxes are scaled back as before; the pixels differ only by OpenCV's
-    rounding. On an RTX 4060 laptop, two minutes of 1080p at 60 fps (7193 frames): 188 s -> 151 to 163 s (the card
-    heats up), 108361 boxes against 108432. Frames of different sizes, or the processor, go the stock way."""
-    import torch
-    import torch.nn.functional as F
-    from ultralytics.data.augment import LetterBox
-    from ultralytics.models.yolo.detect import DetectionPredictor
+    return Detector.shared(model, imgsz)
 
-    class OnCardPredictor(DetectionPredictor):
-        def preprocess(self, im):
-            if isinstance(im, torch.Tensor) or self.device.type == "cpu" or len({x.shape for x in im}) != 1:
-                return super().preprocess(im)
-            # the stock pre_transform's choice: the smallest rectangle when the frames have one size
-            auto = bool(self.args.rect) and not self.scale_fill and self.model.format == "pt"
-            p = LetterBox(self.imgsz, auto=auto, scale_fill=self.scale_fill, stride=self.model.stride).get_params(
-                {"img": im[0]}
-            )
-            h, w = im[0].shape[:2]
-            x = torch.empty((len(im), h, w, 3), dtype=torch.uint8, device=self.device)
-            for i, frame in enumerate(im):
-                x[i].copy_(torch.from_numpy(frame))
-            x = x.permute(0, 3, 1, 2).flip(1).float()  # BHWC BGR -> BCHW RGB
-            new_w, new_h = p["new_unpad"]
-            if (new_h, new_w) != (h, w):
-                x = F.interpolate(x, size=(new_h, new_w), mode="bilinear", align_corners=False)
-            x = F.pad(x, (p["left"], p["right"], p["top"], p["bottom"]), value=114.0).div_(255)
-            x = x.half() if self.model.fp16 else x
-            if self.args.channels_last:
-                x = x.contiguous(memory_format=torch.channels_last)
-            return x
 
-    return OnCardPredictor
+def _kept(found, conf: float):
+    """The people and balls of one RF-DETR frame worth writing: (xyxy, class, score) rows."""
+    for box, cls, score in zip(found.xyxy.tolist(), found.cls.tolist(), found.conf.tolist()):
+        if score >= (RFDETR_PERSON_CONF if cls == PERSON else conf):
+            yield box, cls, score
 
 
 def people(video: Path, frames: int = 24, conf: float = 0.4) -> list[list[float]]:
     """Person boxes (x1, y1, x2, y2) on a few frames spread over the video: `calibrate` measures the pitch
     with the players' height. Uses the detection profile of this PC (see hardware.py)."""
     import cv2
-    from ultralytics import YOLO
+
+    from nitobad.detectors import family
 
     from .hardware import resolve, weights
 
     profile = resolve("auto")
-    detector = YOLO(weights(profile.model))
+    rfdetr = family(profile.model) == "rfdetr"
+    if rfdetr:
+        detector = _rfdetr(profile.model, profile.imgsz)
+    else:
+        from ultralytics import YOLO
+
+        from nitobad.detectors.yolo import precision
+
+        detector = YOLO(weights(profile.model))
     capture = cv2.VideoCapture(str(video))
     total = int(capture.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
     boxes = []
@@ -80,6 +61,10 @@ def people(video: Path, frames: int = 24, conf: float = 0.4) -> list[list[float]
         ok, frame = capture.read()
         if not ok:
             continue
+        if rfdetr:
+            found = detector.find([frame], max(conf, RFDETR_PERSON_CONF), classes=(PERSON,))[0]
+            boxes.extend(found.xyxy.tolist())
+            continue
         result = detector.predict(
             frame,
             classes=[PERSON],
@@ -87,11 +72,53 @@ def people(video: Path, frames: int = 24, conf: float = 0.4) -> list[list[float]
             imgsz=profile.imgsz,
             device=profile.device,
             verbose=False,
-            **_precision(profile.half),
+            **precision(profile.half),
         )[0]
         boxes.extend(result.boxes.xyxy.tolist())
     capture.release()
     return boxes
+
+
+def read_frames(video: Path, stride: int = 1, ahead: int = 16):
+    """(number, BGR frame) of 1 frame out of `stride`, from the first one, decoded in a thread of its own while
+    the card works on the frames before."""
+    import queue
+    import threading
+
+    import cv2
+
+    frames: queue.Queue = queue.Queue(maxsize=ahead)
+    stop = threading.Event()
+
+    def read():
+        capture = cv2.VideoCapture(str(video))
+        n = 0
+        try:
+            while not stop.is_set():
+                ok, frame = capture.read()
+                if not ok:
+                    break
+                frames.put((n, frame))
+                for _ in range(stride - 1):
+                    if not capture.grab():
+                        return
+                n += stride
+        finally:
+            capture.release()
+            frames.put(None)
+
+    thread = threading.Thread(target=read, daemon=True)
+    thread.start()
+    try:
+        while (item := frames.get()) is not None:
+            yield item
+    finally:
+        stop.set()
+        while thread.is_alive():  # let the reader see `stop` if it waits on a full queue
+            try:
+                frames.get_nowait()
+            except queue.Empty:
+                thread.join(0.05)
 
 
 def frame_count(video: Path) -> int:
@@ -119,17 +146,57 @@ def detect(
     folder): `frame` and `time` go on from one piece to the next, as in the copy `prepare` joins them into.
     Detecting on the camera's own files while they are there sees more of the ball than on the lighter copy."""
     import cv2
-    from ultralytics import YOLO
+
+    from nitobad.config import settings
+    from nitobad.detectors import family
 
     from .video import pieces
 
     videos = pieces(video)
-    from .hardware import weights
+    if family(model) == "rfdetr":
+        detector = _rfdetr(model, imgsz)
+        batch = max(1, settings.batch_size)
 
-    detector = YOLO(weights(model))  # downloaded on first use, into NitoMatch's models folder
-    # frames letterboxed on the card named (the profiles name one); channels-last memory, the layout its tensor cores
-    # read best, only where half precision is proven (CUDA, ROCm)
-    on_card = {"predictor": _on_card_predictor(), "channels_last": half} if device not in (None, "cpu") else {}
+        def boxes_of(piece: Path):
+            """(index of the frame read, [(xyxy, class, score)]) for each frame analysed."""
+            numbers, frames = [], []
+            for number, frame in chain(read_frames(piece, stride), [(None, None)]):  # None: flush the rest
+                if frame is not None:
+                    numbers.append(number // stride)
+                    frames.append(frame)
+                if frames and (len(frames) == batch or frame is None):
+                    for n, found in zip(numbers, detector.find(frames, conf, classes=(PERSON, BALL))):
+                        yield n, list(_kept(found, conf))
+                    numbers, frames = [], []
+    else:
+        from ultralytics import YOLO
+
+        from nitobad.detectors.yolo import on_card_predictor, precision
+
+        from .hardware import weights
+
+        detector = YOLO(weights(model))  # downloaded on first use, into NitoMatch's models folder
+        # frames letterboxed on the card named (the profiles name one); channels-last memory, the layout its tensor
+        # cores read best, only where half precision is proven (CUDA, ROCm)
+        on_card = {"predictor": on_card_predictor(), "channels_last": half} if device not in (None, "cpu") else {}
+
+        def boxes_of(piece: Path):
+            results = detector.predict(
+                source=str(piece),
+                stream=True,
+                classes=[PERSON, BALL],
+                conf=conf,
+                imgsz=imgsz,
+                vid_stride=stride,
+                device=device,
+                verbose=False,
+                **precision(half),
+                **on_card,
+            )
+            for n, result in enumerate(results):
+                boxes = result.boxes
+                yield n, zip(boxes.xyxy.tolist(), boxes.cls.int().tolist(), boxes.conf.tolist())
+
     fps = cv2.VideoCapture(str(videos[0])).get(cv2.CAP_PROP_FPS) or 25.0
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     part = out_csv.with_name(out_csv.name + ".part")  # renamed at the end: a stopped run leaves the old file
@@ -140,26 +207,11 @@ def detect(
         for piece in videos:
             if len(videos) > 1:
                 print(f"  {piece.name}: from frame {first}", flush=True)
-            results = detector.predict(
-                source=str(piece),
-                stream=True,
-                classes=[PERSON, BALL],
-                conf=conf,
-                imgsz=imgsz,
-                vid_stride=stride,
-                device=device,
-                verbose=False,
-                **_precision(half),
-                **on_card,
-            )
             read = 0
-            for n, result in enumerate(results):
+            for n, found in boxes_of(piece):
                 read = n + 1
                 frame_no = first + n * stride
-                boxes = result.boxes
-                for (x1, y1, x2, y2), cls, score in zip(
-                    boxes.xyxy.tolist(), boxes.cls.int().tolist(), boxes.conf.tolist()
-                ):
+                for (x1, y1, x2, y2), cls, score in found:
                     rows.writerow(
                         [
                             frame_no,

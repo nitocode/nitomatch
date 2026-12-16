@@ -1,6 +1,7 @@
 """Tracking helpers: who is who between partners, feet hidden behind somebody, zoomed detections."""
 
 import numpy as np
+import pytest
 
 from nitobad.detect import L_ANK, L_HIP, L_KNEE, L_SHO, R_ANK, R_HIP, R_KNEE, R_SHO, Detection, foot_point
 from nitobad.court import COURT_LENGTH, COURT_WIDTH, NET_Y
@@ -9,8 +10,10 @@ from nitobad.tracker import (
     TrackerConfig,
     _drop_hidden_feet,
     _on_side,
+    _Slot,
     chosen_players,
     find_init_frame,
+    find_partial_start,
     fix_swaps,
     initial_players,
     merge_detections,
@@ -359,3 +362,57 @@ def test_one_player_is_never_held_by_both_sides_of_the_net():
         held = [i for i in assign[:, f] if i >= 0]
         assert len(held) == len(set(held)), f"frame {f}: one detection in two slots {assign[:, f]}"
     assert (assign[1, 12:] == 1).all()  # A keeps its player
+
+
+def far_player_hidden(n: int, seen_from: int) -> list[list[Detection]]:
+    """beach_players standing still, the far right player seen only from frame `seen_from` on."""
+    return [[d for k, d in enumerate(beach_players(0)) if k != 3 or f >= seen_from] for f in range(n)]
+
+
+def test_without_partial_start_every_player_must_be_seen_first():
+    all_dets = far_player_hidden(30, seen_from=10)
+    with pytest.raises(ValueError):
+        track(all_dets, TrackerConfig(players_per_side=2, fps=10, **BEACH), init_frame=0)
+
+
+def test_a_partial_start_takes_the_hidden_player_up_once_seen():
+    all_dets = far_player_hidden(30, seen_from=10)
+    cfg = TrackerConfig(players_per_side=2, fps=10, partial_start=True, **BEACH)
+    assert find_partial_start(all_dets, cfg) == 0  # the first third shows 3 players at most: its first frame
+    assign = track(all_dets, cfg, init_frame=0)
+    assert (assign[:3] == np.array([[0], [1], [2]])).all()  # the players seen from the start
+    assert (assign[3, :10] == -1).all()
+    taken = 10 + round(0.5 * cfg.fps) - 1  # seen in the lines for half a second
+    assert (assign[3, taken:] == 3).all() and (assign[3, :taken] == -1).all()
+
+
+def test_the_partial_start_is_the_frame_showing_the_most_players():
+    all_dets = far_player_hidden(30, seen_from=4)
+    cfg = TrackerConfig(players_per_side=2, fps=10, partial_start=True, **BEACH)
+    assert find_partial_start(all_dets, cfg) == 4
+
+
+def test_a_smoothed_slot_stays_steady_on_a_shaking_floor_point():
+    """A far player standing still whose floor point shakes by 0.8 m from one frame to the next."""
+    shaking = [det(3.0 + (0.4 if f % 2 else -0.4), 14.0, None) for f in range(30)]
+    raw, smooth = _Slot(0, 1, shaking[0]), _Slot(0, 1, shaking[0])
+    cfg = TrackerConfig(fps=15, position_smoothing=(0.3, 0.05))
+    for d in shaking[1:]:
+        raw.update(d, update_app=False)
+        smooth.update(d, update_app=False, cfg=cfg)
+    assert abs(raw.pos[0] - 3.0) == pytest.approx(0.4)  # where the last detection was
+    assert abs(smooth.pos[0] - 3.0) < 0.15
+
+
+def test_a_smoothed_tracker_keeps_up_with_a_running_player():
+    """The near left player runs across at 7 m/s (filmed at 30 fps): the smoothed slot lags
+    behind the detections but never loses them."""
+    n = 60
+    all_dets = []
+    for f in range(n):
+        dets = beach_players(0)
+        dets[0] = det(1.0 + 7.0 * f / 30 / 2, 3.0, outfit(3), px=100)  # 1 m -> 8 m in 2 s
+        all_dets.append(dets)
+    cfg = TrackerConfig(players_per_side=2, fps=30, position_smoothing=(0.3, 0.05), **BEACH)
+    assign = track(all_dets, cfg, init_frame=0)
+    assert (assign == np.array([[0], [1], [2], [3]])).all()

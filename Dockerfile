@@ -2,6 +2,9 @@
 #   docker compose --profile nvidia up -d --build   (NVIDIA GPU)
 #   docker compose --profile rocm   up -d --build   (AMD GPU)
 #   docker compose --profile cpu    up -d --build   (CPU only)
+# The detector family is a build argument: DETECTOR=yolo (Ultralytics, AGPL-3.0, the default)
+# or DETECTOR=rfdetr (RF-DETR, Apache-2.0: the image then holds nothing of Ultralytics).
+#   DETECTOR=rfdetr docker compose --profile nvidia up -d --build
 # PyTorch wheels bring their own GPU libraries (CUDA or ROCm): the host only needs the
 # driver (NVIDIA + NVIDIA Container Toolkit on Linux, built into Docker Desktop on
 # Windows; AMD + the amdgpu kernel driver, passed through as devices, no toolkit).
@@ -15,11 +18,13 @@ RUN npm run build
 
 FROM python:3.12-slim
 ARG TORCH_INDEX=https://download.pytorch.org/whl/cu126
+ARG DETECTOR=yolo
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    NITOMATCH_DATA_DIR=/app/data
+    NITOMATCH_DATA_DIR=/app/data \
+    NITOMATCH_DETECTOR=${DETECTOR}
 # The FFmpeg inside OpenCV's wheel brings its own OpenSSL, which looks for the trusted
 # certificates where Debian does not keep them: without this, lent https videos fail.
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
@@ -28,8 +33,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN pip install torch torchvision --index-url ${TORCH_INDEX}
-COPY backend/requirements.txt backend/requirements.txt
-RUN pip install -r backend/requirements.txt
+COPY backend/requirements*.txt backend/
+RUN pip install -r backend/requirements-${DETECTOR}.txt \
+    && if [ "${DETECTOR}" = rfdetr ]; then ! python -c "import ultralytics" 2>/dev/null; fi
 COPY backend/nitobad backend/nitobad
 COPY backend/nitomatch backend/nitomatch
 COPY knowledge knowledge

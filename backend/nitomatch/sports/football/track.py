@@ -21,7 +21,6 @@ import math
 from collections import defaultdict
 from functools import reduce
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 
@@ -34,48 +33,11 @@ LOST_S = 1.2  # how long a hidden player's track waits to be found again (ByteTr
 MATCH_THRESH = 0.8  # ByteTrack default: a box joins a track when 1 - IoU (with the score) is below this
 
 
-class Boxes:
-    """The person boxes of one frame, as ByteTrack reads them: `conf`, `cls`, `xywh` and boolean indexing."""
-
-    def __init__(self, rows: np.ndarray):
-        self.rows = np.asarray(rows, float).reshape(-1, 5)  # x1, y1, x2, y2, conf
-
-    def __len__(self):
-        return len(self.rows)
-
-    def __getitem__(self, index):
-        return Boxes(self.rows[index])
-
-    @property
-    def conf(self) -> np.ndarray:
-        return self.rows[:, 4]
-
-    @property
-    def cls(self) -> np.ndarray:
-        return np.zeros(len(self.rows))
-
-    @property
-    def xywh(self) -> np.ndarray:
-        x1, y1, x2, y2 = self.rows[:, :4].T
-        return np.stack([(x1 + x2) / 2, (y1 + y2) / 2, x2 - x1, y2 - y1], axis=1)
-
-
 def bytetrack(lost_frames: int, keep_conf: float = KEEP_CONF, weak_conf: float = WEAK_CONF):
-    """Ultralytics' ByteTrack, set up for players."""
-    from ultralytics.trackers.byte_tracker import BYTETracker
+    """ByteTrack set up for players (our own, bytetrack.py)."""
+    from .bytetrack import ByteTracker
 
-    args = SimpleNamespace(
-        track_high_thresh=keep_conf,
-        track_low_thresh=weak_conf,
-        new_track_thresh=keep_conf,
-        track_buffer=lost_frames,
-        match_thresh=MATCH_THRESH,
-        fuse_score=True,
-    )
-    try:
-        return BYTETracker(args, frame_rate=30)  # Ultralytics 8.3: frames kept = frame_rate / 30 * track_buffer
-    except TypeError:
-        return BYTETracker(args)  # Ultralytics 8.4: frames kept = track_buffer
+    return ByteTracker(keep_conf, weak_conf, lost_frames, match=MATCH_THRESH)
 
 
 def read_detections(path: Path) -> tuple[dict[int, list[tuple]], float, int]:
@@ -151,7 +113,7 @@ def follow(
             before = now
         boxes = frames.get(frame, [])
         people = [b for b in boxes if b[1] == "person"]
-        tracks = np.asarray(tracker.update(Boxes([(*b[3:], b[2]) for b in people])), float).reshape(-1, 8)
+        tracks = np.asarray(tracker.update([(*b[3:], b[2]) for b in people]), float).reshape(-1, 8)
         followed = set()
         for x1, y1, x2, y2, track_id, score, _cls, index in tracks:
             followed.add(int(index))

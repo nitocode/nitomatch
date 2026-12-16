@@ -5,8 +5,8 @@
 - YOLO11 pose weights are downloaded by Ultralytics on first use (backend/models/).
 - With --beach-volleyball: TrackNetV3 fine-tuned on beach volleyball (MIT, from
   https://huggingface.co/deadfast/beach-volley-vision-models, at a fixed revision and
-  checked against its SHA-256) -> backend/models/tracknetv3-beach-volleyball/. Nothing uses
-  it yet; it ships no InpaintNet of its own (the shuttle one was not retrained).
+  checked against its SHA-256) -> backend/models/tracknetv3-beach-volleyball/. Volleyball vA
+  uses it; it ships no InpaintNet of its own (the shuttle one was not retrained).
 
 Standard library only. Run with any Python 3.10+:  python scripts/download_models.py
 """

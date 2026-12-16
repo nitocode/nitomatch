@@ -95,14 +95,6 @@ class Device:
 
         return torch.device(self.spec)
 
-    @property
-    def ultralytics(self) -> int | str:
-        """The same device in the spelling Ultralytics expects: an index for CUDA, a
-        string for the others."""
-        if self.kind == "cuda":
-            return self.index
-        return f"xpu:{self.index}" if self.kind == "xpu" else self.spec
-
 
 def _name(spec: str) -> str:
     import torch

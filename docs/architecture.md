@@ -46,7 +46,7 @@ So "different ways of computing movements" splits into three layers:
 backend/nitomatch/
   core/                         sport-agnostic
     video.py                    decoding, frames, ffmpeg rendering
-    pose.py                     YOLO pose (today detect.py)
+    pose.py                     pose model, YOLO or RF-DETR (today detect.py over nitobad/detectors)
     tracking.py                 N players per side or shared court (today tracker.py)
     court.py                    CourtModel: lines, keypoints, homography, snapping (court_detect.py)
     camera.py                   3D camera from the court + a known height (net, tin, table)
@@ -193,6 +193,13 @@ and its place in the graphics card's queue, and lives inside the football packag
 sport imports another's code. Its sessions (one video, one goalkeeper, no pitch to calibrate)
 have their own folder, `data/goalkeeper/`, and their own fields in `match.json`
 ([goalkeeper.md](goalkeeper.md)).
+
+**Volleyball** (`sports/volleyball`, `/api/volleyball/...`, `frontend/src/volleyball/`) is a sport
+of its own package, built the same way: an engine of modules usable alone, `analyse.py` as the
+one door the application goes through, `app.py` and `api.py` around it, its bundle and its
+worker job. It is the first rally sport outside `nitobad`: its court and lens model, its ball
+flights and its rally logic are written for it and share nothing with badminton's yet
+([volleyball.md](volleyball.md)).
 
 What a team sport taught the proposal above: a sport may need several cameras (a list, never
 "exactly two"), players that are not split by a net, identities that last a whole match, and a

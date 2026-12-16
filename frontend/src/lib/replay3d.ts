@@ -2,10 +2,13 @@
  * three.js world of the 3D replay: court, net, players as mannequins driven by their
  * 3D keypoints, rackets, shuttle with its trail and path, landings and shot labels.
  * Court metres with z up (see lib/replay.ts). Kept free of Vue: Replay3D.vue drives it.
+ *
+ * The world is a badminton hall unless it is given another venue: a volleyball court (its size, its net with
+ * the antennas, a ball, players without a racket) is drawn from the same data (`WorldScene`).
  */
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { lerpArr, resolveJoints, SRC, standingJoints, type ReplayScene, type V3 } from './replay'
+import { lerpArr, resolveJoints, SRC, standingJoints, type ReplayPlayer, type V3 } from './replay'
 
 export type ViewKey = 'video' | 'tvA' | 'tvB' | 'side' | 'top'
 export interface Toggles {
@@ -13,6 +16,53 @@ export interface Toggles {
   path: boolean
   trails: boolean
   height: boolean
+  /** where each touch was made (hits that say where: `at`); shown unless false */
+  touches?: boolean
+}
+
+/** Where the replay is played. Metres: `width` across (x), `length` along (y), the net in the middle. */
+export interface Venue {
+  sport: 'badminton' | 'volleyball'
+  width: number
+  length: number
+  /** volleyball: the top of the net */
+  netHeight?: number
+  /** volleyball: metres from the net to each attack line (null: none, a beach court) */
+  attackLine?: number | null
+  /** volleyball: sand, and bands for lines */
+  beach?: boolean
+}
+const BADMINTON: Venue = { sport: 'badminton', width: 6.1, length: 13.4 }
+
+export interface WorldHit {
+  t: number
+  pid: number
+  shot: string
+  speed_kmh: number | null
+  inferred: boolean
+  /** where the ball was hit: the label is shown there (else over the player) and the place is marked */
+  at?: V3
+}
+/** What the world draws. A badminton `ReplayScene` is one. */
+export interface WorldScene {
+  fps: number
+  /** video time of frame 0 (s) */
+  t0: number
+  n: number
+  /** the camera that filmed the video */
+  camera: { position: V3; target: V3; fov: number } | null
+  players: ReplayPlayer[]
+  /** the shuttle, or the ball */
+  shuttle: (V3 | null)[]
+  shuttle_src: number[]
+  hits: WorldHit[]
+  rallies: {
+    landing: [number, number] | null
+    landing_in: boolean | null
+    landing_t: number | null
+    end_t: number
+    reason: string
+  }[]
 }
 export interface Labels {
   shot: (s: string) => string
@@ -21,6 +71,7 @@ export interface Labels {
 }
 
 const SHUTTLE = '#dcff5a'
+const BALL = '#ffd84a'
 const IN = '#5cf2a6'
 const OUT = '#ff5a5f'
 const UP = new THREE.Vector3(0, 0, 1)
@@ -76,6 +127,29 @@ function placeLimb(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3, r: number)
   m.scale.set(r, len, r)
 }
 
+/** black or white, whichever reads on a colour */
+function inkOn(hex: string): string {
+  const c = new THREE.Color(hex)
+  return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b > 0.25 ? '#0a1018' : '#ffffff'
+}
+
+/** a texture of stripes along the height: a volleyball's panels, an antenna's red and white */
+function stripes(colours: string[], repeat = 1): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 8
+  c.height = 8 * colours.length
+  const x = c.getContext('2d')!
+  colours.forEach((colour, k) => {
+    x.fillStyle = colour
+    x.fillRect(0, k * 8, 8, 8)
+  })
+  const tex = new THREE.CanvasTexture(c)
+  tex.wrapT = THREE.RepeatWrapping
+  tex.repeat.set(1, repeat)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
 // ------------------------------------------------------------------ player
 const CYL = new THREE.CylinderGeometry(1, 1, 1, 12)
 const SPH = new THREE.SphereGeometry(1, 16, 12)
@@ -98,15 +172,16 @@ class PlayerRig {
   private pelvis: THREE.Mesh
   private neck: THREE.Mesh
   private head: THREE.Mesh
-  private shaft: THREE.Mesh
-  private racket: THREE.Mesh
-  private strings: THREE.Mesh
+  private shaft: THREE.Mesh | null = null
+  private racket: THREE.Mesh | null = null
+  private strings: THREE.Mesh | null = null
   private shoes: THREE.Mesh[] = []
   ring: THREE.Mesh
   label: THREE.Sprite
   private v = Array.from({ length: 17 }, () => new THREE.Vector3())
 
-  constructor(name: string, color: string) {
+  /** `racket: false`: a player with bare hands; `ink`: the colour of the name on its label */
+  constructor(name: string, color: string, opts: { racket?: boolean; ink?: string } = {}) {
     const body = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: 0.55 })
     const dark = new THREE.MeshStandardMaterial({ color: shade(color, -0.55), roughness: 0.7 })
     const skin = new THREE.MeshStandardMaterial({ color: '#d9a07a', roughness: 0.6 })
@@ -138,22 +213,24 @@ class PlayerRig {
       this.shoes.push(s)
       this.group.add(s)
     }
-    this.shaft = new THREE.Mesh(CYL, new THREE.MeshStandardMaterial({ color: '#2a2a2a' }))
-    this.racket = new THREE.Mesh(
-      new THREE.TorusGeometry(0.1, 0.008, 6, 28),
-      new THREE.MeshStandardMaterial({ color: '#d8323c', roughness: 0.4 }),
-    )
-    this.strings = new THREE.Mesh(
-      new THREE.CircleGeometry(0.1, 24),
-      new THREE.MeshBasicMaterial({
-        color: '#ffffff',
-        transparent: true,
-        opacity: 0.18,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
-    )
-    this.group.add(this.shaft, this.racket, this.strings)
+    if (opts.racket !== false) {
+      this.shaft = new THREE.Mesh(CYL, new THREE.MeshStandardMaterial({ color: '#2a2a2a' }))
+      this.racket = new THREE.Mesh(
+        new THREE.TorusGeometry(0.1, 0.008, 6, 28),
+        new THREE.MeshStandardMaterial({ color: '#d8323c', roughness: 0.4 }),
+      )
+      this.strings = new THREE.Mesh(
+        new THREE.CircleGeometry(0.1, 24),
+        new THREE.MeshBasicMaterial({
+          color: '#ffffff',
+          transparent: true,
+          opacity: 0.18,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      )
+      this.group.add(this.shaft, this.racket, this.strings)
+    }
     this.ring = new THREE.Mesh(
       new THREE.RingGeometry(0.36, 0.45, 48),
       new THREE.MeshBasicMaterial({
@@ -165,7 +242,7 @@ class PlayerRig {
     )
     this.ring.position.z = 0.008
     this.group.add(this.ring)
-    this.label = textSprite(name, '#ffffff', { bg: `${color}cc` })
+    this.label = textSprite(name, opts.ink ?? '#ffffff', { bg: `${color}cc` })
     this.group.add(this.label)
   }
 
@@ -211,7 +288,7 @@ class PlayerRig {
     }
     // racket in the right hand, along the forearm
     const dir = new THREE.Vector3().subVectors(v[10], v[8])
-    if (dir.lengthSq() > 1e-6) {
+    if (this.shaft && this.racket && this.strings && dir.lengthSq() > 1e-6) {
       dir.normalize()
       const tip = v[10].clone().addScaledVector(dir, 0.42)
       placeLimb(this.shaft, v[10], tip, 0.009)
@@ -240,7 +317,7 @@ export class ReplayWorld {
   readonly camera = new THREE.PerspectiveCamera(45, 16 / 9, 0.05, 200)
   readonly controls: OrbitControls
   toggles: Toggles = { names: true, path: false, trails: true, height: true }
-  private data: ReplayScene | null = null
+  private data: WorldScene | null = null
   private dyn = new THREE.Group()
   private rigs: PlayerRig[] = []
   private joints: (Float32Array | null)[][] = []
@@ -252,7 +329,11 @@ export class ReplayWorld {
   private trail: THREE.InstancedMesh
   private paths = new THREE.Group()
   private landings: { mesh: THREE.Group; t: number }[] = []
-  private hits: { sprite: THREE.Sprite; t: number; pid: number }[] = []
+  private hits: { sprite: THREE.Sprite; t: number; pid: number; at?: V3 }[] = []
+  private marks: { mesh: THREE.Mesh; t: number }[] = []
+  /** sizes of what flies: a shuttle, or a volleyball */
+  private size = { halo: 0.32, shadow: 0.06, trail: 0.022, tube: 0.012, tubeLight: 0.009 }
+  private tint = SHUTTLE
   private anim: {
     p0: THREE.Vector3
     t0: THREE.Vector3
@@ -267,7 +348,13 @@ export class ReplayWorld {
   constructor(
     canvas: HTMLCanvasElement,
     private labels: Labels,
+    private venue: Venue = BADMINTON,
   ) {
+    const volleyball = venue.sport === 'volleyball'
+    if (volleyball) {
+      this.size = { halo: 0.62, shadow: 0.12, trail: 0.06, tube: 0.022, tubeLight: 0.016 }
+      this.tint = BALL
+    }
     THREE.Object3D.DEFAULT_UP.set(0, 0, 1)
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
@@ -281,21 +368,37 @@ export class ReplayWorld {
     this.controls.addEventListener('start', () => (this.anim = null))
     this.scene.background = new THREE.Color('#0c141c')
     this.scene.fog = new THREE.Fog('#0c141c', 35, 80)
-    this.buildHall()
+    if (volleyball) this.buildVolleyballHall()
+    else this.buildHall()
     this.scene.add(this.dyn)
 
     // shuttle: cork + skirt, a halo so it stays visible from far, shadow and drop line
-    const cork = new THREE.Mesh(
-      new THREE.SphereGeometry(0.03, 16, 12),
-      new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#555555' }),
-    )
-    const skirt = new THREE.Mesh(
-      new THREE.ConeGeometry(0.034, 0.07, 14, 1, true),
-      new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
-    )
-    skirt.name = 'skirt'
-    cork.castShadow = skirt.castShadow = true
-    this.shuttle.add(cork, skirt)
+    if (volleyball) {
+      // a volleyball instead: 21 cm across, its yellow and blue panels
+      const ball = new THREE.Mesh(
+        new THREE.SphereGeometry(0.105, 24, 18),
+        new THREE.MeshStandardMaterial({
+          map: stripes(['#ffd84a', '#2456c7', '#ffd84a', '#f4f4f4', '#2456c7', '#ffd84a']),
+          roughness: 0.55,
+          emissive: '#332b0a',
+        }),
+      )
+      ball.rotation.set(0.6, 0.3, 0)
+      ball.castShadow = true
+      this.shuttle.add(ball)
+    } else {
+      const cork = new THREE.Mesh(
+        new THREE.SphereGeometry(0.03, 16, 12),
+        new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#555555' }),
+      )
+      const skirt = new THREE.Mesh(
+        new THREE.ConeGeometry(0.034, 0.07, 14, 1, true),
+        new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, transparent: true, opacity: 0.9 }),
+      )
+      skirt.name = 'skirt'
+      cork.castShadow = skirt.castShadow = true
+      this.shuttle.add(cork, skirt)
+    }
     const haloTex = (() => {
       const c = document.createElement('canvas')
       c.width = c.height = 64
@@ -309,21 +412,27 @@ export class ReplayWorld {
       return new THREE.CanvasTexture(c)
     })()
     this.halo = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: haloTex, color: SHUTTLE, transparent: true, depthWrite: false }),
+      new THREE.SpriteMaterial({ map: haloTex, color: this.tint, transparent: true, depthWrite: false }),
     )
-    this.halo.scale.set(0.32, 0.32, 1)
+    this.halo.scale.set(this.size.halo, this.size.halo, 1)
     this.shuttle.add(this.halo)
     this.drop = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
-      new THREE.LineDashedMaterial({ color: SHUTTLE, dashSize: 0.08, gapSize: 0.06, transparent: true, opacity: 0.8 }),
+      new THREE.LineDashedMaterial({
+        color: this.tint,
+        dashSize: 0.08,
+        gapSize: 0.06,
+        transparent: true,
+        opacity: 0.8,
+      }),
     )
     this.shadow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.06, 20),
+      new THREE.CircleGeometry(this.size.shadow, 20),
       new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.45, depthWrite: false }),
     )
     this.trail = new THREE.InstancedMesh(
       new THREE.SphereGeometry(1, 8, 6),
-      new THREE.MeshBasicMaterial({ color: SHUTTLE, transparent: true, opacity: 0.75 }),
+      new THREE.MeshBasicMaterial({ color: this.tint, transparent: true, opacity: 0.75 }),
       24,
     )
     this.trail.frustumCulled = false
@@ -424,12 +533,135 @@ export class ReplayWorld {
     s.add(tape)
   }
 
+  /** A volleyball court: its free zone, the court and its lines, the net between its posts, the antennas. */
+  private buildVolleyballHall() {
+    const s = this.scene
+    const { width: W, length: L, beach } = this.venue
+    const H = this.venue.netHeight ?? 2.43
+    const cx = W / 2
+    const cy = L / 2
+    s.add(new THREE.HemisphereLight('#e8f1ff', beach ? '#6b5a3a' : '#3b2a1c', 1.1))
+    s.add(new THREE.AmbientLight('#ffffff', 0.25))
+    const sun = new THREE.DirectionalLight('#ffffff', 2.2)
+    sun.position.set(cx + 10, cy - 12, 22)
+    sun.target.position.set(cx, cy, 0)
+    sun.castShadow = true
+    sun.shadow.mapSize.set(2048, 2048)
+    Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 70 })
+    sun.shadow.bias = -0.0005
+    s.add(sun, sun.target)
+
+    const flat = (w: number, l: number, colour: string, z: number, rough = 0.85) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, l),
+        new THREE.MeshStandardMaterial({ color: colour, roughness: rough }),
+      )
+      m.position.set(cx, cy, z)
+      m.receiveShadow = true
+      s.add(m)
+      return m
+    }
+    if (beach) flat(90, 90, '#d9c08a', 0, 1)
+    else {
+      flat(90, 90, '#2a333d', 0, 0.9)
+      // the free zone around the court, then the court
+      flat(W + 6, L + 10, '#1d5f73', 0.002)
+      flat(W, L, '#cf7438', 0.004)
+    }
+    // lines: 5 cm, painted indoors, bands on the sand
+    const lineMat = new THREE.MeshStandardMaterial({ color: beach ? '#1b3a8a' : '#f6f8f6', roughness: 0.7 })
+    const T = beach ? 0.07 : 0.05
+    const line = (x0: number, y0: number, x1: number, y1: number) => {
+      const len = Math.hypot(x1 - x0, y1 - y0)
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(len + T, T), lineMat)
+      m.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0.007)
+      m.rotation.z = Math.atan2(y1 - y0, x1 - x0)
+      m.receiveShadow = true
+      s.add(m)
+    }
+    line(0, 0, 0, L)
+    line(W, 0, W, L)
+    line(0, 0, W, 0)
+    line(0, L, W, L)
+    if (!beach) {
+      line(0, cy, W, cy)
+      const a = this.venue.attackLine
+      if (a != null && a > 0) {
+        line(0, cy - a, W, cy - a)
+        line(0, cy + a, W, cy + a)
+      }
+    }
+    // the posts, a metre outside the sidelines
+    const POST = 1
+    const postMat = new THREE.MeshStandardMaterial({ color: '#1b3a8a', roughness: 0.45 })
+    for (const x of [-POST, W + POST]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.55, 14), postMat)
+      post.rotation.x = Math.PI / 2
+      post.position.set(x, cy, 1.275)
+      post.castShadow = true
+      s.add(post)
+    }
+    // the net: a metre tall under its top band, a little wider than the court
+    const OVER = 0.25
+    const netW = W + 2 * OVER
+    const grid = document.createElement('canvas')
+    grid.width = grid.height = 32
+    const gx = grid.getContext('2d')!
+    gx.strokeStyle = 'rgba(16,16,20,0.9)'
+    gx.lineWidth = 3
+    gx.strokeRect(0, 0, 32, 32)
+    const gt = new THREE.CanvasTexture(grid)
+    gt.wrapS = gt.wrapT = THREE.RepeatWrapping
+    gt.repeat.set(netW / 0.1, 1 / 0.1)
+    const net = new THREE.Mesh(
+      new THREE.PlaneGeometry(netW, 1),
+      new THREE.MeshBasicMaterial({ map: gt, transparent: true, side: THREE.DoubleSide, depthWrite: false }),
+    )
+    net.rotation.x = Math.PI / 2
+    net.position.set(cx, cy, H - 0.5)
+    s.add(net)
+    const white = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6 })
+    const band = (w: number, h: number, x: number, z: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.014, h), white)
+      m.position.set(x, cy, z)
+      m.castShadow = true
+      s.add(m)
+    }
+    band(netW, 0.07, cx, H - 0.035) // top band
+    band(netW, 0.05, cx, H - 1 + 0.025) // bottom band
+    band(0.05, 1, 0, H - 0.5) // side bands, over the sidelines
+    band(0.05, 1, W, H - 0.5)
+    // cables from the net to the posts
+    const cableMat = new THREE.MeshStandardMaterial({ color: '#c9d2da', roughness: 0.5 })
+    for (const [x0, x1] of [
+      [-POST, -OVER],
+      [W + OVER, W + POST],
+    ])
+      for (const z of [H - 0.02, H - 1 + 0.02]) {
+        const cable = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.01, 0.01), cableMat)
+        cable.position.set((x0 + x1) / 2, cy, z)
+        s.add(cable)
+      }
+    // antennas: 1.80 m, red and white, 80 cm above the net, at the outer edge of each side band
+    const antennaMat = new THREE.MeshStandardMaterial({ map: stripes(['#e23b3b', '#ffffff'], 9), roughness: 0.5 })
+    for (const x of [-0.03, W + 0.03]) {
+      const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.8, 8), antennaMat)
+      antenna.rotation.x = Math.PI / 2
+      antenna.position.set(x, cy, H - 1 + 0.9)
+      antenna.castShadow = true
+      s.add(antenna)
+    }
+  }
+
   // -------------------------------------------------------------- data
-  load(data: ReplayScene) {
+  load(data: WorldScene) {
     this.data = data
     this.dyn.clear()
+    const volleyball = this.venue.sport === 'volleyball'
     this.rigs = data.players.map((p) => {
-      const rig = new PlayerRig(p.name, p.color)
+      const rig = volleyball
+        ? new PlayerRig(p.name, p.color, { racket: false, ink: inkOn(p.color) })
+        : new PlayerRig(p.name, p.color)
       this.dyn.add(rig.group)
       return rig
     })
@@ -443,9 +675,15 @@ export class ReplayWorld {
       if (run.length >= 2) {
         const curve = new THREE.CatmullRomCurve3(run)
         const tube = new THREE.Mesh(
-          new THREE.TubeGeometry(curve, Math.max(8, run.length * 2), runSrc === SRC.fit ? 0.012 : 0.009, 6, false),
+          new THREE.TubeGeometry(
+            curve,
+            Math.max(8, run.length * 2),
+            runSrc === SRC.fit ? this.size.tube : this.size.tubeLight,
+            6,
+            false,
+          ),
           new THREE.MeshBasicMaterial({
-            color: SHUTTLE,
+            color: this.tint,
             transparent: true,
             opacity: runSrc === SRC.fit ? 0.85 : 0.35,
             depthWrite: false,
@@ -493,14 +731,27 @@ export class ReplayWorld {
     }
     // shot labels
     this.hits = []
+    this.marks = []
     for (const h of data.hits) {
+      const pl = data.players.find((p) => p.pid === h.pid)
+      if (h.at) {
+        // where the ball was touched, left in the air from then on
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(0.07, 14, 10),
+          new THREE.MeshBasicMaterial({ color: pl?.color ?? '#ffffff', transparent: true, opacity: 0.85 }),
+        )
+        dot.position.set(h.at[0], h.at[1], h.at[2])
+        dot.visible = false
+        this.dyn.add(dot)
+        this.marks.push({ mesh: dot, t: h.t - data.t0 })
+      }
       if (h.inferred && (!h.shot || h.shot === 'unknown')) continue
       const txt = this.labels.shot(h.shot) + (h.speed_kmh ? `  ${Math.round(h.speed_kmh)} ${this.labels.speed}` : '')
-      const pl = data.players.find((p) => p.pid === h.pid)
-      const sp = textSprite(txt, '#0a1018', { bg: pl?.color ?? '#ffffff', size: 40 })
+      const bg = pl?.color ?? '#ffffff'
+      const sp = textSprite(txt, volleyball ? inkOn(bg) : '#0a1018', { bg, size: 40 })
       sp.visible = false
       this.dyn.add(sp)
-      this.hits.push({ sprite: sp, t: h.t - data.t0, pid: h.pid })
+      this.hits.push({ sprite: sp, t: h.t - data.t0, pid: h.pid, at: h.at })
     }
   }
 
@@ -546,8 +797,8 @@ export class ReplayWorld {
       this.shuttle.position.copy(pos)
       const prev = d.shuttle[Math.max(0, i0 - 2)]
       const vel = prev ? pos.clone().sub(new THREE.Vector3(...(prev as V3))) : new THREE.Vector3()
-      const skirt = this.shuttle.getObjectByName('skirt') as THREE.Mesh
-      if (vel.lengthSq() > 1e-6) {
+      const skirt = this.shuttle.getObjectByName('skirt') as THREE.Mesh | undefined
+      if (skirt && vel.lengthSq() > 1e-6) {
         vel.normalize()
         skirt.quaternion.setFromUnitVectors(Y, vel.clone().negate())
         skirt.position.copy(vel).multiplyScalar(-0.045)
@@ -565,7 +816,7 @@ export class ReplayWorld {
       for (let k = 1; k <= Math.min(span, 24); k++) {
         const p = d.shuttle[i0 - k]
         if (!p) break
-        const r = 0.022 * (1 - k / (span + 1))
+        const r = this.size.trail * (1 - k / (span + 1))
         m.makeScale(r, r, r).setPosition(p[0], p[1], p[2])
         this.trail.setMatrixAt(count++, m)
       }
@@ -574,6 +825,7 @@ export class ReplayWorld {
     this.trail.instanceMatrix.needsUpdate = true
     this.paths.visible = this.toggles.path
     for (const l of this.landings) l.mesh.visible = t >= l.t - 0.02
+    for (const mark of this.marks) mark.mesh.visible = this.toggles.touches !== false && t >= mark.t - 0.02
     for (const h of this.hits) {
       const age = t - h.t
       const on = age >= 0 && age < 1.4
@@ -581,7 +833,8 @@ export class ReplayWorld {
       if (!on) continue
       const k = d.players.findIndex((p) => p.pid === h.pid)
       const head = this.rigs[k]?.label.position
-      if (head) h.sprite.position.set(head.x, head.y, head.z + 0.3 + age * 0.15)
+      if (h.at) h.sprite.position.set(h.at[0], h.at[1], h.at[2] + 0.5 + age * 0.15)
+      else if (head) h.sprite.position.set(head.x, head.y, head.z + 0.3 + age * 0.15)
       ;(h.sprite.material as THREE.SpriteMaterial).opacity = age < 1 ? 1 : (1.4 - age) / 0.4
     }
   }
@@ -597,6 +850,23 @@ export class ReplayWorld {
     const c = this.data?.camera
     if (key === 'video' && c) {
       return { pos: new THREE.Vector3(...c.position), target: new THREE.Vector3(...c.target), fov: c.fov }
+    }
+    if (this.venue.sport === 'volleyball') {
+      // the same four views, placed from the size of the court
+      const { width: W, length: L } = this.venue
+      const cx = W / 2
+      const cy = L / 2
+      const back = L * 0.62
+      switch (key) {
+        case 'tvB':
+          return { pos: new THREE.Vector3(cx, L + back, 8.5), target: new THREE.Vector3(cx, cy - 1, 0.8), fov: 42 }
+        case 'side':
+          return { pos: new THREE.Vector3(W + 14, cy, 7), target: new THREE.Vector3(cx, cy, 1), fov: 45 }
+        case 'top':
+          return { pos: new THREE.Vector3(cx, cy - 0.02, L + 11), target: new THREE.Vector3(cx, cy, 0), fov: 45 }
+        default:
+          return { pos: new THREE.Vector3(cx, -back, 8.5), target: new THREE.Vector3(cx, cy + 1, 0.8), fov: 42 }
+      }
     }
     switch (key) {
       case 'tvB':

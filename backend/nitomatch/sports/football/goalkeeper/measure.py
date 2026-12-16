@@ -9,7 +9,9 @@ camera fitted on the posts and the bar (camera.py), a `View` places:
   distance (`across`): how far the dive really went along the goal line, how high the hand was, and so which
   part of the goal was covered;
 - the ball on the ground when it is struck (`origin`), hence the angle the shooter had and where the bisector
-  of that angle met the goalkeeper's line (goal.cover).
+  of that angle met the goalkeeper's line (goal.cover);
+- the ball behind the goalkeeper, from how large it looks (`in_goal`): between the posts, under the bar and past
+  the line, or gone wide or over.
 
 A camera laid on the ground in the net sees the feet and the ball at a grazing angle: the ground cannot place
 them. They are then placed by how large they look (`View.by_size`): the goalkeeper's body gives the pixels a
@@ -35,6 +37,9 @@ UP_AT_M = 3.0  # "up" in the image is read on a point this far from the camera
 SIZED_M = 0.5  # a thing is placed by its size from the angle this long takes where it is
 BEHIND_M = 1.2  # a goalkeeper measured further than this behind their line is somebody else, or mismeasured
 BALL_PX = 6.0  # a ball is placed by its size when it is at least this wide: smaller, a pixel is metres
+NET_DEPTH_M = 3.0  # a ball further than this behind the goal line is not in the net
+WIDE_M = 0.3  # a ball this far past a post or above the bar (its middle) is surely not in the goal
+IN_ROWS = 2  # the ball is in the goal, or surely out of it, when it is seen so on this many frames
 
 
 @dataclass
@@ -83,9 +88,15 @@ class View:
         `px_per_m`: how many pixels a metre takes where it is. The lens is taken into account: the angle a
         length takes is read on the camera's lines of sight. `upright`: the length was read on something that
         stands up (a body), which a camera above or below sees shortened."""
+        found = self._sized(pixels, px_per_m, upright)
+        return found[:, :2]
+
+    def _sized(self, pixels, px_per_m, upright: bool = False) -> np.ndarray:
+        """`by_size`, in three dimensions: (N, 3) as (x, y, z), z being the height of the line of sight there
+        (the middle of the thing, for a ball in the air)."""
         pixels = np.asarray(pixels, float).reshape(-1, 2)
         px_per_m = np.asarray(px_per_m, float).reshape(-1)
-        out = np.full((len(pixels), 2), np.nan)
+        out = np.full((len(pixels), 3), np.nan)
         ok = np.isfinite(pixels).all(axis=1) & np.isfinite(px_per_m) & (px_per_m > 0)
         if not ok.any():
             return out
@@ -98,7 +109,7 @@ class View:
             far = SIZED_M / 2 / np.tan(angle / 2)
         if upright:
             far = far * np.hypot(rays[:, 0], rays[:, 1])
-        found = eye[:2] + far[:, None] * rays[:, :2]
+        found = eye + far[:, None] * rays
         found[~(np.isfinite(far) & (far > 0) & (far <= FAR_M))] = np.nan
         out[ok] = found
         return out
@@ -169,6 +180,31 @@ def origin(
         if np.isfinite(found).all():
             return found, "size"
     return None, None
+
+
+def in_goal(view: View, centres, widths, ball_m: float) -> str | None:
+    """Whether a ball seen behind the goalkeeper went into the goal: "in" when it is seen between the posts,
+    under the bar and past the line on IN_ROWS frames; "out" when it is seen surely wide of a post, over the
+    bar or still in front of the line on as many, and never in; None when its size does not place it (a ball
+    too small, a goal not marked). `centres` (N, 2) and `widths` (N,): the ball on those frames, in pixels."""
+    centres = np.asarray(centres, float).reshape(-1, 2)
+    widths = np.asarray(widths, float).reshape(-1)
+    big = np.isfinite(widths) & (widths >= BALL_PX)
+    if not big.any():
+        return None
+    places = view._sized(centres[big], widths[big] / ball_m)
+    places = places[np.isfinite(places).all(axis=1)]
+    if not len(places):
+        return None
+    x, y, z = np.abs(places[:, 0]), places[:, 1], places[:, 2]
+    goal, r = view.goal, ball_m / 2
+    inside = (x <= goal.half + r) & (z <= goal.height + r) & (y <= r) & (y >= -NET_DEPTH_M)
+    wide = (x >= goal.half + WIDE_M) | (z >= goal.height + WIDE_M) | (y >= WIDE_M)
+    if inside.sum() >= IN_ROWS:
+        return "in"
+    if wide.sum() >= IN_ROWS and not inside.any():
+        return "out"
+    return None
 
 
 def move_in_goal(view: View, body: Body, start: int, landed: int, reach_row: int | None, stood: np.ndarray) -> dict:

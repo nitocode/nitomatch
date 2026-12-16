@@ -573,6 +573,14 @@ export default {
     motionStart: 'Mesurer le mouvement',
     motionRunning: 'Mesure du mouvement… {pct} %',
     motionClose: 'tu peux fermer la page, le PC continue',
+    autoTitle: 'Trouver les repères tout seul',
+    autoHelp:
+      'Le PC cherche les lignes blanches du terrain sur la vidéo et place les repères à ta place, sur plusieurs images. Vérifie-les ensuite : chacun se déplace, se retire ou se complète comme un clic.',
+    autoStart: 'Trouver les repères',
+    autoReplace:
+      'Les repères déjà placés seront remplacés par ceux trouvés (les anciens restent gardés à côté). Continuer ?',
+    autoRunning: 'Recherche des repères… {pct} %',
+    autoDone: 'Repères trouvés et calibrage fait : vérifie les images de contrôle plus bas.',
     moment: 'Moment de la vidéo',
     framesClicked: 'Images cliquées :',
     noFrame: 'aucune pour l’instant',
@@ -605,18 +613,23 @@ export default {
   players: {
     title: 'Nommer les joueurs',
     loading: 'Préparation des vignettes des joueurs…',
-    help: 'Une fois par match. Les prénoms servent aussi de repères : les identités sont recalculées avec eux. Les vignettes viennent de la vidéo, sur ce PC.',
+    help: 'Une fois par match. Tape le prénom de chaque joueur trouvé, sous ses vignettes : en général, c’est tout. Les identités sont ensuite recalculées avec ces prénoms. Les vignettes viennent de la vidéo, sur ce PC.',
     tip: 'Astuce : donne la composition du match (nombre de joueurs, prénoms) : l’analyse cherche alors le bon nombre de joueurs, et les prénoms sont proposés ici en un geste. C’est dans l’onglet',
     named: '{n} / {total} joueurs nommés',
     namedShort: '{n} / {total} nommés',
     todo: 'À nommer ({n})',
     doubt: 'Un doute sur quelqu’un ? Laisse vide, les questions aideront :',
     mixed:
-      'Des personnes différentes sur une même fiche ? Touche chaque vignette et dis qui c’est : elles seront séparées au recalcul.',
+      'Toucher une vignette ne sert qu’à corriger : si une fiche mélange plusieurs personnes, dis qui est sur chaque vignette, elles seront séparées au recalcul. Une fiche juste n’a besoin que de son prénom.',
     duplicates:
       'Même prénom sur plusieurs joueurs trouvés : {names}. C’est la façon de dire « c’est la même personne » : ils seront réunis au recalcul.',
     recomputing: 'Recalcul des identités, de la fusion et des stats…',
     recomputingShort: 'Recalcul…',
+    stepOf: 'Étape {n} sur {total} : {label}',
+    keepsGoing:
+      'Le recalcul continue même si tu quittes cette page : à ton retour, sa progression est ici. Attends sa fin pour les questions, elles dépendent des prénoms.',
+    joined:
+      'Un recalcul de ce match était déjà en cours : enregistre tes nouveaux prénoms à sa fin, ils restent sur la page.',
     recompute: 'Recalculer',
     done: 'C’est fait. Quelques questions peuvent affiner le résultat, si tu veux (une à la fois, arrêt quand tu veux) :',
     cancelled: 'Recalcul arrêté. Les prénoms sont gardés : ils serviront au prochain calcul.',

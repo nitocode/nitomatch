@@ -4,18 +4,26 @@
 #
 #   ./setup.sh                 look at the graphics card and choose the PyTorch build
 #   ./setup.sh --torch=cpu     or choose: cuda (NVIDIA), rocm (AMD), xpu (Intel Arc), mps, cpu, skip
+#   ./setup.sh --detector=rfdetr   the detector family: yolo (Ultralytics, AGPL-3.0, the default) or
+#                              rfdetr (RF-DETR, Apache-2.0); only that one is installed
 #
 # "skip" leaves PyTorch alone, for a build you installed yourself.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 TORCH=auto
+DETECTOR=yolo
 for arg in "$@"; do
   case "$arg" in
     --torch=*) TORCH="${arg#--torch=}" ;;
-    *) echo "Unknown option: $arg (expected --torch=<variant>)" >&2; exit 2 ;;
+    --detector=*) DETECTOR="${arg#--detector=}" ;;
+    *) echo "Unknown option: $arg (expected --torch=<variant> or --detector=<family>)" >&2; exit 2 ;;
   esac
 done
+case "$DETECTOR" in
+  yolo|rfdetr) ;;
+  *) echo "Unknown detector family '$DETECTOR' (expected: yolo, rfdetr)" >&2; exit 2 ;;
+esac
 case "$TORCH" in
   auto|cuda|rocm|xpu|mps|cpu|skip) ;;
   *) echo "Unknown PyTorch variant '$TORCH' (expected: auto, cuda, rocm, xpu, mps, cpu, skip)" >&2; exit 2 ;;
@@ -36,7 +44,7 @@ command -v ffmpeg >/dev/null 2>&1 || echo "Warning: ffmpeg not found. It is need
 VPY=backend/.venv/bin/python
 "$VPY" -m pip install --upgrade pip
 "$VPY" scripts/install_torch.py --variant "$TORCH"
-"$VPY" -m pip install -r backend/requirements.txt
+"$VPY" -m pip install -r "backend/requirements-$DETECTOR.txt"
 "$VPY" scripts/download_models.py --optional
 
 (cd frontend && npm ci --no-audit --no-fund)

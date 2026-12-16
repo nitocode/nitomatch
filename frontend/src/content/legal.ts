@@ -46,7 +46,7 @@ export const LEGAL: Record<'fr' | 'en', Section[]> = {
           p: `Le nom « NitoMatch » et son logo ne sont pas couverts par cette licence : leur usage est décrit dans la [politique de marque](${REPO_URL}/blob/main/TRADEMARKS.md).`,
         },
         {
-          p: `NitoMatch s'appuie sur des composants tiers, dont Ultralytics YOLO11 (AGPL-3.0) pour les postures et TrackNetV3 (MIT) pour le volant : la liste complète est dans [THIRD_PARTY_NOTICES.md](${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md). Les matchs de la démo et de la page d'accueil sont simulés dans ton navigateur : ils ne montrent aucune personne réelle.`,
+          p: `NitoMatch s'appuie sur des composants tiers, dont Ultralytics YOLO11 (AGPL-3.0) ou RF-DETR (Apache-2.0) pour les joueurs et leurs postures, et TrackNetV3 (MIT) pour le volant : la liste complète est dans [THIRD_PARTY_NOTICES.md](${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md). Les matchs de la démo et de la page d'accueil sont simulés dans ton navigateur : ils ne montrent aucune personne réelle.`,
         },
       ],
     },
@@ -98,7 +98,7 @@ export const LEGAL: Record<'fr' | 'en', Section[]> = {
           p: `The name "NitoMatch" and its logo are not covered by that licence: how they may be used is described in the [trademark policy](${REPO_URL}/blob/main/TRADEMARKS.md).`,
         },
         {
-          p: `NitoMatch builds on third-party components, including Ultralytics YOLO11 (AGPL-3.0) for poses and TrackNetV3 (MIT) for the shuttle: the full list is in [THIRD_PARTY_NOTICES.md](${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md). The matches in the demo and on the home page are simulated in your browser: they show no real person.`,
+          p: `NitoMatch builds on third-party components, including Ultralytics YOLO11 (AGPL-3.0) or RF-DETR (Apache-2.0) for the players and their poses, and TrackNetV3 (MIT) for the shuttle: the full list is in [THIRD_PARTY_NOTICES.md](${REPO_URL}/blob/main/THIRD_PARTY_NOTICES.md). The matches in the demo and on the home page are simulated in your browser: they show no real person.`,
         },
       ],
     },

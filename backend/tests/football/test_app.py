@@ -3,6 +3,7 @@ called through a test client (no network)."""
 
 import json
 import os
+import shutil
 import sys
 import time
 import urllib.error
@@ -235,6 +236,35 @@ def test_a_job_stops_at_once_and_leaves_the_old_results(tmp_path):
     record = read_timings(run)[-1]
     assert record["state"] == "cancelled" and record["steps"][0]["kind"] == "detect"
     assert record["steps"][0]["duration_s"] > 0 and record["steps"][1]["duration_s"] is None
+
+
+def test_jobs_of_different_matches_run_together_when_allowed(tmp_path, monkeypatch):
+    from nitomatch.sports.football.app import App, Step
+
+    root = project(tmp_path)
+    shutil.copytree(root / "matches" / "m1", root / "matches" / "m2")
+    app = App(root)
+    waiting = [sys.executable, "-c", "import time; time.sleep(60)"]
+
+    def long_job(match: str):
+        return app.start(match, [Step("Statistiques", list(waiting), "stats", None, 60.0)], "answers")
+
+    monkeypatch.delenv("NITOMATCH_PARALLEL_JOBS", raising=False)
+    first = long_job("m1")
+    try:
+        # one job at a time by default: a computer's graphics card is shared
+        with pytest.raises(RuntimeError, match="already being computed"):
+            long_job("m2")
+        monkeypatch.setenv("NITOMATCH_PARALLEL_JOBS", "2")
+        second = long_job("m2")
+        # a match has one job at a time, whatever the setting
+        with pytest.raises(RuntimeError, match="this match is already being computed"):
+            long_job("m1")
+        app.cancel(second.id)
+        assert finished(second).state == "cancelled"
+    finally:
+        app.cancel(first.id)
+        finished(first)
 
 
 def test_time_report(server):
@@ -782,3 +812,22 @@ def test_the_score_given_afterwards_only_asks_for_the_actions_again(server):
     known = {"score": {"A": 2, "B": 1}, "start": "00:01"}
     assert send(f"{base}/api/matches/m1/known", "POST", json.dumps(known).encode())[0] == 200
     assert fiche.stat().st_mtime > old + 60
+
+
+def test_a_camera_lined_up_by_hand_on_the_first_one(server):
+    import yaml
+
+    _, root = server
+    fiche = root / "matches" / "m1" / "match.yaml"
+    APP.replace_video("m1", "", "videos/a.avi")  # cam2, not lined up yet
+    # the same moment at 0.4 s in cam2's video and at 1.0 s in cam1's: cam2 started 0.6 s later
+    status, answer = send("/api/matches/m1/offset", "POST", b'{"camera": "cam2", "at_s": 0.4, "first_at_s": 1.0}')
+    assert status == 200 and answer == {"camera": "cam2", "offset_s": 0.6}
+    assert yaml.safe_load(fiche.read_text(encoding="utf-8"))["cameras"][1]["offset_s"] == 0.6
+    # a moment out of a video, the first camera, a camera that does not exist: refused
+    assert send("/api/matches/m1/offset", "POST", b'{"camera": "cam2", "at_s": 99, "first_at_s": 1}')[0] == 400
+    assert send("/api/matches/m1/offset", "POST", b'{"camera": "cam2", "at_s": 1}')[0] == 400
+    assert send("/api/matches/m1/offset", "POST", b'{"camera": "cam1", "at_s": 1, "first_at_s": 1}')[0] == 400
+    assert send("/api/matches/m1/offset", "POST", b'{"camera": "cam9", "at_s": 1, "first_at_s": 1}')[0] == 404
+    # forgotten: the sync step looks for it again
+    assert send("/api/matches/m1/offset", "POST", b'{"camera": "cam2"}') == (200, {"camera": "cam2", "offset_s": None})

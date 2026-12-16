@@ -31,7 +31,9 @@ from pathlib import Path
 import numpy as np
 
 NUMBERS = "shirt-numbers.pt"  # the reader's weights, in the models folder
-POSE = "yolo11m-pose.pt"  # shoulders and hips
+POSE = "yolo11m-pose.pt"  # shoulders and hips (YOLO)...
+RFDETR_POSE = "rfdetr-keypoint"  # ...or RF-DETR's keypoint model, with NITOMATCH_DETECTOR=rfdetr...
+RFDETR_POSE_SIZE = 384  # ...the view stretched to a square this big (a multiple of its 24-pixel grid; 288 misread more)
 CACHE = "numbers.npz"  # what was read, next to tracks.csv
 VERSION = 1  # of the reader and of the patch: readings made otherwise are read again
 PATCH = 64  # the torso patch, in pixels
@@ -147,14 +149,24 @@ def said(count: np.ndarray, first: np.ndarray, second: np.ndarray) -> tuple[np.n
 class Reading:
     """The pose model and the reader, loaded once: `read(views)` -> for each view (number, sure, turned)."""
 
-    def __init__(self, reader: Path, pose: str = POSE, device: str | None = None):
+    def __init__(self, reader: Path, pose: str | None = None, device: str | None = None):
         import torch
-        from ultralytics import YOLO
 
-        from .hardware import weights
+        from nitobad.detectors import family
 
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        self.pose = YOLO(weights(pose))  # downloaded on first use, into NitoMatch's models folder
+        self.pose_name = pose or pose_model()
+        self.rfdetr = family(self.pose_name) == "rfdetr"
+        if self.rfdetr:
+            from nitobad.detectors.rfdetr import Detector
+
+            self.pose = Detector.shared(self.pose_name, RFDETR_POSE_SIZE)
+        else:
+            from ultralytics import YOLO
+
+            from .hardware import weights
+
+            self.pose = YOLO(weights(self.pose_name))  # downloaded on first use, into NitoMatch's models folder
         self.reader = network().to(self.device)
         self.reader.load_state_dict(torch.load(reader, map_location=self.device))
         self.reader.eval()
@@ -182,16 +194,11 @@ class Reading:
             )
             back.append(cv2.invertAffineTransform(onto))
         patches, turns = [], []
-        found = self.pose.predict(crops, imgsz=CROP, conf=0.2, verbose=False, device=self.device)
-        for result, onto in zip(found, back):
+        for (boxes, found), onto in zip(self._people(crops), back):
             patch, turned = None, 0.0
-            if result.keypoints is not None and len(result.boxes):
-                area = result.boxes.xywh[:, 2] * result.boxes.xywh[:, 3]
-                best = int(area.argmax())  # the player of the box: the biggest person found in it
-                xy = result.keypoints.xy[best].cpu().numpy()
-                conf = (
-                    result.keypoints.conf[best].cpu().numpy() if result.keypoints.conf is not None else np.ones(len(xy))
-                )
+            if len(boxes):
+                best = int(((boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])).argmax())
+                xy, conf = found[best, :, :2], found[best, :, 2]  # the player of the box: the biggest person in it
                 points = np.c_[xy @ onto[:, :2].T + onto[:, 2], conf]  # in the pixels of the picture
                 patch, turned = torso(image, points)
             turns.append(turned)
@@ -206,6 +213,29 @@ class Reading:
             (int(n) if t > BACK else -1, float(s) if t > BACK else 0.0, float(t))
             for n, s, t in zip(number, sure, turns)
         ]
+
+    def _people(self, crops: list[np.ndarray]) -> list[tuple[np.ndarray, np.ndarray]]:
+        """For each view: the people's boxes (n, 4) and their 17 points (n, 17, 3), in the view's pixels."""
+        if self.rfdetr:
+            from nitobad.detectors import PERSON
+
+            return [(seen.xyxy, seen.points) for seen in self.pose.find(crops, 0.2, (PERSON,))]
+        out = []
+        for result in self.pose.predict(crops, imgsz=CROP, conf=0.2, verbose=False, device=self.device):
+            if result.keypoints is None or not len(result.boxes):
+                out.append((np.zeros((0, 4)), np.zeros((0, 17, 3))))
+                continue
+            xy = result.keypoints.xy.cpu().numpy()
+            conf = result.keypoints.conf.cpu().numpy() if result.keypoints.conf is not None else np.ones(xy.shape[:2])
+            out.append((result.boxes.xyxy.cpu().numpy(), np.concatenate([xy, conf[..., None]], axis=2)))
+        return out
+
+
+def pose_model() -> str:
+    """The pose model of the detector family chosen (NITOMATCH_DETECTOR)."""
+    from nitobad.detectors import chosen
+
+    return RFDETR_POSE if chosen() == "rfdetr" else POSE
 
 
 def reader_path() -> Path:
@@ -257,11 +287,13 @@ def read_video(video: Path, plan: dict[int, list], reading: Reading, log=None) -
     return out
 
 
-def stamp(weights: Path) -> str:
-    """What tells one reader from another: the version of this file and the weights themselves."""
+def stamp(weights: Path, pose: str = POSE) -> str:
+    """What tells one reader from another: the version of this file, the weights themselves and the pose model
+    (named only when it is not YOLO's, the one of the first readings)."""
     import hashlib
 
-    return f"{VERSION}:{hashlib.sha1(weights.read_bytes()).hexdigest()[:12]}" if weights.exists() else f"{VERSION}:"
+    reader = f"{VERSION}:{hashlib.sha1(weights.read_bytes()).hexdigest()[:12]}" if weights.exists() else f"{VERSION}:"
+    return reader if pose == POSE else f"{reader}:{pose}"
 
 
 def save(path: Path, read: dict, reader: str = "") -> Path:
@@ -322,7 +354,8 @@ def run(
     not hold. Without the reader's weights, nothing is read."""
     cache = tracks_csv.with_name(CACHE)
     weights = reader_path()
-    read = load(cache, tracks_csv, stamp(weights))
+    reader = stamp(weights, pose_model())
+    read = load(cache, tracks_csv, reader)
     mine = defaultdict(list)  # id(piece) -> the keys of its views
     plan = defaultdict(list)
     grid = {}
@@ -344,7 +377,7 @@ def run(
                 f"({len(read)} read before, in {cache.name})"
             )
         read.update(read_video(video, plan, Reading(weights), log))
-        save(cache, read, stamp(weights))
+        save(cache, read, reader)
     elif plan and video and log:
         log(f"shirt numbers are not read: {weights} is missing (make it with `football numbers-train`)")
     given = 0

@@ -81,7 +81,8 @@ def dive_at(t: float, start: float = 2.0, to_m: float = 1.3) -> tuple[float, flo
 def detections(seconds: float = 5.0, ball: str = "held", dive_to_m: float = 1.3, start_frame: int = 0) -> dict:
     """What the detector would have written for one sequence: the goalkeeper dives at 2 s (to the right of the
     picture for a positive `dive_to_m`), a player stands further away in another shirt. `ball`: "held" (it
-    comes and stays in the hands), "none" (never seen)."""
+    comes and stays in the hands), "none" (never seen), "behind" (it comes, brushes the hands at the end of the
+    dive and goes on behind the goalkeeper, nearer the camera, from BEHIND_S)."""
     rng = np.random.default_rng(3)
     n = int(round(seconds * FPS))
     found = {k: [] for k in ("frame", "shake", "p_frame", "p_box", "p_conf", "p_points", "p_shirt")}
@@ -123,7 +124,47 @@ def detections(seconds: float = 5.0, ball: str = "held", dive_to_m: float = 1.3,
             found["b_frame"].append(frame)
             found["b_box"].append(np.r_[centre - width / 2, centre + width / 2])
             found["b_conf"].append(0.8)
+        if ball == "behind" and 1.45 <= t <= BEHIND_S + 0.8:
+            centre, width = behind_ball(t, side)
+            found["b_frame"].append(frame)
+            found["b_box"].append(np.r_[centre - width / 2, centre + width / 2])
+            found["b_conf"].append(0.8)
     return found
+
+
+BEHIND_S = 2.6  # the ball of `detections(ball="behind")` is behind the goalkeeper from then
+
+
+def behind_ball(t: float, side: float = 1.0) -> tuple[np.ndarray, float]:
+    """Where the ball of `detections(ball="behind")` is at `t` (its middle and width, pixels): from far up the
+    pitch to the hand at the end of the dive (2.45 s), then on past the goalkeeper's side, ever larger."""
+    hand = to_pixels(pose(1.3, 0.72, 90.0) * [side, 1.0])[[9, 10]].mean(axis=0)
+    if t <= 2.45:
+        a = (t - 1.45) / 1.0
+        return np.array([640.0 - 200.0 * side, 260.0]) * (1 - a) + hand * a, 12.0 + (0.22 * PX_PER_M - 12.0) * a
+    a = min((t - 2.45) / 0.15, 1.0)
+    return hand + np.array([side * (60.0 + 80.0 * a), 40.0 * a]), 0.22 * PX_PER_M * (1.0 + 0.8 * a)
+
+
+def stir(found: dict, net: str = "still", side: float = 1.0) -> np.ndarray:
+    """What detect.py would have measured of the picture changing (detect.STIR_CELLS squares) for `found` with
+    a ball "behind": "still" (the players' usual stir only), "net" (the squares around the ball strongly from
+    BEHIND_S, the net moving), "all" (every square strongly then, as a cut or a jolt)."""
+    columns, rows = 16, 9
+    frames = len(found["frame"])
+    out = np.full((frames, rows, columns), 4, np.uint8)  # one grey level, in detect.STIR_UNIT
+    ys, xs = np.mgrid[0:rows, 0:columns] + 0.5
+    for i in range(frames):
+        t = i / FPS
+        if not BEHIND_S <= t <= BEHIND_S + 0.6:
+            continue
+        if net == "all":
+            out[i] = 60
+        elif net == "net":
+            centre, width = behind_ball(t, side)
+            x, y = centre[0] / SIZE[0] * columns, centre[1] / SIZE[1] * rows
+            out[i][np.hypot(xs - x, ys - y) <= 2.0] = 60
+    return out
 
 
 META = {"fps": FPS, "width": SIZE[0], "height": SIZE[1], "stride": 1}
@@ -143,6 +184,7 @@ def as_arrays(found: dict) -> dict:
         "b_box": np.asarray(found["b_box"], np.float32).reshape(-1, 4),
         "b_conf": np.asarray(found["b_conf"], np.float32),
         "meta": dict(META),
+        **({"stir": np.asarray(found["stir"], np.uint8)} if "stir" in found else {}),
     }
 
 

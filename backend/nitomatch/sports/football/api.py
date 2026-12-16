@@ -96,6 +96,12 @@ def build_router(app: App) -> APIRouter:
     def known(match: str, data: Json = Body(default_factory=dict)) -> Json:
         return app.save_known(match, data)
 
+    @router.post("/matches/{match}/offset")
+    def offset(match: str, data: Json = Body(default_factory=dict)) -> Json:
+        """A camera lined up by hand on the first one ({camera, at_s, first_at_s}: one moment, in each video), or
+        its offset forgotten (no times): see App.set_offset."""
+        return app.set_offset(match, str(data.get("camera") or ""), data.get("at_s"), data.get("first_at_s"))
+
     @router.post("/matches/{match}/composition")
     def composition(match: str, data: Json = Body(default_factory=dict)) -> Json:
         """The teams and players of the match ({teams: [...], players: [...]}), and its game when given
@@ -196,6 +202,12 @@ def build_router(app: App) -> APIRouter:
         in the data folder or a folder given with NITOMATCH_VIDEOS), taken as its own. Answers the calibration
         page's state."""
         return app.take_motion(match, camera, str(data.get("path") or ""))
+
+    @router.post("/matches/{match}/calibration/{camera}/auto", status_code=202)
+    def calibration_auto(match: str, camera: str) -> Json:
+        """A camera that follows play, its movement measured: its marks and lines found on the video instead of
+        clicked, then fitted (a job). The page's state has them once it is done."""
+        return app.find_marks(match, camera).to_json()
 
     @router.get("/matches/{match}/calibration/{camera}/picture/{name}")
     def calibration_picture(match: str, camera: str, name: str):

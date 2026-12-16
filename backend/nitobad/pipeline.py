@@ -568,12 +568,25 @@ def trimmed_video(video: Path, out_dir: Path, start: float, end: float, progress
     return path
 
 
+# what the pose model gave (the takes are cut with the players' detections); a key written before the model was in
+# it was made with YOLO's default
+POSE_CACHES = ("detections.pkl", "detections_zoom.pkl", "takes.npz")
+OLD_POSE_MODEL = "yolo11m-pose.pt"
+
+
 def _reset_caches(out_dir: Path, key: dict) -> None:
-    """Detections, shuttle track and background depend on the part of the video analysed."""
+    """Detections, shuttle track and background depend on the part of the video analysed; the detections on the
+    pose model too (`pose_model` in `key`): another model detects again, the shuttle track is kept."""
     kfile = out_dir / "cache_key.json"
     old = json.loads(kfile.read_text(encoding="utf-8")) if kfile.exists() else {}
+    if old and "pose_model" in key:
+        old.setdefault("pose_model", OLD_POSE_MODEL)
     if old != key:
-        for name in ("detections.pkl", "detections_zoom.pkl", "shuttle.npy", "background.jpg", "takes.npz"):
+        same_part = bool(old) and {k: v for k, v in old.items() if k != "pose_model"} == {
+            k: v for k, v in key.items() if k != "pose_model"
+        }
+        names = POSE_CACHES if same_part else (*POSE_CACHES, "shuttle.npy", "background.jpg")
+        for name in names:
             (out_dir / name).unlink(missing_ok=True)
         kfile.write_text(json.dumps(key), encoding="utf-8")
 
@@ -590,7 +603,9 @@ def analyse(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _
     (detections, shuttle track) stays, so the next run starts from there."""
     out_dir.mkdir(parents=True, exist_ok=True)
     bounds = trim_bounds(job, probe(video)["duration_s"])
-    _reset_caches(out_dir, {"trim": [round(v, 2) for v in bounds] if bounds else None})
+    _reset_caches(
+        out_dir, {"trim": [round(v, 2) for v in bounds] if bounds else None, "pose_model": settings.pose_model}
+    )
     if bounds is not None:
         video = trimmed_video(video, out_dir, *bounds, progress)
         # times chosen on the original video (reference frame) move with the cut

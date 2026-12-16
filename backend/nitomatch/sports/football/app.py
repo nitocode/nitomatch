@@ -14,6 +14,7 @@ Videos of another disk are used where they are (folders given to the server): ne
 
 import functools
 import json
+import math
 import os
 import re
 import shutil
@@ -133,6 +134,16 @@ class Job:
 
 class Cancelled(Exception):
     pass
+
+
+def parallel_jobs() -> int:
+    """How many jobs of different matches run together (NITOMATCH_PARALLEL_JOBS): 1 by default, the graphics
+    card's share on a computer; a server whose jobs run on its processors (corrections, imports, clips) takes
+    more. A match has one job at a time whatever it says."""
+    try:
+        return max(1, int(os.environ.get("NITOMATCH_PARALLEL_JOBS", "1")))
+    except ValueError:
+        return 1
 
 
 FRAME = re.compile(r"frame (\d+) \(|frame=\s*(\d+)")  # our steps' progress lines, and ffmpeg's
@@ -1145,6 +1156,58 @@ class App:
             encoding="utf-8",
         )
 
+    def set_offset(self, match: str, camera: str, at_s=None, first_at_s=None) -> dict:
+        """A camera lined up by hand on the first one: one moment seen by both (a kick-off, a ball going out),
+        `at_s` seconds into this camera's video and `first_at_s` into the first camera's. Its offset is then known
+        and the sync step leaves it as it is (a camera without sound, a complex without a clock on the picture).
+        Both times None: the offset is forgotten, the sync step looks for it again. The match file changes, so
+        what was fused from the old offset is to make again."""
+        import yaml
+
+        config = self.config(match)
+        ids = [c.id for c in config.cameras]
+        if camera not in ids:
+            raise LookupError(f"no camera {camera!r}")
+        if camera == ids[0]:
+            raise ValueError(
+                tr(
+                    "the first camera is the match's clock: line the others up on it",
+                    "la première caméra donne l'heure du match : cale les autres sur elle",
+                )
+            )
+        path = Path(config.path)
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        entry = next(c for c in data["cameras"] if str(c.get("id")) == camera)
+        if at_s is None and first_at_s is None:
+            entry["offset_s"] = None
+        else:
+            try:
+                at, first_at = float(at_s), float(first_at_s)
+            except (TypeError, ValueError):
+                raise ValueError(
+                    tr(
+                        "give the moment in both videos (at_s and first_at_s, in seconds)",
+                        "donne le moment dans les deux vidéos (at_s et first_at_s, en secondes)",
+                    )
+                ) from None
+            for t, cam in ((at, next(c for c in config.cameras if c.id == camera)), (first_at, config.cameras[0])):
+                total = self.length(cam.file)[1]
+                if not math.isfinite(t) or t < 0 or (total and t > total + 0.5):
+                    raise ValueError(
+                        tr(
+                            f"{cam.id}: {t:g} s is not in its video",
+                            f"{cam.id} : {t:g} s n'est pas dans sa vidéo",
+                        )
+                    )
+            # time in this video + offset = match time, the first camera's own offset being its start (a cut video)
+            entry["offset_s"] = round((config.cameras[0].offset_s or 0.0) + first_at - at, 3)
+        path.write_text(
+            "# NitoMatch football match file (camera offset set by the interface).\n"
+            + yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
+            encoding="utf-8",
+        )
+        return {"camera": camera, "offset_s": entry["offset_s"]}
+
     # cutting a video: keep a part of a camera's original video (an advert at the start, the warm-up...) --------
     def save_known(self, match: str, data: dict) -> dict:
         """What the owner knows before the analysis (all optional): the final score, the goals (time in the
@@ -1480,11 +1543,20 @@ class App:
         return out
 
     def start(self, match: str, steps: list[Step], kind: str, clean: tuple = (), folder: Path | None = None) -> Job:
-        """Runs `steps` in the background, one job at a time on this computer. `folder`: the results folder, for a
-        job that brings a match not here yet (an import); else the match's own."""
+        """Runs `steps` in the background, one job at a time on this computer (parallel_jobs: more, of different
+        matches). `folder`: the results folder, for a job that brings a match not here yet (an import); else the
+        match's own."""
         folder = folder or self.run_dir(self.config(match))
         with self.lock:
-            if any(j.state in ("waiting", "running") for j in self.jobs.values()):
+            active = [j for j in self.jobs.values() if j.state in ("waiting", "running")]
+            if any(j.match == match for j in active):
+                raise RuntimeError(
+                    tr(
+                        "this match is already being computed: wait for it to end, or stop it",
+                        "ce match est déjà en calcul : attends qu'il finisse ou arrête-le",
+                    )
+                )
+            if len(active) >= parallel_jobs():
                 raise RuntimeError(
                     tr(
                         "something is already being computed: wait for it to end, or stop it (Analysis tab)",
@@ -1688,6 +1760,34 @@ class App:
                 )
             )
         return self.start(match, steps, "motion")
+
+    def find_marks(self, match: str, camera: str) -> Job:
+        """A camera that follows play, its movement measured: its marks and lines found on its video (the painted
+        lines, autocalib.py) instead of clicked, written as its clicks, then fitted as when they are saved (`calibrate
+        --auto --no-window`), as a job. The page shows them after: each can be moved, taken away or added to."""
+        config, cam, *_ = self._calibration_parts(match, camera)
+        if not self.camera_follows(config, cam):
+            raise ValueError(
+                tr(
+                    f"{camera} does not follow play: its marks are clicked on one frame",
+                    f"{camera} ne suit pas le jeu : ses repères se cliquent sur une seule image",
+                )
+            )
+        if self.motion_of(config, cam) is None:
+            raise ValueError(
+                tr(
+                    f"{camera} follows play: its movement is to be measured first",
+                    f"{camera} suit le jeu : son mouvement est à mesurer d'abord",
+                )
+            )
+        step = Step(
+            tr(f"Marks found ({camera})", f"Repères trouvés ({camera})"),
+            self.cli("calibrate", "--match", config.path, "--camera", camera, "--no-window", "--auto"),
+            "calibrate",
+            camera,
+        )
+        step.total_frames = 100  # its progress lines count to a hundred
+        return self.start(match, [step], "calibrate")
 
     def take_motion(self, match: str, camera: str, path: str) -> dict:
         """The movement of a camera that follows play measured on another machine (a server's worker: a `motion`

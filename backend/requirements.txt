@@ -1,14 +1,3 @@
-# PyTorch with CUDA: install first from the PyTorch index, e.g.
-#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
-# (CPU-only also works, just much slower.)
-ultralytics==8.4.220
-# linear assignment for the tracker of the football engine (Ultralytics' ByteTrack needs it)
-lap==0.5.14
-opencv-python-headless==5.1.0.95
-numpy==2.5.5
-scipy==1.18.1
-pillow==13.0.0
-pyyaml==6.0.4
-fastapi==0.165.2
-uvicorn[standard]==0.55.0
-python-multipart==0.0.34
+# The default install: Ultralytics YOLO as the detector. For RF-DETR (Apache-2.0) install requirements-rfdetr.txt
+# instead and set NITOMATCH_DETECTOR=rfdetr. What each needs: requirements-base.txt.
+-r requirements-yolo.txt

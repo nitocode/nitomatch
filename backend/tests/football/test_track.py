@@ -1,5 +1,4 @@
-"""Tracking from detections.csv. The CI does not install Ultralytics: the tests that need the real ByteTrack are
-skipped there and run on the PCs (`pip install -e ".[vision,dev]"`); the others use a stand-in tracker."""
+"""Tracking from detections.csv: our ByteTrack (bytetrack.py), and a stand-in tracker for what follow() does with it."""
 
 import csv
 from pathlib import Path
@@ -7,7 +6,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from nitomatch.sports.football.track import DETECTION_FIELDS, Boxes, follow, read_detections, track_file
+from nitomatch.sports.football.bytetrack import ByteTracker
+from nitomatch.sports.football.track import DETECTION_FIELDS, follow, read_detections, track_file
 
 FPS = 25.0
 
@@ -33,16 +33,25 @@ class StandIn:
     def __init__(self):
         self.calls = []
 
-    def update(self, boxes: Boxes):
-        self.calls.append(len(boxes))
-        keep = np.flatnonzero(boxes.conf >= 0.5)
-        return np.array([[*boxes.rows[i, :4], 100 + i, boxes.conf[i], 0, i] for i in keep]).reshape(-1, 8)
+    def update(self, rows):
+        rows = np.asarray(rows, float).reshape(-1, 5)
+        self.calls.append(len(rows))
+        keep = np.flatnonzero(rows[:, 4] >= 0.5)
+        return np.array([[*rows[i, :4], 100 + i, rows[i, 4], 0, i] for i in keep]).reshape(-1, 8)
 
 
-def test_boxes_are_given_to_the_tracker_as_centre_and_size():
-    boxes = Boxes([[10, 20, 30, 60, 0.9], [0, 0, 4, 2, 0.2]])
-    assert boxes.xywh.tolist() == [[20, 40, 20, 40], [2, 1, 4, 2]]
-    assert len(boxes[boxes.conf > 0.5]) == 1 and len(Boxes([])) == 0 and Boxes([]).xywh.shape == (0, 4)
+def test_a_track_counts_from_its_second_box_and_follows_a_walking_player():
+    tracker = ByteTracker(keep_conf=0.25, weak_conf=0.25, lost_frames=30)
+    assert len(tracker.update([[100, 100, 140, 200, 0.9]])) == 1  # the very first frame starts tracks at once
+    tracker.update([[0, 0, 1, 1, 0.0]])  # nothing seen
+    for step in range(1, 10):
+        rows = tracker.update([[100 + 5 * step, 100, 140 + 5 * step, 200, 0.9], [500, 100, 540, 200, 0.9]])
+    ids = {int(r[4]) for r in rows}
+    assert len(ids) == 2 and 1 in ids  # the walking player keeps id 1, the other one got a track
+    walking = next(r for r in rows if r[4] == 1)
+    assert abs(walking[0] - 145) < 3 and walking[7] == 0  # where the last box is, and which box it was
+    assert not len(tracker.update(np.zeros((0, 5))))  # nobody seen: no row, the tracks wait
+    assert len(tracker.lost_stracks) == 2 and all(t.mean.shape == (8,) for t in tracker.lost_stracks)
 
 
 def test_read_detections_finds_the_frame_rate_and_the_stride(tmp_path):
@@ -98,7 +107,6 @@ def standing_player(frames, conf=0.9, x=400.0):
 
 @pytest.mark.parametrize("lost_s, tracks", [(4.0, 1), (1.2, 2)])
 def test_a_player_hidden_for_2_s_keeps_their_track_if_we_wait_long_enough(tmp_path, lost_s, tracks):
-    pytest.importorskip("ultralytics")
     detections = tmp_path / "detections.csv"
     hidden = range(50, 100)  # 2 s at 25 fps, then back where they were
     write_detections(
@@ -112,7 +120,6 @@ def test_a_player_hidden_for_2_s_keeps_their_track_if_we_wait_long_enough(tmp_pa
 
 @pytest.mark.parametrize("weak_conf, ids, rows", [(0.1, {"1"}, 120), (None, {"1", "2"}, 80)])
 def test_weak_boxes_only_extend_a_track_when_asked_and_never_start_one(tmp_path, weak_conf, ids, rows):
-    pytest.importorskip("ultralytics")
     detections, tracks = tmp_path / "detections.csv", tmp_path / "tracks.csv"
     weak = range(40, 80)  # half hidden: the detector is unsure for longer than the waiting time
     write_detections(

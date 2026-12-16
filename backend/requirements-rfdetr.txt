@@ -1,0 +1,4 @@
+# RF-DETR (Apache-2.0): the other detector family, with NITOMATCH_DETECTOR=rfdetr. Nothing of Ultralytics is
+# installed or loaded with it.
+-r requirements-base.txt
+rfdetr==1.13.2

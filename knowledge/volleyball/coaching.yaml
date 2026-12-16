@@ -1,0 +1,442 @@
+# Volleyball coaching: benchmarks by level, thresholds and texts, FR / EN.
+#
+# Loaded by backend/nitomatch/sports/volleyball/advice.py on every analysis: edit freely,
+# the next analysis (or a correction of a point) uses the new values.
+#
+# Each rule compares one figure of a team's statistics with a threshold and, when it
+# fires, says what was measured (`finding`), what to work on (`advice`) and one exercise
+# for the next practice (`drill`). Placeholders in {braces} are filled by the engine,
+# numbers already formatted for each language. A rule needs enough actions to speak
+# (`min_*` below): a short video gives little advice, on purpose.
+#
+# Where the figures come from is in README.md (FIVB VNL technical reports, NCAA
+# statisticians' manual, published studies, USA Volleyball and FFVolley coaching notes).
+# Those marked "ours" are working values, to refine on real matches.
+
+# What a team of each level does, to compare with. `pro` is split by net height where
+# men and women differ much (the serve).
+levels:
+  beginner:                   # youth under 14, first seasons
+    side_out: 0.46            # 13U: 46% (Coaches Insider, 8 matches)
+    serve_error: 0.15         # ours: "9 serves in 10" is the practice target (Gold Medal Squared)
+    attack_efficiency: 0.05   # ours
+    attack_error: 0.20        # ours
+    no_attack: 0.50           # receptions that give no attack: up to 50% at U-14 (Smarter Volley)
+  club:                       # 18U, regional adults
+    side_out: 0.54            # 18U: 54%
+    serve_error: 0.12         # about 2 misses a set, 3 acceptable (Gold Medal Squared)
+    attack_efficiency: 0.15   # ours
+    attack_error: 0.14        # ours
+    no_attack: 0.30           # ours
+  competitive:                # national leagues, college
+    side_out: 0.60            # NCAA women 58-64%
+    serve_error: 0.10         # NCAA women 8-11%
+    attack_efficiency: 0.22   # ours, between club and the VNL women's range
+    attack_error: 0.09        # 7% unforced + margin (Smarter Volley: Wisconsin 6.8%, Pitt 6.9%)
+    no_attack: 0.15           # ours
+  pro:
+    side_out: 0.65            # elite men 67% (2010 Worlds + World League); women a little under
+    serve_error: 0.10         # women, VNL 2024-2025: 10-11%
+    serve_error_men: 0.19     # men, VNL 2024-2025: 19-20%
+    attack_efficiency: 0.30   # VNL 2024: men 26-42%, women 17-34%
+    attack_error: 0.08        # 6-7% unforced (USA women, Italy men)
+    no_attack: 0.08           # ours
+
+thresholds:
+  min_serves: 8               # a rule on the serve needs this many serves
+  min_receptions: 8
+  min_attacks: 10
+  min_rallies: 10             # rules on the rallies, the runs, the errors
+  min_long_rallies: 4
+  min_zone_attacks: 5         # a zone is judged from this many attacks
+  margin: 0.08                # under the level's figure by this much: a point to work on (ours)
+  good_margin: 0.05           # over it by this much: a strength (ours)
+  error_margin: 0.04          # an error rate over the level's by this much: a point to work on (ours)
+  ace_rate_good: 0.08         # elite 5-6% of serves, top NCAA up to 7%
+  ace_rate_low: 0.03
+  safe_serve_error: 0.05      # fewer errors than this with few aces: the serve takes no risk (CoachingVB)
+  ace_error_good: 0.6         # aces per error: VNL women's best 0.60-0.68, men's best 0.37-0.41
+  reception_error: 0.10       # receptions lost on an ace (ours; club juniors: under 2 aces a set is hard)
+  blocked_share: 0.12         # attacks blocked for a point: 6-8% at the top (Smarter Volley)
+  one_zone_share: 0.60        # this share of the sets to one zone: the block knows where to go (ours)
+  middle_share_low: 0.10      # (ours; the middle hits best on a perfect pass, Superliga 2015)
+  zone_gap: 0.20              # a zone's efficiency under the team's by this much (ours)
+  block_good_per_set: 2.0     # kill blocks per set: VNL 2024 about 2.1 (men), 2.3 (women)
+  opponent_kill_high: 0.50    # their attacks that score (ours; 44-51% on one official sheet)
+  block_touch_low: 0.15       # ...while the block touches fewer of their attacks than this (ours)
+  transition_gap: 0.15        # kill rate after a dig under the one after reception by this much (ours)
+  free_ball_share: 0.15       # balls given over without an attack, share of the possessions (ours)
+  given_points_share: 0.40    # of the opponent's points, those given by errors (elite men: about 27%)
+  long_rally_win_low: 0.40    # beyond 10 s both sides are near 50% (elite men)
+  long_rally_win_good: 0.60
+  run_against: 5              # points lost in a row: medal teams' longest runs average 4.5-5.5 (VNL 2025)
+  run_for: 5
+  three_touches_low: 0.40     # beginners: possessions played in three touches (ours, FFVolley "continuité")
+  jumps_high: 25              # jumps per player per set: middles and setters 18-23 at pro level
+  set_points: 25              # points of a set, to speak "per set" on a part of a match
+  set_rallies: 45             # rallies of a usual set (25-20): a video of 90 rallies is two sets (ours)
+
+# What the definitions of the file say (shown under the statistics).
+definitions:
+  rally_short_s: 5            # a short rally ends before this many seconds
+  rally_long_s: 10            # a long one lasts more (about 10% of the rallies of elite men)
+  run_points: 4               # points in a row that make a run
+  sprint_kmh: 15
+  attack_efficiency: "(kills - errors - blocked) / attacks"   # FIVB
+  side_out: "rallies won when receiving / rallies received"
+  break_point: "rallies won when serving / rallies served"
+
+# How a rally is rated as a moment to show again (0..1). No published scheme exists: ours,
+# built on what FIVB says spectators like (long rallies with many crossings and contacts) and
+# on how rare each ending is.
+highlights:
+  long_rally_s: 10
+  long_crossings: 3
+  long_touches: 10
+  weights:
+    duration: 0.035           # per second of rally
+    crossings: 0.06           # per crossing of the net
+    block: 0.35               # a kill block (about 2 a set)
+    ace: 0.30                 # 5-6% of the serves
+    kill_after_dig: 0.25      # a kill in transition, after a defence
+    kill: 0.10
+    fast_serve: 0.10          # over the level's usual speed
+    run: 0.15                 # the point that ends the opponent's run of 4+, or makes ours
+    late: 0.15                # after 20 with 2 points or less between the teams (FIVB "crunch time")
+  serve_fast_kmh: {men: 100, women: 80, mixed: 90}   # VNL 2025 averages: 88 and about 69 km/h
+  keep: 12                    # moments kept at most
+  keep_share: 0.5             # ...and at most this share of the rallies played,
+  keep_least: 3               # ...but always this many when there are
+  least: 0.25                 # under this score a rally is no moment
+  before_s: 2                 # a moment starts this long before the serve
+  after_s: 2.5                # ...and ends this long after the rally
+  late_from: 20               # "crunch time": from this score...
+  late_from_last: 10          # ...from this one in a fifth set
+  late_gap: 2                 # ...with this many points or less between the teams
+  # How a moment is told. `title_by` is used when the player is known; `why` says what happened and the
+  # `facts` that apply are added after it. Placeholders: {team} (who won the point), {player},
+  # {duration}, {touches}, {crossings}, {points} (of the run that is stopped), {speed}, {score}.
+  texts:
+    long_rally:
+      title: {en: "Long rally", fr: "Long échange"}
+      why:
+        en: "{duration} of play, {touches} touches and {crossings} crossings of the net, won by {team}."
+        fr: "{duration} de jeu, {touches} touches et {crossings} passages du filet, gagné par {team}."
+      why_plain:                # when the touches were not seen (a rally added by hand)
+        en: "{duration} of play, won by {team}."
+        fr: "{duration} de jeu, gagné par {team}."
+    ace:
+      title: {en: "Ace", fr: "Ace"}
+      title_by: {en: "Ace by {player}", fr: "Ace de {player}"}
+      why:
+        en: "A serve the receivers could not keep in play."
+        fr: "Un service que la réception n'a pas pu garder en jeu."
+    kill:
+      title: {en: "Winning attack", fr: "Attaque gagnante"}
+      title_by: {en: "Kill by {player}", fr: "Attaque gagnante de {player}"}
+      why:
+        en: "{team} scores on the attack."
+        fr: "{team} marque sur son attaque."
+    block:
+      title: {en: "Kill block", fr: "Contre gagnant"}
+      title_by: {en: "Kill block by {player}", fr: "Contre gagnant de {player}"}
+      why:
+        en: "The attack is blocked back into the attackers' court for the point."
+        fr: "L'attaque est contrée et retombe dans le camp des attaquants : point."
+    save:
+      title: {en: "Dig and counter-attack", fr: "Défense et contre-attaque"}
+      title_by: {en: "Dig, then a kill by {player}", fr: "Défense, puis attaque gagnante de {player}"}
+      why:
+        en: "{team} digs the attack and scores on the counter-attack."
+        fr: "{team} défend l'attaque et marque en contre-attaque."
+    comeback:
+      title: {en: "Run stopped", fr: "Série stoppée"}
+      why:
+        en: "{team} stops a run of {points} points by the opponent."
+        fr: "{team} met fin à une série de {points} points de l'adversaire."
+    decisive:
+      title: {en: "Crunch-time point", fr: "Point de fin de set"}
+      why:
+        en: "A point won by {team} in the last points of a close set."
+        fr: "Un point gagné par {team} dans les derniers points d'un set serré."
+    facts:
+      duration: {en: "{duration} of play.", fr: "{duration} de jeu."}
+      speed: {en: "Served at {speed}.", fr: "Servi à {speed}."}
+      score: {en: "Score after the point: {score}.", fr: "Score après le point : {score}."}
+
+rules:
+  serve_errors:
+    theme: serve
+    finding:
+      en: "{team} missed {errors} serves out of {total} ({rate}): a team of this level misses about {level}."
+      fr: "{team} a manqué {errors} services sur {total} ({rate}) : à ce niveau, on en manque environ {level}."
+    advice:
+      en: "A missed serve is a free point. Keep it to two a set: pick one target before the toss, and serve in after a miss, after a time-out and after 20."
+      fr: "Un service manqué est un point offert. Pas plus de deux par set : choisissez une cible avant le lancer, et assurez après une faute, après un temps mort et après 20."
+    drill:
+      en: "Series of 10 serves to a zone marked on the floor: 8 in the court, 5 in the zone, before changing zone."
+      fr: "Séries de 10 services sur une zone tracée au sol : 8 dans le terrain, dont 5 dans la zone, avant de changer de zone."
+  serve_safe:
+    theme: serve
+    finding:
+      en: "{team} hardly ever misses a serve ({rate} errors) but scores few aces ({aces} on {total}) and the opponent wins {opponent_side_out} of the rallies they receive."
+      fr: "{team} ne manque presque aucun service ({rate} de fautes) mais marque peu d'aces ({aces} sur {total}), et l'adversaire gagne {opponent_side_out} des échanges où il reçoit."
+    advice:
+      en: "The serve gets in but does not hurt. Take more risk: flat and deep, into the seam between two receivers, or short in front of the front-row passer."
+      fr: "Le service passe mais ne gêne pas. Prenez plus de risques : tendu et long, dans la zone de conflit entre deux réceptionneurs, ou court devant le réceptionneur avant."
+    drill:
+      en: "Serving game against three receivers: one point for the server when the pass does not reach the setter in the front zone."
+      fr: "Jeu de service contre trois réceptionneurs : un point pour le serveur quand la réception n'arrive pas au passeur dans la zone avant."
+  serve_aces:
+    theme: serve
+    good: true
+    finding:
+      en: "{team} scored {aces} aces on {total} serves ({rate}), for {errors} missed."
+      fr: "{team} a marqué {aces} aces sur {total} services ({rate}), pour {errors} manqués."
+    advice:
+      en: "The serve is a weapon: keep the same routine and the same targets, it pays more than it costs."
+      fr: "Le service est une arme : gardez la même routine et les mêmes cibles, il rapporte plus qu'il ne coûte."
+  side_out_low:
+    theme: reception
+    finding:
+      en: "{team} won {won} of the {total} rallies it received ({rate}); a team of this level wins about {level}."
+      fr: "{team} a gagné {won} des {total} échanges où elle recevait ({rate}) ; à ce niveau, on en gagne environ {level}."
+    advice:
+      en: "Everything starts with the first contact: read the server before the ball crosses the net, call the ball, pass high to the middle of the front zone so the setter has every option."
+      fr: "Tout part du premier contact : lisez le serveur avant que le ballon passe le filet, annoncez, et réceptionnez haut vers le milieu de la zone avant pour laisser toutes les options au passeur."
+    drill:
+      en: "Serve-receive in threes scored on the pass: 3 points when the setter does not move, 2 inside the 3 m line, 1 otherwise; first trio to 25."
+      fr: "Réception à trois notée sur la passe : 3 points si le passeur ne bouge pas, 2 dans les 3 m, 1 sinon ; premier trio à 25."
+  side_out_good:
+    theme: reception
+    good: true
+    finding:
+      en: "{team} won {won} of the {total} rallies it received ({rate}), above what its level usually gives ({level})."
+      fr: "{team} a gagné {won} des {total} échanges où elle recevait ({rate}), au-dessus de ce que donne son niveau ({level})."
+    advice:
+      en: "The reception-attack game holds: it is what keeps a team in a set when its serve does not score."
+      fr: "Le jeu de réception-attaque tient : c'est ce qui garde une équipe dans le set quand son service ne marque pas."
+  break_low:
+    theme: serve
+    finding:
+      en: "{team} won only {won} of the {total} rallies it served ({rate})."
+      fr: "{team} n'a gagné que {won} des {total} échanges où elle servait ({rate})."
+    advice:
+      en: "Points on your own serve come from serve, block and defence together: serve to move their best passer, set the block on the hitter that pass leaves, defend behind it."
+      fr: "Les points sur son service viennent du service, du contre et de la défense ensemble : servez pour déplacer leur meilleur réceptionneur, placez le contre sur l'attaquant que cette réception leur laisse, défendez derrière."
+    drill:
+      en: "Wash drill: the serving side must win the rally, then a free ball, to score one big point."
+      fr: "Exercice « wash » : le côté qui sert doit gagner l'échange puis un ballon facile pour marquer un gros point."
+  break_good:
+    theme: serve
+    good: true
+    finding:
+      en: "{team} won {won} of the {total} rallies it served ({rate}): about a third is the usual."
+      fr: "{team} a gagné {won} des {total} échanges où elle servait ({rate}) : l'habitude est d'un tiers environ."
+    advice:
+      en: "Serve, block and defence work as one: sets are won on these points."
+      fr: "Service, contre et défense travaillent ensemble : c'est sur ces points que se gagnent les sets."
+  reception_errors:
+    theme: reception
+    finding:
+      en: "{team} conceded {errors} aces on {total} serves received ({rate})."
+      fr: "{team} a encaissé {errors} aces sur {total} services reçus ({rate})."
+    advice:
+      en: "Share the court before the serve: who takes the seam, who takes the short ball. Feet stopped at the server's contact, platform early."
+      fr: "Répartissez le terrain avant le service : qui prend la zone de conflit, qui prend le ballon court. Appuis arrêtés à la frappe du serveur, manchette prête tôt."
+    drill:
+      en: "Two receivers side by side, serves into the seam only: the one who calls takes it, the other covers."
+      fr: "Deux réceptionneurs côte à côte, services uniquement entre eux : celui qui annonce prend, l'autre soutient."
+  no_attack:
+    theme: setting
+    finding:
+      en: "{team} got no attack out of {count} of its {total} receptions ({rate})."
+      fr: "{team} n'a pas réussi à attaquer après {count} de ses {total} réceptions ({rate})."
+    advice:
+      en: "A bad pass must still end with a swing: the nearest player sets high to the outside, the hitter adjusts the approach and attacks the block's hands."
+      fr: "Une mauvaise réception doit quand même finir par une frappe : le joueur le plus proche fait une passe haute à l'aile, l'attaquant ajuste son élan et vise les mains du contre."
+    drill:
+      en: "Out-of-system: the coach throws the second ball anywhere, whoever is nearest sets high, the wing must attack it in."
+      fr: "Hors système : l'entraîneur lance le deuxième ballon n'importe où, le plus proche fait une passe haute, l'ailier doit l'attaquer dans le terrain."
+  attack_errors:
+    theme: attack
+    finding:
+      en: "{team} gave {errors} points on attack errors out of {total} attacks ({rate}); about {level} at this level."
+      fr: "{team} a donné {errors} points sur fautes d'attaque en {total} attaques ({rate}) ; environ {level} à ce niveau."
+    advice:
+      en: "Being blocked is better than hitting out, which is better than hitting the net. On a set that is off, hit high off the block's hands or deep into the court."
+      fr: "Mieux vaut être contré que frapper dehors, et dehors que dans le filet. Sur une passe difficile, frappez haut dans les mains du contre ou long dans le terrain."
+    drill:
+      en: "Attack on imperfect sets (too tight, too far, too low): the ball must stay in; count ten in a row as a team."
+      fr: "Attaque sur passes imparfaites (trop près, trop loin, trop basse) : le ballon doit rester dans le terrain ; comptez dix de suite en équipe."
+  attack_blocked:
+    theme: attack
+    finding:
+      en: "{blocked} of {team}'s {total} attacks were blocked for a point ({rate})."
+      fr: "{blocked} des {total} attaques de {team} ont été contrées pour un point ({rate})."
+    advice:
+      en: "Change what the block sees: line and cross from the same approach, a tip behind the block, the hands used to send the ball out. And cover the hitter."
+      fr: "Variez ce que voit le contre : ligne et diagonale avec le même élan, une feinte derrière le contre, les mains du contre pour faire sortir le ballon. Et soutenez l'attaquant."
+    drill:
+      en: "Hitter against a double block with three teammates in cover: a covered block is replayed, a point only for a kill or a block-out."
+      fr: "Attaquant face à un contre à deux avec trois partenaires en soutien : un contre soutenu se rejoue, point seulement sur attaque gagnante ou block-out."
+  attack_good:
+    theme: attack
+    good: true
+    finding:
+      en: "{team} scored on {kills} of its {total} attacks, for an efficiency of {efficiency} ({level} is usual at this level)."
+      fr: "{team} a marqué sur {kills} de ses {total} attaques, soit une efficacité de {efficiency} (à ce niveau : environ {level})."
+    advice:
+      en: "The attack scores without giving points away: keep feeding the hitters who are scoring."
+      fr: "L'attaque marque sans donner de points : continuez à servir les attaquants qui marquent."
+  attack_low:
+    theme: attack
+    finding:
+      en: "{team}'s attack efficiency is {efficiency} ({kills} kills, {errors} errors, {blocked} blocked on {total} attacks); about {level} at this level."
+      fr: "L'efficacité d'attaque de {team} est de {efficiency} ({kills} attaques gagnantes, {errors} fautes, {blocked} contrées sur {total}) ; environ {level} à ce niveau."
+    advice:
+      en: "Look at where the points go: fewer errors first (hit in on bad sets), then more kills (faster sets, a second option on every pass)."
+      fr: "Regardez où partent les points : d'abord moins de fautes (jouer dans le terrain sur les mauvaises passes), ensuite plus de points (passes plus rapides, une deuxième option sur chaque réception)."
+  one_zone:
+    theme: setting
+    finding:
+      en: "{share} of {team}'s sets went to the {zone} ({count} of {total})."
+      fr: "{share} des passes de {team} sont allées {zone_to} ({count} sur {total})."
+    advice:
+      en: "The block knows where to go. On a good pass use the middle or the other wing, and set the hitter who calls for the ball."
+      fr: "Le contre sait où aller. Sur une bonne réception, jouez le central ou l'autre aile, et servez l'attaquant qui demande le ballon."
+    drill:
+      en: "Six against six where a kill counts double when it comes from another zone than the previous attack."
+      fr: "Six contre six où une attaque gagnante compte double quand elle vient d'une autre zone que l'attaque précédente."
+  middle_unused:
+    theme: setting
+    finding:
+      en: "Only {count} of {team}'s {total} sets went to the middle ({share})."
+      fr: "Seulement {count} des {total} passes de {team} sont allées au centre ({share})."
+    advice:
+      en: "A quick attack in the middle holds their middle blocker and frees the wings: use it each time the pass is on the setter."
+      fr: "Une attaque rapide au centre fixe leur central et libère les ailes : utilisez-la chaque fois que la réception arrive sur le passeur."
+  weak_zone:
+    theme: attack
+    finding:
+      en: "From the {zone}, {team} scored on {kills} of {total} attacks with {lost} lost (efficiency {efficiency}, {team_efficiency} overall)."
+      fr: "{zone_from}, {team} a marqué sur {kills} attaques sur {total} et en a perdu {lost} (efficacité {efficiency}, contre {team_efficiency} au total)."
+    advice:
+      en: "Watch those attacks again: is the set too tight, the approach late, the block always in place? Give that hitter a second option (line, tip, block-out)."
+      fr: "Revoyez ces attaques : passe trop collée, élan en retard, contre toujours en place ? Donnez à cet attaquant une deuxième option (ligne, feinte, block-out)."
+  block_good:
+    theme: block
+    good: true
+    finding:
+      en: "{team} scored {points} points with the block ({per_set} per set)."
+      fr: "{team} a marqué {points} points au contre ({per_set} par set)."
+    advice:
+      en: "The block reads well: keep the eyes going ball, setter, ball, hitter."
+      fr: "Le contre lit bien le jeu : gardez la séquence du regard ballon, passeur, ballon, attaquant."
+  block_absent:
+    theme: block
+    finding:
+      en: "The opponent scored on {kills} of its {total} attacks ({rate}) and {team}'s block touched {touches} balls."
+      fr: "L'adversaire a marqué sur {kills} de ses {total} attaques ({rate}) et le contre de {team} a touché {touches} ballons."
+    advice:
+      en: "Eyes: ball, setter, ball, hitter. Close the gap with the middle, press the hands over the net towards the middle of the court, no reaching sideways."
+      fr: "Regard : ballon, passeur, ballon, attaquant. Fermez l'espace avec le central, passez les mains de l'autre côté du filet vers le centre du terrain, sans aller chercher sur les côtés."
+    drill:
+      en: "Read blocking: a setter sets left or right at random, the middle moves after the set and closes with the wing blocker."
+      fr: "Contre en lecture : un passeur sert à gauche ou à droite au hasard, le central part après la passe et ferme avec l'ailier."
+  transition_low:
+    theme: defence
+    finding:
+      en: "After a dig {team} scores on {transition} of its attacks, against {first_ball} after a reception."
+      fr: "Après une défense, {team} marque sur {transition} de ses attaques, contre {first_ball} après une réception."
+    advice:
+      en: "Dig high to the middle of the 3 m line, so the setter gets there and the wings have time to open and take an approach."
+      fr: "Défendez haut vers le milieu des 3 m, pour que le passeur arrive dessous et que les ailiers aient le temps de s'ouvrir et de prendre leur élan."
+    drill:
+      en: "Dig-set-hit: the coach attacks from a box, the team must score in transition twice in a row to rotate."
+      fr: "Défense-passe-attaque : l'entraîneur attaque depuis un plinth, l'équipe doit marquer deux fois de suite en contre-attaque pour tourner."
+  free_balls:
+    theme: attack
+    finding:
+      en: "{team} sent {count} balls over without attacking ({share} of its possessions)."
+      fr: "{team} a renvoyé {count} ballons sans attaquer ({share} de ses possessions)."
+    advice:
+      en: "A ball given is an attack for them. Even far from the net, jump and hit it deep into a corner or at their setter."
+      fr: "Un ballon donné est une attaque pour eux. Même loin du filet, sautez et frappez long dans un coin ou sur leur passeur."
+  given_points:
+    theme: team
+    finding:
+      en: "{given} of the opponent's {total} points were given by {team}'s errors ({share}): {serve} serves, {attack} attacks, {other} others."
+      fr: "{given} des {total} points adverses ont été donnés par des fautes de {team} ({share}) : {serve} services, {attack} attaques, {other} autres."
+    advice:
+      en: "Make them earn their points: the first target is the error that costs most above."
+      fr: "Obligez-les à gagner leurs points : la première cible est la faute qui coûte le plus ci-dessus."
+  long_rallies_lost:
+    theme: rhythm
+    finding:
+      en: "{team} won {won} of the {total} rallies longer than {seconds} s ({rate})."
+      fr: "{team} a gagné {won} des {total} échanges de plus de {seconds} s ({rate})."
+    advice:
+      en: "In a long rally the team that stays organised wins: cover every attack, send a hard ball back rather than a risky one, and get back to base at once."
+      fr: "Dans un long échange, l'équipe qui reste organisée gagne : soutenez chaque attaque, renvoyez un ballon difficile plutôt qu'un ballon risqué, et reprenez vos places tout de suite."
+    drill:
+      en: "Rallies that only count after the third crossing of the net: before it, an error just replays."
+      fr: "Échanges qui ne comptent qu'à partir du troisième passage du filet : avant, une faute se rejoue."
+  long_rallies_won:
+    theme: rhythm
+    good: true
+    finding:
+      en: "{team} won {won} of the {total} rallies longer than {seconds} s ({rate})."
+      fr: "{team} a gagné {won} des {total} échanges de plus de {seconds} s ({rate})."
+    advice:
+      en: "Patience and cover: the long rallies go your way."
+      fr: "Patience et soutien : les longs échanges tournent en votre faveur."
+  run_against:
+    theme: rhythm
+    finding:
+      en: "{team} lost {points} points in a row (from {from_score} to {to_score})."
+      fr: "{team} a perdu {points} points de suite (de {from_score} à {to_score})."
+    advice:
+      en: "Stop a run early: a time-out works best within three points, then one simple side-out play everyone knows."
+      fr: "Coupez une série tôt : un temps mort marche mieux dans les trois premiers points, puis une combinaison de réception-attaque simple que tout le monde connaît."
+  run_for:
+    theme: rhythm
+    good: true
+    finding:
+      en: "{team} scored {points} points in a row (from {from_score} to {to_score})."
+      fr: "{team} a marqué {points} points de suite (de {from_score} à {to_score})."
+    advice:
+      en: "A server who holds the serve and a block-defence that follows: note who served, it is a rotation to use."
+      fr: "Un serveur qui garde le service et un bloc-défense qui suit : notez qui servait, c'est une rotation à exploiter."
+  three_touches:
+    theme: team
+    finding:
+      en: "{team} played {count} of its {total} possessions in three touches ({share})."
+      fr: "{team} a joué {count} de ses {total} possessions en trois touches ({share})."
+    advice:
+      en: "Build the game in three contacts: first ball high in the middle, second to a partner near the net, third over with an attack. Count the three-touch sequences in every game."
+      fr: "Construisez le jeu en trois contacts : premier ballon haut au centre, deuxième vers un partenaire près du filet, troisième renvoyé en attaquant. Comptez les séquences à trois touches dans chaque jeu."
+    drill:
+      en: "Three against three on a small court: a point counts double when it comes after three touches."
+      fr: "Trois contre trois sur petit terrain : un point compte double quand il vient après trois touches."
+  jumps:
+    theme: physical
+    finding:
+      en: "{player} jumped {jumps} times ({per_set} per set), the most of {team}."
+      fr: "{player} a sauté {jumps} fois ({per_set} par set), le plus de {team}."
+    advice:
+      en: "Count the jumps over the week: a load that doubles from one week to the next is where injuries come from."
+      fr: "Comptez les sauts sur la semaine : une charge qui double d'une semaine à l'autre, c'est là que viennent les blessures."
+
+words:
+  team: {en: "Team {id}", fr: "l'équipe {id}"}   # a team the owner has not named
+  zone:
+    left: {en: "left wing", fr: "à l'aile gauche"}
+    middle: {en: "middle", fr: "au centre"}
+    right: {en: "right wing", fr: "à l'aile droite"}
+    back: {en: "back row", fr: "à l'arrière"}
+  zone_from:
+    left: {en: "from the left wing", fr: "Depuis l'aile gauche"}
+    middle: {en: "from the middle", fr: "Depuis le centre"}
+    right: {en: "from the right wing", fr: "Depuis l'aile droite"}
+    back: {en: "from the back row", fr: "Depuis l'arrière"}

@@ -8,6 +8,41 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **A football camera that follows play calibrated without a click.** `football calibrate --match
+  ... --camera ... --auto` (in the app: "Find the marks" on the calibration page, once the movement
+  is measured; `POST /api/football/matches/<match>/calibration/<camera>/auto`) finds the pitch's
+  lines on the video, writes them as the camera's clicks (an earlier clicks file kept as
+  `<camera>.points.before-auto.yaml`) and fits it: one camera alone that cannot be given marks by
+  hand. The camera fit of several frames (`lens.fit_sights`) no longer keeps a camera kilometres away
+  with an endless zoom.
+
+- **Football jobs of different matches together.** `NITOMATCH_PARALLEL_JOBS` (default `1`, as before) lets
+  a server whose jobs run on its processors compute that many matches at once. A match still has one job
+  at a time, and a second one is refused with its own words: "this match is already being computed".
+
+- **A football camera lined up by hand.** `POST /api/football/matches/<match>/offset` with
+  `{camera, at_s, first_at_s}` (one moment, a kick-off or a ball going out, seen at `at_s` in that
+  camera's video and at `first_at_s` in the first camera's) sets its `offset_s`; without the two
+  times it is forgotten. The sync step leaves a camera lined up this way as it is: two cameras
+  without a shared sound and without a clock on the picture no longer stop the analysis.
+- **RF-DETR as football's other detector.** `NITOMATCH_DETECTOR=rfdetr` finds the players and the
+  ball with RF-DETR (Apache-2.0) instead of Ultralytics YOLO: Large at 1280 px on a card of 6 GB
+  or more, Medium at 704 px below, Nano on the processor. On SportsMOT it finds more of the
+  players a crowd hides (68 % against 56 %) and its boxes flicker half as much; the ball is seen
+  about as often. YOLO stays the default. Football is followed by NitoMatch's own ByteTrack
+  (ported from the authors' MIT code), which gives the same tracks as the one Ultralytics shipped.
+- **RF-DETR's poses.** With `NITOMATCH_DETECTOR=rfdetr`, badminton's players, the goalkeeper and
+  the shirt-number reader get their 17 points from RF-DETR's keypoint model (Apache-2.0) instead of
+  YOLO pose: 576 px, people kept from a score of 0.15. On the four badminton truth jobs it finds
+  the same points as YOLO11m-pose (79 of 80) and one winner fewer (73 right against 74); the shirt
+  numbers are read as well (165 pieces right and 2 wrong against 163 and 3). An analysis made
+  with the other family detects its players again and keeps its shuttle track.
+- **One detector family per install.** The dependencies are split: `requirements-yolo.txt`
+  (Ultralytics, what `requirements.txt` still installs) or `requirements-rfdetr.txt` (RF-DETR,
+  Apache-2.0), on top of `requirements-base.txt`. `setup --detector=rfdetr` and the Docker build
+  argument `DETECTOR=rfdetr` install RF-DETR alone: the image then holds nothing of Ultralytics.
+  Without `NITOMATCH_DETECTOR`, the family installed is used (YOLO when both are). The worker
+  image downloads the weights of its family (`python -m nitobad.detectors`).
 - **A camera that follows play, prepared on a server without a graphics card.** Its movement
   can be measured alone (`motion` with `{"detect": false}`), and a preparation bundle carries
   it to the computer that runs the analysis, which places the players through the movement the
@@ -19,6 +54,51 @@ Notable changes, newest first. The format follows
   behind the goal, the shooter's eye, the side and above; frame by frame, captures, a coach's
   drawing over the frozen picture and a video recording, as on badminton. The goalkeeper's
   skeleton over the video can be hidden.
+- **Volleyball, a first version.** A new sport with its own journey, under **Volleyball**: one
+  video of a match, indoor or beach, from a phone on a tripod or a broadcast (a camera that
+  turns is followed, a cut to another camera starts a view of its own). The court is marked on
+  a picture of each view (four marks are enough; a camera with its lens is fitted). Found: the
+  rallies, their touches (serve, reception, set, attack, block, dig), who won each point and
+  why, the score. A rally whose end was not seen is flagged and corrected in one click; nothing
+  reads the video again. Statistics as on a match sheet (aces and serve errors, reception,
+  attack efficiency, kills, blocks, digs, side-out and break-point, zones, runs, each player's
+  line and heat map), advice by theme from an editable knowledge base (`knowledge/volleyball/`,
+  with its sources), highlights (the longest rallies and the points that stand out), every
+  rally replayed in 3D with the drawing tools, and a video of the match, its rallies or its
+  highlights with the score, a plan of the court, the players, the ball and the arrows of each
+  rally drawn over it. Its **HUD** step is badminton's: ready-made looks and HUDs saved by name,
+  three themes, palettes and colours, the club's name and logo, the HUD's own language, each
+  layer with its details and the corners, all chosen on a live preview and kept with the match. Players are followed on steady tracks (short losses
+  filled and marked as estimated, never across a cut), so the boxes and the plan do not shake
+  and distances do not count the shaking; one person is never drawn twice. The ball's trail
+  follows its flight through short losses (drawn paler there) and never joins two different
+  things by a line across the picture. People around the court (referees, line judges, coaches, spectators)
+  are left out; an optional **Players** step confirms who plays on a picture of the match
+  (pre-filled by the analysis, one click a person), so a referee or a spectator is never taken
+  for a player and each player keeps their identity. Shirt numbers are read on the back and the
+  chest (a reader taught on drawn volleyball shirts, `numbers-train`): a track that swaps players
+  is cut where its number changes, the same number is one player, and the number read is shown.
+  On a television video, the channel's score and logos no longer make two cameras one view: each
+  camera gets its own court to mark. The court and lens model come from nitocode/nitomatch#13 (#43). What is
+  measured and what is not yet: [docs/volleyball.md](docs/volleyball.md). It detects with YOLO by
+  default; `NITOMATCH_DETECTOR=rfdetr` runs it with RF-DETR, not tuned for volleyball yet.
+- **Volleyball in two versions, shown as two sports.** **Volleyball vB** (`/volleyball`, the
+  default) is the analysis above. **Volleyball vA** (`/volleyball-va`) is the same journey with
+  bokc's work from nitocode/nitomatch#13: his shared player tracker (one fixed place per player)
+  and his ball model taught on beach volleyball (#40, `scripts/download_models.py
+  --beach-volleyball`), without shirt numbers nor the **Players** step. A match keeps the version
+  it was created with (`"engine"` in its `info.json`); the worker analyses vB.
+- **The worker analyses volleyball matches.** A server hands one out as its video and what its
+  owner said (teams, court, net, level, and the court marked on the first picture when it
+  was); the worker sends back the match as a bundle (`analysis.zip`: what was seen, a picture
+  of each view, never the video) and `match.json` when the court was marked. The app opens the
+  bundle (`POST /api/volleyball/import/local`): the court is marked, the match corrected and
+  the results computed again without the video and without a graphics card. A worker takes
+  volleyball by default (`--sports`). See "Volleyball" in `docs/worker.md`.
+- **`match.json` 0.10: a fourth sport.** `sport: "volleyball"`, rallies and touches as
+  `events`, the match sheet under `teams` and `players`, `advice` and `highlights`
+  ([schema/volleyball.match.schema.json](schema/volleyball.match.schema.json)). Files of the
+  other sports are unchanged.
 - **The goalkeeper's analysis.** A part of football with its own journey, under **Goalkeeper**:
   one video of a goalkeeper filmed in their goal (from behind it, in the net or in front), from
   five-a-side and futsal to the full-size goal. Dives, blocks, high balls, catches and
@@ -253,6 +333,21 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **A football recalculation is followed again when its page opens.** Saving the players' first
+  names starts a recalculation; leaving "Name the players" and coming back showed the old names and
+  no sign of it, and saving again was refused. The page now follows the match's running job when
+  it opens, its progress (share, step, Stop) stays in the bar at the bottom, and a name typed
+  meanwhile is kept. The page also says that a first name is usually all: tapping a picture only
+  corrects a card that mixes several people.
+- **A ball parried past the post is no longer a goal.** A ball that went behind the goalkeeper
+  counted as a goal; parried past the post, it passes nearer the camera too. A goal now needs the
+  ball shown in the goal: on a marked goal, between the posts, under the bar and past the line
+  (seen wide or over, it is a save or off target); else the net moving where it went, which the
+  detection pass now measures (how much each part of the picture changes). Without either, the
+  action is left for the owner to confirm, with a note saying why. On the futsal test video
+  (every shot saved) the six goals found are gone; on the goalkeeper POV video, the ball tipped
+  over the bar is a save. Sessions detected before keep their saves and catches, and their balls
+  behind the goalkeeper are asked rather than counted as goals until they are analysed again.
 - **The goalkeeper is followed without jumps.** The path of the person followed never jumps to
   another player: it moves at most six body sizes a second and starts again near where it was
   after a gap, and someone in another shirt is never followed. On the futsal test video this

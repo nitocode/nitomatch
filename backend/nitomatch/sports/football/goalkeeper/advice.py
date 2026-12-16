@@ -294,4 +294,10 @@ def notes(action: dict, goal: Goal) -> list[dict]:
     if keeper.get("recovery_s") is not None:
         slow = keeper["recovery_s"] >= th["recovery_s"]
         say("recovery", False if slow else None, lambda lang: {"time": seconds(keeper["recovery_s"], lang)})
+    ball = action.get("ball") or {}
+    if action.get("source") == "auto":  # what the analysis read of the ball behind the goalkeeper
+        if action["outcome"] == "unknown" and ball.get("net") is False:
+            say("behind_unproven", None, lambda lang: {})
+        elif action["outcome"] in ("save", "off_target") and ball.get("in_goal") == "out":
+            say("wide_of_goal", None, lambda lang: {})
     return out

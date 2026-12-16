@@ -3,11 +3,16 @@
 #
 #   .\setup.ps1                  look at the graphics card and choose the PyTorch build
 #   .\setup.ps1 -Torch cpu       or choose: cuda (NVIDIA), rocm (AMD, Linux only), xpu (Intel Arc), cpu, skip
+#   .\setup.ps1 -Detector rfdetr the detector family: yolo (Ultralytics, AGPL-3.0, the default) or
+#                                rfdetr (RF-DETR, Apache-2.0); only that one is installed
 #
 # "skip" leaves PyTorch alone, for a build you installed yourself (AMD cards on Windows:
 # see docs/install.md). ROCm on the PyTorch index is Linux only: on Windows, install AMD's
 # own build by hand, then run the setup again with -Torch skip.
-param([ValidateSet("auto", "cuda", "rocm", "xpu", "cpu", "skip")][string]$Torch = "auto")
+param(
+    [ValidateSet("auto", "cuda", "rocm", "xpu", "cpu", "skip")][string]$Torch = "auto",
+    [ValidateSet("yolo", "rfdetr")][string]$Detector = "yolo"
+)
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
@@ -39,7 +44,7 @@ if (-not (Test-Path ".venv")) { python -m venv .venv; Check "creating the Python
 $py = "$root\backend\.venv\Scripts\python.exe"
 & $py -m pip install --upgrade pip
 & $py "$root\scripts\install_torch.py" --variant $Torch; Check "installing PyTorch"
-& $py -m pip install -r requirements.txt; Check "installing the backend dependencies"
+& $py -m pip install -r "requirements-$Detector.txt"; Check "installing the backend dependencies"
 
 # TrackNetV3 checkpoints (shuttle tracking) -> backend/models/tracknetv3/
 & $py "$root\scripts\download_models.py" --optional
