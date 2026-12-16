@@ -80,6 +80,22 @@ def test_the_ground_is_square_to_the_two_ways_the_lines_run():
     assert axes[2] @ truth[:, 2] == pytest.approx(-1.0, abs=1e-4)  # up
 
 
+def test_upright_lines_beyond_the_pitch_do_not_stand_the_ground_on_its_side():
+    # the columns of a stand behind the far touchline, many and tall: more line length than the lines across the
+    # pitch, and square to those along it; free of the camera's tilt, they and the lines along the length would
+    # make the best pair, the ground standing on its side
+    with_columns = MASKS.copy()
+    for mask, view in zip(with_columns, VIEWS):
+        for x in np.arange(-10.0, LENGTH + 10.0, 2.0):
+            ends = view.to_image(np.array([[x, -6.0, 0.0], [x, -6.0, -25.0]])) * SCALE
+            if np.isfinite(ends).all() and np.abs(ends).max() < 1e5:
+                cv2.line(mask, *[tuple(int(v) for v in np.round(e)) for e in ends], 1, 2)
+    axes, _ = autocalib.ground_axes(MOTION, VIEWS[0].focal * VIEWS[0].scale, TIMES, with_columns, SCALE)
+    truth = VIEWS[0].rotation
+    assert axes[2] @ truth[:, 2] == pytest.approx(-1.0, abs=1e-3)  # up, still
+    assert axes[0] @ truth[:, 0] == pytest.approx(1.0, abs=1e-3)
+
+
 def test_the_lines_are_named_as_the_clicks_name_them():
     named = autocalib.named_lines(KIND, LENGTH, WIDTH, GOAL)
     known = pitch_lines(LENGTH, WIDTH, GOAL, full="full")

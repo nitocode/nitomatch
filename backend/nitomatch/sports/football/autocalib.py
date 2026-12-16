@@ -215,6 +215,60 @@ def _rays(motion, lens_inv, at, pixels):
     return rays / np.linalg.norm(rays, axis=1, keepdims=True)
 
 
+def level_up(tilt, roll):
+    """The ground's up seen from a camera (x right, y down, forward) looking `tilt` radians below the horizon,
+    turned `roll` radians about the way it looks."""
+    return np.array([np.sin(roll) * np.cos(tilt), -np.cos(roll) * np.cos(tilt), -np.sin(tilt)])
+
+
+def _level_pair(normals, weights, near, tilts=(0.0, 70.0), roll=20.0):
+    """The two directions of the pitch (square to each other, on one ground) that the most line length meets at,
+    the ground seen by a camera held level: below the horizon by `tilts` degrees, turned by `roll` degrees at most
+    (a camera filming a match is not tipped on its side). Searched over the tilt, the roll and the way the pitch
+    lies on that ground, coarse then fine. `normals`: of the planes through the camera and each straight line seen,
+    `weights`: the lines' lengths. Free of the camera's tilt, the most supported pair of a wide view may be two
+    unrelated directions (lines of the small pitches painted across a big one, a line seen in a frame and another
+    frame's), which would tip the ground on its side."""
+    ways = np.radians(np.arange(0, 180, 0.25))
+
+    def pair_at(tilt, turn, tolerance):
+        """The most line length a pair of square directions meets at, on the ground of that tilt and roll."""
+        up = level_up(np.radians(tilt), np.radians(turn))
+        e1 = np.cross(up, [0, 0, 1.0])
+        e1 /= np.linalg.norm(e1)
+        e2 = np.cross(up, e1)
+        directions = np.cos(ways)[:, None] * e1 + np.sin(ways)[:, None] * e2  # on the ground
+        support = (np.abs(directions @ normals.T) < tolerance).astype(np.float32) @ weights
+        pair = support + np.roll(support, -len(ways) // 2)  # each way and the one square to it
+        k = int(np.argmax(pair[: len(ways) // 2]))
+        return float(pair[k]), directions[k], directions[k + len(ways) // 2]
+
+    # every degree with a wider tolerance (the peak of a zoomed view is narrower than a degree), then the best
+    # few again, finely, with the true one
+    coarse = sorted(
+        (
+            (pair_at(tilt, turn, 2 * near)[0], tilt, turn)
+            for tilt in np.arange(tilts[0], tilts[1] + 0.1, 1.0)
+            for turn in np.arange(-roll, roll + 0.1, 1.0)
+        ),
+        reverse=True,
+    )
+    tried, best = [], (-1.0, None, None)
+    for _, tilt, turn in coarse:
+        if any(abs(tilt - t) <= 1.5 and abs(turn - r) <= 1.5 for t, r in tried):
+            continue
+        tried.append((tilt, turn))
+        for fine_tilt in np.arange(tilt - 1, tilt + 1.01, 0.25):
+            for fine_turn in np.arange(turn - 1, turn + 1.01, 0.25):
+                found = pair_at(fine_tilt, fine_turn, near)
+                if found[0] > best[0]:
+                    best = found
+        if len(tried) >= 5:
+            break
+    _, first, second = best
+    return first, second
+
+
 def ground_axes(motion, focal, times, masks, scale):
     """The pitch's directions seen from the first camera: (x along the length, to the right; y across, towards
     the camera; up), from the vanishing points of the long straight lines of every frame."""
@@ -237,36 +291,7 @@ def ground_axes(motion, focal, times, masks, scale):
     normals, weights = np.array(normals), np.array(weights)
     near = np.sin(np.radians(0.5))
 
-    def support(direction):
-        return weights[np.abs(normals @ direction) < near].sum()
-
-    rng = np.random.default_rng(0)
-    tried = []
-    for _ in range(3000):
-        i, j = rng.choice(len(normals), 2, replace=False)
-        direction = np.cross(normals[i], normals[j])
-        if np.linalg.norm(direction) > 1e-6:
-            direction /= np.linalg.norm(direction)
-            tried.append((support(direction), direction))
-    tried.sort(key=lambda t: -t[0])
-    kept = []
-    for value, direction in tried:
-        if all(abs(direction @ other) < np.cos(np.radians(3)) for _, other in kept):
-            kept.append((value, direction))
-        if len(kept) >= 25:
-            break
-    best = None
-    angles = np.radians(np.arange(0, 180, 0.05))
-    for value, first in kept:  # the second direction: square to the first, the best supported
-        e1 = np.cross(first, [1.0, 0, 0]) if abs(first[0]) < 0.9 else np.cross(first, [0, 1.0, 0])
-        e1 /= np.linalg.norm(e1)
-        e2 = np.cross(first, e1)
-        square = np.cos(angles)[:, None] * e1 + np.sin(angles)[:, None] * e2
-        values = np.array([support(d) for d in square])
-        k = int(np.argmax(values))
-        if best is None or value + values[k] > best[0]:
-            best = (value + values[k], first, square[k])
-    _, first, second = best
+    first, second = _level_pair(normals, weights, near)
     # each direction again, from the lines that meet there (least squares), square to the other
     for _ in range(3):
         for k in range(2):
@@ -279,7 +304,8 @@ def ground_axes(motion, focal, times, masks, scale):
             values, vectors = np.linalg.eigh(spread + np.outer(other, other) * 1e9)
             found = vectors[:, 0] * np.sign(vectors[:, 0] @ this)
             first, second = (found, second) if k == 0 else (first, found)
-    # up: the lines are below the camera; across (y): the way the camera looks, on the ground, the other way
+    # up: the way of a camera held level (its picture's up, more or less); across (y): the way the camera looks,
+    # on the ground, the other way
     seen = np.concatenate(
         [
             _rays(motion, lens_inv, at, np.argwhere(mask)[::7, ::-1].astype(float) / scale)
@@ -288,7 +314,7 @@ def ground_axes(motion, focal, times, masks, scale):
     )
     up = np.cross(first, second)
     up /= np.linalg.norm(up)
-    if np.median(seen @ up) > 0:
+    if up[1] > 0:
         up = -up
     look = (seen - np.outer(seen @ up, up)).mean(0)
     across = max((first, second), key=lambda d: abs(d @ look))

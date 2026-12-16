@@ -286,15 +286,20 @@ turns around one point: every frame is the same view redrawn, and a 3x3 map send
   lines are picked out of the turf (brighter and paler than the grass around them, the players'
   boxes left out); the movement alone gives the first frame's zoom (the maps of a camera turning
   around one point are rotations only for its true focal length); the two ways the lines run give
-  the ground; the lines seen from above are then matched with the drawing of a pitch (its height,
-  place and size), the camera adjusted on the frames, and the line pixels near each line of the
-  drawing taken as its clicks, with a mark where two of them cross. They are fitted as clicks are,
-  written to `calib/<camera>.points.yaml` (an earlier file kept as `<camera>.points.before-auto.yaml`)
-  and shown on the page, to move, take away or add to. Two minutes on a laptop. On the 1080p test:
-  104.6 x 68.5 m, the camera 0.7 m from the clicked one, its marks 11 px from the careful clicks
-  (median; the clicked calibration 10). On a 4K clip (talentz-arena-4k) about as close as the clicks
-  (59 px against 57), both held back by the movement measured. It needs the lines to be seen: a
-  pitch without painted lines, or a camera that never shows both goals, is still clicked.
+  the ground, looked for among cameras held level (0 to 70 degrees below the horizon, turned 20 at
+  most), so that the lines of small pitches painted across a big one, or the posts and stands beyond
+  it, do not stand the ground on its side; the lines seen from above are then matched with the
+  drawing of a pitch (its height, place and size), the camera adjusted on the frames, and the line
+  pixels near each line of the drawing taken as its clicks, with a mark where two of them cross.
+  They are fitted as clicks are, written to `calib/<camera>.points.yaml` (an earlier file kept as
+  `<camera>.points.before-auto.yaml`) and shown on the page, to move, take away or add to. Two
+  minutes on a laptop. Against the marks of the calibration clicked by hand, on every sampled frame
+  (median): 9 px on the 1080p test (talentz-arena-test), 33 px on a 4K clip that zooms up to 19
+  times (talentz-arena-4k). On a wide 4K clip that barely zooms (the same arena, small pitches
+  painted across the big one), against 13 marks read by eye on 5 frames: 14 px, the near half of the
+  centre circle the worst (73 px: the clip's lens bends its lines a little, and the camera is fitted
+  without lens terms). It needs the lines to be seen: a pitch without painted lines, or a camera
+  that never shows both goals, is still clicked.
 - A pitch is **full-size** when its goals are (`pitch.goal_width_m` of 7 m or more, 7.32 by the
   laws), or when the match file says ten or eleven a side. The public is then all around: people
   who stay behind a goal line are put aside like those on a touchline, and somebody in a

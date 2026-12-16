@@ -14,7 +14,8 @@ Notable changes, newest first. The format follows
   lines on the video, writes them as the camera's clicks (an earlier clicks file kept as
   `<camera>.points.before-auto.yaml`) and fits it: one camera alone that cannot be given marks by
   hand. The camera fit of several frames (`lens.fit_sights`) no longer keeps a camera kilometres away
-  with an endless zoom.
+  with an endless zoom. It also finds the marks of a wide view that barely zooms, with small pitches
+  painted across the big one: the ground is looked for among cameras held level.
 
 - **Football jobs of different matches together.** `NITOMATCH_PARALLEL_JOBS` (default `1`, as before) lets
   a server whose jobs run on its processors compute that many matches at once. A match still has one job
