@@ -8,6 +8,10 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Football jobs of different matches together.** `NITOMATCH_PARALLEL_JOBS` (default `1`, as before) lets
+  a server whose jobs run on its processors compute that many matches at once. A match still has one job
+  at a time, and a second one is refused with its own words: "this match is already being computed".
+
 - **A football camera lined up by hand.** `POST /api/football/matches/<match>/offset` with
   `{camera, at_s, first_at_s}` (one moment, a kick-off or a ball going out, seen at `at_s` in that
   camera's video and at `first_at_s` in the first camera's) sets its `offset_s`; without the two

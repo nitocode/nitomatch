@@ -227,6 +227,7 @@ Environment variables:
 | `NITOMATCH_POSE_CONF` | `0.25` (`0.15` with `rfdetr`) | lowest score of a person (RF-DETR's scores run lower than YOLO's) |
 | `NITOMATCH_BATCH_SIZE` | `8` | batch size (lower it when the card runs out of memory) |
 | `NITOMATCH_ENCODER` | `auto` | `h264_nvenc`, `h264_amf`, `h264_qsv`, `h264_videotoolbox` or `libx264` |
+| `NITOMATCH_PARALLEL_JOBS` | `1` | football: jobs of different matches computed together (a match has one at a time). Keep `1` on a computer, whose graphics card they share; a server whose jobs run on its processors (corrections, imports, clips) can take more, as its cores and memory allow |
 | `NITOMATCH_RENDER_WORKERS` | `0` | processes drawing the result video: `0` = one per free core, at most 4; `1` = none |
 | `NITOMATCH_DATA_DIR` | `data/` | where analyses are stored (football: `data/football/`) |
 | `NITOMATCH_VIDEOS` | (none) | football: folders of videos on other disks, offered in the app without being copied (several: separated like `PATH` entries) |
