@@ -24,6 +24,7 @@ from nitomatch.sports.football.teams import (
     palette,
     pieces_of,
     read,
+    referees_at_once,
     run,
     stands_by,
     steady_speed,
@@ -51,6 +52,8 @@ def test_colour_names_in_english_french_or_hex():
     assert lab_of("#000000")[0] < 1 and lab_of("Noir")[0] < 15
     assert lab_of("jaune")[2] > 50 and lab_of("bleu")[2] < -40  # b: yellow > 0, blue < 0
     assert lab_of("tartan") is None and lab_of(None) is None
+    assert lab_of("turquoise")[1] < -5 > lab_of("turquoise")[2]  # greener and bluer than grey
+    assert np.linalg.norm(lab_of("turquoise") - lab_of("sky blue")) > 20  # its own colour, not sky blue again
 
 
 def test_torso_colour_leaves_the_grass_out():
@@ -373,3 +376,26 @@ def test_what_is_filmed_before_the_kick_off_is_in_no_team(tmp_path):
     kept = during(rows, (2.0, 5.35))
     assert set(kept) == {8} and kept[8][-1, 1] == 5.3  # seen before only: gone; across the end: cut there
     assert during(rows, (None, None)) is rows
+
+
+def test_more_referees_at_once_than_there_are_go_to_the_team_they_look_like():
+    """One referee in black, the other team in navy: pieces in the referee's colour seen with him are navy shirts
+    (16 Dec match, wide 4K: 8 "referees" at once on average). The one most like black stays the referee, the others
+    go to the team, and a piece alone at another time keeps being the referee."""
+    pal = Palette(
+        [("A", "player", "A"), ("B", "player", "B"), ("other", "referee", "referee")],
+        np.array([[60.0, 30.0, 30.0], [50.0, 0.0, -15.0], [35.0, 0.0, 0.0]]),
+        np.ones(3),
+    )
+    black, navy = np.array([35.0, 0.0, 1.0]), np.array([42.0, 0.0, -9.0])
+    pieces = [
+        Piece(1, 0, 100, "other", "referee", 1.0, black, 10, "referee"),
+        Piece(2, 10, 90, "other", "referee", 1.0, navy, 10, "referee"),
+        Piece(3, 200, 300, "other", "referee", 1.0, navy, 10, "referee"),
+    ]
+    assert referees_at_once(pieces, pal, {"A", "B"}, at_most=1) == 1
+    assert [(p.team, p.role, p.group) for p in pieces] == [
+        ("other", "referee", "referee"),
+        ("B", "player", "B"),
+        ("other", "referee", "referee"),
+    ]

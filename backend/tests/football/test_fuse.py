@@ -607,3 +607,27 @@ def test_the_piece_the_owner_named_wins_over_the_nearer_camera():
     assert swapped_by_the_near_camera() == ([1, 3], [5, 6])
     # the owner named Sam in the far camera after the swap ("track 6 at 25 s is Sam"): the near camera is put right
     assert swapped_by_the_near_camera({"Sam": [(6, 25.0)]}) == ([1, 4], [6])
+
+
+def test_pieces_left_out_of_a_team_are_somebody_of_that_team(tmp_path):
+    """identify's left_out pieces with a team: unknown_paths gives them as "?<team>.<n>" on the time grid, never a
+    piece of no team, and not where a player of the team stands on it (the same person twice)."""
+    import json
+    from types import SimpleNamespace
+
+    from nitomatch.sports.football.fuse import RATE, unknown_paths
+
+    times = np.round(np.arange(0, 3.0, 1 / RATE), 2)
+    rows = np.c_[np.arange(len(times)), times, np.full(len(times), 20.0), np.full(len(times), 30.0)]
+    (tmp_path / "cam1").mkdir()
+    (tmp_path / "cam1" / "players.json").write_text(
+        json.dumps({"players": [], "left_out": [[7, 0, 29, "A"], [8, 0, 29, "other"]]}), encoding="utf-8"
+    )
+    view = View("cam1", np.zeros(2), {}, {7: rows.copy(), 8: rows.copy()})
+    found = unknown_paths([view], tmp_path, times, {"A", "B"}, [], {})
+    assert list(found) == ["?A.1"] and found["?A.1"][0] == "A"
+    assert (~np.isnan(found["?A.1"][1][:, 0])).sum() == 30
+    mate = np.full((len(times), 2), np.nan)
+    mate[:10] = (20.5, 30.0)  # a player of A stands there for the first second
+    found = unknown_paths([view], tmp_path, times, {"A", "B"}, [SimpleNamespace(id="A4", team="A")], {"A4": mate})
+    assert (~np.isnan(found["?A.1"][1][:, 0])).sum() == 20

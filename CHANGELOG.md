@@ -339,6 +339,15 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **Football players taken for the referee, and passes nobody made.** A team in a colour near the
+  referee's (navy blue against black) had its players set aside as referees: eight "referees" at once,
+  more than half of its play lost. Only one referee is kept on the pitch at a time; the others go to the team
+  whose colour is nearest. Pieces of track that no named player gets but that wear a team's colour now
+  carry the ball for that team (`unknown.csv`): their passes, interceptions and shots count for the team
+  (`unknown_player`), with no player named. On a 4-minute 11-a-side clip: 16 actions found before, 35
+  after, possession 70/30 before, about 50/50 after. A shirt colour of its own, `turquoise`, for the
+  pale blue-green of many referees.
+
 - **Football first names follow the players, not their numbers, after a recalculation.** Each
   recalculation numbers the players found again (A1, A2...); "Name the players" kept a first name
   typed on its old number, so after saving it still asked to save names, and saving them again

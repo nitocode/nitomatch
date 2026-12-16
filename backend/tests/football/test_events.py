@@ -926,3 +926,19 @@ def test_a_correction_is_for_the_action_found_at_its_very_time():
     now = [e for e in found["events"] if e["type"] == "pass"]
     assert (now[0]["t"], now[0]["player"], now[0]["reviewed"]) == (first["t"], later["player"], True)
     assert len(now) == len(passes)
+
+
+def test_somebody_of_a_team_nobody_knows_has_the_ball_for_it():
+    """A3 is a piece of track `identify` gave to nobody (fuse.unknown_paths): his team passes, shoots and scores
+    through him, no player gets it, and he is no player of the counts (16 Dec match, wide 4K: the ball carrier left
+    out, no pass found for a minute)."""
+    m = scripted()
+    m.ids[2] = "?A.1"
+    found = ev.find(m)
+    assert ("pass", "A2", None) in kinds(found)  # to somebody of A: completed, to nobody named
+    to_him = next(e for e in found["events"] if e["type"] == "pass" and e.get("player") == "A2" and e["t"] < 5)
+    assert to_him["success"] is True
+    his = [e for e in found["events"] if e.get("unknown_player")]
+    assert his and all(e["team"] == "A" and "player" not in e for e in his)
+    assert "?A.1" not in found["players"] and found["teams"]["A"]["passes"] >= 3
+    assert not any(str(e.get(k, "")).startswith("?") for e in found["events"] for k in ("player", "to", "assist"))

@@ -107,6 +107,7 @@ export default {
     red: 'Rouge',
     blue: 'Bleu',
     sky_blue: 'Bleu ciel',
+    turquoise: 'Turquoise',
     navy: 'Bleu marine',
     yellow: 'Jaune',
     fluo_yellow: 'Jaune fluo',

@@ -7,6 +7,7 @@ export const COLOURS: [value: string, hex: string][] = [
   ['red', '#d03b3b'],
   ['blue', '#2a5bd6'],
   ['sky blue', '#7ab4ea'],
+  ['turquoise', '#94c6d3'],
   ['navy', '#1c2a5e'],
   ['yellow', '#f0d528'],
   ['fluo yellow', '#dcff28'],
