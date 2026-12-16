@@ -5,12 +5,16 @@
 // people (pictures of different players): each picture is named on its own, the pieces are then kept apart. Naming
 // on the video is the other way. A recalculation started earlier (the page left meanwhile) is followed again when the
 // page opens; one refused because another runs follows that one. Its progress stays in the bar at the bottom.
+// The players found are numbered again by each recalculation (A1, A2... in their order): a first name saved is
+// then the analysis's, and one typed meanwhile follows the player's pictures, not the number. What the
+// recalculation left without a name is said, with why.
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ColourGroups from '../components/ColourGroups.vue'
 import SlowLoading from '../components/SlowLoading.vue'
 import { api, followJob, isRunning, type Job, type MatchInfo } from '../lib/api'
 import { clock, num } from '../lib/format'
+import { placeNames } from '../lib/naming'
 import { jobShare } from '../lib/progress'
 import { theme } from '../lib/theme'
 
@@ -54,8 +58,11 @@ const pending = ref(false)
 const busy = ref(false)
 /** the recalculation followed was already running when names were saved: it ends before they can be */
 const joined = ref(false)
-/** the names as the analysis last gave them: a name typed since stays when the page loads again */
+/** the names as the analysis last gave them (or as saved since): a name typed since stays when the page loads
+ * again, on the player of the same pictures */
 const given: Record<string, string> = {}
+/** what the last recalculation left: players without a first name, names typed meanwhile not placed again */
+const outcome = ref<{ left: number; lost: string[] } | null>(null)
 let stop: (() => void) | null = null
 
 async function load() {
@@ -67,16 +74,23 @@ async function load() {
   if (m.status === 'rejected') throw m.reason
   if (list.status === 'rejected') throw list.reason
   info.value = m.value
+  const lost = place(players.value, list.value as Found[])
   players.value = list.value as Found[]
   stats.value =
     results.status === 'fulfilled' ? Object.fromEntries(results.value.match.players.map((p) => [p.id, p.stats])) : {}
   pending.value = results.status === 'fulfilled' && !!results.value.pending
-  for (const p of players.value) {
-    if (names[p.id] === undefined || names[p.id] === given[p.id]) names[p.id] = p.name || ''
-    given[p.id] = p.name || ''
-  }
   // a recalculation of this match started before the page opened (or elsewhere): followed here
   if (!isRunning(job.value) && isRunning(m.value.job)) follow(m.value.job!)
+  return lost
+}
+/** the names of the players found now (lib/naming): returns the typed names that found no one */
+function place(before: Found[] | null, after: Found[]): string[] {
+  const placed = placeNames(before, after, names, given)
+  for (const id of Object.keys(names)) delete names[id]
+  for (const id of Object.keys(given)) delete given[id]
+  Object.assign(names, placed.names)
+  Object.assign(given, placed.given)
+  return placed.lost
 }
 onMounted(() =>
   load().catch((e) => {
@@ -156,18 +170,24 @@ function follow(j: Job) {
     job.value = state
     if (state.state === 'done') {
       tagged.value = 0
-      await load()
+      const lost = await load()
+      outcome.value = { left: (players.value || []).filter((p) => !p.name).length, lost }
     }
     if (!isRunning(state)) joined.value = false
   })
 }
-// the first names typed are saved (and recomputed); with none, what was said of the pictures is recomputed
+// the first names typed are saved (and recomputed); with none, what was said of the pictures is recomputed. Once
+// sent they are the analysis's: the recalculation gives them back, maybe under other numbers.
 async function save() {
   error.value = ''
+  outcome.value = null
+  const sent = Object.fromEntries(changed.value.map((p) => [p.id, typed(p.id)]))
   try {
-    if (changed.value.length)
-      follow(await api.names(props.match, Object.fromEntries(changed.value.map((p) => [p.id, typed(p.id)]))))
-    else follow(await api.recompute(props.match))
+    if (Object.keys(sent).length) {
+      const started = await api.names(props.match, sent)
+      Object.assign(given, sent)
+      follow(started)
+    } else follow(await api.recompute(props.match))
   } catch (e) {
     // one computation at a time: when this match's runs already, it is followed instead
     const running = await api.match(props.match).then(
@@ -278,6 +298,16 @@ const tab = (name: string, arg?: string) => ({
     <p v-if="duplicates.length" class="notice">
       {{ t('football.players.duplicates', { names: duplicates.join(', ') }) }}
     </p>
+    <div v-if="outcome && !running" class="notice stack" role="status">
+      <span v-if="!outcome.left">{{ t('football.players.savedAll') }}</span>
+      <template v-else>
+        <span>{{ t('football.players.leftAfter', { n: outcome.left }, outcome.left) }}</span>
+        <button v-if="only === 'all'" class="btn ghost sm" @click="only = 'todo'">
+          {{ t('football.players.todo', { n: outcome.left }) }}
+        </button>
+      </template>
+      <span v-if="outcome.lost.length">{{ t('football.players.lost', { names: outcome.lost.join(', ') }) }}</span>
+    </div>
     <ColourGroups v-if="info" :match="match" :teams="info.teams" :busy="running" @started="follow" />
     <p v-if="error" class="error-box">{{ error }}</p>
     <div v-if="job && !running" class="notice">

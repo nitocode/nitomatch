@@ -327,6 +327,13 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **Football first names follow the players, not their numbers, after a recalculation.** Each
+  recalculation numbers the players found again (A1, A2...); "Name the players" kept a first name
+  typed on its old number, so after saving it still asked to save names, and saving them again
+  renamed the wrong players. The names saved are now shown as the recalculation gives them back; a
+  name typed meanwhile goes to the player with the same pictures; and the page says where it stands
+  (everyone named, or how many were left without a first name and why).
+
 - **A football recalculation is followed again when its page opens.** Saving the players' first
   names starts a recalculation; leaving "Name the players" and coming back showed the old names and
   no sign of it, and saving again was refused. The page now follows the match's running job when

@@ -621,6 +621,11 @@ export default {
     doubt: 'Un doute sur quelqu’un ? Laisse vide, les questions aideront :',
     mixed:
       'Toucher une vignette ne sert qu’à corriger : si une fiche mélange plusieurs personnes, dis qui est sur chaque vignette, elles seront séparées au recalcul. Une fiche juste n’a besoin que de son prénom.',
+    savedAll:
+      'C’est enregistré : tous les joueurs trouvés ont leur prénom. Les numéros A1, A2… ont pu changer, les prénoms suivent leurs joueurs.',
+    leftAfter:
+      'C’est enregistré. | C’est enregistré, mais le recalcul a laissé 1 joueur sans prénom : en général un bout de match d’un joueur déjà nommé, qu’il n’a pas pu lui rattacher seul. Regarde ses vignettes : si tu le reconnais, donne-lui le même prénom, il lui sera réuni. Sinon, laisse-le vide : il n’empêche pas les résultats. | C’est enregistré, mais le recalcul a laissé {n} joueurs sans prénom : en général des bouts de match de joueurs déjà nommés, qu’il n’a pas pu leur rattacher seul. Regarde leurs vignettes : si tu reconnais quelqu’un, donne-lui le même prénom, il lui sera réuni. Sinon, laisse vide : ils n’empêchent pas les résultats.',
+    lost: 'Tapés pendant le recalcul, ces prénoms n’ont pas retrouvé leur joueur (ses vignettes ont changé) : {names}. Retape-les.',
     duplicates:
       'Même prénom sur plusieurs joueurs trouvés : {names}. C’est la façon de dire « c’est la même personne » : ils seront réunis au recalcul.',
     recomputing: 'Recalcul des identités, de la fusion et des stats…',
