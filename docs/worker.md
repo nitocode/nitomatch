@@ -76,7 +76,7 @@ Every call is a `POST` with a JSON body under `<server>/api/worker/`, with the h
 
 | Path | Body | Answer |
 |---|---|---|
-| `claim/` | `{"sports": ["badminton"], "version": "..."}` | `{"job": null}`, or `{"job": {...}}` now this worker's |
+| `claim/` | `{"sports": ["badminton"], "kinds": ["analysis", "motion"], "version": "..."}` | `{"job": null}`, or `{"job": {...}}` now this worker's |
 | `jobs/<id>/progress/` | `{"stage": "detect", "progress": 0.4}` | also the sign of life |
 | `jobs/<id>/outputs/` | `{"name": "output.mp4", "content_type": "video/mp4"}` | `{"url", "method", "headers"}`: where to send that file |
 | `jobs/<id>/done/` | `{"outputs": [{"name", "content_type"}], "summary": {...}}` | |
@@ -122,6 +122,28 @@ app imports to name the players and correct the actions without analysing again)
 `match.json`, `events.json`, `heatmaps.png`, and `minimap-<camera>.mp4` when asked. The
 summary holds the score (`score_end`, team A first), each team's goals, passes and shots,
 and each player's distance and top speed.
+
+### The movement of a camera that follows play
+
+A camera that turns and zooms from a fixed spot needs its movement measured (`drift`) before
+its marks are clicked on several frames. A server that prepares matches without a graphics card
+hands that out as a job of its own, to a worker that says it can (`"kinds"` holding `"motion"` in
+`claim/`; the worker sends the kinds of the sports it was started with, `motion` with
+football):
+
+| Field | What |
+|---|---|
+| `kind` | `"motion"` (a job without `kind` is an analysis) |
+| `sport` | `"football"` |
+| `camera` | `cam1` to `cam99`: the camera measured |
+| `video` | `{"url", "name", "size"}`: its video |
+
+The worker downloads the video, measures its movement (stages `download`, then `drift`) and sends
+one file, `drift.json`; the summary holds `camera`, `frames` and `keyframes`. The server gives it
+to the app that prepares the match: `POST /api/football/matches/<match>/calibration/<camera>/motion/local`,
+`{"path"}`, a file under the app's root or its video folders, checked (a movement of a camera
+that follows play, as many frames as the camera's video) and taken as the camera's own. A job of
+a kind this worker does not know goes back to the server (`failed/` with `retry: true`).
 
 The shirt numbers are read only where the reader's weights are
 (`football numbers-train`, see [football.md](football.md)): `Dockerfile.worker` does not

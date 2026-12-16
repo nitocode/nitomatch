@@ -14,7 +14,8 @@ behind a home router works as well as a rented graphics card.
 The protocol. Every call is a POST with a JSON body under `<server>/api/worker/`, with
 the header `Authorization: Bearer <token>`:
 
-    claim/                {"sports": ["badminton", "football", "goalkeeper"], "version": "..."}
+    claim/                {"sports": ["badminton", "football", "goalkeeper"], "kinds": ["analysis", "motion"],
+                           "version": "..."}
                           -> {"job": null}, or {"job": {...}} now this worker's
     jobs/<id>/progress/   {"stage": "detect", "progress": 0.4}; also the sign of life
     jobs/<id>/outputs/    {"name": "output.mp4", "content_type": "video/mp4"}
@@ -30,6 +31,10 @@ A football job also has `videos` (every camera) and `setup` (the match's bundle)
 nitomatch/sports/football/worker.py. A goalkeeper job (one video of a goalkeeper in their
 goal, a part of football) has the session's `settings`: see
 nitomatch/sports/football/goalkeeper/worker.py.
+A worker that takes football also says it can do `motion` jobs (`kinds`; a server that is
+not told hands out analyses only): `{"id", "sport": "football", "kind": "motion", "camera",
+"video", "silence_seconds"}`, the movement of a camera that follows play, measured before its
+marks are clicked; it sends back `drift.json` (nitomatch/sports/football/worker.py).
 """
 
 from __future__ import annotations
@@ -227,8 +232,28 @@ def goalkeeper_summary(match: dict, seconds: float, device: str) -> dict:
     return {**goalkeeper(match), "processing_s": round(seconds, 1), "device": device}
 
 
+def measure_football(job: dict, folder: Path, fetch, progress: Callable[[str, float], None]):
+    """A motion job: the movement of a camera that follows play, ((name, path, type) to send, figures).
+    See nitomatch/sports/football/worker.py."""
+    from nitomatch.sports.football.worker import measure
+
+    return measure(job, folder, fetch, progress)
+
+
+def motion_summary(found: dict, seconds: float, device: str) -> dict:
+    return {**found, "processing_s": round(seconds, 1), "device": device}
+
+
 # the sports that fetch their own files and say what to send: (the whole job, its summary)
 OWN = {"football": (analyse_football, football_summary), "goalkeeper": (analyse_goalkeeper, goalkeeper_summary)}
+# jobs that are not analyses, by kind then sport: the same (the whole job, its summary)
+OTHER = {"motion": {"football": (measure_football, motion_summary)}}
+
+
+def kinds_of(sports: list[str]) -> list[str]:
+    """The kinds of jobs a worker taking these sports can do: analyses, and for football the movement of a
+    camera that follows play."""
+    return ["analysis", *(kind for kind, by_sport in OTHER.items() if set(by_sport) & set(sports))]
 
 
 def is_own_trouble(exc: BaseException) -> bool:
@@ -245,12 +270,18 @@ def work(server: Server, job: dict, workdir: Path, device: str = "", run=None) -
     server took the job back). The job's folder is removed whatever happens: the video of
     a member does not stay on a worker. `run` stands for `analyse` (`analyse_football` for
     a football job, `analyse_goalkeeper` for a goalkeeper one) in the tests."""
-    football = job.get("sport") == "football"
-    own = OWN.get(job.get("sport"))
-    run = run or (own[0] if own else analyse)
+    kind = str(job.get("kind") or "analysis")
+    football = job.get("sport") == "football" and kind == "analysis"
+    own = OWN.get(job.get("sport")) if kind == "analysis" else (OTHER.get(kind) or {}).get(job.get("sport"))
     job_id, video = job["id"], job["video"]
+    if own is None and kind != "analysis":
+        # the server sent a kind of job this worker never said it could do
+        server.post(f"jobs/{job_id}/failed/", {"error": f"no {kind} job for {job.get('sport')}", "retry": True})
+        return "failed"
+    run = run or (own[0] if own else analyse)
+    what = "analysis" if kind == "analysis" else kind
     log(
-        f"analysis {job_id}: {video.get('duration_s') or 0:.0f} s of {job['sport']}"
+        f"{what} {job_id}: {video.get('duration_s') or 0:.0f} s of {job['sport']}"
         + (f" ({len(job.get('videos') or [video])} cameras)" if football else "")
         + f", attempt {job.get('attempt', 1)}"
     )
@@ -282,15 +313,15 @@ def work(server: Server, job: dict, workdir: Path, device: str = "", run=None) -
                 report("upload", (index + 1) / len(results))
         told = (own[1] if own else summary)(found, seconds, device)
         server.post(f"jobs/{job_id}/done/", {"outputs": sent, "summary": told})
-        log(f"analysis {job_id}: done in {seconds:.0f} s")
+        log(f"{what} {job_id}: done in {seconds:.0f} s")
         return "done"
     except (Gone, Cancelled):
-        log(f"analysis {job_id}: dropped")
+        log(f"{what} {job_id}: dropped")
         return "dropped"
     except BaseException as exc:
         stopped = isinstance(exc, KeyboardInterrupt)
         text = "the worker was stopped" if stopped else f"{type(exc).__name__}: {exc}"
-        log(f"analysis {job_id}: failed ({text})")
+        log(f"{what} {job_id}: failed ({text})")
         try:
             # a worker stopped by its owner gives the job back at once, rather than
             # leaving the server to notice its silence
@@ -395,7 +426,9 @@ def main(argv: list[str] | None = None) -> int:
         while True:
             job = None
             try:
-                job = server.post("claim/", {"sports": sports, "version": f"nitomatch worker, {device}"})["job"]
+                job = server.post(
+                    "claim/", {"sports": sports, "kinds": kinds_of(sports), "version": f"nitomatch worker, {device}"}
+                )["job"]
             except urllib.error.HTTPError as exc:
                 if exc.code in (401, 403):
                     print("worker: the server refuses this token", file=sys.stderr)

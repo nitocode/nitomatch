@@ -17,6 +17,14 @@ A job is the server's usual job (see nitobad/worker.py) with:
                                                                   when not given
 
 The bundle may also be an `analysis` one: only what changed since is computed again.
+
+A `motion` job ("kind": "motion") is not an analysis: before the marks of a camera that follows play can be
+clicked, its movement is measured frame by frame (drift.py, `measure_following`), which takes about as long as the
+video on a processor. A server whose own processor serves many people hands that to a worker:
+
+    "camera": "cam1", "video": {"url", "name", "size"}           the camera and its video
+
+and gets back `drift.json`, which it gives to the app that prepares the match (`calibration/<camera>/motion/local`).
 """
 
 from __future__ import annotations
@@ -47,6 +55,7 @@ WEIGHTS = {
     "minimap": 15,
 }
 STOP_WAIT_S = 30.0  # a stopped analysis: how long its last command is given to end
+MOVEMENT = "drift.json"  # what a motion job sends back (drift.FILE)
 LOG_LINES = 12  # of a failed step's log, in the error the server is told
 
 
@@ -199,6 +208,53 @@ def analyse(
         if (results / c.id / "minimap.mp4").is_file()
     ]
     return sent, json.loads((results / "match.json").read_text(encoding="utf-8"))
+
+
+def _frames(video: Path) -> int:
+    """How many frames the video says it holds (0 when it does not say)."""
+    import cv2
+
+    capture = cv2.VideoCapture(str(video))
+    try:
+        return max(0, int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0))
+    finally:
+        capture.release()
+
+
+def measure(
+    job: dict, folder: Path, fetch: Callable, progress: Callable[[str, float], None]
+) -> tuple[list[tuple[str, Path, str]], dict]:
+    """A motion job: the movement of one camera that follows play, frame by frame. Returns (the file to send,
+    a few figures): drift.json, as the app's own `drift` step writes it."""
+    from nitobad.cancel import checkpoint
+
+    from .drift import measure_following
+
+    camera = str(job.get("camera") or "cam1")
+    if not CAMERA.match(camera):
+        raise JobError(f"not a camera: {camera!r}"[:100])
+    video = job.get("video")
+    if not isinstance(video, dict) or not video.get("url"):
+        raise JobError("a motion job comes with the camera's video (video.url)")
+    path = folder / f"{camera}{_suffix(video.get('name'))}"
+    progress("download", 0.0)
+    fetch(video["url"], path, video.get("size"))
+    total = _frames(path)
+
+    def measured(done: int) -> None:
+        checkpoint()  # the server took the job back: stop here
+        progress("drift", min(1.0, done / total) if total else 0.0)
+
+    progress("drift", 0.0)
+    log(f"movement of {camera}")
+    found = measure_following(path, camera, on_frame=measured)
+    target = folder / MOVEMENT
+    found.save(target)
+    return [(MOVEMENT, target, "application/json")], {
+        "camera": camera,
+        "frames": len(found.times),
+        "keyframes": found.keyframes,
+    }
 
 
 def summary(match: dict) -> dict:

@@ -2,7 +2,8 @@
 
     match/match.yaml        the match file
     match/calib/<camera>.*  the calibrations (and the clicks they were made from)
-    run/...                 what the analysis wrote: nothing for `setup`, the fused results for
+    run/...                 what the analysis wrote: for `setup` only the movement of a camera that
+                            follows play (its calibration was made through it), the fused results for
                             `results`, everything for `analysis`
 
 The videos are not in it. The bundle lists them by name; on import each camera's video is looked for
@@ -13,6 +14,7 @@ A camera whose video is not found keeps its results: the video can be pointed at
 from __future__ import annotations
 
 import json
+import re
 import time
 import zipfile
 from pathlib import Path
@@ -25,6 +27,11 @@ from .i18n import tr
 SPORT = "football"
 # left where they are: what a step was still writing, and the results put aside by a cut or another video
 SKIPPED_FOLDERS = ("before-cut-", "before-change-")
+# the movement of a camera that follows play (drift.FILE), carried by a `setup` bundle: a 3x3 map per frame, about
+# 150 bytes each, so some 20 MB for 90 minutes at 25 frames a second; a 4K match at 60 frames a second holds more
+MOVEMENT = "drift.json"
+MAX_MOVEMENT_BYTES = 200 * 1024 * 1024
+CAMERA = re.compile(r"[A-Za-z0-9_-]{1,32}")
 
 
 def _run_files(run: Path, kind: str) -> list[tuple[str, Path]]:
@@ -40,6 +47,34 @@ def _run_files(run: Path, kind: str) -> list[tuple[str, Path]]:
             continue
         found.append((f"run/{relative.as_posix()}", path))
     return found
+
+
+def _movement(app, config, camera) -> list[tuple[str, Path]]:
+    """What a `setup` bundle carries of a camera that follows play, calibrated on several frames: the movement its
+    calibration was made through (drift.json), measured once on the computer that prepared the match. Measured
+    again elsewhere, its maps would not be quite the ones the marks were clicked through."""
+    path = app.run_dir(config) / camera.id / MOVEMENT
+    if not path.is_file() or not app.camera_follows(config, camera) or not app.calibrated(config, camera):
+        return []
+    return [(f"run/{camera.id}/{MOVEMENT}", path)]
+
+
+def _extract_movement(bundle: Path, run: Path, cameras: list[str]) -> list[str]:
+    """The movement a `setup` bundle carries for its cameras (see `_movement`), written in their results
+    folders: nothing else of `run/` is taken from such a bundle. Returns the cameras it came for."""
+    done = []
+    with zipfile.ZipFile(bundle) as archive:
+        names = set(archive.namelist())
+        for camera in cameras:
+            name = f"run/{camera}/{MOVEMENT}"
+            if not CAMERA.fullmatch(camera) or name not in names:
+                continue
+            if archive.getinfo(name).file_size > MAX_MOVEMENT_BYTES:
+                raise BundleError(f"this bundle holds a file too big: {name!r}")
+            (run / camera).mkdir(parents=True, exist_ok=True)
+            (run / camera / MOVEMENT).write_bytes(archive.read(name))
+            done.append(camera)
+    return done
 
 
 def export_match(app, match: str, kind: str, target: Path | None = None) -> Path:
@@ -74,6 +109,8 @@ def export_match(app, match: str, kind: str, target: Path | None = None) -> Path
         for path in sorted(calibration.parent.glob(f"{calibration.stem}.*")) if calibration.exists() else []:
             if path.is_file() and ".before-" not in path.name:
                 files.append((f"match/calib/{camera.id}{path.name[len(calibration.stem) :]}", path))
+        if kind == "setup":
+            files += _movement(app, config, camera)
     info = exchange.manifest(
         SPORT,
         kind,
@@ -213,14 +250,20 @@ def import_match(
         encoding="utf-8",
     )
     exchange.keep_date(folder / "match.yaml", dated)  # written now, but no newer than it was: nothing to redo
+    carried = None  # every camera's results came, or (a setup bundle) these cameras' movement only
     if kind != "setup":
         exchange.extract(bundle, "run", run)
+    else:
+        carried = set(_extract_movement(bundle, run, [str(c.get("id")) for c in document["cameras"]]))
+    if kind != "setup" or carried:
         # the video each camera's results were made from: a copy of it on this computer is newer than they are,
         # and is still the same video (see app.same_video): nothing to analyse again
         from .app import VIDEO_MARK
 
         for video in info.get("videos", []):
             results = run / str(video.get("camera"))
+            if carried is not None and str(video.get("camera")) not in carried:
+                continue
             if video.get("role") == "file" and video.get("size_bytes") and results.is_dir():
                 (results / VIDEO_MARK).write_text(
                     json.dumps({"name": video.get("name"), "size_bytes": video["size_bytes"]}), encoding="utf-8"

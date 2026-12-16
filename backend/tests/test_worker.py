@@ -392,13 +392,23 @@ def main(fake, monkeypatch, tmp_path, *argv, token=TOKEN):
 def test_once_without_work_asks_and_stops(fake, monkeypatch, tmp_path):
     assert main(fake, monkeypatch, tmp_path) == 0
     assert fake.calls == [
-        ("claim/", {"sports": ["badminton", "football", "goalkeeper"], "version": "nitomatch worker, Test GPU"})
+        (
+            "claim/",
+            {
+                "sports": ["badminton", "football", "goalkeeper"],
+                "kinds": ["analysis", "motion"],
+                "version": "nitomatch worker, Test GPU",
+            },
+        )
     ]
 
 
 def test_a_worker_takes_only_the_sports_it_is_told(fake, monkeypatch, tmp_path, capsys):
     assert main(fake, monkeypatch, tmp_path, "--sports", "football") == 0
-    assert fake.calls[-1][1]["sports"] == ["football"]
+    assert fake.calls[-1][1]["sports"] == ["football"] and fake.calls[-1][1]["kinds"] == ["analysis", "motion"]
+    # the movement of a camera that follows play is football's: a worker without it says so
+    assert main(fake, monkeypatch, tmp_path, "--sports", "badminton") == 0
+    assert fake.calls[-1][1]["kinds"] == ["analysis"]
     assert main(fake, monkeypatch, tmp_path, "--sports", "tennis") == 2
     assert "tennis" in capsys.readouterr().err
 
@@ -420,3 +430,39 @@ def test_a_refused_token_or_a_machine_that_cannot_analyse_stops_at_once(fake, mo
     monkeypatch.setattr(worker, "ready", not_ready)
     assert worker.main(["--server", fake.url, "--token", TOKEN, "--once"]) == 2
     assert "shuttle weights" in capsys.readouterr().err
+
+
+def motion_job():
+    return {
+        "id": "0a1b2c3d-motion",
+        "sport": "football",
+        "kind": "motion",
+        "camera": "cam1",
+        "attempt": 1,
+        "silence_seconds": 0.2,
+        "video": {"url": "/storage/source.mp4", "name": "source.mp4", "size": len(VIDEO), "duration_s": 12},
+    }
+
+
+def test_a_motion_job_sends_back_the_movement_of_the_camera(fake, tmp_path):
+    """Not an analysis: the movement of one camera that follows play, measured before its marks are clicked."""
+
+    def run(job, folder, fetch, progress):
+        fetch(job["video"]["url"], folder / "cam1.mp4", job["video"]["size"])
+        progress("drift", 0.5)
+        (folder / "drift.json").write_text('{"rows": []}')
+        return [("drift.json", folder / "drift.json", "application/json")], {"camera": "cam1", "frames": 300}
+
+    assert worker.work(server(fake), motion_job(), tmp_path, "Test GPU", run) == "done"
+    assert fake.files == {"drift.json": ("application/json", b'{"rows": []}')}
+    (done,) = fake.named("/done/")
+    assert done["outputs"] == [{"name": "drift.json", "content_type": "application/json"}]
+    assert done["summary"]["frames"] == 300 and done["summary"]["device"] == "Test GPU"
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_kind_of_job_this_worker_cannot_do_goes_back_to_the_server(fake, tmp_path):
+    job = {**motion_job(), "sport": "badminton"}
+    assert worker.work(server(fake), job, tmp_path, "Test GPU") == "failed"
+    (failed,) = fake.named("/failed/")
+    assert failed["retry"] is True and "no motion job for badminton" in failed["error"]

@@ -185,9 +185,17 @@ def build_router(app: App) -> APIRouter:
         return app.set_follows(match, camera, data.get("follows"))
 
     @router.post("/matches/{match}/calibration/{camera}/motion", status_code=202)
-    def calibration_motion(match: str, camera: str) -> Json:
-        """A camera that follows play, before its marks are clicked: its players detected, its movement measured."""
-        return app.measure_motion(match, camera).to_json()
+    def calibration_motion(match: str, camera: str, data: Json = Body(default_factory=dict)) -> Json:
+        """A camera that follows play, before its marks are clicked: its players detected, its movement measured
+        ({detect: false}: its movement alone, for a server without a graphics card)."""
+        return app.measure_motion(match, camera, detect=data.get("detect", True) is not False).to_json()
+
+    @router.post("/matches/{match}/calibration/{camera}/motion/local")
+    def calibration_motion_local(match: str, camera: str, data: Json = Body(default_factory=dict)) -> Json:
+        """The movement of a camera that follows play, measured on another machine and left on this one ({path}:
+        in the data folder or a folder given with NITOMATCH_VIDEOS), taken as its own. Answers the calibration
+        page's state."""
+        return app.take_motion(match, camera, str(data.get("path") or ""))
 
     @router.get("/matches/{match}/calibration/{camera}/picture/{name}")
     def calibration_picture(match: str, camera: str, name: str):

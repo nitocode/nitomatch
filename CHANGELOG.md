@@ -8,6 +8,12 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **A camera that follows play, prepared on a server without a graphics card.** Its movement
+  can be measured alone (`motion` with `{"detect": false}`), and a preparation bundle carries
+  it to the computer that runs the analysis, which places the players through the movement the
+  marks were clicked through instead of measuring it again. A worker can measure it as a job of
+  its own (`"kind": "motion"`, it claims `"kinds": ["analysis", "motion"]`), and the app takes the
+  `drift.json` it sent (`POST .../calibration/<camera>/motion/local`); see `docs/worker.md`.
 - **The goalkeeper's 3D replay.** An action of a goalkeeper session replayed in 3D in front of
   the marked goal: the goalkeeper's body and the ball, the shooting angle, views from the camera,
   behind the goal, the shooter's eye, the side and above; frame by frame, captures, a coach's

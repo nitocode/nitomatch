@@ -266,6 +266,18 @@ turns around one point: every frame is the same view redrawn, and a 3x3 map send
   is known to a few pixels, and the lines of a pitch are not painted exactly where the laws put
   them: the careful clicks of the test are 7 px from the model, its marks 10 px (median). A mark is
   shown as probably misplaced when it is three times farther than the others (15 px at least).
+- **On a server without a graphics card** (the app as a service, the analysis sent elsewhere), the
+  movement is measured alone: `POST .../calibration/<camera>/motion` with `{"detect": false}` runs
+  `drift` without `detect` first. Its players are detected later, with the analysis, and their
+  tracks follow the movement measured here (`track` reads `drift.json` next to the detections).
+  The movement can also be measured elsewhere, by a worker (a `motion` job, see `worker.md`), and
+  given to the app: `POST .../calibration/<camera>/motion/local` with `{"path"}`, a `drift.json`
+  under the app's root or its video folders, of this camera's video.
+- **A preparation bundle** (`--kind setup`) of such a camera, once calibrated on several frames,
+  carries its `drift.json` (`run/<camera>/drift.json`, the only file of `run/` a preparation
+  holds): the computer that runs the analysis places the players through the very movement the
+  marks were clicked through, and does not measure it again (the same video, to the byte, see
+  `video.json`). Nothing else of `run/` is taken from a preparation bundle.
 - By hand, the same clicks are a file: `calib/<camera>.points.yaml`, then
   `football calibrate --match ... --camera ... --no-window`.
 - A pitch is **full-size** when its goals are (`pitch.goal_width_m` of 7 m or more, 7.32 by the

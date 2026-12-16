@@ -36,6 +36,9 @@ NEXT_TO_VIDEOS = Path("nitomatch") / "football"  # results and cuts of a video o
 UPLOAD_MARGIN = 1_000_000_000  # bytes kept free on the data disk when a video is sent (the analysis needs room)
 TIMINGS = "timings.jsonl"  # in the run folder: one line per job (analysis, recompute, video), with its step times
 PEOPLE_WINDOW_S = 30.0  # the "on the video" screen asks the boxes of at most this many seconds at once
+# a movement measured on another machine (`take_motion`): a 3x3 map per frame, some 20 MB for 90 minutes at 25 frames
+# a second, more for a long match filmed at 60
+MOTION_MAX_BYTES = 200 * 1024 * 1024
 VIDEO_MARK = "video.json"  # in a camera's results brought from another computer: the video they were made from
 DOUBT_CLIP_S = 4.0  # a question shows the video this long before and after the moment of doubt
 API = "/api/football"  # where api.py serves this application: the addresses it gives (videos, pictures) start there
@@ -1659,9 +1662,11 @@ class App:
         self.write_fiche(config, document, "kind of camera said by the owner, written by the interface")
         return self.calibration_state(match, camera)
 
-    def measure_motion(self, match: str, camera: str) -> Job:
+    def measure_motion(self, match: str, camera: str, detect: bool = True) -> Job:
         """Before a camera that follows play can be calibrated: its players detected, then its movement measured
-        frame by frame (`detect`, `drift`), as a job. Only what is not done yet."""
+        frame by frame (`detect`, `drift`), as a job. Only what is not done yet. `detect` False: the movement alone,
+        for a server without a graphics card (its players are detected later, with the analysis, and their tracks
+        then follow the movement measured here)."""
         config, cam, *_ = self._calibration_parts(match, camera)
         if not self.camera_follows(config, cam):
             raise ValueError(
@@ -1673,7 +1678,7 @@ class App:
         steps = [
             s["build"]()
             for s in self.stages(match)
-            if s["key"] in (f"detect:{camera}", f"drift:{camera}") and s["state"] != "done"
+            if s["key"] in ((f"detect:{camera}",) if detect else ()) + (f"drift:{camera}",) and s["state"] != "done"
         ]
         if not steps:
             raise ValueError(
@@ -1683,6 +1688,57 @@ class App:
                 )
             )
         return self.start(match, steps, "motion")
+
+    def take_motion(self, match: str, camera: str, path: str) -> dict:
+        """The movement of a camera that follows play measured on another machine (a server's worker: a `motion`
+        job, see worker.py) and left in the data folder or a folder given with NITOMATCH_VIDEOS: checked, then
+        written as the camera's drift.json, as `measure_motion` would have. Returns the calibration page's state."""
+        import shutil
+
+        from .drift import FILE, Drift
+
+        config, cam, *_ = self._calibration_parts(match, camera)
+        if not self.camera_follows(config, cam):
+            raise ValueError(
+                tr(
+                    f"{camera} does not follow play: it is calibrated on one frame",
+                    f"{camera} ne suit pas le jeu : elle se calibre sur une seule image",
+                )
+            )
+        given = Path(path)
+        full = (given if given.is_absolute() else self.root / path).resolve()
+        allowed = [Path(self.root).resolve(), *(Path(f).resolve() for f in self.video_folders)]
+        refused = ValueError(
+            tr(f"not a movement NitoMatch may use: {path}", f"pas un mouvement utilisable par NitoMatch : {path}")
+        )
+        if not path or not any(base in full.parents for base in allowed) or full.suffix.lower() != ".json":
+            raise refused
+        if not full.is_file() or full.stat().st_size > MOTION_MAX_BYTES:
+            raise refused
+        try:
+            found = Drift.load(full)
+        except (ValueError, OSError, KeyError, IndexError, TypeError):
+            raise refused from None
+        frames, _ = self.length(cam.file)
+        if (
+            not found.follows
+            or found.maps is None
+            or (frames and abs(len(found.times) - frames) > max(5, 0.02 * frames))
+        ):
+            raise ValueError(
+                tr(
+                    f"this movement was not measured on the video of {camera}",
+                    f"ce mouvement n'a pas été mesuré sur la vidéo de {camera}",
+                )
+            )
+        target = self.run_dir(config) / cam.id / FILE
+        target.parent.mkdir(parents=True, exist_ok=True)
+        part = target.with_name(target.name + ".part")
+        shutil.copyfile(full, part)
+        part.replace(target)  # dated now: newer than the video, so not measured again
+        self._drifts.pop(str(target), None)
+        self._motions.pop(str(target), None)
+        return self.calibration_state(match, camera)
 
     def calibration_checks(self, match: str, camera: str) -> list[dict]:
         """The pictures the last calibration of a camera drew to check it (calibrate.py): the pitch over each
