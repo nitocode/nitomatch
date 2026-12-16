@@ -315,6 +315,12 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **A football recalculation is followed again when its page opens.** Saving the players' first
+  names starts a recalculation; leaving "Name the players" and coming back showed the old names and
+  no sign of it, and saving again was refused. The page now follows the match's running job when
+  it opens, its progress (share, step, Stop) stays in the bar at the bottom, and a name typed
+  meanwhile is kept. The page also says that a first name is usually all: tapping a picture only
+  corrects a card that mixes several people.
 - **A ball parried past the post is no longer a goal.** A ball that went behind the goalkeeper
   counted as a goal; parried past the post, it passes nearer the camera too. A goal now needs the
   ball shown in the goal: on a marked goal, between the posts, under the bar and past the line

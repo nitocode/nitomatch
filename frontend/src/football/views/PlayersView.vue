@@ -3,13 +3,15 @@
 // the first names of the match file one tap away, and how many are left. Saving recalculates the identities. The
 // same name on two players found says they are one (a double): they are joined. A player found can also be several
 // people (pictures of different players): each picture is named on its own, the pieces are then kept apart. Naming
-// on the video is the other way.
+// on the video is the other way. A recalculation started earlier (the page left meanwhile) is followed again when the
+// page opens; one refused because another runs follows that one. Its progress stays in the bar at the bottom.
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ColourGroups from '../components/ColourGroups.vue'
 import SlowLoading from '../components/SlowLoading.vue'
 import { api, followJob, isRunning, type Job, type MatchInfo } from '../lib/api'
 import { clock, num } from '../lib/format'
+import { jobShare } from '../lib/progress'
 import { theme } from '../lib/theme'
 
 /** a picture of a player found: a moment of a piece of track of a camera */
@@ -50,6 +52,10 @@ const tagged = ref(0)
 /** things said that the results do not have yet */
 const pending = ref(false)
 const busy = ref(false)
+/** the recalculation followed was already running when names were saved: it ends before they can be */
+const joined = ref(false)
+/** the names as the analysis last gave them: a name typed since stays when the page loads again */
+const given: Record<string, string> = {}
 let stop: (() => void) | null = null
 
 async function load() {
@@ -65,7 +71,12 @@ async function load() {
   stats.value =
     results.status === 'fulfilled' ? Object.fromEntries(results.value.match.players.map((p) => [p.id, p.stats])) : {}
   pending.value = results.status === 'fulfilled' && !!results.value.pending
-  for (const p of players.value) names[p.id] = p.name || ''
+  for (const p of players.value) {
+    if (names[p.id] === undefined || names[p.id] === given[p.id]) names[p.id] = p.name || ''
+    given[p.id] = p.name || ''
+  }
+  // a recalculation of this match started before the page opened (or elsewhere): followed here
+  if (!isRunning(job.value) && isRunning(m.value.job)) follow(m.value.job!)
 }
 onMounted(() =>
   load().catch((e) => {
@@ -88,6 +99,11 @@ const duplicates = computed(() => {
 })
 const running = computed(() => isRunning(job.value))
 const stepsDone = computed(() => (job.value ? job.value.steps.filter((s) => s.state === 'done').length : 0))
+const share = computed(() => jobShare(job.value))
+/** the step being computed, else the next one */
+const current = computed(
+  () => job.value?.steps.find((s) => s.state === 'running') || job.value?.steps.find((s) => s.state === 'waiting'),
+)
 // the groups shown: each team, then the players without a team
 const groups = computed(() => {
   const all = players.value || []
@@ -142,6 +158,7 @@ function follow(j: Job) {
       tagged.value = 0
       await load()
     }
+    if (!isRunning(state)) joined.value = false
   })
 }
 // the first names typed are saved (and recomputed); with none, what was said of the pictures is recomputed
@@ -152,7 +169,15 @@ async function save() {
       follow(await api.names(props.match, Object.fromEntries(changed.value.map((p) => [p.id, typed(p.id)]))))
     else follow(await api.recompute(props.match))
   } catch (e) {
-    error.value = (e as Error).message
+    // one computation at a time: when this match's runs already, it is followed instead
+    const running = await api.match(props.match).then(
+      (m) => m.job,
+      () => null,
+    )
+    if (isRunning(running)) {
+      joined.value = true
+      follow(running!)
+    } else error.value = (e as Error).message
   }
 }
 
@@ -255,12 +280,8 @@ const tab = (name: string, arg?: string) => ({
     </p>
     <ColourGroups v-if="info" :match="match" :teams="info.teams" :busy="running" @started="follow" />
     <p v-if="error" class="error-box">{{ error }}</p>
-    <div v-if="job" class="notice">
-      <div v-if="running" class="spread">
-        <span>{{ t('football.players.recomputing') }} ({{ stepsDone }}/{{ job.steps.length }})</span>
-        <button class="btn danger sm" @click="cancel">■ {{ t('football.analysis.stop') }}</button>
-      </div>
-      <template v-else-if="job.state === 'done'">
+    <div v-if="job && !running" class="notice">
+      <template v-if="job.state === 'done'">
         {{ t('football.players.done') }}
         <RouterLink :to="tab('questions')">{{ t('football.tabs.questions') }}</RouterLink>
       </template>
@@ -386,16 +407,30 @@ const tab = (name: string, arg?: string) => ({
       </div>
     </section>
 
-    <div v-if="changed.length || tagged || pending || running" class="savebar">
-      <span>{{ saveSummary }}</span>
-      <button class="btn primary go" :disabled="running" @click="save">
-        {{
-          running
-            ? t('football.players.recomputingShort')
-            : changed.length
-              ? t('football.colourGroups.save')
-              : t('football.players.recompute')
-        }}
+    <div v-if="changed.length || tagged || pending || running" class="savebar" :class="{ working: running }">
+      <div v-if="running && job" class="stack work" role="status" aria-live="polite">
+        <div class="spread">
+          <b>{{ t('football.players.recomputing') }}</b>
+          <span>{{ Math.round(100 * share) }} %</span>
+        </div>
+        <div class="progress thin"><div :style="{ width: `${100 * share}%` }"></div></div>
+        <small v-if="current">
+          {{
+            t('football.players.stepOf', {
+              n: Math.min(stepsDone + 1, job.steps.length),
+              total: job.steps.length,
+              label: current.label,
+            })
+          }}
+        </small>
+        <small class="muted">
+          <template v-if="joined">{{ t('football.players.joined') }} </template>{{ t('football.players.keepsGoing') }}
+        </small>
+      </div>
+      <span v-else>{{ saveSummary }}</span>
+      <button v-if="running" class="btn danger sm" @click="cancel">■ {{ t('football.analysis.stop') }}</button>
+      <button v-else class="btn primary go" @click="save">
+        {{ changed.length ? t('football.colourGroups.save') : t('football.players.recompute') }}
       </button>
     </div>
   </div>
@@ -492,6 +527,14 @@ const tab = (name: string, arg?: string) => ({
   background: #04121c;
   border: 1px solid var(--accent);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+.savebar.working {
+  align-items: flex-end;
+}
+.savebar .work {
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
 }
 .go {
   min-width: 190px;

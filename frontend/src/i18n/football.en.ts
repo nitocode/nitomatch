@@ -595,18 +595,23 @@ export default {
   players: {
     title: 'Name the players',
     loading: 'Preparing the pictures of the players…',
-    help: 'Once per match. The first names are landmarks too: the identities are computed again with them. The pictures come from the video, on this PC.',
+    help: 'Once per match. Type the first name of each player found, under their pictures: usually, that is all. The identities are then computed again with those first names. The pictures come from the video, on this PC.',
     tip: 'Tip: give the teams of the match (number of players, first names): the analysis then looks for the right number of players and the first names are offered here in one tap. It is in the tab',
     named: '{n} / {total} players named',
     namedShort: '{n} / {total} named',
     todo: 'To name ({n})',
     doubt: 'A doubt about someone? Leave it empty, the questions will help:',
     mixed:
-      'Different people on one card? Tap each picture and say who it is: they will be split at the next computation.',
+      'Tapping a picture is only for corrections: when a card mixes several people, say who is on each picture, they will be split at the next computation. A right card only needs its first name.',
     duplicates:
       'The same first name on several players found: {names}. That is the way to say "it is the same person": they will be joined at the next computation.',
     recomputing: 'Recomputing the identities, the fusion and the stats…',
     recomputingShort: 'Recomputing…',
+    stepOf: 'Step {n} of {total}: {label}',
+    keepsGoing:
+      'It keeps going if you leave this page: its progress is here when you come back. Wait for its end before the questions: they depend on the first names.',
+    joined:
+      'A recomputation of this match was already running: save your new first names once it ends, they stay on the page.',
     recompute: 'Recompute',
     done: 'Done. A few questions can refine the result if you want (one at a time, stop whenever you like):',
     cancelled: 'Recomputing stopped. The first names are kept: they will be used at the next computation.',
