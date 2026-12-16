@@ -195,6 +195,12 @@ def build_router(app: App) -> APIRouter:
         """A camera that follows play, before its marks are clicked: its players detected, its movement measured."""
         return app.measure_motion(match, camera).to_json()
 
+    @router.post("/matches/{match}/calibration/{camera}/auto", status_code=202)
+    def calibration_auto(match: str, camera: str) -> Json:
+        """A camera that follows play, its movement measured: its marks and lines found on the video instead of
+        clicked, then fitted (a job). The page's state has them once it is done."""
+        return app.find_marks(match, camera).to_json()
+
     @router.get("/matches/{match}/calibration/{camera}/picture/{name}")
     def calibration_picture(match: str, camera: str, name: str):
         """A picture the calibration drew to check it (their names are in the calibration page's state)."""

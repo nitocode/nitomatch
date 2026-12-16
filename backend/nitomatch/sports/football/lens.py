@@ -610,6 +610,20 @@ class _SightProblem(_Problem):
         res = np.concatenate([np.ravel(part) for part in out])
         return np.where(np.isfinite(res), res, 1e6)
 
+    def start_at(self, model: "CameraModel", size: tuple) -> np.ndarray | None:
+        """A first guess given: the camera `model` (its focal, where it is and looks) on a pitch of `size`."""
+        self.base_rotation = np.asarray(model.rotation, float)
+        x = np.r_[
+            np.log(model.focal),
+            0.0,
+            0.0,
+            np.zeros(3),
+            np.asarray(model.translation, float),
+            [self.middle[0 if self.lines[i].axis == "x" else 1] for i in self.unknown],
+            np.log([max(float(size[i]), 1e-3) for i in self.free_size]),
+        ]
+        return x if np.isfinite(x).all() else None
+
     def start(self, focal: float, k1: float = 0.0) -> np.ndarray | None:
         """First guess for a focal length: a picture is made up, looking where the sights look on average, and
         the ground homography fitted in it from the sights it holds (less than 75 degrees from its middle)."""
@@ -656,6 +670,14 @@ class _SightProblem(_Problem):
         return x if np.isfinite(x).all() else None
 
 
+def _far_off(problem: "_SightProblem", x) -> bool:
+    """A fit gone to nothing: a lens zoomed without end on a camera ever further away (from far enough, every
+    sight looks the same way), rather than a camera near the pitch."""
+    focal, _, _, rotation, t, _, size = problem.unpack(x)
+    place = -rotation.T @ np.asarray(t, float)
+    return bool(focal > 20 or np.hypot(*(place[:2] - problem.middle)) > 5 * max(size[0], size[1], problem.extent))
+
+
 def fit_sights(
     points: list[KnownPoint],
     lines: list[LinePoints],
@@ -665,20 +687,23 @@ def fit_sights(
     height: int,
     size: tuple | None = None,
     nominal: tuple | None = None,
+    start: tuple | None = None,
 ) -> Fit:
     """Fits a camera that follows play from lines of sight (see `_SightProblem`): `sights` for the known points,
     `line_sights` for the points of each line, in the frame of the camera at the moment its model is wanted for.
-    No lens terms. The errors of the result are in pixels at the middle of a picture."""
+    No lens terms. The errors of the result are in pixels at the middle of a picture. `start`: a camera already
+    near (a CameraModel of that frame, and the pitch's (length, width, goal width)), tried as well as the
+    guesses made from the clicks."""
     check_geometry(points)
     problem = _SightProblem(points, lines, sights, line_sights, width, height, size, nominal)
     best = None
-    for focal in (0.4, 0.55, 0.75, 1.0, 1.4, 2.0, 2.8):
-        x = problem.start(focal)
+    for focal in (0.4, 0.55, 0.75, 1.0, 1.4, 2.0, 2.8, None):
+        x = problem.start(focal) if focal is not None else (problem.start_at(*start) if start else None)
         if x is None:
             continue
         base = problem.base_rotation
         x, cost = _least_squares(problem.residuals, x, problem.free(0), iterations=300)
-        if best is None or cost < best[0]:
+        if (best is None or cost < best[0]) and not _far_off(problem, x):
             best = (cost, x, base)
     if best is None:
         raise ValueError("could not fit the camera: check the clicked points")

@@ -573,6 +573,14 @@ export default {
     motionStart: 'Mesurer le mouvement',
     motionRunning: 'Mesure du mouvement… {pct} %',
     motionClose: 'tu peux fermer la page, le PC continue',
+    autoTitle: 'Trouver les repères tout seul',
+    autoHelp:
+      'Le PC cherche les lignes blanches du terrain sur la vidéo et place les repères à ta place, sur plusieurs images. Vérifie-les ensuite : chacun se déplace, se retire ou se complète comme un clic.',
+    autoStart: 'Trouver les repères',
+    autoReplace:
+      'Les repères déjà placés seront remplacés par ceux trouvés (les anciens restent gardés à côté). Continuer ?',
+    autoRunning: 'Recherche des repères… {pct} %',
+    autoDone: 'Repères trouvés et calibrage fait : vérifie les images de contrôle plus bas.',
     moment: 'Moment de la vidéo',
     framesClicked: 'Images cliquées :',
     noFrame: 'aucune pour l’instant',

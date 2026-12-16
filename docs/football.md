@@ -268,6 +268,21 @@ turns around one point: every frame is the same view redrawn, and a 3x3 map send
   shown as probably misplaced when it is three times farther than the others (15 px at least).
 - By hand, the same clicks are a file: `calib/<camera>.points.yaml`, then
   `football calibrate --match ... --camera ... --no-window`.
+- **Without a click** (`football calibrate ... --auto`, in the app "Find the marks", once the
+  movement is measured): the marks and lines are found on the video, for one camera alone that
+  cannot be given marks by hand (`autocalib.py`). On 48 frames spread over the video the painted
+  lines are picked out of the turf (brighter and paler than the grass around them, the players'
+  boxes left out); the movement alone gives the first frame's zoom (the maps of a camera turning
+  around one point are rotations only for its true focal length); the two ways the lines run give
+  the ground; the lines seen from above are then matched with the drawing of a pitch (its height,
+  place and size), the camera adjusted on the frames, and the line pixels near each line of the
+  drawing taken as its clicks, with a mark where two of them cross. They are fitted as clicks are,
+  written to `calib/<camera>.points.yaml` (an earlier file kept as `<camera>.points.before-auto.yaml`)
+  and shown on the page, to move, take away or add to. Two minutes on a laptop. On the 1080p test:
+  104.6 x 68.5 m, the camera 0.7 m from the clicked one, its marks 11 px from the careful clicks
+  (median; the clicked calibration 10). On a 4K clip (talentz-arena-4k) about as close as the clicks
+  (59 px against 57), both held back by the movement measured. It needs the lines to be seen: a
+  pitch without painted lines, or a camera that never shows both goals, is still clicked.
 - A pitch is **full-size** when its goals are (`pitch.goal_width_m` of 7 m or more, 7.32 by the
   laws), or when the match file says ten or eleven a side. The public is then all around: people
   who stay behind a goal line are put aside like those on a touchline, and somebody in a

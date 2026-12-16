@@ -371,6 +371,8 @@ export const api = {
   setFollows: (id: string, camera: string, follows: boolean | null) =>
     call<Loose>('POST', `${cam(id, camera)}/follows`, { follows }),
   measureMotion: (id: string, camera: string) => call<Job>('POST', `${cam(id, camera)}/motion`, {}),
+  /** a camera that follows play, its movement measured: its marks and lines found on the video, then fitted */
+  findMarks: (id: string, camera: string) => call<Job>('POST', `${cam(id, camera)}/auto`, {}),
   /** {camera, start, end (null = to the end)} */
   cut: (id: string, part: { camera: string; start: number; end: number | null }) =>
     call<Job>('POST', `${m(id)}/cut`, part),

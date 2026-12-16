@@ -1737,6 +1737,34 @@ class App:
             )
         return self.start(match, steps, "motion")
 
+    def find_marks(self, match: str, camera: str) -> Job:
+        """A camera that follows play, its movement measured: its marks and lines found on its video (the painted
+        lines, autocalib.py) instead of clicked, written as its clicks, then fitted as when they are saved (`calibrate
+        --auto --no-window`), as a job. The page shows them after: each can be moved, taken away or added to."""
+        config, cam, *_ = self._calibration_parts(match, camera)
+        if not self.camera_follows(config, cam):
+            raise ValueError(
+                tr(
+                    f"{camera} does not follow play: its marks are clicked on one frame",
+                    f"{camera} ne suit pas le jeu : ses repères se cliquent sur une seule image",
+                )
+            )
+        if self.motion_of(config, cam) is None:
+            raise ValueError(
+                tr(
+                    f"{camera} follows play: its movement is to be measured first",
+                    f"{camera} suit le jeu : son mouvement est à mesurer d'abord",
+                )
+            )
+        step = Step(
+            tr(f"Marks found ({camera})", f"Repères trouvés ({camera})"),
+            self.cli("calibrate", "--match", config.path, "--camera", camera, "--no-window", "--auto"),
+            "calibrate",
+            camera,
+        )
+        step.total_frames = 100  # its progress lines count to a hundred
+        return self.start(match, [step], "calibrate")
+
     def calibration_checks(self, match: str, camera: str) -> list[dict]:
         """The pictures the last calibration of a camera drew to check it (calibrate.py): the pitch over each
         frame that was clicked (`at_s`: which second), then every frame seen from above in one picture. Those of an

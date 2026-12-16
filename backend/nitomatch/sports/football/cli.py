@@ -214,6 +214,8 @@ def cmd_calibrate(a):
                 f"calibrate: the match file says {a.camera} follows play: measure its movement first "
                 "(`football detect`, then `football drift`)"
             )
+    if a.auto:
+        _found_marks(a, config if a.match else None, video, output, size, motion)
     try:
         done = calibrate(
             Path(video),
@@ -290,6 +292,41 @@ def cmd_track(a):
         from .detect import preview
 
         print(f"preview: {preview(Path(a.video), Path(a.output), Path(a.preview))}")
+
+
+def _found_marks(a, config, video, output: Path, size, motion):
+    """`calibrate --auto`: the marks and lines of a camera that follows play found on its video (autocalib.py),
+    written as its clicks file, an earlier one kept aside as <camera>.points.before-auto.yaml."""
+    from .autocalib import NotFound, find
+
+    if motion is None or not getattr(motion, "follows", False):
+        raise SystemExit(
+            "calibrate --auto: for a camera that follows play, once its movement is measured "
+            "(`football detect`, then `football drift`)"
+        )
+    points = Path(a.points) if a.points else output.with_name(output.stem + ".points.yaml")
+    detections = None
+    if config is not None:
+        from .review import run_dir_of
+
+        detections = run_dir_of(config) / a.camera / "detections.csv"
+
+    def progress(share: float, what: str):
+        print(f"frame {round(share * 100)} ({what})", flush=True)
+
+    try:
+        found = find(a.camera, Path(video), motion, size, detections, progress=progress)
+    except NotFound as error:
+        raise SystemExit(f"calibrate --auto: {error}: click the marks by hand") from None
+    if points.exists():
+        points.replace(points.with_name(points.name.replace(".points.yaml", ".points.before-auto.yaml")))
+    found.clicks.save(points)
+    print(
+        f"found    {len(found.clicks.lines)} lines and {len(found.clicks.points)} marks on "
+        f"{len({ln.at_s for ln in found.clicks.lines})} frames, written to {points.name}"
+    )
+    for note in found.notes:
+        print(f"note     {note}")
 
 
 def _match_camera(match: str, camera_id: str, calibrated: bool = True):
@@ -990,6 +1027,12 @@ def main(argv=None):
     p.add_argument("--at", type=float, default=5.0, help="second of the video to show (first time only)")
     p.add_argument("--points", help="clicks file (default: <calibration>.points.yaml)")
     p.add_argument("--no-window", action="store_true", help="no window: fit from the clicks file as it is")
+    p.add_argument(
+        "--auto",
+        action="store_true",
+        help="a camera that follows play: find its marks and lines on the video (the painted lines), written as "
+        "its clicks file, then fit (with --no-window: no window to check them first)",
+    )
     p.add_argument(
         "-o", "--output", help="calibration file (default: from the match file, else data/calib/<camera>.json)"
     )

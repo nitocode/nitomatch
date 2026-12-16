@@ -8,6 +8,14 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **A football camera that follows play calibrated without a click.** `football calibrate --match
+  ... --camera ... --auto` (in the app: "Find the marks" on the calibration page, once the movement
+  is measured; `POST /api/football/matches/<match>/calibration/<camera>/auto`) finds the pitch's
+  lines on the video, writes them as the camera's clicks (an earlier clicks file kept as
+  `<camera>.points.before-auto.yaml`) and fits it: one camera alone that cannot be given marks by
+  hand. The camera fit of several frames (`lens.fit_sights`) no longer keeps a camera kilometres away
+  with an endless zoom.
+
 - **A football camera lined up by hand.** `POST /api/football/matches/<match>/offset` with
   `{camera, at_s, first_at_s}` (one moment, a kick-off or a ball going out, seen at `at_s` in that
   camera's video and at `first_at_s` in the first camera's) sets its `offset_s`; without the two

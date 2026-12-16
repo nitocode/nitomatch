@@ -565,6 +565,13 @@ export default {
     motionStart: 'Measure the movement',
     motionRunning: 'Measuring the movement… {pct} %',
     motionClose: 'you can close the page, the PC goes on',
+    autoTitle: 'Find the marks by itself',
+    autoHelp:
+      'The PC looks for the white lines of the pitch on the video and places the marks for you, on several frames. Check them afterwards: each one can be moved, removed or added to like a click.',
+    autoStart: 'Find the marks',
+    autoReplace: 'The marks already placed will be replaced by the ones found (the old ones are kept aside). Go on?',
+    autoRunning: 'Looking for the marks… {pct} %',
+    autoDone: 'Marks found and calibration done: check the pictures below.',
     moment: 'Moment of the video',
     framesClicked: 'Frames clicked:',
     noFrame: 'none yet',
