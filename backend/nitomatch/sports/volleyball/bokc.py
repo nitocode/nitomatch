@@ -10,7 +10,8 @@ What is his, as he left it:
     frame shows them all, a start with those one frame shows, the others taken up as they appear, and each
     slot's position smoothed (TrackerConfig.partial_start and position_smoothing);
   - the ball is found by TrackNetV3 fine-tuned on beach volleyball (#40, public weights, heatmap threshold 0.3,
-    with the shuttle's InpaintNet since it ships none), one place per picture of the video.
+    with the shuttle's InpaintNet since it ships none), one place per picture of the video; on an indoor court,
+    once downloaded, by the same network taught further on 12 indoor venues (`ball_model`).
 What stays ours, since he has none of it: the court marked (his court.py and lens.py, in both), the camera
 followed when it turns (motion.py), the people detected (detect.py), the steady paths and the jumps
 (players.settle), the ball's flights, the rallies, the touches, the score, the statistics. The shirt numbers
@@ -22,6 +23,7 @@ bokc.npz; `players` and `ball` then give build() what players.read and follow_ba
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import cv2
@@ -39,13 +41,37 @@ SMOOTHING = (0.3, 0.05)  # TrackerConfig.position_smoothing as bokc measured it 
 GAP_ROWS = 3  # TrackNet's ball lost this many frames read in a row: a new piece of path
 
 
-def weights() -> tuple[Path, Path]:
+BALL_MODELS = {  # TrackNet's weights for the ball, by the court they were taught on
+    "beach": "tracknetv3-beach-volleyball",
+    "indoor": "tracknetv3-indoor-volleyball",
+}
+
+
+def ball_model(info: dict | None) -> str:
+    """The ball weights a match is read with: the indoor ones for an indoor court once downloaded (on 12 indoor
+    venues never seen they find 63 % of the moving balls, the beach ones 48 %), else the beach ones."""
+    from nitobad.config import MODELS_DIR
+
+    beach = ((info or {}).get("court") or {}).get("kind") == "beach"
+    if not beach and (MODELS_DIR / BALL_MODELS["indoor"] / "TrackNet_best.pt").is_file():
+        return "indoor"
+    return "beach"
+
+
+def weights(model: str = "beach") -> tuple[Path, Path]:
     from nitobad.config import MODELS_DIR
 
     return (
-        MODELS_DIR / "tracknetv3-beach-volleyball" / "TrackNet_best.pt",
+        MODELS_DIR / BALL_MODELS[model] / "TrackNet_best.pt",
         MODELS_DIR / "tracknetv3" / "InpaintNet_best.pt",
     )
+
+
+def _info(folder: Path) -> dict:
+    try:
+        return json.loads((Path(folder) / "info.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
 
 
 def chosen(info: dict | None) -> bool:
@@ -64,6 +90,10 @@ def load(folder: Path, found: dict) -> dict | None:
     with np.load(path, allow_pickle=False) as data:
         if str(data["stamp"]) != _stamp(found):
             return None
+        # read with other ball weights than the match would get now (the indoor ones downloaded since): again
+        made_with = str(data["model"]) if "model" in data.files else "beach"
+        if made_with != ball_model(_info(folder)):
+            return None
         return {"ball": data["ball"].astype(float), "app": data["app"].astype(np.float32)}
 
 
@@ -76,13 +106,15 @@ def read(video: Path, folder: Path, found: dict, say=print) -> Path:
     from nitobad.detect import appearance
     from nitobad.shuttle import ShuttleTracker
 
-    tracknet, inpaint = weights()
+    model = ball_model(_info(folder))
+    tracknet, inpaint = weights(model)
     for path in (tracknet, inpaint):
         if not path.is_file():
             raise RuntimeError(
                 f"volleyball vA needs {path}: run `python scripts/download_models.py --beach-volleyball` once"
+                " (and `--indoor-volleyball` for indoor courts)"
             )
-    say("bokc: ball (TrackNet beach volleyball)")
+    say(f"bokc: ball (TrackNet {model} volleyball)")
     tracker = ShuttleTracker(tracknet, inpaint, THRESHOLD)
     ball = tracker.track(Path(video), progress=lambda f: None)
     say("bokc: the players' colours")
@@ -114,7 +146,13 @@ def read(video: Path, folder: Path, found: dict, say=print) -> Path:
         capture.release()
     out = Path(folder) / CACHE
     part = out.with_name(out.name + ".part.npz")
-    np.savez_compressed(part, stamp=np.array(_stamp(found)), ball=ball.astype(np.float32), app=app.astype(np.float16))
+    np.savez_compressed(
+        part,
+        stamp=np.array(_stamp(found)),
+        model=np.array(model),
+        ball=ball.astype(np.float32),
+        app=app.astype(np.float16),
+    )
     part.replace(out)
     return out
 

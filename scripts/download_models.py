@@ -7,6 +7,10 @@
   https://huggingface.co/deadfast/beach-volley-vision-models, at a fixed revision and
   checked against its SHA-256) -> backend/models/tracknetv3-beach-volleyball/. Volleyball vA
   uses it; it ships no InpaintNet of its own (the shuttle one was not retrained).
+- With --indoor-volleyball: the same network taught further on indoor volleyball (12 venues,
+  Creative Commons BY videos; MIT, from a release of the bokc/nitomatch fork, checked
+  against its SHA-256) -> backend/models/tracknetv3-indoor-volleyball/. Volleyball vA uses it for indoor
+  courts when it is there.
 
 Standard library only. Run with any Python 3.10+:  python scripts/download_models.py
 """
@@ -30,6 +34,8 @@ FILES = ("TrackNet_best.pt", "InpaintNet_best.pt")
 BEACH_REVISION = "b03107eddc5bc32d2f89f70b225e3b67da9c34e7"
 BEACH_URL = f"https://huggingface.co/deadfast/beach-volley-vision-models/resolve/{BEACH_REVISION}/tracknet_best.pt"
 BEACH_SHA256 = "95f52d4c4e9c30c987f82a97cf1a869549db9916a8eb82d335b57e99d11739eb"
+INDOOR_URL = "https://github.com/bokc/nitomatch/releases/download/tracknet-indoor-volleyball-v1/tracknet_indoor.pt"
+INDOOR_SHA256 = "7a60bce17ea743f6417d9b0ae18f766252196f77e2af8bff476a77a19a87ae2f"
 
 
 def tracknet() -> bool:
@@ -59,34 +65,45 @@ def tracknet() -> bool:
     return True
 
 
-def beach_volleyball() -> bool:
-    dest = MODELS / "tracknetv3-beach-volleyball" / "TrackNet_best.pt"
+def _checked(name: str, url: str, sha256: str, dest: Path, size: str) -> bool:
+    """One checkpoint from a fixed revision, kept only when its SHA-256 is the expected one."""
     if dest.exists():
-        print(f"TrackNetV3 beach volleyball: already in {dest.parent}")
+        print(f"{name}: already in {dest.parent}")
         return True
-    print("TrackNetV3 beach volleyball: downloading the checkpoint (~136 MB)...", flush=True)
+    print(f"{name}: downloading the checkpoint ({size})...", flush=True)
     try:
-        req = urllib.request.Request(BEACH_URL, headers={"User-Agent": "nitomatch-setup"})
+        req = urllib.request.Request(url, headers={"User-Agent": "nitomatch-setup"})
         with urllib.request.urlopen(req, timeout=120) as r:
             data = r.read()
-        if hashlib.sha256(data).hexdigest() != BEACH_SHA256:
+        if hashlib.sha256(data).hexdigest() != sha256:
             raise ValueError("the file is not the expected one (SHA-256 differs)")
     except Exception as e:  # network, Hugging Face down, changed file
         print(
-            f"TrackNetV3 beach volleyball: download failed ({e}).\n"
-            f"  Get tracknet_best.pt from https://huggingface.co/deadfast/beach-volley-vision-models\n"
+            f"{name}: download failed ({e}).\n  Get it from {url.split('/resolve/')[0]}\n"
             f"  and put it in {dest.parent} as {dest.name}.",
             file=sys.stderr,
         )
         return False
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(data)
-    print(f"TrackNetV3 beach volleyball: ok ({dest.parent})")
+    print(f"{name}: ok ({dest.parent})")
     return True
+
+
+def beach_volleyball() -> bool:
+    dest = MODELS / "tracknetv3-beach-volleyball" / "TrackNet_best.pt"
+    return _checked("TrackNetV3 beach volleyball", BEACH_URL, BEACH_SHA256, dest, "~136 MB")
+
+
+def indoor_volleyball() -> bool:
+    dest = MODELS / "tracknetv3-indoor-volleyball" / "TrackNet_best.pt"
+    return _checked("TrackNetV3 indoor volleyball", INDOOR_URL, INDOOR_SHA256, dest, "~45 MB")
 
 
 if __name__ == "__main__":
     ok = tracknet()
     if "--beach-volleyball" in sys.argv:
         ok = beach_volleyball() and ok
+    if "--indoor-volleyball" in sys.argv:
+        ok = indoor_volleyball() and ok
     sys.exit(0 if ok or "--optional" in sys.argv else 1)

@@ -8,6 +8,13 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Volleyball vA sees the ball better indoors.** `scripts/download_models.py --indoor-volleyball`
+  fetches TrackNetV3 taught further on 12 indoor venues (from the beach weights, on hand-labelled
+  Creative Commons BY videos); vA then reads the ball of an indoor court with it, and a ball read
+  before with the beach weights is read again. On the 12 venues, each scored by a model that never
+  saw it, it finds 63 % of the moving balls (beach weights 48 %) for the same precision (0.81).
+  Beach courts keep the beach weights.
+
 - **A football camera that follows play calibrated without a click.** `football calibrate --match
   ... --camera ... --auto` (in the app: "Find the marks" on the calibration page, once the movement
   is measured; `POST /api/football/matches/<match>/calibration/<camera>/auto`) finds the pitch's
