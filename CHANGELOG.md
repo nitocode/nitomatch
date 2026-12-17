@@ -8,6 +8,16 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Tennis.** A new sport at `/tennis`, with the badminton workflow: send a video, mark the court's four corners
+  (snapped onto the painted lines), choose the part to analyse, the players, the format (FFT formats 1–7) and the
+  starting score; the analysis finds the points, keeps the score by the rules (deuce or deciding point,
+  tie-breaks, match tie-breaks, changes of ends), names every shot (serve, return, forehand, backhand, volley,
+  smash, lob, drop shot) with its speed, bounce, direction, depth and height over the net, and gives statistics,
+  advice by level (`knowledge/tennis/coaching.yaml`), a plan of each point and a video with the score and the
+  shots drawn. A point's winner is corrected with one click and the score that follows is computed again. The
+  ball is found by WASB-SBDT's tennis model (MIT, `scripts/download_models.py` fetches it), chosen against
+  RF-DETR, YOLO and TOTNet (`docs/tennis.md`). Results follow `schema/tennis.match.schema.json`.
+
 - **A football camera that follows play calibrated without a click.** `football calibrate --match
   ... --camera ... --auto` (in the app: "Find the marks" on the calibration page, once the movement
   is measured; `POST /api/football/matches/<match>/calibration/<camera>/auto`) finds the pitch's

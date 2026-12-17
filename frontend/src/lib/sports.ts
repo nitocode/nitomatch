@@ -58,7 +58,7 @@ export const SPORTS: Sport[] = [
   { id: 'goalkeeper', status: 'available', route: '/goalkeeper', formats: '1 cam', object: 'ball' },
   { id: 'volleyball', status: 'available', route: '/volleyball', formats: '6v6 · 4v4 · 2v2', object: 'ball' },
   { id: 'volleyball_va', status: 'available', route: '/volleyball-va', formats: '6v6 · 2v2', object: 'ball' },
-  { id: 'tennis', status: 'planned', formats: '1v1 · 2v2', object: 'ball' },
+  { id: 'tennis', status: 'available', route: '/tennis', formats: '1v1 · 2v2', object: 'ball' },
   { id: 'padel', status: 'planned', formats: '2v2', object: 'ball' },
   { id: 'squash', status: 'planned', formats: '1v1', object: 'ball' },
   { id: 'table_tennis', status: 'planned', formats: '1v1 · 2v2', object: 'ball' },

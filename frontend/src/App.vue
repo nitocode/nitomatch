@@ -151,6 +151,14 @@ onBeforeUnmount(() => clearTimeout(retry))
   display: flex;
   align-items: center;
   gap: 6px;
+  /* with many sports the tags scroll sideways rather than push the bar past the screen */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sports::-webkit-scrollbar {
+  display: none;
 }
 .sport-tag {
   font-size: 12px;
@@ -175,6 +183,7 @@ onBeforeUnmount(() => clearTimeout(retry))
   align-items: center;
   gap: 18px;
   margin-left: 12px;
+  flex: none;
 }
 .nav a {
   color: var(--muted);
