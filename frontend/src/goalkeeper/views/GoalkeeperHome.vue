@@ -8,6 +8,7 @@ import { longDate } from '../../football/lib/format'
 import '../../football/football.css'
 import { api, type Session } from '../lib/api'
 import { percent } from '../lib/format'
+import SportSwitch from '../../components/SportSwitch.vue'
 
 const { t } = useI18n()
 const sessions = ref<Session[] | null>(null)
@@ -47,6 +48,7 @@ const tabOf = (s: Session) => (s.status === 'analysed' ? (s.summary?.unknown ? '
 
 <template>
   <main class="container fb">
+    <SportSwitch :current="'goalkeeper'" />
     <section class="hero">
       <div class="kicker">{{ t('goalkeeper.home.kicker') }}</div>
       <h1>{{ t('goalkeeper.home.title') }}</h1>

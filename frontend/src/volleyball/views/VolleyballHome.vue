@@ -9,6 +9,7 @@ import '../volleyball.css'
 import { api, TEAMS, type MatchCard, type VideoFile } from '../lib/api'
 import { engineOf, NEW } from '../lib/engine'
 import { longDate, seconds, teamColour, teamName } from '../lib/format'
+import SportSwitch from '../../components/SportSwitch.vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -79,6 +80,7 @@ async function bring(replace = false) {
 
 <template>
   <main class="container vb">
+    <SportSwitch :current="version === 'va' ? 'volleyball_va' : 'volleyball'" />
     <section class="hero">
       <div class="kicker">{{ t('volleyball.home.kicker') }} · {{ t(`volleyball.engine.${version}.name`) }}</div>
       <h1>{{ t('volleyball.home.title') }}</h1>

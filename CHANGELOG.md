@@ -17,6 +17,9 @@ Notable changes, newest first. The format follows
   shots drawn. A point's winner is corrected with one click and the score that follows is computed again. The
   ball is found by WASB-SBDT's tennis model (MIT, `scripts/download_models.py` fetches it), chosen against
   RF-DETR, YOLO and TOTNet (`docs/tennis.md`). Results follow `schema/tennis.match.schema.json`.
+- **A sport menu in the header.** Inside the app, the sport of the page is a button that opens the list of
+  every sport (the tags no longer fit with six sports), and each sport's upload screen shows all the sports
+  at the top, the current one highlighted.
 
 - **A football camera that follows play calibrated without a click.** `football calibrate --match
   ... --camera ... --auto` (in the app: "Find the marks" on the calibration page, once the movement

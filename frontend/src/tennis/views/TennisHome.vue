@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import SportIcon from '../../components/SportIcon.vue'
 import '../tennis.css'
 import { api, clock, type Job } from '../lib/api'
+import SportSwitch from '../../components/SportSwitch.vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -64,6 +65,7 @@ const FILM = ['high', 'behind', 'whole', 'fixed', 'fps']
 
 <template>
   <main class="container tn">
+    <SportSwitch :current="'tennis'" />
     <section class="hero">
       <div class="kicker">{{ t('tennis.home.kicker') }}</div>
       <h1>{{ t('tennis.home.title') }}</h1>

@@ -22,6 +22,7 @@ export default {
     home: 'NitoMatch home',
     main: 'Main navigation',
     sports: 'Sports',
+    chooseSport: 'Choose the sport',
     demo: 'Demo',
     docs: 'Install',
     github: 'Source code on GitHub',
