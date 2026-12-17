@@ -107,6 +107,26 @@ const pages: RouteRecordRaw[] = [
     component: SITE ? localOnly : () => import('./volleyball/views/VolleyballMatch.vue'),
     meta: { app: true },
   },
+  // tennis: its analyses, the preparation of one (the part of the video, the court, the players, the score), then
+  // its results in tabs (points, stats, coach, shots, replay, export)
+  {
+    path: '/tennis',
+    name: 'tennis-home',
+    component: SITE ? localOnly : () => import('./tennis/views/TennisHome.vue'),
+    meta: { app: true, sport: 'tennis' },
+  },
+  {
+    path: '/tennis/jobs/:id/setup',
+    name: 'tennis-setup',
+    component: SITE ? localOnly : () => import('./tennis/views/TennisSetup.vue'),
+    meta: { app: true, sport: 'tennis' },
+  },
+  {
+    path: '/tennis/jobs/:id/:tab?',
+    name: 'tennis-job',
+    component: SITE ? localOnly : () => import('./tennis/views/TennisJob.vue'),
+    meta: { app: true, sport: 'tennis' },
+  },
   // links of the first versions
   { path: '/jobs/:id/setup', redirect: (to) => `/badminton/jobs/${to.params.id}/setup` },
   { path: '/jobs/:id', redirect: (to) => `/badminton/jobs/${to.params.id}` },

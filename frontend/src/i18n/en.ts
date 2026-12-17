@@ -1,10 +1,12 @@
 import football from './football.en'
 import goalkeeper from './goalkeeper.en'
+import tennis from './tennis.en'
 import volleyball from './volleyball.en'
 
 export default {
   football,
   goalkeeper,
+  tennis,
   volleyball,
   app: {
     tagline: 'Sports video analysis',
@@ -20,6 +22,7 @@ export default {
     home: 'NitoMatch home',
     main: 'Main navigation',
     sports: 'Sports',
+    chooseSport: 'Choose the sport',
     demo: 'Demo',
     docs: 'Install',
     github: 'Source code on GitHub',
@@ -93,7 +96,7 @@ export default {
     sportsKicker: 'Sports',
     sportsTitle: 'One engine, many sports',
     sportsLead:
-      'Badminton, five-a-side football and volleyball are ready. Other sports are coming, each with its own rules, ball and shots, in the same app.',
+      'Badminton, five-a-side football, volleyball and tennis are ready. Other sports are coming, each with its own rules, ball and shots, in the same app.',
     available: 'Available',
     soon: 'Coming soon',
     sportsHelp: 'Want to help add a sport?',

@@ -63,6 +63,16 @@ Volleyball (indoor six-a-side and beach), from one camera, a phone on a tripod o
   replayed in 3D with drawing tools, and a video with the score, the players, the ball and the
   arrows of each rally drawn over the picture.
 
+Tennis (singles), from one camera behind a baseline:
+
+- **Every point**: the serve (first or second), each shot named (forehand, backhand, volley, smash,
+  lob, drop shot) with its speed, its bounce and its height over the net, and the score kept by
+  the rules (deuce or deciding point, tie-breaks, changes of ends); one click corrects a winner.
+- **Statistics, advice, plan, video**: first serves, points won behind each serve, winners and
+  errors, depth and direction, position; advice by level from an editable knowledge base
+  (`knowledge/tennis/`), each point replayed on a plan, and a video with the score and the shots.
+  First version: who won a point is often left to the owner's click (see docs/tennis.md).
+
 All:
 
 - **Your data is yours**: every analysis exports as `match.json`, a documented format
@@ -83,7 +93,8 @@ browser — no install, no real video.
 | Football (five-a-side, 1 to N cameras) | ✅ available |
 | Goalkeeper (a part of football: one goalkeeper filmed in their goal) | ✅ available |
 | Volleyball (indoor and beach, one camera) | ✅ available, first version |
-| Tennis, padel, squash, table tennis | 🔜 planned |
+| Tennis (singles, one camera) | ✅ available, first version |
+| Padel, squash, table tennis | 🔜 planned |
 
 Every sport shares the app, the graphics card, the match format and the bundles; racket sports
 will also share pose, tracking, court calibration and the HUD, each with its own court model,
@@ -127,20 +138,23 @@ backend/nitobad/                    badminton engine + FastAPI app (will become 
 backend/nitomatch/sports/football/  football engine, its application and its routes
 backend/nitomatch/sports/football/goalkeeper/  the goalkeeper's analysis, a part of football
 backend/nitomatch/sports/volleyball/  volleyball engine, its application and its routes
+backend/nitomatch/sports/tennis/      tennis engine, its jobs and its routes
 backend/nitomatch/exchange.py       match bundles, shared by every sport
 backend/tests/                      tests that run without models or GPU
 frontend/                           Vue 3 + Vite + vue-i18n: website (landing, demo, docs) and the analysis app
 frontend/src/football/              the football screens
 frontend/src/goalkeeper/            the goalkeeper screens
 frontend/src/volleyball/            the volleyball screens
-knowledge/                          knowledge bases (badminton, goalkeeper, volleyball): what to recognise, thresholds and texts
+frontend/src/tennis/                the tennis screens
+knowledge/                          knowledge bases (badminton, goalkeeper, volleyball, tennis): what to recognise, thresholds and texts
 schema/                             JSON schemas of the match format, one per sport
 scripts/                            PyTorch and model download, commit message check
 docs/                               install guide, architecture, engine notes, match format, development guidelines
 ```
 
 Engine details: [docs/badminton.md](docs/badminton.md), [docs/football.md](docs/football.md),
-[docs/goalkeeper.md](docs/goalkeeper.md), [docs/volleyball.md](docs/volleyball.md).
+[docs/goalkeeper.md](docs/goalkeeper.md), [docs/volleyball.md](docs/volleyball.md),
+[docs/tennis.md](docs/tennis.md).
 
 ## Contributing
 
