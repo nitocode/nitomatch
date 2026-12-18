@@ -3,6 +3,7 @@ touches read, who is a player, and what analyse.py tells the application from wh
 
 import json
 import shutil
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -61,6 +62,34 @@ def test_a_flight_between_two_touches_leaves_one_and_reaches_the_other():
     assert flight.at([10.6])[0][2] > 2.5  # it rises between them: gravity takes it down again
     when, where = flight.to_floor(3.0)
     assert when > 11.2 and where[1] > 14.0 and abs(where[2]) < 0.2
+
+
+def seen_moving(*stretches) -> SimpleNamespace:
+    """What vA reads of a ball that goes at each (speed m/s, seconds) in turn, with a camera at 50 pixels a metre;
+    a speed of None: the ball found jumps between two spots a metre and a half apart every frame."""
+    metre, xy, x = 50.0, [], 100.0
+    for speed, seconds in stretches:
+        for k in range(int(seconds * FPS)):
+            x = x + speed * metre / FPS if speed is not None else 100.0 + 75.0 * (k % 2)
+            xy.append([x, 300.0])
+    n = len(xy)
+    track = SimpleNamespace(xy=np.array(xy), view=np.zeros(n, int), chain=np.zeros(n, int))
+    return SimpleNamespace(track=track, fps=FPS, fit_px={0: rallies.FIT_M * metre})
+
+
+def test_a_ball_carried_or_jumping_is_not_in_play():
+    moving = rallies.in_play(seen_moving((12.0, 1.0), (4.0, 1.0), (None, 1.0), (20.0, 1.0)))
+    second = [moving[int(k * FPS) + 5 : int((k + 1) * FPS) - 5].mean() for k in range(4)]
+    assert second[0] == 1.0 and second[3] == 1.0  # flying
+    assert second[1] == 0.0  # carried, rolled or lobbed back to the server after the point
+    assert second[2] == 0.0  # what was found jumped from one spot to another
+
+
+def test_a_jump_of_the_ball_found_is_not_a_touch():
+    assert rallies._played(touch(1.0, 0, 3.0, change=12.0), linked=False)
+    assert rallies._played(touch(1.0, 0, 3.0, change=60.0), linked=True)
+    assert not rallies._played(touch(1.0, 0, 3.0, change=5.0), linked=False)
+    assert not rallies._played(touch(1.0, 0, 3.0, change=150.0), linked=True)
 
 
 # ------------------------------------------------------------------------------------------- the rules of play
