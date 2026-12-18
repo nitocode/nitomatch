@@ -92,6 +92,36 @@ def test_a_jump_of_the_ball_found_is_not_a_touch():
     assert not rallies._played(touch(1.0, 0, 3.0, change=150.0), linked=True)
 
 
+def standing(t: float, *halves) -> SimpleNamespace:
+    """The people seen on the court 1.2, 2 and 3 s before a touch at t, the same each time: per half (A's then
+    B's), how many stand inside it and the team they are told to be."""
+    row, floor, team = [], [], []
+    for back in rallies.SERVING_LOOK_S:
+        for side, (count, of) in enumerate(halves):
+            for k in range(count):
+                row.append(int(round((t - back) * FPS)))
+                floor.append([1.0 + k, 3.0 if side == rallies.A else INDOOR.length - 3.0])
+                team.append(of)
+        row.append(int(round((t - back) * FPS)))  # the server, behind an end line, is not counted
+        floor.append([4.0, -2.0])
+        team.append(-1)
+    people = SimpleNamespace(row=np.array(row), floor=np.array(floor), team=np.array(team))
+    return SimpleNamespace(people=people, calibration=SimpleNamespace(court=INDOOR), fps=FPS)
+
+
+def test_the_team_with_a_player_fewer_on_its_half_serves():
+    serving = rallies._serving_from_players
+    assert serving(standing(20.0, (6, 0), (5, 1)), 20.0, otherwise=0) == rallies.B
+    assert serving(standing(20.0, (5, 0), (6, 1)), 20.0, otherwise=1) == rallies.A
+    # the teams changed ends: the half tells who serves through the team of the people on it
+    assert serving(standing(20.0, (5, 1), (6, 0)), 20.0, otherwise=0) == rallies.B
+    # nobody told apart yet: the half itself
+    assert serving(standing(20.0, (6, -1), (5, -1)), 20.0, otherwise=0) == rallies.B
+    # as many on each half, or nobody seen: what the first touch tells
+    assert serving(standing(20.0, (6, 0), (6, 1)), 20.0, otherwise=0) == rallies.A
+    assert serving(standing(20.0, (0, 0), (0, 1)), 20.0, otherwise=1) == rallies.B
+
+
 # ------------------------------------------------------------------------------------------- the rules of play
 
 
