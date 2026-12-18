@@ -49,6 +49,8 @@ POSE_BATCH = 64  # zooms read at once
 ZOOM_MARGIN = 0.15  # of the person's box, kept around it
 BATCH = 8
 FAST_FPS = 40.0  # above this frame rate, frames are skipped to read about 30 a second
+QUEUED = 64  # frames waiting for the camera's moves at most: past it the card waits, rather than the video piling
+# up in memory (the follower is slower than the card: on a 20-minute video the frames waiting filled 24 GB)
 CHEST = 0.4  # a shoulder or a hip is trusted from this score to place the chest
 
 
@@ -270,6 +272,8 @@ def detect(video: Path, out: Path, start_s: float | None = None, end_s: float | 
                 found["b_box"].append(box)
                 found["b_conf"].append(score)
             placing.append(side.submit(follower.add, number, image, boxes))
+            if len(placing) > QUEUED:
+                placing[-QUEUED - 1].result()
 
     capture.set(cv2.CAP_PROP_POS_FRAMES, first)
     frames, numbers, said = [], [], None
