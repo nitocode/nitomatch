@@ -20,20 +20,26 @@ The app shows volleyball as two sports with the same screens, so both can be use
 | | **Volleyball vB** (`/volleyball`, the default) | **Volleyball vA** (`/volleyball-va`) |
 |---|---|---|
 | Players | `players.py`: tracks joined by shirt colour and number, optional **Players** step | bokc's shared tracker (`nitobad/tracker.py`, #16 #29 #31 #39): one fixed place per player, 6 a side indoors, 2 on the beach |
-| Ball | `ball.py`, NitoMatch's model | bokc's TrackNetV3 taught on beach volleyball (#40), heatmap threshold 0.3 |
+| Ball | `ball.py`, NitoMatch's model | bokc's TrackNetV3 taught on beach volleyball (#40), indoors taught further on 12 indoor venues once downloaded, heatmap threshold 0.3 |
 | Shirt numbers | read (`numbers.py`) | none |
 | Everything else | court and lens, camera moves, rallies, touches, score, statistics, advice, highlights, HUD, 3D: the same code | |
 
 A match keeps the version it was created with (`"engine": "va"` or `"vb"` in its `info.json`, none
 meaning vB). vA reads the video once more for its ball and its players' colours (`bokc.npz`, the
-`bokc` step of the CLI) and needs `python scripts/download_models.py --beach-volleyball` once. Its
-code is `bokc.py`. The worker, and so the hosted service, analyses vB.
+`bokc` step of the CLI) and needs `python scripts/download_models.py --beach-volleyball` once, and
+`--indoor-volleyball` for its indoor ball. Its code is `bokc.py`. The worker, and so the hosted
+service, analyses vB.
 
 Measured on the five test clips (2026-12-14, the same marked courts): vB's ball is seen on 44–62 %
 of the indoor frames, vA's on 10–35 % (its model was taught on sand), so vA finds fewer rallies
 indoors; on the beach both see about a fifth of the frames. vA's places never jump but, checked
 against the shirt numbers read, hold the wrong person more often indoors and less often on the
 beach.
+
+The indoor ball weights were measured on 89 ten-second stretches of 12 indoor venues labelled by hand
+(2,050 moving balls), each venue scored by a model taught without it: within 20 px, precision /
+share of the balls found, vB's ball 0.70 / 0.37, the beach weights 0.82 / 0.48, the indoor weights
+0.81 / 0.63. vB still does better with a camera that pans (TrackNet subtracts a still background).
 
 ## The journey of a match
 

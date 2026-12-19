@@ -146,16 +146,28 @@ def overall(steps) -> float:
     return min(1.0, done / sum(weights)) if weights else 0.0
 
 
-def run(app, match: str, minimap: bool, progress: Callable[[str, float], None], video_lang: str | None = None) -> None:
+def run(
+    app,
+    match: str,
+    minimap: bool,
+    progress: Callable[[str, float], None],
+    video_lang: str | None = None,
+    indoor_v2: bool = False,
+) -> None:
     """The analysis of the match, as the app runs it, followed until it ends: the stage sent is the kind of the
     step running, the progress the whole analysis's. Stopped with the worker's analysis (nitobad.cancel), it
     stops its command too."""
     from nitobad.cancel import Cancelled, checkpoint
 
-    try:
-        job = app.analyse(match, minimap=minimap, video_lang=video_lang)
-    except ValueError:  # everything is up to date (an analysis bundle with nothing new)
-        return
+    if indoor_v2:
+        from .indoor_v2 import start
+
+        job = start(app, match, minimap, video_lang)
+    else:
+        try:
+            job = app.analyse(match, minimap=minimap, video_lang=video_lang)
+        except ValueError:  # everything is up to date (an analysis bundle with nothing new)
+            return
     current = None
     try:
         while job.state in ("waiting", "running"):
@@ -196,8 +208,10 @@ def analyse(
     set_lang(settings.get("lang"))  # the steps' own messages, in the member's language
     bundle, videos = fetch_all(job, folder, fetch, progress)
     app, match = prepare(folder / "football", bundle, videos)
+    indoor = settings.get("football_profile") == "indoor-v2"
     try:
-        run(app, match, bool(settings.get("minimap")), progress, video_lang(settings.get("video_lang")))
+        extra = {"indoor_v2": True} if indoor else {}
+        run(app, match, bool(settings.get("minimap")), progress, video_lang(settings.get("video_lang")), **extra)
     except Exception as error:
         error.kept = kept_movements(app, match)  # sent back before the server is told (nitobad.worker.work)
         raise
@@ -206,6 +220,10 @@ def analyse(
     if not (results / "match.json").exists():
         raise RuntimeError("the analysis ended without its results (match.json)")
     sent = [(BUNDLE, export_match(app, match, "analysis", folder / BUNDLE), "application/zip")]
+    if indoor:
+        from .indoor_v2 import RESULT
+
+        sent.append((RESULT, results / RESULT, "application/json"))
     sent += [(name, results / name, kind) for name, kind in RESULTS.items() if (results / name).is_file()]
     sent += [
         (f"minimap-{c.id}.mp4", results / c.id / "minimap.mp4", "video/mp4")

@@ -37,3 +37,40 @@ def test_the_ball_tracknet_sees_is_cut_where_it_is_lost_or_the_view_changes(monk
 def test_the_version_is_chosen_per_match():
     assert bokc.chosen({"engine": "va"})
     assert not bokc.chosen({}) and not bokc.chosen(None) and not bokc.chosen({"engine": "vb"})
+
+
+def _indoor_weights(models):
+    (models / bokc.BALL_MODELS["indoor"]).mkdir(parents=True)
+    (models / bokc.BALL_MODELS["indoor"] / "TrackNet_best.pt").write_bytes(b"")
+
+
+def test_an_indoor_court_gets_the_indoor_ball_weights_once_they_are_downloaded(tmp_path, monkeypatch):
+    from nitobad import config
+
+    monkeypatch.setattr(config, "MODELS_DIR", tmp_path)
+    indoor, beach = {"court": {"kind": "indoor"}}, {"court": {"kind": "beach"}}
+    assert bokc.ball_model(indoor) == "beach" and bokc.ball_model(beach) == "beach"
+    _indoor_weights(tmp_path)
+    assert bokc.ball_model(indoor) == "indoor" and bokc.ball_model({}) == "indoor"
+    assert bokc.ball_model(beach) == "beach"
+    assert bokc.weights("indoor")[0].parent.name == "tracknetv3-indoor-volleyball"
+
+
+def test_a_ball_read_with_the_beach_weights_is_read_again_once_the_indoor_ones_are_there(tmp_path, monkeypatch):
+    import json
+
+    from nitobad import config
+
+    models, folder = tmp_path / "models", tmp_path / "match"
+    models.mkdir()
+    folder.mkdir()
+    monkeypatch.setattr(config, "MODELS_DIR", models)
+    (folder / "info.json").write_text(json.dumps({"engine": "va", "court": {"kind": "indoor"}}))
+    found = {"frame": np.arange(4), "p_frame": np.arange(4)}
+    cache = {"stamp": np.array(bokc._stamp(found)), "ball": np.zeros((4, 3)), "app": np.zeros((4, 144))}
+    np.savez(folder / bokc.CACHE, **cache)  # made before the weights were told apart: the beach ones
+    assert bokc.load(folder, found) is not None
+    _indoor_weights(models)
+    assert bokc.load(folder, found) is None and bokc.wanted(folder, found)
+    np.savez(folder / bokc.CACHE, model=np.array("indoor"), **cache)
+    assert bokc.load(folder, found) is not None
