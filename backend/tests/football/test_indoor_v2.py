@@ -6,9 +6,27 @@ from nitomatch.sports.football.indoor_v2.policy import decisions, validate, shot
 
 
 def test_eleven_blocked():
-    cfg = NS(teams=[NS(size=11)] * 2, cameras=[NS(follows=False)] * 2)
+    cfg = NS(teams=[NS(size=None)] * 2, cameras=[NS(follows=False)] * 2, players_per_side=11)
     with pytest.raises(ValueError):
         validate(NS(config=lambda _: cfg), "match")
+
+
+@pytest.mark.parametrize("per_side", [None, 5])
+@pytest.mark.parametrize("squad", [None, 5, 7])
+def test_site_squads(monkeypatch, per_side, squad):
+    # a match prepared on the website: no squad size without substitutes, five plus the bench with them
+    from nitomatch.sports.football.indoor_v2 import policy
+
+    monkeypatch.setattr(policy.Calibration, "load", lambda _: NS(length_m=30.8, width_m=19.8, goal_width_m=3.1))
+    cfg = NS(teams=[NS(size=squad)] * 2, cameras=[NS(follows=False)] * 2, players_per_side=per_side)
+    assert validate(NS(config=lambda _: cfg, calibration_path=lambda *_: "cal.json"), "match") is cfg
+
+
+def test_unknown_carrier():
+    # somebody of the team, nobody knows who: events.py leaves "player" out
+    owners = {i: ("a", "A", True) for i in range(25, 36)}
+    events = [dict(type="pass", team="B", t=3.6), dict(type="interception", team="B", t=1)]
+    assert decisions(events, owners, [], 0, 6)[0][1] == {"passe"}
 
 
 def test_turnover():
