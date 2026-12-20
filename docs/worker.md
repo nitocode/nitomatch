@@ -21,7 +21,7 @@ a command line can be read by the other users of the machine.
 | `--workdir` | where a video is kept while it is analysed (default: the temporary folder) |
 | `--poll` | seconds between two questions when there is no work (default 10) |
 | `--once` | stop after one analysis, or at once when there is none |
-| `--sports` | the sports to take, e.g. `badminton` (default: `badminton,football,goalkeeper`; or `NITOMATCH_WORKER_SPORTS`) |
+| `--sports` | the sports to take, e.g. `badminton` (default: `badminton,football,goalkeeper,volleyball`; or `NITOMATCH_WORKER_SPORTS`) |
 
 What to know before leaving it running:
 
@@ -47,7 +47,7 @@ download when it starts. It runs as user 42420 with `/workspace` as its home, wh
 what OVHcloud AI Training requires; other hosts run it the same way.
 
 ```bash
-docker build -f Dockerfile.worker -t nitomatch-worker .
+docker build -f Dockerfile.worker -t nitomatch-worker .   # --build-arg DETECTOR=rfdetr: RF-DETR, no Ultralytics
 docker run --rm --gpus all --shm-size=1g -e NITOMATCH_WORKER_SERVER=https://... -e NITOMATCH_WORKER_TOKEN=nmw_... nitomatch-worker --once
 ```
 
@@ -76,7 +76,7 @@ Every call is a `POST` with a JSON body under `<server>/api/worker/`, with the h
 
 | Path | Body | Answer |
 |---|---|---|
-| `claim/` | `{"sports": ["badminton"], "version": "..."}` | `{"job": null}`, or `{"job": {...}}` now this worker's |
+| `claim/` | `{"sports": ["badminton"], "kinds": ["analysis", "motion"], "version": "..."}` | `{"job": null}`, or `{"job": {...}}` now this worker's |
 | `jobs/<id>/progress/` | `{"stage": "detect", "progress": 0.4}` | also the sign of life |
 | `jobs/<id>/outputs/` | `{"name": "output.mp4", "content_type": "video/mp4"}` | `{"url", "method", "headers"}`: where to send that file |
 | `jobs/<id>/done/` | `{"outputs": [{"name", "content_type"}], "summary": {...}}` | |
@@ -123,6 +123,35 @@ app imports to name the players and correct the actions without analysing again)
 summary holds the score (`score_end`, team A first), each team's goals, passes and shots,
 and each player's distance and top speed.
 
+A camera that follows play may come without its marks: the analysis measures its movement, then
+finds them on the video (see "A camera that follows play" in `football.md`). When they are not
+found the analysis fails (`retry` false) and, just before saying so, the worker sends the movement
+it measured as `drift-<camera>.json` (`application/json`): the server may give it to the app that
+prepares the match as the camera's measured movement (`.../motion/local`), whose marks are then
+clicked without a `motion` job.
+
+### The movement of a camera that follows play
+
+A camera that turns and zooms from a fixed spot needs its movement measured (`drift`) before
+its marks are clicked on several frames. A server that prepares matches without a graphics card
+hands that out as a job of its own, to a worker that says it can (`"kinds"` holding `"motion"` in
+`claim/`; the worker sends the kinds of the sports it was started with, `motion` with
+football):
+
+| Field | What |
+|---|---|
+| `kind` | `"motion"` (a job without `kind` is an analysis) |
+| `sport` | `"football"` |
+| `camera` | `cam1` to `cam99`: the camera measured |
+| `video` | `{"url", "name", "size"}`: its video |
+
+The worker downloads the video, measures its movement (stages `download`, then `drift`) and sends
+one file, `drift.json`; the summary holds `camera`, `frames` and `keyframes`. The server gives it
+to the app that prepares the match: `POST /api/football/matches/<match>/calibration/<camera>/motion/local`,
+`{"path"}`, a file under the app's root or its video folders, checked (a movement of a camera
+that follows play, as many frames as the camera's video) and taken as the camera's own. A job of
+a kind this worker does not know goes back to the server (`failed/` with `retry: true`).
+
 The shirt numbers are read only where the reader's weights are
 (`football numbers-train`, see [football.md](football.md)): `Dockerfile.worker` does not
 hold them yet, so its players are told apart by their looks alone.
@@ -149,3 +178,27 @@ corrections, marks its goal and computes the results again in seconds, without a
 The summary holds the goalkeeper's name and the counts of the session: `actions`, `shots`,
 `saves`, `goals`, `unknown` (shots whose end was not seen), `save_rate`, `dives`,
 `distributions`, and `seconds` of video analysed.
+
+## Volleyball
+
+A volleyball match ([volleyball.md](volleyball.md)) is one video and what its owner said of it.
+
+| Field | What |
+|---|---|
+| `sport` | `"volleyball"`: only given to a worker that claims it |
+| `video` | `{"url", "name", "size"}`: the match's one video |
+| `settings` | all optional: `name`, `date`, `level` (`beginner`, `club`, `competitive`, `pro`), `court` (`{"kind": "indoor"}` or `beach`, `"net"`: `men`, `women`, `mixed` or a height in metres), `teams` (`{"A": {"name", "color"}, "B": {...}}`), `views` (`{"0": {"points": {...}, "lines": {...}}}`: the court marked on the first picture of the video, as the app's Court tab keeps it), `lang` |
+
+The worker runs the analysis the way the app does: `detect` (people, postures, ball, the camera's
+moves, nearly all of the time), then `results` when the court was marked, the stages it reports
+after `download`. A net no court has, or marks that place no camera, are refused without a retry.
+
+It always sends back `analysis.zip`, the match's bundle: what was said, what the detector saw, a
+picture of each view and the marks, never the video. The app
+(`POST /api/volleyball/import/local`) opens it: the court is marked or marked again on the
+pictures, the rallies are corrected and the results computed in seconds, without the video and
+without a graphics card (the video is only needed to watch it and to make an annotated video).
+When the court was marked in `settings`, it also sends `match.json`; when it was not, the match
+comes back to be marked and the summary says `marked: false`. The summary holds `marked`, the
+`teams`' names, `points` and `sets`, the count of `rallies`, `longest_rally_s` and the count of
+`highlights`.

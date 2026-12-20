@@ -189,6 +189,12 @@ notes:
   estimated:
     fr: "Le ballon n'a pas été vu au départ du tir : le moment de la frappe est estimé. Marque-le sur la vidéo pour mesurer le temps de réaction."
     en: "The ball was not seen when it was struck: the moment of the strike is estimated. Mark it on the video to measure the reaction time."
+  behind_unproven:
+    fr: "Le ballon est passé derrière le gardien, mais rien ne montre qu'il est entré : le filet n'a pas bougé là où il est allé. Poteau ou but ? Dis-le en un clic."
+    en: "The ball went behind the goalkeeper, but nothing shows it went in: the net did not move where it went. Past the post or a goal? Say it in one click."
+  wide_of_goal:
+    fr: "Le ballon est passé derrière le gardien, mais à côté du but ou au-dessus (cage marquée)."
+    en: "The ball went behind the goalkeeper, but wide of the goal or over it (marked goal)."
 
 words:
   left: {fr: "gauche", en: "left"}

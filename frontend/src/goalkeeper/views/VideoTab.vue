@@ -126,11 +126,14 @@ function wanted(time: number) {
   const found = tracks.get(key)
   return found && found !== 'loading' ? found : null
 }
-// the goalkeeper's skeleton (blue standing, orange on the ground) and the corners of their box: shown or not, as the
-// owner last chose on this browser (the ball and the clicks are always drawn)
+// the goalkeeper's skeleton (blue standing, orange on the ground) and the corners of their box, and the yellow
+// circle of the ball: each shown or not, as the owner last chose on this browser (the clicks are always drawn)
 const SKELETON_KEY = 'nitomatch.goalkeeper.skeleton'
 const skeleton = ref(localStorage.getItem(SKELETON_KEY) !== '0')
 watch(skeleton, (on) => localStorage.setItem(SKELETON_KEY, on ? '1' : '0'))
+const BALL_KEY = 'nitomatch.goalkeeper.ball'
+const ballShown = ref(localStorage.getItem(BALL_KEY) !== '0')
+watch(ballShown, (on) => localStorage.setItem(BALL_KEY, on ? '1' : '0'))
 const BONES: [number, number][] = [
   [5, 6], [5, 7], [7, 9], [6, 8], [8, 10], [5, 11], [6, 12], [11, 12], [11, 13], [13, 15], [12, 14], [14, 16],
 ] // prettier-ignore
@@ -205,7 +208,7 @@ function draw() {
         ctx.stroke()
       }
     }
-    if (Math.abs(found.frames[lo] - frame) <= 2) {
+    if (Math.abs(found.frames[lo] - frame) <= 2 && ballShown.value) {
       const ball = found.ball[lo]
       if (ball) {
         ctx.strokeStyle = '#fff36b'
@@ -469,6 +472,15 @@ const measures = computed(() => {
             @click="skeleton = !skeleton"
           >
             {{ t('goalkeeper.video.skeleton') }}
+          </button>
+          <button
+            class="btn sm ghost"
+            :class="{ on: ballShown }"
+            :aria-pressed="ballShown"
+            :title="t('goalkeeper.video.ballHelp')"
+            @click="ballShown = !ballShown"
+          >
+            {{ t('goalkeeper.video.ball') }}
           </button>
           <button class="btn sm ghost" :class="{ on: mode === 'pin' }" @click="aim('pin')">
             {{ t('goalkeeper.video.pin') }}

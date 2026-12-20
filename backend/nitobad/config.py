@@ -29,11 +29,30 @@ def _env(name: str, default):
     return type(default)(raw)
 
 
+def _installed_detector() -> str:
+    """The family when NITOMATCH_DETECTOR is not set: yolo, unless only RF-DETR is installed (requirements-rfdetr.txt).
+    Looked up without importing either library."""
+    from importlib.util import find_spec
+
+    return "rfdetr" if find_spec("ultralytics") is None and find_spec("rfdetr") is not None else "yolo"
+
+
+# the detector family: "yolo" (Ultralytics, AGPL-3.0) or "rfdetr" (RF-DETR, Apache-2.0); see nitobad/detectors
+_DETECTOR = (env_raw("DETECTOR") or _installed_detector()).strip().lower()
+# the badminton players' poses with each family when NITOMATCH_POSE_* are not set: (model, input size, lowest score)
+POSE_DEFAULTS = {
+    "yolo": ("yolo11m-pose.pt", 1280, 0.25),
+    "rfdetr": ("rfdetr-keypoint", 576, 0.15),  # its scores run lower: 0.15 holds the badminton truth jobs
+}
+_POSE = POSE_DEFAULTS.get(_DETECTOR, POSE_DEFAULTS["yolo"])
+
+
 @dataclass
 class Settings:
-    pose_model: str = _env("POSE_MODEL", "yolo11m-pose.pt")
-    pose_imgsz: int = _env("POSE_IMGSZ", 1280)
-    pose_conf: float = _env("POSE_CONF", 0.25)
+    detector: str = _DETECTOR
+    pose_model: str = _env("POSE_MODEL", _POSE[0])
+    pose_imgsz: int = _env("POSE_IMGSZ", _POSE[1])
+    pose_conf: float = _env("POSE_CONF", _POSE[2])
     batch_size: int = _env("BATCH_SIZE", 8)
     # video encoder: "auto" picks the graphics card's one when it works (encoders.py), else libx264
     encoder: str = _env("ENCODER", "auto")

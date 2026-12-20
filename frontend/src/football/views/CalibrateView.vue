@@ -117,6 +117,8 @@ const job = ref<Job | null>(null)
 const others = ref<Record<string, FrameClicks>>({})
 /** ...the job that measures its movement, and the second the time slider is dragged to */
 const motionJob = ref<Job | null>(null)
+/** ...the job that finds its marks on the video (autocalib) */
+const autoJob = ref<Job | null>(null)
 const scrub = ref<number | null>(null)
 const switching = ref(false)
 const viewport = ref<HTMLElement | null>(null)
@@ -127,6 +129,7 @@ const focus = ref<Target | null>(null)
 const step = ref(1)
 let stop: (() => void) | null = null
 let stopMotion: (() => void) | null = null
+let stopAuto: (() => void) | null = null
 let timer: number | undefined
 let asked = 0
 let dragging: { target: Target; id: number; before: Px; offset: Px; from: Px; moved: boolean; done: boolean } | null =
@@ -196,6 +199,7 @@ onMounted(() => window.addEventListener('keydown', onKey))
 onUnmounted(() => {
   stop?.()
   stopMotion?.()
+  stopAuto?.()
   clearTimeout(timer)
   window.removeEventListener('keydown', onKey)
   release()
@@ -527,6 +531,28 @@ async function measure() {
   }
 }
 const measuring = computed(() => isRunning(motionJob.value))
+// its marks found on the video rather than clicked (minutes: a job); the page shows them once found, to check
+async function findMarks() {
+  error.value = ''
+  if (placedMarks.value + linePoints.value > 0 && !window.confirm(t('football.calibrate.autoReplace'))) return
+  try {
+    autoJob.value = await api.findMarks(props.match, camera.value)
+    stopAuto?.()
+    stopAuto = followJob(autoJob.value.id, async (j) => {
+      autoJob.value = j
+      if (!isRunning(j) && j.state === 'done') {
+        try {
+          show((await api.calibration(props.match, camera.value)) as CalibrationState)
+        } catch (e) {
+          error.value = (e as Error).message
+        }
+      }
+    })
+  } catch (e) {
+    error.value = (e as Error).message
+  }
+}
+const finding = computed(() => isRunning(autoJob.value))
 const stepName = (s: { kind: string; camera: string | null; label: string }) =>
   ['detect', 'drift'].includes(s.kind) ? t(`football.kind.${s.kind}`) : s.label
 
@@ -758,6 +784,7 @@ async function save() {
     <section v-if="state && follows && !state.motion" class="panel">
       <h3>{{ t('football.calibrate.motionTitle') }}</h3>
       <p>{{ t('football.calibrate.motionHelp') }}</p>
+      <p class="muted">{{ t('football.calibrate.orLaunch') }}</p>
       <template v-if="motionJob && measuring">
         <div class="spread">
           <b>{{ t('football.calibrate.motionRunning', { pct: Math.round(jobShare(motionJob) * 100) }) }}</b>
@@ -1018,6 +1045,23 @@ async function save() {
 
       <aside class="side">
         <!-- a camera that follows play: what is left to click, each end of the pitch on a frame that shows it -->
+        <!-- a camera that follows play: its marks found on the video rather than clicked -->
+        <section v-if="several" class="panel">
+          <h3>{{ t('football.calibrate.autoTitle') }}</h3>
+          <small>{{ t('football.calibrate.autoHelp') }}</small>
+          <template v-if="autoJob && finding">
+            <b>{{ t('football.calibrate.autoRunning', { pct: Math.round(jobShare(autoJob) * 100) }) }}</b>
+            <div class="progress"><div :style="{ width: `${jobShare(autoJob) * 100}%` }"></div></div>
+          </template>
+          <div v-else class="row">
+            <button class="btn" :disabled="running" @click="findMarks">{{ t('football.calibrate.autoStart') }}</button>
+          </div>
+          <p v-if="autoJob && ['failed', 'cancelled'].includes(autoJob.state)" class="error-box">
+            {{ autoJob.error || t(`football.state.${autoJob.state}`) }}
+          </p>
+          <p v-else-if="autoJob && autoJob.state === 'done'" class="notice">{{ t('football.calibrate.autoDone') }}</p>
+        </section>
+
         <section v-if="several" class="panel">
           <h3>{{ t('football.calibrate.toClick') }}</h3>
           <small>{{ t('football.calibrate.toClickHelp') }}</small>

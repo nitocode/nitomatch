@@ -48,7 +48,7 @@ export function progress(m: MatchInfo): Progress {
   const cams = m.cameras || []
   const done: Record<StepId, boolean> = {
     videos: cams.length > 0 && cams.every((c) => c.video_found),
-    calibration: cams.length > 0 && cams.every((c) => c.calibrated),
+    calibration: cams.length > 0 && cams.every((c) => c.calibrated || c.calibrates_itself),
     analysis: cams.length > 0 && cams.every((c) => c.detected) && !!m.fused,
     names: !!m.players && m.named >= m.players,
     results: !!m.results,

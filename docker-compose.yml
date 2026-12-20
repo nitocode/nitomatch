@@ -2,13 +2,16 @@
 #   NVIDIA GPU:    docker compose --profile nvidia up -d --build
 #   AMD GPU:       docker compose --profile rocm   up -d --build
 #   CPU only:      docker compose --profile cpu    up -d --build
+# The detector family is chosen when the image is built: DETECTOR=yolo (Ultralytics, AGPL-3.0,
+# the default) or DETECTOR=rfdetr (RF-DETR, Apache-2.0), e.g.
+#   DETECTOR=rfdetr docker compose --profile nvidia up -d --build
 # Every service has its own profile, so a profile only ever starts its own image.
 x-app: &app
   ports:
     - "8000:8000"
   volumes:
     - ./data:/app/data          # analyses (videos, results), same folder as a direct install
-    - models:/app/backend/models  # YOLO + TrackNetV3 weights, downloaded on first start
+    - models:/app/backend/models  # detector + TrackNetV3 weights, downloaded on first use
   # the HUD is drawn by several processes that pass the frames through shared memory
   # (3 frames each, 75 MB with 4 at 1080p): Docker's 64 MB would hold only part of them
   shm_size: "1gb"
@@ -17,7 +20,10 @@ x-app: &app
 services:
   app:
     <<: *app
-    build: .
+    build:
+      context: .
+      args:
+        DETECTOR: ${DETECTOR:-yolo}
     image: nitomatch:gpu
     profiles: [nvidia]
     deploy:
@@ -35,6 +41,7 @@ services:
       context: .
       args:
         TORCH_INDEX: https://download.pytorch.org/whl/rocm7.2
+        DETECTOR: ${DETECTOR:-yolo}
     image: nitomatch:rocm
     # AMD GPUs are passed through as devices; the host only needs the amdgpu driver. The
     # container runs as root, so it opens them without the render and video groups.
@@ -51,6 +58,7 @@ services:
       context: .
       args:
         TORCH_INDEX: https://download.pytorch.org/whl/cpu
+        DETECTOR: ${DETECTOR:-yolo}
     image: nitomatch:cpu
 
 volumes:

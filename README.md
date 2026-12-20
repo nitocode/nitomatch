@@ -18,7 +18,7 @@ all on your own PC.
 
 Badminton:
 
-- **Players**: pose of every player (YOLO11-pose, 17 keypoints), tracking on the court,
+- **Players**: pose of every player (17 keypoints, YOLO11-pose or RF-DETR), tracking on the court,
   speed, distance, heatmaps, doubles formations, knee bend and footwork.
 - **Shuttle**: TrackNetV3 tracking, hits and rallies, 3D flights (gravity + drag) from a
   single camera: speed off the racket, net clearance, landing in / out / net even when unseen.
@@ -52,6 +52,17 @@ Goalkeeper (five-a-side and futsal to the full-size goal), from one camera behin
   picture, the distance off the line and from the bisector of each shot.
 - **Advice from the figures**, from an editable knowledge base (`knowledge/goalkeeper/`).
 
+Volleyball (indoor six-a-side and beach), from one camera, a phone on a tripod or a broadcast:
+
+- **Every rally**: serve, reception, set, attack, block and dig found in the video, who won the
+  point and why; one click corrects a rally whose end was not seen, and everything follows.
+- **The match sheet**: points, aces and serve errors, reception, attack efficiency, kills,
+  blocks, digs, side-out and break-point, attack and setting by zone, runs, each player's line.
+- **Coach, highlights, 3D, video**: advice from an editable knowledge base
+  (`knowledge/volleyball/`), the longest rallies and the points that stand out, any rally
+  replayed in 3D with drawing tools, and a video with the score, the players, the ball and the
+  arrows of each rally drawn over the picture.
+
 All:
 
 - **Your data is yours**: every analysis exports as `match.json`, a documented format
@@ -71,8 +82,8 @@ browser — no install, no real video.
 | Badminton (singles, doubles) | ✅ available |
 | Football (five-a-side, 1 to N cameras) | ✅ available |
 | Goalkeeper (a part of football: one goalkeeper filmed in their goal) | ✅ available |
+| Volleyball (indoor and beach, one camera) | ✅ available, first version |
 | Tennis, padel, squash, table tennis | 🔜 planned |
-| Volleyball | 🔜 planned |
 
 Every sport shares the app, the graphics card, the match format and the bundles; racket sports
 will also share pose, tracking, court calibration and the HUD, each with its own court model,
@@ -104,7 +115,7 @@ Full guide, graphics cards, command line and troubleshooting: [docs/install.md](
 
 ```
 video ─► court calibration (4 corners → homography → 3D camera from the net height)
-      ─► players: YOLO11-pose ─► tracking (N players per side) ─► movement stats
+      ─► players: pose (YOLO11 or RF-DETR) ─► tracking (N players per side) ─► movement stats
       ─► shuttle: TrackNetV3 + InpaintNet ─► hits, rallies ─► 3D flights (gravity + drag)
       ─► events: shot types, landings ─► score decoder (rules of the game, dynamic programming)
       ─► coaching (rules in knowledge/*.yaml) ─► HUD video (ffmpeg) + stats JSON
@@ -115,19 +126,21 @@ video ─► court calibration (4 corners → homography → 3D camera from the 
 backend/nitobad/                    badminton engine + FastAPI app (will become nitomatch/{core,sports/badminton})
 backend/nitomatch/sports/football/  football engine, its application and its routes
 backend/nitomatch/sports/football/goalkeeper/  the goalkeeper's analysis, a part of football
+backend/nitomatch/sports/volleyball/  volleyball engine, its application and its routes
 backend/nitomatch/exchange.py       match bundles, shared by every sport
 backend/tests/                      tests that run without models or GPU
 frontend/                           Vue 3 + Vite + vue-i18n: website (landing, demo, docs) and the analysis app
 frontend/src/football/              the football screens
 frontend/src/goalkeeper/            the goalkeeper screens
-knowledge/                          knowledge bases (badminton, goalkeeper): what to recognise, thresholds and texts
+frontend/src/volleyball/            the volleyball screens
+knowledge/                          knowledge bases (badminton, goalkeeper, volleyball): what to recognise, thresholds and texts
 schema/                             JSON schemas of the match format, one per sport
 scripts/                            PyTorch and model download, commit message check
 docs/                               install guide, architecture, engine notes, match format, development guidelines
 ```
 
 Engine details: [docs/badminton.md](docs/badminton.md), [docs/football.md](docs/football.md),
-[docs/goalkeeper.md](docs/goalkeeper.md).
+[docs/goalkeeper.md](docs/goalkeeper.md), [docs/volleyball.md](docs/volleyball.md).
 
 ## Contributing
 
@@ -141,7 +154,10 @@ with score sheets, and help with new sports. Read [CONTRIBUTING.md](CONTRIBUTING
 NitoMatch is released under the [GNU AGPL-3.0](LICENSE). It builds on
 [Ultralytics YOLO](https://github.com/ultralytics/ultralytics) (AGPL-3.0), so the whole
 stays AGPL: you may use, modify and share it, including as a hosted service, as long as
-you publish your changes under the same licence. Third-party components and their licences:
+you publish your changes under the same licence. The detectors can also be
+[RF-DETR](https://github.com/roboflow/rf-detr) (Apache-2.0): installed with
+`--detector=rfdetr`, Ultralytics is then neither installed nor loaded
+([docs/install.md](docs/install.md)); NitoMatch itself stays AGPL-3.0. Third-party components and their licences:
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 The name "NitoMatch" and its logo are not covered by the code licence: forks keep the
@@ -152,5 +168,5 @@ code, change the name ([TRADEMARKS.md](TRADEMARKS.md)).
 - Shuttle tracking: TrackNetV3 — Chen et al., *TrackNetV3: Enhancing ShuttleCock Tracking
   with Augmentations and Trajectory Rectification* (2023), MIT licence.
 - Monocular 3D trajectories inspired by MonoTrack — Liu & Wang (CVPR Workshops 2022).
-- Pose and detection: Ultralytics YOLO11.
+- Pose and detection: Ultralytics YOLO11, or RF-DETR (Roboflow, Apache-2.0).
 - Football engine: born as NitoFoot, by the same author.

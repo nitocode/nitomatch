@@ -189,3 +189,30 @@ def test_position_never_behind_the_line_and_rounded():
     times = np.array([0.0, 0.1])
     assert measure.last_place(places, 0, times) is None
     assert measure.last_place(places, 1, times) == 1
+
+
+def _ball_seen(model, goal, places):
+    """The middle and the width in pixels of a ball at each of `places` (x, y, z)."""
+    places = np.asarray(places, float)
+    centres = model.to_image(places)
+    up = model.to_image(places + [0.0, 0.0, goal.ball_m / 2])
+    down = model.to_image(places - [0.0, 0.0, goal.ball_m / 2])
+    return centres, np.linalg.norm(up - down, axis=1)
+
+
+def test_a_ball_behind_the_line_is_in_the_goal_or_past_a_post():
+    goal = GOALS["futsal"]
+    model = model_at([0.0, -2.2, 1.0], [0.0, 6.0, 0.8])  # a camera behind the net
+    view = measure.View(model, goal)
+    # in the net, a little behind the line, between the posts
+    centres, widths = _ball_seen(model, goal, [[0.6, -0.4, 0.3], [0.7, -0.6, 0.2], [0.75, -0.7, 0.12]])
+    assert measure.in_goal(view, centres, widths, goal.ball_m) == "in"
+    # parried past the right post, as near the camera
+    centres, widths = _ball_seen(model, goal, [[2.2, -0.3, 0.3], [2.5, -0.5, 0.2], [2.8, -0.7, 0.12]])
+    assert measure.in_goal(view, centres, widths, goal.ball_m) == "out"
+    # tipped over the bar
+    centres, widths = _ball_seen(model, goal, [[0.2, -0.2, 2.6], [0.2, -0.5, 2.7]])
+    assert measure.in_goal(view, centres, widths, goal.ball_m) == "out"
+    # a ball of a few pixels, or unseen, says nothing
+    assert measure.in_goal(view, centres, [3.0, 3.0], goal.ball_m) is None
+    assert measure.in_goal(view, [[np.nan, np.nan]], [np.nan], goal.ball_m) is None

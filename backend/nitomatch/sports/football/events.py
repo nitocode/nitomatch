@@ -140,6 +140,8 @@ def load(run_dir: Path, length_m: float, width_m: float, goal_width_m: float | N
 
     found = read_positions(run_dir / "positions.csv", ball=True)
     ball_entry = found.pop(BALL, {"rows": np.zeros((0, 3)), "seen": np.zeros(0, bool)})
+    if (run_dir / "unknown.csv").exists():  # somebody of a team, nobody knows who (fuse.unknown_paths)
+        found.update(read_positions(run_dir / "unknown.csv"))
     ball = ball_entry["rows"]
     every = [p["rows"][:, 0] for p in found.values() if len(p["rows"])] + ([ball[:, 0]] if len(ball) else [])
     if not every:
@@ -1081,7 +1083,8 @@ def find(
                         stops.append((q.start, catcher))
                     for at_i, keeper in stops:
                         deep = depth(m, m.ball[at_i, 0], attack_x)
-                        held_on = at_i == q.start and q.end - q.start + 1 >= d["save_hold_s"] * RATE
+                        # nobody has the ball after the last possession of a video (`q` is None): nobody held on
+                        held_on = q is not None and at_i == q.start and q.end - q.start + 1 >= d["save_hold_s"] * RATE
                         if (
                             keeper is not None
                             and deep <= d["save_zone_m"]
@@ -1203,10 +1206,19 @@ def find(
         if team in teams:  # ball was not seen going in for some of its goals
             missing[team] = max(0, count - teams[team]["goals"])
             teams[team]["goals"] = count
+    players = {pid: s for pid, s in _per_player(m, events, held).items() if not unknown(pid)}
+    for e in events:  # somebody of the team did it: the team counts it, no player does
+        for key in ("player", "assist", "keeper"):
+            if unknown(e.get(key)):
+                del e[key]
+        if unknown(e.get("to")):
+            e["to"] = None
+        if "player" not in e and e.get("team") and e["type"] in ("pass", "shot", "interception"):
+            e["unknown_player"] = True
     return {
         "definitions": d,
         "events": events,
-        "players": _per_player(m, events, held),
+        "players": players,
         "teams": teams,
         "check": {
             "ball_known": round(float(np.mean(~np.isnan(m.ball[:, 0]))), 3),
@@ -2027,6 +2039,14 @@ STAT_KEYS = [
     "touches",
     "possession_s",
 ]
+
+
+def unknown(pid) -> bool:
+    """A piece of track of a team given to nobody (fuse.unknown_paths): it has the ball, passes, shoots for its team,
+    and never shows as a player."""
+    from .fuse import UNKNOWN
+
+    return isinstance(pid, str) and pid.startswith(UNKNOWN)
 
 
 def _per_player(m: Match, events: list[dict], held: list[Possession]) -> dict[str, dict]:

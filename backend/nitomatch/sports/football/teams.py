@@ -139,6 +139,8 @@ NAMED = {
     "marine": (20, 30, 90),
     "sky blue": (110, 170, 230),
     "bleu ciel": (110, 170, 230),
+    # pale and greener than sky blue (16 Dec, wide 4K: a referee in it taken for sky blue went to the blue team)
+    "turquoise": (148, 198, 211),
     "green": (30, 150, 60),
     "vert": (30, 150, 60),
     "yellow": (240, 220, 40),
@@ -729,6 +731,46 @@ def colour_name(lab) -> str:
         return "white" if lab[0] > 70 else "black" if lab[0] < 35 else "grey"
     hues = ("red", "orange", "yellow", "green", "blue", "purple", "pink")
     return min(hues, key=lambda h: angle_gap(lab, lab_of(h)))
+
+
+REFEREES_AT_ONCE = 1  # at most this many people referee on the pitch at the same time (assistants run along the
+#                       touchlines: `sideline`). More pieces in the referee's colour at once are players of a team
+#                       whose shirt looks like it (16 Dec, wide 4K: navy blue against a black referee, 8.3 "referees"
+#                       seen at once on average, up to 17, more than half of the blue team's time set aside)
+REFEREE_FREE = 0.8  # a piece stays the referee when those kept before leave room for it this share of its time
+
+
+def referees_at_once(pieces: list["Piece"], pal: "Palette", team_ids: set[str], at_most: int = REFEREES_AT_ONCE) -> int:
+    """Keeps at most `at_most` pieces in the referee's colour at each instant: the most like that colour first (the
+    gap to the referee's colour against the gap to the nearest team's), the others go to the team whose colour is
+    nearest. Returns how many pieces changed. Nothing to do without a referee colour in the palette."""
+    referee = [k for k, (_, role, _) in enumerate(pal.names) if role == "referee"]
+    team = {
+        group: k for k, (t, role, group) in enumerate(pal.names) if role == "player" and t in team_ids and group == t
+    }
+    found = [p for p in pieces if p.role == "referee" and p.lab is not None]
+    if not referee or not team or not found:
+        return 0
+    ref = pal.centres[referee[0]][None]
+    teams = np.array([pal.centres[k] for k in team.values()])
+    names = list(team)
+
+    def margin(p: "Piece") -> float:
+        lab = np.asarray(p.lab, float)[None]
+        return float(distance(lab, ref)[0, 0] - distance(lab, teams).min())
+
+    end = max(p.last_frame for p in found) + 1
+    taken = np.zeros(end + 1, int)
+    changed = 0
+    for p in sorted(found, key=lambda p: (margin(p), -(p.last_frame - p.first_frame))):
+        span = taken[p.first_frame : p.last_frame + 1]
+        if np.mean(span < at_most) >= REFEREE_FREE:
+            span += 1
+            continue
+        nearest = names[int(np.argmin(distance(np.asarray(p.lab, float)[None], teams)[0]))]
+        p.team, p.role, p.group = nearest, "player", nearest
+        changed += 1
+    return changed
 
 
 @dataclass
@@ -1358,6 +1400,12 @@ def run(
         """The x of a piece on the pitch, frame by frame."""
         return along[p.track_id][(rows[p.track_id][:, 0] >= p.first_frame) & (rows[p.track_id][:, 0] <= p.last_frame)]
 
+    many = referees_at_once(pieces, pal, team_ids)
+    if many:
+        log(
+            f"{many} pieces in the referee's colour while {REFEREES_AT_ONCE} referees already were on the pitch: "
+            "players of the team whose colour is nearest"
+        )
     strangers = 0
     if around.keeper_reach:  # in a goalkeeper's colour, far from both goals: somebody else
         for p in pieces:
@@ -1402,6 +1450,7 @@ def run(
         "strangers": strangers,
         "keepers_by_end": by_end,
         "set_aside": aside,
+        "too_many_referees": many,
         "given": {t: len(v) for t, v in given.items()},
         "learnt": shown.classes if shown.ready else [],
     }

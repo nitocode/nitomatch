@@ -68,11 +68,12 @@ video ─► scan     cuts, sequences, views (camera placements)             sca
 | Module | What it does |
 |---|---|
 | `scan.py` | Small grey pictures of the video, 12.5 a second: a cut is a picture that differs from the previous one far more than its neighbours do (fades too). Sequences that show the same still background are one **view** |
-| `detect.py` | The pose model on every frame (every other frame above 40 fps), the ball model, the colour of each shirt, and how much the picture shook: a ball in the net shakes a camera fixed to it |
+| `detect.py` | The pose model on every frame (every other frame above 40 fps), the ball model, the colour of each shirt, how much the picture shook (a ball in the net shakes a camera fixed to it) and how much each part of it changed once that jolt is taken out (16 x 9 squares: the net moving where the ball hit it) |
 | `keeper.py` | Who the goalkeeper is: the path of boxes that stays the largest and the most present through the sequence, in a shirt of its own colour; a click of the owner pins it. Then the body: its centre, the pixels a metre takes where it stands (from the trunk, thighs and shanks seen full length), its speed, how upright it is |
 | `moves.py` | Standing, going down, on the ground, up again: a move starts when the body leaves its standing height or speeds up, and ends when it lands. Sideways by half a metre or the trunk across: a dive; on the spot or forward: a block; rising with a hand above the head: a jump |
 | `ballpath.py` | The ball through the sequence (boxes on heads and far from any path are dropped), its distance to the goalkeeper's hands and body, whether it stays there (held), goes behind them or back out |
 | `actions.py` | Each move with what the ball did: the strike (seen on the ball, else estimated 0.25 s before the first move), the set position before it, the outcome, the measures. Catches taken standing and releases after a hold are actions too |
+| `net.py` | Whether the net moved around a ball gone behind the goalkeeper, against the rest of the picture and against the moment before the strike |
 | `camera.py`, `measure.py` | The camera fitted on the clicks of a marked goal (place, direction, focal length, lens bend), then the goalkeeper and the ball in metres in front of that goal |
 | `stats.py`, `advice.py` | The session's figures, and the rules of `knowledge/goalkeeper/coaching.yaml` applied to them |
 | `analyse.py`, `app.py`, `api.py`, `cli.py` | The document, the sessions and their jobs, the routes (`/api/goalkeeper/...`), the command line |
@@ -83,8 +84,16 @@ The outcome is only told when the video shows it:
 
 - **save, caught**: the ball stays at the goalkeeper's hands or body after the move;
 - **save, parried**: it was touched and goes back out on the pitch;
-- **goal**: seen from behind the goal, it goes on behind the goalkeeper;
-- **unknown** otherwise (the ball hidden by the body, out of the picture, too small or too fast).
+- **goal**: seen from behind the goal, it goes on behind the goalkeeper **and** is shown in the goal:
+  on a marked goal, its size places it between the posts, under the bar and past the line; else
+  the net moves where it went (on the frames after it, the squares around the ball change at
+  least 2.5 times as much as the picture's median square, and 3 times as much as before the
+  strike). A ball parried past the post goes behind the goalkeeper too, nearer the camera: it is
+  not a goal;
+- **save, parried** or **off target** as well when a marked goal shows the ball behind the
+  goalkeeper wide of a post or over the bar (parried when they touched it);
+- **unknown** otherwise (the ball hidden by the body, out of the picture, too small or too fast; or
+  behind the goalkeeper with nothing to show it went in: a note on the action says so).
   The interface asks, one key per action. Unknown outcomes are left out of the save rate rather
   than guessed.
 

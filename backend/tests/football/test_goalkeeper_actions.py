@@ -112,6 +112,49 @@ def test_a_dive_to_the_other_side_with_no_ball_seen():
     assert "reaction_s" not in found[0]["keeper"]
 
 
+def _behind(net: str | None) -> dict:
+    found = synth.detections(ball="behind")
+    if net is not None:
+        found["stir"] = synth.stir(found, net)
+    return actions.sequence(synth.as_arrays(found), synth.item(), GOAL, synth.HEIGHT_M)["actions"][0]
+
+
+def test_a_ball_behind_the_goalkeeper_is_a_goal_only_when_the_net_moves():
+    # the ball brushes the glove and goes on behind the goalkeeper: parried past the post, or in the net
+    scored = _behind("net")
+    assert (scored["outcome"], scored["ball"]["net"]) == ("goal", True)
+    assert scored["sure"] is True
+    # the net did not move where the ball went: past the post, most likely, which the owner confirms
+    wide = _behind("still")
+    assert (wide["outcome"], wide["sure"], wide["ball"]["net"]) == ("unknown", False, False)
+    # the whole picture stirred (a cut, the camera jolted): that is not the net
+    assert _behind("all")["outcome"] == "unknown"
+    # detections written before the net was measured: never a goal from the ball behind alone
+    old = _behind(None)
+    assert (old["outcome"], old["ball"]["net"]) == ("unknown", None)
+
+
+def test_the_picture_changing_is_measured_square_by_square(tmp_path):
+    shake = detect.Shake(*synth.SIZE)
+    # a picture with blotches to follow, made by enlarging a small random one
+    rng = np.random.default_rng(1)
+    small = rng.integers(0, 255, (18, 32, 3)).astype(np.float32)
+    still = np.kron(small, np.ones((40, 40, 1))).astype(np.uint8)
+    shake(still, fresh=True)
+    assert not shake.stir.any()  # nothing to compare the first frame with
+    moved = still.copy()
+    moved[400:480, 800:880] = 255 - moved[400:480, 800:880]  # something changes in one place
+    shake(moved, fresh=False)
+    assert shake.stir.shape == detect.STIR_CELLS[::-1]
+    row, column = np.unravel_index(np.argmax(shake.stir), shake.stir.shape)
+    assert (row, column) == (5, 10)
+    assert np.median(shake.stir) <= 1
+    found = synth.detections(seconds=1.0)
+    found["stir"] = [shake.stir] * len(found["frame"])
+    path = detect.write(tmp_path / "detections.npz", found, synth.META)
+    assert detect.read(path)["stir"].shape == (30, *detect.STIR_CELLS[::-1])
+
+
 def test_measures_that_cannot_be_are_left_out():
     assert actions._credible(2.9, actions.REACH_MAX_M) == 2.9
     assert actions._credible(6.85, actions.REACH_MAX_M) is None

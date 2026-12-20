@@ -646,12 +646,12 @@ def click_times(clicks: Clicks) -> list[float]:
     )
 
 
-def fit_following(clicks: Clicks, size: PitchSize, motion) -> Fit:
+def fit_following(clicks: Clicks, size: PitchSize, motion, start: tuple | None = None) -> Fit:
     """The camera of a camera that follows play as it was on the first frame of its video, from marks and lines
     clicked on any frames (each click with its second, `at_s`): `motion` (drift.py) turns every click into a line
     of sight from the camera as it was on the first frame, and the camera is fitted on those (lens.fit_sights),
     without lens terms (a zoom seen from far bends little, and a picture redrawn from another must keep its
-    straight lines)."""
+    straight lines). `start`: a camera of the first frame already near, and its pitch size (lens.fit_sights)."""
     centre = np.array([[1.0, 0.0, -clicks.width / 2], [0.0, 1.0, -clicks.height / 2], [0.0, 0.0, 1.0]])
     half = float(np.hypot(clicks.width, clicks.height) / 2)
 
@@ -684,6 +684,7 @@ def fit_following(clicks: Clicks, size: PitchSize, motion) -> Fit:
         clicks.height,
         size.values(),
         size.typical(),
+        start,
     )
     if not np.isfinite(result.rms_px):  # a few marks on one part of the pitch: the camera and the size both float
         raise ValueError(

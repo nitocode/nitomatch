@@ -210,3 +210,50 @@ def test_the_progress_sent_is_the_whole_analysis():
     ]
     assert worker.overall(steps) == pytest.approx((25 + 5) / (25 + 10 + 25 + 1))
     assert worker.overall([]) == 0.0
+
+
+def test_a_motion_job_measures_the_movement_of_a_camera_that_follows_play(tmp_path):
+    """The video fetched, its movement measured frame by frame, drift.json sent back as the app writes it: the
+    app that prepares the match takes it as its own (App.take_motion)."""
+    from test_following import panning_video
+
+    from nitomatch.sports.football.drift import Drift
+
+    panning_video(tmp_path / "pan.avi")
+    files = {"/cam1": (tmp_path / "pan.avi").read_bytes()}
+    reports = []
+    (tmp_path / "job").mkdir()
+    sent, found = worker.measure(
+        {"camera": "cam1", "video": {"url": "/cam1", "name": "source.avi", "size": len(files["/cam1"])}},
+        tmp_path / "job",
+        fetcher(files),
+        lambda stage, progress: reports.append((stage, progress)),
+    )
+    ((name, path, kind),) = sent
+    assert name == "drift.json" and kind == "application/json"
+    movement = Drift.load(path)
+    assert (
+        movement.follows
+        and len(movement.times) == 24
+        and found == {"camera": "cam1", "frames": 24, "keyframes": movement.keyframes}
+    )
+    assert reports[0] == ("download", 0.0) and ("drift", 0.0) in reports
+
+
+def test_a_motion_job_the_server_sent_wrong_is_not_tried_again(tmp_path):
+    for wrong in ({"camera": "../x", "video": {"url": "/cam1"}}, {"camera": "cam1"}):
+        with pytest.raises(worker.JobError):
+            worker.measure(wrong, tmp_path, fetcher({}), lambda *a: None)
+
+
+def test_a_motion_job_taken_back_stops_measuring(tmp_path):
+    from test_following import panning_video
+
+    panning_video(tmp_path / "pan.avi", frames=300)
+    files = {"/cam1": (tmp_path / "pan.avi").read_bytes()}
+    token = CancelToken()
+    token.cancel()
+    with pytest.raises(Cancelled), cancellable(token):
+        worker.measure(
+            {"camera": "cam1", "video": {"url": "/cam1", "name": "a.avi"}}, tmp_path, fetcher(files), lambda *a: None
+        )

@@ -81,6 +81,27 @@ def test_players_of_two_cameras_are_paired_by_where_they_are():
     assert {f.id: f.views["cam2"] for f in fused} == {"A1": "A9", "A2": "A7"} and not alone
 
 
+def test_a_name_the_owner_gave_in_two_cameras_is_one_player():
+    """The owner named the players found (cards.json): camera 2's A7 is Sam for him, though it is seen where
+    camera 1 sees Léo. His word pairs them; who he did not name is paired by where they are, with whom is left."""
+    cam1, cam2 = two_cameras()
+    cam1.players["A1"]["name"] = cam2.players["A7"]["name"] = "Sam"
+    cam1.held = {1: [(0, 750, "Sam")]}
+    cam2.held = {5: [(0, 750, "Sam")]}
+    fused, alone = pair([cam1, cam2], TIMES)
+    assert {f.id: f.views.get("cam2") for f in fused} == {"A1": "A7", "A2": None} and alone == [("cam2", "A9")]
+    # a name read on a shirt in both cameras says less than where the players are
+    cam1.held = cam2.held = {}
+    fused, alone = pair([cam1, cam2], TIMES)
+    assert {f.id: f.views["cam2"] for f in fused} == {"A1": "A9", "A2": "A7"} and not alone
+    # two names of the owner's are two people, even seen at the same place
+    cam1, cam2 = two_cameras()
+    cam1.players["A1"]["name"], cam2.players["A9"]["name"] = "Sam", "Noah"
+    cam1.held, cam2.held = {1: [(0, 750, "Sam")]}, {6: [(0, 750, "Noah")]}
+    fused, alone = pair([cam1, cam2], TIMES)
+    assert {f.id: f.views.get("cam2") for f in fused} == {"A1": None, "A2": "A7"} and alone == [("cam2", "A9")]
+
+
 def test_the_nearer_camera_counts_more():
     cam1, cam2 = two_cameras()
     fused, _ = pair([cam1, cam2], TIMES)
@@ -569,7 +590,7 @@ def test_a_stretch_a_player_cannot_have_been_at_is_taken_out():
     assert np.isnan(mend(late)[(times >= 9.0) & (times < 10.0)]).all() and not np.isnan(mend(late)[times >= 10.0]).any()
 
 
-def swapped_by_the_near_camera(said=None):
+def swapped_by_the_near_camera(said=None, held=None):
     """Sam and Léo cross near camera 1, which swaps them from 20 s on; camera 2, far away, follows each of them
     all along. The whole fusion, as `run` does it: the tracks of Sam in each camera at the end."""
     sam, leo = walk(5, 3, 25, 3), walk(25, 5, 5, 5)
@@ -586,6 +607,7 @@ def swapped_by_the_near_camera(said=None):
     cam2 = view("cam2", (15, 30), {"A7": [(5, *leo)], "A9": [(6, *sam)]}, seed=2)
     cam2.players["A9"]["name"] = "Sam"
     cam2.said = said or {}
+    cam2.held = held or {}
     views = [cam1, cam2]
     fused, alone = pair(views, TIMES)
     split(views, fused, TIMES, alone)
@@ -607,3 +629,31 @@ def test_the_piece_the_owner_named_wins_over_the_nearer_camera():
     assert swapped_by_the_near_camera() == ([1, 3], [5, 6])
     # the owner named Sam in the far camera after the swap ("track 6 at 25 s is Sam"): the near camera is put right
     assert swapped_by_the_near_camera({"Sam": [(6, 25.0)]}) == ([1, 4], [6])
+    # ...and so does the player found he named whole (cards.json): track 6 was on Sam's card
+    assert swapped_by_the_near_camera(held={6: [(0, 750, "Sam")]}) == ([1, 4], [6])
+    # a card that holds little of the piece says nothing of it
+    assert swapped_by_the_near_camera(held={6: [(0, 100, "Sam")]}) == ([1, 3], [5, 6])
+
+
+def test_pieces_left_out_of_a_team_are_somebody_of_that_team(tmp_path):
+    """identify's left_out pieces with a team: unknown_paths gives them as "?<team>.<n>" on the time grid, never a
+    piece of no team, and not where a player of the team stands on it (the same person twice)."""
+    import json
+    from types import SimpleNamespace
+
+    from nitomatch.sports.football.fuse import RATE, unknown_paths
+
+    times = np.round(np.arange(0, 3.0, 1 / RATE), 2)
+    rows = np.c_[np.arange(len(times)), times, np.full(len(times), 20.0), np.full(len(times), 30.0)]
+    (tmp_path / "cam1").mkdir()
+    (tmp_path / "cam1" / "players.json").write_text(
+        json.dumps({"players": [], "left_out": [[7, 0, 29, "A"], [8, 0, 29, "other"]]}), encoding="utf-8"
+    )
+    view = View("cam1", np.zeros(2), {}, {7: rows.copy(), 8: rows.copy()})
+    found = unknown_paths([view], tmp_path, times, {"A", "B"}, [], {})
+    assert list(found) == ["?A.1"] and found["?A.1"][0] == "A"
+    assert (~np.isnan(found["?A.1"][1][:, 0])).sum() == 30
+    mate = np.full((len(times), 2), np.nan)
+    mate[:10] = (20.5, 30.0)  # a player of A stands there for the first second
+    found = unknown_paths([view], tmp_path, times, {"A", "B"}, [SimpleNamespace(id="A4", team="A")], {"A4": mate})
+    assert (~np.isnan(found["?A.1"][1][:, 0])).sum() == 20

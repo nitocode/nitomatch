@@ -29,7 +29,8 @@ In the app, under **Football** (`/football`):
    when its result is missing, or older than what it is made from.
 4. **Name the players**: a first name under each player's pictures, or on the video (pause, tap a
    player, say who it is). A few **questions** follow where the analysis hesitates. Names and
-   answers are landmarks: the identities are computed again with them, in seconds.
+   answers are landmarks: the identities are computed again with them, in seconds, and a player
+   named stays as he was validated (see "Identities").
 5. **Video**: the videos with the top view drawn live, and the actions beside them. Click an action
    to watch it; its pencil says what you saw there (who scored, set up, shot, passed, intercepted
    or saved, that it did not happen), and **Add** gives one the analysis missed, at the video's
@@ -68,9 +69,9 @@ results folder of the match.
 |---|---|---|
 | `check` | Is this video good enough? Definition, frame rate, compression, sound, rotation | (a report) |
 | `prepare` | A lighter working copy: H.264, fixed frame rate, the chapters of an action camera joined, a part cut out | a video |
-| `sync` | Lines up the cameras: their soundtracks, else the clock shown on the video | `offset_s` in the match file |
+| `sync` | Lines up the cameras: their soundtracks, else the clock shown on the video; a camera already lined up by hand (`POST /api/football/matches/<match>/offset` with `{camera, at_s, first_at_s}`: one moment seen in both videos) is left as it is | `offset_s` in the match file |
 | `calibrate` | Fits the camera (position, direction, lens) from marks and lines of the pitch; estimates the pitch size when it is not given | `calib/<camera>.json` |
-| `detect` | Players and ball on every frame (YOLO11), then each player followed from frame to frame (ByteTrack) | `detections.csv`, `tracks.csv` |
+| `detect` | Players and ball on every frame (YOLO11 or RF-DETR, `NITOMATCH_DETECTOR`), then each player followed from frame to frame (ByteTrack) | `detections.csv`, `tracks.csv` |
 | `drift` | How the camera turned since the frame it was calibrated on, all along the video; for a camera that follows play, where it looks on every frame | `drift.json` |
 | `teams` | The team of each piece of track, from the colour of the shirts as this camera sees them | `teams.csv` |
 | `identify` | Reads the shirt numbers where they can be read, then joins the pieces of tracks into as many players as the match file says, with the numbers read and the names and answers given | `players.json`, `numbers.npz` |
@@ -197,6 +198,25 @@ where they can and cannot be at the same time, and how fast someone can run from
 another. A name given to a piece keeps that piece with that player, and keeps everyone else away
 from it. The analysis never looks for more players than announced: that is what avoids doubles.
 
+**What the owner validated is kept** (`cards.py`). Naming a player found says "all of this is one
+person, called so": the first name, the team and every piece of track of that player are written in
+`cards.json`, in the run folder. The next calculations start from it:
+
+- a piece stays with its card, even cut otherwise by a later step, unless the owner says something
+  else of it on the video (a name, "not him", a team): what is pointed at comes first;
+- a named player stays in the team of his card, and the owner's first names are kept before the
+  names a shirt number gives;
+- the same first name given to two players found makes them one (the app asks first when one camera
+  sees both at the same time: two people). The place freed is not filled again: a team has as many
+  players as the owner named, plus those he left without a name, plus those the match file adds
+  later;
+- a card can be set aside: `@none` (not a player: its pieces count for nobody, calculation after
+  calculation) or `@spare` (one card too many, a mix of several players: its pieces are dealt again
+  among the others).
+
+The cards hold for the tracks they were made from: when `tracks.csv` is made again, they are
+ignored. The app saves each first name as it is typed (`"recompute": false`) and computes once.
+
 **Shirt numbers** are read where the picture allows (`numbers.py`), and count like names: the same
 number in a team is the same player, two numbers are two players.
 
@@ -266,8 +286,48 @@ turns around one point: every frame is the same view redrawn, and a 3x3 map send
   is known to a few pixels, and the lines of a pitch are not painted exactly where the laws put
   them: the careful clicks of the test are 7 px from the model, its marks 10 px (median). A mark is
   shown as probably misplaced when it is three times farther than the others (15 px at least).
+- **On a server without a graphics card** (the app as a service, the analysis sent elsewhere), the
+  movement is measured alone: `POST .../calibration/<camera>/motion` with `{"detect": false}` runs
+  `drift` without `detect` first. Its players are detected later, with the analysis, and their
+  tracks follow the movement measured here (`track` reads `drift.json` next to the detections).
+  The movement can also be measured elsewhere, by a worker (a `motion` job, see `worker.md`), and
+  given to the app: `POST .../calibration/<camera>/motion/local` with `{"path"}`, a `drift.json`
+  under the app's root or its video folders, of this camera's video.
+- **A preparation bundle** (`--kind setup`) of such a camera, once calibrated on several frames,
+  carries its `drift.json` (`run/<camera>/drift.json`, the only file of `run/` a preparation
+  holds): the computer that runs the analysis places the players through the very movement the
+  marks were clicked through, and does not measure it again (the same video, to the byte, see
+  `video.json`). Nothing else of `run/` is taken from a preparation bundle.
 - By hand, the same clicks are a file: `calib/<camera>.points.yaml`, then
   `football calibrate --match ... --camera ... --no-window`.
+- **Without a click** (`football calibrate ... --auto`, in the app "Find the marks", once the
+  movement is measured): the marks and lines are found on the video, for one camera alone that
+  cannot be given marks by hand (`autocalib.py`). On 48 frames spread over the video the painted
+  lines are picked out of the turf (brighter and paler than the grass around them, the players'
+  boxes left out); the movement alone gives the first frame's zoom (the maps of a camera turning
+  around one point are rotations only for its true focal length); the two ways the lines run give
+  the ground, looked for among cameras held level (0 to 70 degrees below the horizon, turned 20 at
+  most), so that the lines of small pitches painted across a big one, or the posts and stands beyond
+  it, do not stand the ground on its side; the lines seen from above are then matched with the
+  drawing of a pitch (its height, place and size), the camera adjusted on the frames, and the line
+  pixels near each line of the drawing taken as its clicks, with a mark where two of them cross.
+  They are fitted as clicks are, written to `calib/<camera>.points.yaml` (an earlier file kept as
+  `<camera>.points.before-auto.yaml`) and shown on the page, to move, take away or add to. Two
+  minutes on a laptop. Against the marks of the calibration clicked by hand, on every sampled frame
+  (median): 9 px on the 1080p test (talentz-arena-test), 33 px on a 4K clip that zooms up to 19
+  times (talentz-arena-4k). On a wide 4K clip that barely zooms (the same arena, small pitches
+  painted across the big one), against 13 marks read by eye on 5 frames: 14 px, the near half of the
+  centre circle the worst (73 px: the clip's lens bends its lines a little, and the camera is fitted
+  without lens terms). It needs the lines to be seen: a pitch without painted lines, or a camera
+  that never shows both goals, is still clicked.
+- **During the analysis.** A camera said to follow play (`follows: true`) and not calibrated on
+  several frames does not stop the analysis: after its movement (`drift`) comes a step that finds
+  its marks (`calibrate:<camera>`, the same `--auto`), then what places its players. Nothing is
+  measured nor clicked before the launch (`calibrates_itself` in the match's cameras says so). A
+  movement measured already goes with the preparation and is not measured again. When the lines
+  do not hold the camera the analysis stops and says to click its marks; a worker then sends the
+  movement it measured back (`drift-<camera>.json`, see `worker.md`), so that the marks are
+  clicked without measuring it again.
 - A pitch is **full-size** when its goals are (`pitch.goal_width_m` of 7 m or more, 7.32 by the
   laws), or when the match file says ten or eleven a side. The public is then all around: people
   who stay behind a goal line are put aside like those on a touchline, and somebody in a

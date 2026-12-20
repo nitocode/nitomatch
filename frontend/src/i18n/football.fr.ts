@@ -80,6 +80,7 @@ export default {
     sync: 'Caler les caméras',
     detect: 'Détection',
     drift: 'Mouvement de la caméra',
+    calibrate: 'Trouver les repères',
     teams: 'Équipes',
     identify: 'Identités',
     scoreboard: 'Lire le score affiché',
@@ -106,6 +107,7 @@ export default {
     red: 'Rouge',
     blue: 'Bleu',
     sky_blue: 'Bleu ciel',
+    turquoise: 'Turquoise',
     navy: 'Bleu marine',
     yellow: 'Jaune',
     fluo_yellow: 'Jaune fluo',
@@ -468,6 +470,9 @@ export default {
       'Cette caméra tourne et zoome pour suivre le jeu : son mouvement est mesuré sur toute la vidéo, et ses repères se cliquent sur plusieurs images.',
     calibrate: 'Calibrer',
     recalibrate: 'Recalibrer',
+    selfCalibrated: 'pendant l’analyse',
+    selfCalibratedHelp:
+      'Cette caméra suit le jeu : l’analyse mesure son mouvement puis trouve ses repères sur la vidéo, sans clic. Tu peux aussi les placer toi-même avant (Calibrer).',
     calibrateHelp:
       'À faire une fois par position de caméra : « Calibrer » ouvre une page où tu relies quelques repères du terrain entre le plan et l’image (sur ce PC ou au téléphone), puis tu lances l’analyse.',
     cutHelp:
@@ -571,8 +576,18 @@ export default {
     motionHelp:
       'Avant de cliquer les repères, le PC lit toute la vidéo pour savoir où la caméra regarde à chaque instant (détection des joueurs, puis mouvement de la caméra). À faire une seule fois : c’est l’étape la plus longue.',
     motionStart: 'Mesurer le mouvement',
+    orLaunch:
+      'Tu peux aussi lancer l’analyse directement : elle mesure le mouvement puis trouve les repères sur la vidéo toute seule. Les images de contrôle de la calibration seront ici après.',
     motionRunning: 'Mesure du mouvement… {pct} %',
     motionClose: 'tu peux fermer la page, le PC continue',
+    autoTitle: 'Trouver les repères tout seul',
+    autoHelp:
+      'Le PC cherche les lignes blanches du terrain sur la vidéo et place les repères à ta place, sur plusieurs images. Vérifie-les ensuite : chacun se déplace, se retire ou se complète comme un clic.',
+    autoStart: 'Trouver les repères',
+    autoReplace:
+      'Les repères déjà placés seront remplacés par ceux trouvés (les anciens restent gardés à côté). Continuer ?',
+    autoRunning: 'Recherche des repères… {pct} %',
+    autoDone: 'Repères trouvés et calibrage fait : vérifie les images de contrôle plus bas.',
     moment: 'Moment de la vidéo',
     framesClicked: 'Images cliquées :',
     noFrame: 'aucune pour l’instant',
@@ -605,18 +620,28 @@ export default {
   players: {
     title: 'Nommer les joueurs',
     loading: 'Préparation des vignettes des joueurs…',
-    help: 'Une fois par match. Les prénoms servent aussi de repères : les identités sont recalculées avec eux. Les vignettes viennent de la vidéo, sur ce PC.',
+    help: 'Une fois par match. Tape le prénom de chaque joueur trouvé, sous ses vignettes : en général, c’est tout. Les identités sont ensuite recalculées avec ces prénoms. Les vignettes viennent de la vidéo, sur ce PC.',
     tip: 'Astuce : donne la composition du match (nombre de joueurs, prénoms) : l’analyse cherche alors le bon nombre de joueurs, et les prénoms sont proposés ici en un geste. C’est dans l’onglet',
     named: '{n} / {total} joueurs nommés',
     namedShort: '{n} / {total} nommés',
     todo: 'À nommer ({n})',
     doubt: 'Un doute sur quelqu’un ? Laisse vide, les questions aideront :',
     mixed:
-      'Des personnes différentes sur une même fiche ? Touche chaque vignette et dis qui c’est : elles seront séparées au recalcul.',
+      'Toucher une vignette ne sert qu’à corriger : si une fiche mélange plusieurs personnes, dis qui est sur chaque vignette, elles seront séparées au recalcul. Une fiche juste n’a besoin que de son prénom.',
+    savedAll:
+      'C’est enregistré : tous les joueurs trouvés ont leur prénom. Les numéros A1, A2… ont pu changer, les prénoms suivent leurs joueurs.',
+    leftAfter:
+      'C’est enregistré. | C’est enregistré, mais le recalcul a laissé 1 joueur sans prénom : en général un bout de match d’un joueur déjà nommé, qu’il n’a pas pu lui rattacher seul. Regarde ses vignettes : si tu le reconnais, donne-lui le même prénom, il lui sera réuni. Sinon, laisse-le vide : il n’empêche pas les résultats. | C’est enregistré, mais le recalcul a laissé {n} joueurs sans prénom : en général des bouts de match de joueurs déjà nommés, qu’il n’a pas pu leur rattacher seul. Regarde leurs vignettes : si tu reconnais quelqu’un, donne-lui le même prénom, il lui sera réuni. Sinon, laisse vide : ils n’empêchent pas les résultats.',
+    lost: 'Tapés pendant le recalcul, ces prénoms n’ont pas retrouvé leur joueur (ses vignettes ont changé) : {names}. Retape-les.',
     duplicates:
       'Même prénom sur plusieurs joueurs trouvés : {names}. C’est la façon de dire « c’est la même personne » : ils seront réunis au recalcul.',
     recomputing: 'Recalcul des identités, de la fusion et des stats…',
     recomputingShort: 'Recalcul…',
+    stepOf: 'Étape {n} sur {total} : {label}',
+    keepsGoing:
+      'Le recalcul continue même si tu quittes cette page : à ton retour, sa progression est ici. Attends sa fin pour les questions, elles dépendent des prénoms.',
+    joined:
+      'Un recalcul de ce match était déjà en cours : enregistre tes nouveaux prénoms à sa fin, ils restent sur la page.',
     recompute: 'Recalculer',
     done: 'C’est fait. Quelques questions peuvent affiner le résultat, si tu veux (une à la fois, arrêt quand tu veux) :',
     cancelled: 'Recalcul arrêté. Les prénoms sont gardés : ils serviront au prochain calcul.',

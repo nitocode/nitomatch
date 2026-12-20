@@ -210,6 +210,24 @@ def test_a_failure_says_whether_another_attempt_is_worth_it(fake, tmp_path, erro
     assert not fake.named("/done/") and list(tmp_path.iterdir()) == []
 
 
+def test_what_a_failed_analysis_kept_is_sent_before_the_failure(fake, tmp_path):
+    """A football camera whose marks were not found: its measured movement goes back to the server, then the
+    failure, which is not worth another attempt (the same video would stop the same way)."""
+    movement = tmp_path / "kept.json"
+    movement.write_text('{"follows": true}', encoding="utf-8")
+
+    def run(video, out, settings, progress):
+        error = RuntimeError("the marks of cam1 were not found on the video")
+        error.kept = [("drift-cam1.json", movement, "application/json")]
+        raise error
+
+    assert worker.work(server(fake), job(), tmp_path, run=run) == "failed"
+    assert fake.files["drift-cam1.json"] == ("application/json", b'{"follows": true}')
+    (failed,) = fake.named("/failed/")
+    assert failed["retry"] is False and "marks of cam1" in failed["error"]
+    assert [p for p, _ in fake.calls if p.endswith(("/outputs/", "/failed/"))][-1].endswith("/failed/")
+
+
 def test_a_video_that_arrives_incomplete_is_not_analysed(fake, tmp_path):
     def run(*args):
         pytest.fail("an incomplete video must not be analysed")
@@ -382,6 +400,63 @@ def test_a_goalkeeper_job_the_server_sent_wrong_is_not_tried_again(fake, tmp_pat
     assert failed["retry"] is False and "video.url" in failed["error"]
 
 
+VOLLEY = {
+    "match": {"score": {"points": {"A": 25, "B": 21}, "sets": [{"A": 25, "B": 21}], "sets_won": {"A": 1, "B": 0}}},
+    "teams": [{"id": "A", "name": "Home"}, {"id": "B", "name": "Away"}],
+    "events": [
+        {"type": "rally", "id": 1, "duration_s": 6.5, "winner": "A"},
+        {"type": "touch", "rally": 1, "kind": "serve"},
+        {"type": "rally", "id": 2, "duration_s": 18.2, "winner": "B"},
+        {"type": "rally", "id": 3, "duration_s": 40.0, "winner": "B", "ignored": True},
+    ],
+    "highlights": [{"id": "rally-2"}],
+}
+
+
+def test_a_volleyball_job_sends_back_the_match_and_its_results(fake, tmp_path):
+    def run(job, folder, fetch, progress):
+        # the volleyball engine fetches its video (sports/volleyball/worker.py)
+        fetch(job["video"]["url"], folder / "video.mp4", job["video"]["size"])
+        progress("detect", 0.5)
+        (folder / "analysis.zip").write_bytes(b"the whole match")
+        (folder / "match.json").write_text(json.dumps(VOLLEY))
+        return [
+            ("analysis.zip", folder / "analysis.zip", "application/zip"),
+            ("match.json", folder / "match.json", "application/json"),
+        ], VOLLEY
+
+    asked = {**job(), "sport": "volleyball", "settings": {"court": {"kind": "indoor", "net": "women"}, "lang": "fr"}}
+    assert worker.work(server(fake), asked, tmp_path, "Test GPU", run) == "done"
+    assert set(fake.files) == {"analysis.zip", "match.json"}
+    (done,) = fake.named("/done/")
+    assert done["summary"] == {
+        "marked": True,
+        "teams": {"A": "Home", "B": "Away"},
+        "points": {"A": 25, "B": 21},
+        "sets": [{"A": 25, "B": 21}],
+        "rallies": 2,
+        "longest_rally_s": 18.2,
+        "highlights": 1,
+        "processing_s": done["summary"]["processing_s"],
+        "device": "Test GPU",
+    }
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_volleyball_job_whose_court_is_not_marked_sends_what_was_read(fake, tmp_path):
+    waiting = {"format": "nitomatch.match", "sport": "volleyball", "match": {"name": "Cup", "views": [{"id": 0}]}}
+
+    def run(job, folder, fetch, progress):
+        (folder / "analysis.zip").write_bytes(b"the video read, the court to mark")
+        return [("analysis.zip", folder / "analysis.zip", "application/zip")], waiting
+
+    asked = {**job(), "sport": "volleyball", "settings": {}}
+    assert worker.work(server(fake), asked, tmp_path, "Test GPU", run) == "done"
+    assert set(fake.files) == {"analysis.zip"}
+    (done,) = fake.named("/done/")
+    assert done["summary"]["marked"] is False and done["summary"]["rallies"] == 0
+
+
 def main(fake, monkeypatch, tmp_path, *argv, token=TOKEN):
     monkeypatch.setattr(worker, "ready", lambda sports: "Test GPU")
     monkeypatch.setenv("NITOMATCH_WORKER_TOKEN", token)
@@ -392,13 +467,23 @@ def main(fake, monkeypatch, tmp_path, *argv, token=TOKEN):
 def test_once_without_work_asks_and_stops(fake, monkeypatch, tmp_path):
     assert main(fake, monkeypatch, tmp_path) == 0
     assert fake.calls == [
-        ("claim/", {"sports": ["badminton", "football", "goalkeeper"], "version": "nitomatch worker, Test GPU"})
+        (
+            "claim/",
+            {
+                "sports": ["badminton", "football", "goalkeeper", "volleyball"],
+                "kinds": ["analysis", "motion"],
+                "version": "nitomatch worker, Test GPU",
+            },
+        )
     ]
 
 
 def test_a_worker_takes_only_the_sports_it_is_told(fake, monkeypatch, tmp_path, capsys):
     assert main(fake, monkeypatch, tmp_path, "--sports", "football") == 0
-    assert fake.calls[-1][1]["sports"] == ["football"]
+    assert fake.calls[-1][1]["sports"] == ["football"] and fake.calls[-1][1]["kinds"] == ["analysis", "motion"]
+    # the movement of a camera that follows play is football's: a worker without it says so
+    assert main(fake, monkeypatch, tmp_path, "--sports", "badminton") == 0
+    assert fake.calls[-1][1]["kinds"] == ["analysis"]
     assert main(fake, monkeypatch, tmp_path, "--sports", "tennis") == 2
     assert "tennis" in capsys.readouterr().err
 
@@ -420,3 +505,39 @@ def test_a_refused_token_or_a_machine_that_cannot_analyse_stops_at_once(fake, mo
     monkeypatch.setattr(worker, "ready", not_ready)
     assert worker.main(["--server", fake.url, "--token", TOKEN, "--once"]) == 2
     assert "shuttle weights" in capsys.readouterr().err
+
+
+def motion_job():
+    return {
+        "id": "0a1b2c3d-motion",
+        "sport": "football",
+        "kind": "motion",
+        "camera": "cam1",
+        "attempt": 1,
+        "silence_seconds": 0.2,
+        "video": {"url": "/storage/source.mp4", "name": "source.mp4", "size": len(VIDEO), "duration_s": 12},
+    }
+
+
+def test_a_motion_job_sends_back_the_movement_of_the_camera(fake, tmp_path):
+    """Not an analysis: the movement of one camera that follows play, measured before its marks are clicked."""
+
+    def run(job, folder, fetch, progress):
+        fetch(job["video"]["url"], folder / "cam1.mp4", job["video"]["size"])
+        progress("drift", 0.5)
+        (folder / "drift.json").write_text('{"rows": []}')
+        return [("drift.json", folder / "drift.json", "application/json")], {"camera": "cam1", "frames": 300}
+
+    assert worker.work(server(fake), motion_job(), tmp_path, "Test GPU", run) == "done"
+    assert fake.files == {"drift.json": ("application/json", b'{"rows": []}')}
+    (done,) = fake.named("/done/")
+    assert done["outputs"] == [{"name": "drift.json", "content_type": "application/json"}]
+    assert done["summary"]["frames"] == 300 and done["summary"]["device"] == "Test GPU"
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_kind_of_job_this_worker_cannot_do_goes_back_to_the_server(fake, tmp_path):
+    job = {**motion_job(), "sport": "badminton"}
+    assert worker.work(server(fake), job, tmp_path, "Test GPU") == "failed"
+    (failed,) = fake.named("/failed/")
+    assert failed["retry"] is True and "no motion job for badminton" in failed["error"]

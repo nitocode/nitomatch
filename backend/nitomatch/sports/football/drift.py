@@ -531,9 +531,12 @@ def _shown(to_key: np.ndarray, shape: tuple) -> tuple[float, float]:
     return float(inside.mean()), float(np.sqrt(abs(np.linalg.det(np.c_[b - a, c - a]))) / 8.0)
 
 
-def measure_following(video: Path, camera: str | None = None, log=None, scale: float = FOLLOW_SCALE) -> Drift:
+def measure_following(
+    video: Path, camera: str | None = None, log=None, scale: float = FOLLOW_SCALE, on_frame=None
+) -> Drift:
     """A camera that follows play: for every frame of the video, the map that sends it onto the first frame (see
-    the top of this file). Returns them as a `Drift` (`maps`), in pixels of the video."""
+    the top of this file). Returns them as a `Drift` (`maps`), in pixels of the video. `on_frame`, when given, is
+    told how many frames were measured, every 250 (a worker reports it, and stops there when told to)."""
     import cv2
 
     capture = cv2.VideoCapture(str(video))
@@ -591,8 +594,11 @@ def measure_following(video: Path, camera: str | None = None, log=None, scale: f
             kept.append(agree)
             left.append(off / scale)
             before = (grey, points)
-            if log and (len(maps) - 1) % 250 == 0:
-                log(f"  frame {len(maps) - 1} ({(len(maps) - 1) / fps:.0f} s)")
+            if (len(maps) - 1) % 250 == 0:
+                if log:
+                    log(f"  frame {len(maps) - 1} ({(len(maps) - 1) / fps:.0f} s)")
+                if on_frame:
+                    on_frame(len(maps) - 1)
     finally:
         capture.release()
     if len(maps) < 2:

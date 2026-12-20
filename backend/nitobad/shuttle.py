@@ -272,12 +272,15 @@ class ShuttleTracker:
         return Path(tracknet_file).exists() and Path(inpaint_file).exists()
 
     # -------------------------------------------------------------- run
-    def track(self, video: Path, progress=lambda f: None, batch: int = 16, stride: int = 4) -> np.ndarray:
+    def track(
+        self, video: Path, progress=lambda f: None, batch: int = 16, stride: int = 4, inpaint_s: float = 0.6
+    ) -> np.ndarray:
         """Return (n_frames, 3): x, y in original pixels, visibility (0/1).
 
         `stride` = step between two 8-frame windows: 1 is the paper's full
         temporal ensemble (8 predictions per frame), 4 keeps 2 predictions per
-        frame for a quarter of the cost.
+        frame for a quarter of the cost. `inpaint_s`: the longest gap InpaintNet
+        fills, in seconds.
         """
         meta = probe(video)
         W, H, n_total = meta["width"], meta["height"], max(1, meta["n_frames"])
@@ -359,7 +362,7 @@ class ShuttleTracker:
             if c is not None:
                 xy[i], vis[i] = c, 1
         checkpoint()
-        xy = self._inpaint(xy, vis, W, H, max_gap=max(3, int(0.6 * meta["fps"])))
+        xy = self._inpaint(xy, vis, W, H, max_gap=max(3, int(inpaint_s * meta["fps"])))
         vis_out = ((xy[:, 0] > 0) | (xy[:, 1] > 0)).astype(np.float32)
         progress(1.0)
         print(

@@ -11,7 +11,7 @@
 
 | Phase | Content | Status |
 |---|---|---|
-| 1 — HUD & tracking | Court calibration (4 corners + automatic fit to the lines), YOLO pose detection on the GPU, badminton-specific player tracking, court map (with an optional rally path: a numbered dot per shot, an arrow following the shot in flight, then a thin line), ground rings, labels, player cards, speed / distance / energy, doubles formations, HUD video | ✅ |
+| 1 — HUD & tracking | Court calibration (4 corners + automatic fit to the lines), pose detection on the GPU (YOLO or RF-DETR), badminton-specific player tracking, court map (with an optional rally path: a numbered dot per shot, an arrow following the shot in flight, then a thin line), ground rings, labels, player cards, speed / distance / energy, doubles formations, HUD video | ✅ |
 | 1b — Movement stats | Distance, speeds, sprints, front / middle / back zones, heatmap, % front-back / side-by-side | ✅ |
 | 2 — Shuttle & shots | Shuttle tracking (TrackNetV3), hit detection, shot and rally counts, landing (in / out / net), score, shuttle speed, shot type, correction of a rally's winner and of its shots beside the video | ✅ |
 | 2b — 3D flights | 3D camera calibration (corners + net tape), physical fit (gravity + drag) of every flight: unseen landings, height above the net, apex, true speed; shadow, height and predicted landing in the HUD | ✅ |
@@ -97,7 +97,7 @@ rallies can be corrected and the 3D replay opened there.
 backend/nitobad/
   court.py         BWF court model + image <-> metres homography
   court_detect.py  fit of the corners to the painted lines (top-hat + local search)
-  detect.py        YOLO pose (GPU), ground contact point, colour descriptor
+  detect.py        pose (GPU; YOLO or RF-DETR, see detectors/), ground contact point, colour descriptor
   tracker.py       offline tracking: N fixed players per side, nobody crosses the net,
                    Hungarian assignment (ground distance + appearance), forward/backward passes,
                    then partners exchanged by the tracker get their names back (outfits, Viterbi)
@@ -480,8 +480,10 @@ visible on the floor at the end of a rally.
 | Variable | Default | Role |
 |---|---|---|
 | `NITOMATCH_DEVICE` | `auto` | where the models run (`device.py`): `auto`, `cpu`, `cuda`, `cuda:1`, `xpu`, `mps` |
-| `NITOMATCH_POSE_MODEL` | `yolo11m-pose.pt` | Ultralytics model (e.g. `yolo11l-pose.pt`, more accurate) |
-| `NITOMATCH_POSE_IMGSZ` | `1280` | inference resolution |
+| `NITOMATCH_DETECTOR` | `yolo` (`rfdetr` when only RF-DETR is installed) | `rfdetr`: the poses come from RF-DETR's keypoint model (Apache-2.0) instead of Ultralytics YOLO |
+| `NITOMATCH_POSE_MODEL` | `yolo11m-pose.pt` (`rfdetr-keypoint` with `rfdetr`) | pose model (e.g. `yolo11l-pose.pt`, more accurate) |
+| `NITOMATCH_POSE_IMGSZ` | `1280` (`576` with `rfdetr`) | inference resolution |
+| `NITOMATCH_POSE_CONF` | `0.25` (`0.15` with `rfdetr`) | lowest score of a person |
 | `NITOMATCH_BATCH_SIZE` | `8` | batch size |
 | `NITOMATCH_ENCODER` | `auto` | the card's encoder when it works (`encoders.py`), else `libx264` |
 | `NITOMATCH_RENDER_WORKERS` | `0` | processes drawing the HUD (`render_pool.py`): `0` = one per free core, at most 4 |

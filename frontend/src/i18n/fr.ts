@@ -1,9 +1,11 @@
 import football from './football.fr'
 import goalkeeper from './goalkeeper.fr'
+import volleyball from './volleyball.fr'
 
 export default {
   football,
   goalkeeper,
+  volleyball,
   app: {
     tagline: 'Analyse vidéo de sport',
     gpu: 'GPU',
@@ -40,7 +42,14 @@ export default {
     padel: { name: 'Padel', desc: 'Rebonds sur les vitres, double, score du tennis.' },
     squash: { name: 'Squash', desc: 'Balle rapide sur quatre murs, score en 11 points.' },
     table_tennis: { name: 'Tennis de table', desc: 'Balle très rapide, échanges courts, manches de 11 points.' },
-    volleyball: { name: 'Volley-ball', desc: 'Six joueurs par équipe, touches, rotations, sets de 25 points.' },
+    volleyball_va: {
+      name: 'Volley-ball vA',
+      desc: 'La même analyse avec le travail de bokc : son suivi des joueurs et son modèle de ballon entraîné sur le beach-volley.',
+    },
+    volleyball: {
+      name: 'Volley-ball vB',
+      desc: 'Un match filmé par une caméra fixe : échanges et score, service, réception, attaque et contre comptés comme sur une feuille de match, réception-attaque et points sur service, temps forts, replay 3D de chaque échange, conseils d’entraîneur.',
+    },
   },
   landing: {
     pill: 'Open source · 100 % local · GPU',
@@ -84,7 +93,7 @@ export default {
     sportsKicker: 'Sports',
     sportsTitle: 'Un moteur, plusieurs sports',
     sportsLead:
-      'Le badminton et le foot à 5 sont prêts. Les autres sports arrivent, chacun avec ses règles, sa balle et ses coups, dans la même appli.',
+      'Le badminton, le foot à 5 et le volley-ball sont prêts. Les autres sports arrivent, chacun avec ses règles, sa balle et ses coups, dans la même appli.',
     available: 'Disponible',
     soon: 'Bientôt',
     sportsHelp: 'Envie d’aider à ajouter un sport ?',

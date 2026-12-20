@@ -10,6 +10,9 @@ spreadsheet, another app. It is NitoMatch's public format, the same envelope for
 - Goalkeeper: written with the results of a session (`data/goalkeeper/sessions/<session>/match.json`),
   also given by its **Results** tab. Schema: [`schema/goalkeeper.match.schema.json`](../schema/goalkeeper.match.schema.json).
 
+- Volleyball: written with the results of a match (`data/volleyball/matches/<match>/match.json`),
+  also given by its **Export** tab. Schema: [`schema/volleyball.match.schema.json`](../schema/volleyball.match.schema.json).
+
 `stats.json` (badminton) and the other files of a results folder are what the app itself reads:
 they follow the engine and change with it. Build on `match.json`.
 
@@ -41,7 +44,7 @@ they follow the engine and change with it. Build on `match.json`.
 | Field | Meaning |
 |---|---|
 | `format`, `version` | `nitomatch.match` and the format version. Files made by NitoFoot, the project football comes from, say `nitofoot.match` (versions 0.1 to 0.7) and have no `sport`: read them as football |
-| `sport` | `football`, `badminton` or `goalkeeper` (since 0.9): which fields the rest of the file has |
+| `sport` | `football`, `badminton`, `goalkeeper` (since 0.9) or `volleyball` (since 0.10): which fields the rest of the file has |
 | `players[].id` | Stable **within the file**: the team's letter and a number (`A1`, `B3`) |
 | `players[].name` | The name given in the app, `null` when nobody was named |
 | `players[].number` | Football: the shirt number, given in the match file or read on the video; `null` when neither |
@@ -223,10 +226,74 @@ out on the pitch from the goal line.
 
 How the actions are found is told in [goalkeeper.md](goalkeeper.md).
 
+## Volleyball
+
+One match, two teams: `teams` and `players` hold the match sheet, `events` the rallies and their
+touches. The court plan: `x` across (0 to 9 m, 8 on sand), `y` along (0 to 18 m, 16 on sand), `z`
+up; team `A` plays on the half `y < length / 2` at the start of the video.
+
+```json
+{
+  "format": "nitomatch.match", "version": "0.10", "sport": "volleyball",
+  "definitions": { "rally_short_s": 5, "rally_long_s": 10, "run_points": 4, "sprint_kmh": 15,
+    "attack_efficiency": "(kills - errors - blocked) / attacks" },
+  "match": {
+    "name": "Cup final", "date": "2026-12-13", "level": "club",
+    "court": { "kind": "indoor", "length": 18.0, "width": 9.0, "net_height": 2.43, "attack_line": 3.0 },
+    "sources": [{ "name": "final.mp4", "fps": 59.94, "duration_s": 229.1, "analysed_s": 229.1, "width": 1920, "height": 1080 }],
+    "views": [{ "id": 0, "seconds": 229.1, "marked": true, "camera": { "position": [4.4, -11.8, 8.9], "target": [4.5, 8.2, 0.0], "fov_deg": 41.0 } }],
+    "score": { "points": { "A": 7, "B": 5 }, "sets": [{ "A": 7, "B": 5 }], "sets_won": { "A": 0, "B": 0 } },
+    "ball": { "tracked": 0.62 }
+  },
+  "teams": [{ "id": "A", "name": "Home", "color": "#f2b705", "stats": {
+    "points": 7, "points_serving": 3, "points_receiving": 4, "opponent_errors": 2,
+    "side_out": { "total": 6, "won": 4, "rate": 0.667 }, "break_point": { "total": 6, "won": 3, "rate": 0.5 },
+    "serve": { "total": 6, "aces": 1, "errors": 1, "ace_rate": 0.167, "error_rate": 0.167 }, "reception": { "total": 5, "errors": 0 },
+    "attack": { "total": 9, "kills": 4, "errors": 1, "blocked": 1, "efficiency": 0.222 },
+    "block": { "total": 2, "points": 1, "touches": 1 }, "dig": { "total": 3 }, "runs": { "longest": 3 },
+    "rallies": { "long": { "total": 2, "won": 1, "rate": 0.5 } }, "free_balls": 1, "errors": 2 } }],
+  "players": [{ "id": "A1", "team": "A", "name": "Léa", "number": 7, "role": null, "color": "#e8b21a", "seen_s": 201.4,
+    "stats": { "distance_m": 312.5, "top_speed_kmh": 17.2, "sprints": 2, "jumps": 14, "jump_height_m": 0.52,
+      "touches": { "attack": 5, "serve": 2 }, "points": 3, "aces": 1, "kills": 2, "blocks": 0, "errors": 1 },
+    "heatmap": { "cell_m": 1.0, "share": [[0.0, 0.01, "…"]] } }],
+  "events": [
+    { "type": "rally", "id": 1, "t": 3.37, "end_t": 9.43, "duration_s": 6.1, "set": 1, "view": 0,
+      "serving": "A", "server": "A4", "winner": "A", "reason": "kill", "by": "A1", "score_after": { "A": 1, "B": 0 },
+      "touches": 4, "crossings": 3, "landing": { "x": 2.9, "y": 12.7, "in": true, "side": "B" },
+      "confident": true, "reviewed": false, "source": "auto" },
+    { "type": "touch", "t": 8.71, "rally": 1, "player": "A1", "team": "A", "kind": "attack",
+      "x": 1.4, "y": 8.2, "z": 2.9, "to": { "x": 2.9, "y": 12.7 }, "speed_kmh": 74, "jump_height_m": 0.52,
+      "zone": "left", "result": "point" }
+  ],
+  "advice": [{ "id": "A.attack_low", "rule": "attack_low", "team": "A", "theme": "attack", "good": false,
+    "finding": { "en": "…", "fr": "…" }, "advice": { "en": "…", "fr": "…" } }],
+  "highlights": [{ "id": "rally-9", "kind": "long_rally", "rally": 9, "t": 118.2, "end_t": 141.0, "score": 0.86,
+    "title": { "en": "Long rally", "fr": "Long échange" }, "why": { "en": "…", "fr": "…" } }]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `match.court` | `indoor` or `beach`, its sizes and the net's height (men 2.43, women 2.24, or what the owner said) |
+| `match.views[]` | The camera placements of the video. `marked`: the owner marked the court on it, it is analysed; `camera`: where it was found to stand |
+| `match.score` | `points`: rallies won in the video; `sets`: per set, the last one being played (a video cut on a few points has one set) |
+| `match.ball.tracked` | Share of the rallies' pictures on which the ball is seen: how much the touches can be trusted |
+| `events[]` of `type: "rally"` | `t` to `end_t`; `serving`, `server`; `winner` (`null`: not seen, not counted) and `reason`: `ace`, `serve_error`, `kill`, `attack_error`, `block`, `blocked_out`, `ball_down`, `out`, `net`, `fault` or `unknown`; `by`: the player who made the point or the error; `landing` when the ball was seen coming down |
+| `events[].confident`, `reviewed`, `source`, `ignored` | `confident: false`: the end was not seen clearly, the winner is a proposal. `reviewed`: the owner checked or corrected it. `source: "manual"`: a rally the owner added. `ignored`: set aside, counted nowhere |
+| `events[]` of `type: "touch"` | One touch of the rally named by `rally`: `kind` (`serve`, `reception`, `set`, `attack`, `block`, `dig`, `free_ball`, `other`), who, where (`x`, `y`, `z`), where the ball went (`to`), `speed_kmh` and `jump_height_m` when measured, `zone` of an attack or a set (`left`, `middle`, `right`, `back`), `result` (`point`, `error`, `blocked`, `continue`) |
+| `teams[].stats` | The match sheet: `side_out` (rallies won when receiving) and `break_point` (when serving), `serve`, `reception`, `attack` (`efficiency` is (kills − errors − blocked) / attacks, with `by_zone`), `set`, `block`, `dig`, `errors`, `runs`, `rallies` by length. The formulas and thresholds are in `definitions` |
+| `players[].stats` | Movement (`distance_m`, `top_speed_kmh`, `sprints`, `jumps`, `jump_height_m`) and the player's line: `touches` by kind, `points`, `aces`, `kills`, `blocks`, `errors` |
+| `players[].role` | `libero` when the shirt is of another colour than the team's, else `null` |
+| `advice[]` | What the figures say, by `theme`: a `finding` and an `advice` in French and English, from `knowledge/volleyball/coaching.yaml` (`rule`) |
+| `highlights[]` | The moments worth showing again (`kind`: `long_rally`, `block`, `ace`, `save`, `kill`, `comeback`, `decisive`), with a `score` from 0 to 1 |
+
+How the rallies are found, and what a camera cannot see, is told in [volleyball.md](volleyball.md).
+
 ## Versions
 
 | Version | Change |
 |---|---|
+| 0.10 | A fourth sport, `volleyball`, with `advice` and `highlights`. Files of the other sports are unchanged |
 | 0.9 | A third sport, `goalkeeper`, with `advice`. Files of the other sports are unchanged and still say 0.8 |
 | 0.8 | The format is named `nitomatch.match` and has a `sport`; badminton files exist. The football fields are those of `nitofoot.match` 0.7 |
 | 0.1 to 0.7 | `nitofoot.match`, football only (NitoFoot): `definitions`, heat maps and sprints (0.2), actions and `teams` (0.3), `goals_from` (0.4), kick-offs (0.5), steals and goal checks (0.6), `reviewed`, several cameras for shots and saves (0.7) |

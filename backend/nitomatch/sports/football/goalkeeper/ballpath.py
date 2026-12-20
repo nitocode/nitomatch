@@ -14,7 +14,7 @@ What the path says is said against the goalkeeper, at their scale (`keeper.Body`
   the camera than they are, so, for a camera in or behind the goal, behind them. Under AHEAD: out on the pitch.
 
 `around` reads the moments before and after a move in those terms: the ball coming, in the goalkeeper's hands,
-going back out, or behind them.
+going back out, or behind them (in the goal, or past a post: see actions.py).
 """
 
 from __future__ import annotations
@@ -166,6 +166,7 @@ def around(found: Ball, start: int, landed: int) -> dict:
         "touch_m": None,  # ...and how near (metres)
         "held": False,  # the goalkeeper has it after the move
         "behind": False,  # it is behind the goalkeeper after the move
+        "behind_rows": np.zeros(0, int),  # ...on these rows
         "out": False,  # it goes back out on the pitch after the move
         "out_side": None,  # ...to this side of the image ("left", "right")
     }
@@ -199,6 +200,7 @@ def around(found: Ball, start: int, landed: int) -> dict:
         long = t[after[-1]] - t[after[0]]
         out["held"] = bool(near.sum() >= max(3, HELD_SHARE * len(after)) and long >= HELD_S * 0.6)
         out["behind"] = bool(behind.sum() >= 2)
+        out["behind_rows"] = after[behind]
         if ahead.sum() >= 2 and not out["held"]:
             out["out"] = True
             where = found.centre[after[ahead]][-1, 0] - found.centre[after[0], 0]

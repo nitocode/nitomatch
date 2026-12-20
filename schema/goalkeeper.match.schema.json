@@ -288,7 +288,9 @@
               "touch_m": { "type": ["number", "null"], "description": "How near the goalkeeper the ball came" },
               "touch_s": { "type": ["number", "null"] },
               "out_side": { "enum": ["left", "right", null], "description": "Side of the image it went back out to" },
-              "jolt": { "type": ["number", "null"], "description": "How hard the camera was shaken as the ball arrived, against its usual tremor (a ball in the net shakes a camera fixed to it)" }
+              "jolt": { "type": ["number", "null"], "description": "How hard the camera was shaken as the ball arrived, against its usual tremor (a ball in the net shakes a camera fixed to it)" },
+              "in_goal": { "enum": ["in", "out", null], "description": "A ball seen behind the goalkeeper, on a view with its goal marked: in, between the posts, under the bar and past the line; out, surely wide, over or in front; null when its size does not place it" },
+              "net": { "type": ["boolean", "null"], "description": "A ball seen behind the goalkeeper: whether the net moved around it (a goal needs it, or a marked goal showing the ball in); null when the detections did not measure it" }
             }
           },
           "replay_of": { "type": ["string", "null"], "description": "events[].id of the first showing of this move in an edited video; not counted in the stats" },

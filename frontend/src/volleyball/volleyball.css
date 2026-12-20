@@ -1,0 +1,224 @@
+/*
+ * What the volleyball screens add to NitoMatch's styles (src/styles.css), under `.vb` (the root of every
+ * volleyball page): layout helpers, form fields, tables and the few small elements its tabs share. They use the
+ * app's own panels, buttons, badges and colours.
+ */
+.vb {
+  display: grid;
+  gap: 16px;
+}
+.vb.wide {
+  max-width: 1680px;
+}
+.vb.narrow {
+  max-width: 860px;
+}
+
+.vb h1 {
+  font-size: 22px;
+}
+.vb h2 {
+  font-size: 17px;
+}
+.vb h3 {
+  font-size: 15px;
+}
+.vb p {
+  margin: 0;
+}
+.vb small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* ---------- layout helpers ---------- */
+.vb .row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.vb .row.end {
+  justify-content: flex-end;
+}
+.vb .spread {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.vb .stack {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.vb .stack.tight {
+  gap: 3px;
+}
+.vb .stack.big {
+  gap: 16px;
+}
+.vb .cards {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}
+.vb .two {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.vb .panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  align-content: start;
+}
+.vb .panel > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---------- form fields ---------- */
+.vb input:not([type]),
+.vb input[type='number'],
+.vb input[type='date'],
+.vb input[type='file'],
+.vb textarea {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: #0b1520;
+  color: var(--text);
+  font: inherit;
+}
+.vb input[type='file'] {
+  padding: 6px 10px;
+}
+.vb input[type='color'] {
+  width: 44px;
+  height: 36px;
+  padding: 2px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: #0b1520;
+  cursor: pointer;
+  flex: none;
+}
+.vb input:focus,
+.vb textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.vb label.field {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.vb fieldset {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.vb legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+
+/* ---------- small elements ---------- */
+.vb .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+  border: 1px solid var(--line);
+}
+.vb .notice {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  background: rgba(79, 216, 255, 0.05);
+  font-size: 14px;
+}
+.vb .notice.warn {
+  border-color: rgba(255, 181, 71, 0.5);
+  background: rgba(255, 181, 71, 0.08);
+}
+.vb .notice a:not(.btn) {
+  color: var(--accent);
+  font-weight: 600;
+}
+.vb .go {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 14px;
+}
+.vb .btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.vb table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+.vb th,
+.vb td {
+  text-align: left;
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.vb th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+}
+.vb td.num,
+.vb th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.vb .table-wrap {
+  overflow-x: auto;
+}
+
+.vb pre.log {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12px;
+  background: #0b1520;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px;
+  white-space: pre-wrap;
+}
+
+/* a few figures side by side: a big number over what it counts */
+.vb .figures {
+  display: flex;
+  gap: 22px;
+  flex-wrap: wrap;
+}
+.vb .figures > div {
+  display: grid;
+}
+.vb .figures b {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}

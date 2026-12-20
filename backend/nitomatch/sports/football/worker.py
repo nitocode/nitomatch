@@ -17,6 +17,14 @@ A job is the server's usual job (see nitobad/worker.py) with:
                                                                   when not given
 
 The bundle may also be an `analysis` one: only what changed since is computed again.
+
+A `motion` job ("kind": "motion") is not an analysis: before the marks of a camera that follows play can be
+clicked, its movement is measured frame by frame (drift.py, `measure_following`), which takes about as long as the
+video on a processor. A server whose own processor serves many people hands that to a worker:
+
+    "camera": "cam1", "video": {"url", "name", "size"}           the camera and its video
+
+and gets back `drift.json`, which it gives to the app that prepares the match (`calibration/<camera>/motion/local`).
 """
 
 from __future__ import annotations
@@ -47,6 +55,7 @@ WEIGHTS = {
     "minimap": 15,
 }
 STOP_WAIT_S = 30.0  # a stopped analysis: how long its last command is given to end
+MOVEMENT = "drift.json"  # what a motion job sends back (drift.FILE)
 LOG_LINES = 12  # of a failed step's log, in the error the server is told
 
 
@@ -101,7 +110,7 @@ def fetch_all(
 
 def prepare(root: Path, bundle: Path, videos: dict[str, Path]):
     """The match of the bundle imported into the data folder `root`, its cameras pointed at `videos`:
-    (app, match). Refused when a camera has no video or no calibration."""
+    (app, match). Refused when a camera has no video, or no calibration and cannot find its own marks."""
     from ...exchange import BundleError
     from .app import App
     from .exchange import import_match, relink_video
@@ -120,7 +129,8 @@ def prepare(root: Path, bundle: Path, videos: dict[str, Path]):
             raise JobError(f"{camera.id} was cut on the computer that prepared the match: send the match uncut")
         relink_video(app, match, camera.id, str(videos[camera.id]))
     config = app.config(match)
-    missing = [c.id for c in config.cameras if not app.calibrated(config, c)]
+    # a camera that follows play may come without its marks: the analysis finds them (App.calibrates_itself)
+    missing = [c.id for c in config.cameras if not app.calibrated(config, c) and not app.calibrates_itself(config, c)]
     if missing:
         raise JobError(f"not calibrated: {', '.join(missing)}")
     return app, match
@@ -136,16 +146,28 @@ def overall(steps) -> float:
     return min(1.0, done / sum(weights)) if weights else 0.0
 
 
-def run(app, match: str, minimap: bool, progress: Callable[[str, float], None], video_lang: str | None = None) -> None:
+def run(
+    app,
+    match: str,
+    minimap: bool,
+    progress: Callable[[str, float], None],
+    video_lang: str | None = None,
+    indoor_v2: bool = False,
+) -> None:
     """The analysis of the match, as the app runs it, followed until it ends: the stage sent is the kind of the
     step running, the progress the whole analysis's. Stopped with the worker's analysis (nitobad.cancel), it
     stops its command too."""
     from nitobad.cancel import Cancelled, checkpoint
 
-    try:
-        job = app.analyse(match, minimap=minimap, video_lang=video_lang)
-    except ValueError:  # everything is up to date (an analysis bundle with nothing new)
-        return
+    if indoor_v2:
+        from .indoor_v2 import start
+
+        job = start(app, match, minimap, video_lang)
+    else:
+        try:
+            job = app.analyse(match, minimap=minimap, video_lang=video_lang)
+        except ValueError:  # everything is up to date (an analysis bundle with nothing new)
+            return
     current = None
     try:
         while job.state in ("waiting", "running"):
@@ -186,12 +208,22 @@ def analyse(
     set_lang(settings.get("lang"))  # the steps' own messages, in the member's language
     bundle, videos = fetch_all(job, folder, fetch, progress)
     app, match = prepare(folder / "football", bundle, videos)
-    run(app, match, bool(settings.get("minimap")), progress, video_lang(settings.get("video_lang")))
+    indoor = settings.get("football_profile") == "indoor-v2"
+    try:
+        extra = {"indoor_v2": True} if indoor else {}
+        run(app, match, bool(settings.get("minimap")), progress, video_lang(settings.get("video_lang")), **extra)
+    except Exception as error:
+        error.kept = kept_movements(app, match)  # sent back before the server is told (nitobad.worker.work)
+        raise
     config = app.config(match)
     results = app.run_dir(config)
     if not (results / "match.json").exists():
         raise RuntimeError("the analysis ended without its results (match.json)")
     sent = [(BUNDLE, export_match(app, match, "analysis", folder / BUNDLE), "application/zip")]
+    if indoor:
+        from .indoor_v2 import RESULT
+
+        sent.append((RESULT, results / RESULT, "application/json"))
     sent += [(name, results / name, kind) for name, kind in RESULTS.items() if (results / name).is_file()]
     sent += [
         (f"minimap-{c.id}.mp4", results / c.id / "minimap.mp4", "video/mp4")
@@ -199,6 +231,66 @@ def analyse(
         if (results / c.id / "minimap.mp4").is_file()
     ]
     return sent, json.loads((results / "match.json").read_text(encoding="utf-8"))
+
+
+def kept_movements(app, match: str) -> list[tuple[str, Path, str]]:
+    """What a stopped analysis measured that is worth keeping: the movement of each camera that was to find its
+    own marks and did not (lines of the pitch too little seen), as (name, path, type). Back on the server it is the
+    camera's measured movement (as a motion job's): its marks are clicked without measuring it again."""
+    config = app.config(match)
+    run = app.run_dir(config)
+    return [
+        (f"drift-{c.id}.json", run / c.id / MOVEMENT, "application/json")
+        for c in config.cameras
+        if app.calibrates_itself(config, c) and (run / c.id / MOVEMENT).is_file()
+    ]
+
+
+def _frames(video: Path) -> int:
+    """How many frames the video says it holds (0 when it does not say)."""
+    import cv2
+
+    capture = cv2.VideoCapture(str(video))
+    try:
+        return max(0, int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0))
+    finally:
+        capture.release()
+
+
+def measure(
+    job: dict, folder: Path, fetch: Callable, progress: Callable[[str, float], None]
+) -> tuple[list[tuple[str, Path, str]], dict]:
+    """A motion job: the movement of one camera that follows play, frame by frame. Returns (the file to send,
+    a few figures): drift.json, as the app's own `drift` step writes it."""
+    from nitobad.cancel import checkpoint
+
+    from .drift import measure_following
+
+    camera = str(job.get("camera") or "cam1")
+    if not CAMERA.match(camera):
+        raise JobError(f"not a camera: {camera!r}"[:100])
+    video = job.get("video")
+    if not isinstance(video, dict) or not video.get("url"):
+        raise JobError("a motion job comes with the camera's video (video.url)")
+    path = folder / f"{camera}{_suffix(video.get('name'))}"
+    progress("download", 0.0)
+    fetch(video["url"], path, video.get("size"))
+    total = _frames(path)
+
+    def measured(done: int) -> None:
+        checkpoint()  # the server took the job back: stop here
+        progress("drift", min(1.0, done / total) if total else 0.0)
+
+    progress("drift", 0.0)
+    log(f"movement of {camera}")
+    found = measure_following(path, camera, on_frame=measured)
+    target = folder / MOVEMENT
+    found.save(target)
+    return [(MOVEMENT, target, "application/json")], {
+        "camera": camera,
+        "frames": len(found.times),
+        "keyframes": found.keyframes,
+    }
 
 
 def summary(match: dict) -> dict:

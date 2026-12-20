@@ -17,8 +17,8 @@ from pathlib import Path
 class Profile:
     name: str
     device: str | int  # as Ultralytics spells it; "cpu" until `resolve` puts this machine's accelerator
-    model: str  # detection weights
-    imgsz: int  # detection input size (pixels, long side)
+    model: str  # detection weights (YOLO) or model name (rfdetr-*)
+    imgsz: int  # detection input size (pixels: YOLO's long side, RF-DETR's square)
     stride: int  # analyse 1 frame out of `stride`
     half: bool  # half precision (set by `resolve`: only where the accelerator is proven with it)
     expected_fps: float  # video frames handled per second, rough, to estimate run times
@@ -37,12 +37,35 @@ PROFILES = {
 }
 
 
+# NITOMATCH_DETECTOR=rfdetr: RF-DETR (Apache-2.0). Large at 1280 px finds the players a crowd hides better than
+# YOLO11m (68 % against 56 % on SportsMOT, half the flicker) and the ball about as often (38 % of the frames of the
+# B14 test against 36 %); at 704 px it loses the ball. On a laptop RTX 4060 (8 GB), PyTorch, half precision, batches
+# of 8: 18 to 20 frames a second at 1280 px against YOLO11m's 19 (1080p and 1440p clips of the B14 test).
+RFDETR_PROFILES = {
+    "cpu": Profile(
+        "cpu", "cpu", "rfdetr-nano", 384, 2, False, 4.0, "no usable graphics card: quick tests on short clips"
+    ),
+    "gpu-small": Profile(
+        "gpu-small", "cpu", "rfdetr-medium", 704, 1, False, 12.0, "graphics card with less than 6 GB of memory"
+    ),
+    "gpu": Profile("gpu", "cpu", "rfdetr-large", 1280, 1, False, 18.0, "graphics card with 6 GB of memory or more"),
+}
+
+
+def profiles() -> dict[str, Profile]:
+    """The profiles of the detector family chosen (NITOMATCH_DETECTOR)."""
+    from nitobad.detectors import chosen
+
+    return RFDETR_PROFILES if chosen() == "rfdetr" else PROFILES
+
+
 def pick_profile(accelerated: bool, vram_gb: float | None) -> Profile:
+    found = profiles()
     if not accelerated:
-        return PROFILES["cpu"]
+        return found["cpu"]
     if vram_gb is not None and vram_gb < 6:
-        return PROFILES["gpu-small"]
-    return PROFILES["gpu"]
+        return found["gpu-small"]
+    return found["gpu"]
 
 
 def _ffmpeg() -> str | None:
@@ -85,11 +108,12 @@ def system_info() -> dict:
         return info
     info["torch"] = torch.__version__
     from nitobad import device  # the device every sport runs on (decided once per process)
+    from nitobad.detectors.yolo import device_name  # the spelling the profiles keep (RF-DETR reads nitobad.device)
 
     chosen = device.current()
     if chosen.accelerated:
         info.update(
-            accelerated=True, device=chosen.ultralytics, half=chosen.half, gpu=chosen.name, vram_gb=_memory_gb(chosen)
+            accelerated=True, device=device_name(chosen), half=chosen.half, gpu=chosen.name, vram_gb=_memory_gb(chosen)
         )
     return info
 
@@ -99,10 +123,10 @@ def resolve(name: str = "auto") -> Profile:
     info = system_info()
     if name == "auto":
         profile = pick_profile(info["accelerated"], info["vram_gb"])
-    elif name in PROFILES:
-        profile = PROFILES[name]
+    elif name in profiles():
+        profile = profiles()[name]
     else:
-        raise SystemExit(f"unknown profile {name!r}: auto, {', '.join(PROFILES)}")
+        raise SystemExit(f"unknown profile {name!r}: auto, {', '.join(profiles())}")
     if profile.name == "cpu":
         return profile
     return dataclasses.replace(profile, device=info["device"], half=info["half"])

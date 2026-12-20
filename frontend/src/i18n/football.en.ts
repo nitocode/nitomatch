@@ -80,6 +80,7 @@ export default {
     sync: 'Sync the cameras',
     detect: 'Detection',
     drift: 'Camera movement',
+    calibrate: 'Find the marks',
     teams: 'Teams',
     identify: 'Identities',
     scoreboard: 'Read the score shown',
@@ -106,6 +107,7 @@ export default {
     red: 'Red',
     blue: 'Blue',
     sky_blue: 'Sky blue',
+    turquoise: 'Turquoise',
     navy: 'Navy',
     yellow: 'Yellow',
     fluo_yellow: 'Fluo yellow',
@@ -467,6 +469,9 @@ export default {
       'This camera turns and zooms to follow play: its movement is measured over the whole video, and its marks are clicked on several frames.',
     calibrate: 'Calibrate',
     recalibrate: 'Calibrate again',
+    selfCalibrated: 'during the analysis',
+    selfCalibratedHelp:
+      'This camera follows play: the analysis measures its movement then finds its marks on the video, without a click. You can also place them yourself before (Calibrate).',
     calibrateHelp:
       'Once per camera position: "Calibrate" opens a page where you link a few marks of the pitch between the plan and the picture (on this PC or on a phone), then you run the analysis.',
     cutHelp:
@@ -563,8 +568,17 @@ export default {
     motionHelp:
       'Before the marks are clicked, the PC reads the whole video to know where the camera looks at every moment (detection of the players, then movement of the camera). Done only once: it is the longest step.',
     motionStart: 'Measure the movement',
+    orLaunch:
+      "You can also run the analysis straight away: it measures the movement then finds the marks on the video by itself. The calibration's check pictures will be here afterwards.",
     motionRunning: 'Measuring the movement… {pct} %',
     motionClose: 'you can close the page, the PC goes on',
+    autoTitle: 'Find the marks by itself',
+    autoHelp:
+      'The PC looks for the white lines of the pitch on the video and places the marks for you, on several frames. Check them afterwards: each one can be moved, removed or added to like a click.',
+    autoStart: 'Find the marks',
+    autoReplace: 'The marks already placed will be replaced by the ones found (the old ones are kept aside). Go on?',
+    autoRunning: 'Looking for the marks… {pct} %',
+    autoDone: 'Marks found and calibration done: check the pictures below.',
     moment: 'Moment of the video',
     framesClicked: 'Frames clicked:',
     noFrame: 'none yet',
@@ -595,18 +609,28 @@ export default {
   players: {
     title: 'Name the players',
     loading: 'Preparing the pictures of the players…',
-    help: 'Once per match. The first names are landmarks too: the identities are computed again with them. The pictures come from the video, on this PC.',
+    help: 'Once per match. Type the first name of each player found, under their pictures: usually, that is all. The identities are then computed again with those first names. The pictures come from the video, on this PC.',
     tip: 'Tip: give the teams of the match (number of players, first names): the analysis then looks for the right number of players and the first names are offered here in one tap. It is in the tab',
     named: '{n} / {total} players named',
     namedShort: '{n} / {total} named',
     todo: 'To name ({n})',
     doubt: 'A doubt about someone? Leave it empty, the questions will help:',
     mixed:
-      'Different people on one card? Tap each picture and say who it is: they will be split at the next computation.',
+      'Tapping a picture is only for corrections: when a card mixes several people, say who is on each picture, they will be split at the next computation. A right card only needs its first name.',
+    savedAll:
+      'Saved: every player found has their first name. The numbers A1, A2… may have changed, the first names follow their players.',
+    leftAfter:
+      'Saved. | Saved, but the computation left 1 player without a first name: usually a stretch of the match of a player already named, that it could not join to them alone. Look at the pictures: if you know who it is, give the same first name, it will be joined to them. Otherwise leave it empty: it does not stop the results. | Saved, but the computation left {n} players without a first name: usually stretches of the match of players already named, that it could not join to them alone. Look at their pictures: if you know someone, give the same first name, they will be joined. Otherwise leave them empty: they do not stop the results.',
+    lost: 'Typed during the computation, these first names did not find their player again (the pictures changed): {names}. Type them again.',
     duplicates:
       'The same first name on several players found: {names}. That is the way to say "it is the same person": they will be joined at the next computation.',
     recomputing: 'Recomputing the identities, the fusion and the stats…',
     recomputingShort: 'Recomputing…',
+    stepOf: 'Step {n} of {total}: {label}',
+    keepsGoing:
+      'It keeps going if you leave this page: its progress is here when you come back. Wait for its end before the questions: they depend on the first names.',
+    joined:
+      'A recomputation of this match was already running: save your new first names once it ends, they stay on the page.',
     recompute: 'Recompute',
     done: 'Done. A few questions can refine the result if you want (one at a time, stop whenever you like):',
     cancelled: 'Recomputing stopped. The first names are kept: they will be used at the next computation.',
