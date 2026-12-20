@@ -20,6 +20,16 @@ Notable changes, newest first. The format follows
 - **A sport menu in the header.** Inside the app, the sport of the page is a button that opens the list of
   every sport (the tags no longer fit with six sports), and each sport's upload screen shows all the sports
   at the top, the current one highlighted.
+- **Indoor five-a-side V2 reads shots from the strike.** The opt-in `indoor-v2` profile (two fixed
+  cameras) ends with a new reading (`indoor_v2/strikes.py`; `indoor-v2.json` says `"version": "2.1"`).
+  A shot struck hard blurs, and the classic events made "a pass nobody got, then an interception" of
+  it: it is now read from that failed pass when it ends in front of the goal with the ball never seen
+  sharp on its way, or from a fast straight run of faint detections leaving the carrier towards the
+  goal; a close-range strike made only by a mark of the pitch is removed. On five parts of a match
+  never used to set it (63 windows validated blind by a person), run end to end: 8 shots found of 10
+  against 3, with as many false alerts over all actions (6). One hall, one match: see
+  `docs/indoor-v2.md`.
+
 - **Volleyball vA sees the ball better indoors.** `scripts/download_models.py --indoor-volleyball`
   fetches TrackNetV3 taught further on 12 indoor venues (from the beach weights, on hand-labelled
   Creative Commons BY videos); vA then reads the ball of an indoor court with it, and a ball read

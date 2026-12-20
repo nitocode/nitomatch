@@ -67,7 +67,7 @@ def process(app, doc):
                 x["type"] == "interception"
                 and x["team"] != e["team"]
                 and np.hypot(x["x_m"] - e["x_to_m"], x["y_m"] - e["y_to_m"]) < 1
-                and sum(held(q)[0] == x["player"] for q in range(tick(x), tick(x) + 6)) >= 3
+                and sum(held(q)[0] == x.get("player") for q in range(tick(x), tick(x) + 6)) >= 3
                 for x in near(tick(e), 1, 26)
             )
 
@@ -111,7 +111,7 @@ def process(app, doc):
                     confirmed = True
                 prior = near(j, -14, 0)
                 opposition = any(x.get("team") != e["team"] and x["type"] in ("pass", "interception") for x in prior)
-                stable = sum(held(q)[0] == e["player"] for q in range(j, j + 7)) >= 3
+                stable = sum(held(q)[0] == e.get("player") for q in range(j, j + 7)) >= 3
                 if (
                     stable
                     and opposition
@@ -128,7 +128,7 @@ def process(app, doc):
             if e["type"] == "interception" and any(
                 x["type"] == "shot" and x["team"] != e["team"] for x in near(tick(e), -6, 0)
             ):
-                if sum(held(q)[0] == e["player"] for q in range(tick(e), tick(e) + 5)) >= 2:
+                if sum(held(q)[0] == e.get("player") for q in range(tick(e), tick(e) + 5)) >= 2:
                     labels.add("interception")
                     notes.append("tir coupé par un adversaire")
         if "tir" in v:

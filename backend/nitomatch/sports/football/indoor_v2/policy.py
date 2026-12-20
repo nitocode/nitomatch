@@ -6,16 +6,18 @@ from itertools import product
 import numpy as np
 from nitomatch.sports.football.pitch import Calibration
 
+CLOSE = "frappe rapprochée"  # the reason written for a close-range strike, followed by its camera
+
 
 def validate(app, match):
     cfg = app.config(match)
     if (
         len(cfg.teams) != 2
-        or any(t.size != 5 for t in cfg.teams)
+        or (cfg.players_per_side or 5) != 5
         or len(cfg.cameras) != 2
         or any(c.follows for c in cfg.cameras)
     ):
-        raise ValueError("Indoor needs two fixed cameras")
+        raise ValueError("Indoor needs five a side and two fixed cameras")
     for cam in cfg.cameras:
         cal = Calibration.load(app.calibration_path(cfg, cam))
         if not (20 <= cal.length_m <= 50 and 10 <= cal.width_m <= 30 and cal.goal_width_m <= 4):
@@ -24,15 +26,26 @@ def validate(app, match):
 
 
 def shots(path, cal, fps, offset):
+    """When a camera's detections file shows a close-range strike."""
     with path.open() as stream:
-        rows = [r for r in csv.DictReader(stream) if r["kind"] == "ball" and float(r["conf"]) >= 0.16]
-    if not rows:
+        marks = [
+            (int(r["frame"]), float(r["conf"]), (float(r["x1"]) + float(r["x2"])) / 2, float(r["y2"]))
+            for r in csv.DictReader(stream)
+            if r["kind"] == "ball"
+        ]
+    return close_range(marks, cal, fps, offset)
+
+
+def close_range(marks, cal, fps, offset):
+    """The same from ball marks already read: (frame, confidence, x, foot y) in the picture."""
+    marks = [m for m in marks if m[1] >= 0.16]
+    if not marks:
         return
-    xy = cal.to_pitch(np.array([[(float(r["x1"]) + float(r["x2"])) / 2, float(r["y2"])] for r in rows]))
+    xy = cal.to_pitch(np.array([m[2:] for m in marks]))
     by = defaultdict(list)
-    for r, pt in zip(rows, xy):
+    for (frame, conf, _, _), pt in zip(marks, xy):
         if np.isfinite(pt).all():
-            by[int(r["frame"])].append((pt, float(r["conf"])))
+            by[frame].append((pt, conf))
     step = max(1, round(0.04 * fps))
     for f in sorted(by):
         if not all(j in by for j in (f - step, f + step, f + 2 * step, f + 3 * step)):
@@ -116,23 +129,25 @@ def decisions(events, owners, origins, start, end):
                 for x in events
             ):
                 continue
-            touches = [owners[j] for j in range(k, k + 6) if j in owners and owners[j][0] == e["player"]]
+            touches = [owners[j] for j in range(k, k + 6) if j in owners and owners[j][0] == e.get("player")]
             if len(touches) >= 4 or (len(touches) >= 2 and any(d for _, _, d in touches)):
                 record(t, "interception", "contrôle confirmé")
         if e["type"] == "pass":
             # A pass engine can merge a ball won in a tackle with a later clearance.
             # Require stable possession on both sides of the contested change.
-            if any(x["type"] == "goal" and x.get("keeper") == e["player"] and 0 <= t - x["t"] < 0.5 for x in events):
+            # an unknown carrier's pass has no "player" (events.py, since the team-only actions)
+            player = e.get("player")
+            if any(x["type"] == "goal" and x.get("keeper") == player and 0 <= t - x["t"] < 0.5 for x in events):
                 continue
             duel = False
             for j in range(k - 8, k - 2):
-                if j not in owners or owners[j][0] != e["player"]:
+                if j not in owners or owners[j][0] != player:
                     continue
                 prior = [owners[q] for q in range(j - 5, j) if q in owners]
                 after = [owners[q] for q in range(j, j + 5) if q in owners]
                 if (
                     sum(t2 != e["team"] and contest for _, t2, contest in prior) >= 3
-                    and sum(pid == e["player"] for pid, _, _ in after) >= 4
+                    and sum(pid == player for pid, _, _ in after) >= 4
                 ):
                     record(j / 10, "interception", "duel puis prise de contrôle")
                     duel = True
@@ -141,7 +156,7 @@ def decisions(events, owners, origins, start, end):
                 record(t, "passe", "passe native")
     for t, cam in origins:
         if not any(e["type"] == "shot" and abs(e["t"] - t) < 0.6 for e in events):
-            record(t, "tir", "frappe rapprochée " + cam)
+            record(t, "tir", f"{CLOSE} {cam}")
     return bins, why
 
 

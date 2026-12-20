@@ -7,10 +7,12 @@ from pathlib import Path
 from .policy import validate, revise
 from .pipeline import analyse
 from .actions import process
+from .strikes import improve
 from .stereo import confirm
 from .refine import CHECKSUM
 
 RESULT = "indoor-v2.json"
+VERSION = "2.1"  # 2.1: shots read from the strike (strikes.py)
 HASHES = {"best.pth": CHECKSUM, "five.pt": "b6ccacbaa6ef08069f535aeb5818ec8e74d69159dc79230dae8f4b42b547f563"}
 
 
@@ -46,14 +48,15 @@ def start(app, match, minimap=False, video_lang=None):
 
     def finish(job):
         doc = revise(app, match, analyse(app, match, job))
-        rows = process(app, doc)
+        rows = improve(app, doc, process(app, doc))
         if job.cancelled:
             return
         path = app.run_dir(cfg) / RESULT
         temp = path.with_suffix(".part")
         temp.write_text(
             json.dumps(
-                dict(engine="indoor-v2", start=doc["start"], end=doc["end"], window_s=2, items=rows), allow_nan=False
+                dict(engine="indoor-v2", version=VERSION, start=doc["start"], end=doc["end"], window_s=2, items=rows),
+                allow_nan=False,
             ),
             encoding="utf8",
         )
