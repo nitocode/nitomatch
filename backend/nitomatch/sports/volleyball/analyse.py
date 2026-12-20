@@ -484,7 +484,9 @@ def build(folder: Path, say=print) -> dict | None:
     else:
         people, roster = players.read(found, calibration, lineup, readings, said if lineup else None)
     say(tr("log_ball"))
-    track = bokc.ball_of(found, lab) if lab is not None else follow_ball(found, calibration, people)
+    track = follow_ball(found, calibration, people)
+    if lab is not None:  # TrackNet's ball, vB's carrying its pieces on where it is lost
+        track = bokc.ball_of(found, lab, track)
     say(tr("log_rallies"))
     with np.errstate(all="ignore"):
         found_rallies = rallies.read(found, calibration, people, roster, track)

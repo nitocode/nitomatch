@@ -67,10 +67,57 @@ def test_a_ball_read_with_the_beach_weights_is_read_again_once_the_indoor_ones_a
     monkeypatch.setattr(config, "MODELS_DIR", models)
     (folder / "info.json").write_text(json.dumps({"engine": "va", "court": {"kind": "indoor"}}))
     found = {"frame": np.arange(4), "p_frame": np.arange(4)}
-    cache = {"stamp": np.array(bokc._stamp(found)), "ball": np.zeros((4, 3)), "app": np.zeros((4, 144))}
+    cache = {
+        "stamp": np.array(bokc._stamp(found)),
+        "ball": np.zeros((4, 3)),
+        "app": np.zeros((4, 144)),
+        "inpaint_s": np.array(bokc.INPAINT_S["indoor"]),
+    }
     np.savez(folder / bokc.CACHE, **cache)  # made before the weights were told apart: the beach ones
     assert bokc.load(folder, found) is not None
     _indoor_weights(models)
     assert bokc.load(folder, found) is None and bokc.wanted(folder, found)
     np.savez(folder / bokc.CACHE, model=np.array("indoor"), **cache)
     assert bokc.load(folder, found) is not None
+
+
+def test_inpaintnet_fills_shorter_gaps_on_an_indoor_court_whatever_the_weights(tmp_path, monkeypatch):
+    import json
+
+    from nitobad import config
+
+    monkeypatch.setattr(config, "MODELS_DIR", tmp_path / "models")  # no indoor weights: the beach ones indoors
+    found = {"frame": np.arange(4), "p_frame": np.arange(4)}
+    cache = {"stamp": np.array(bokc._stamp(found)), "ball": np.zeros((4, 3)), "app": np.zeros((4, 144))}
+    assert bokc.INPAINT_S["indoor"] < bokc.INPAINT_S["beach"]
+    for kind in ("indoor", "beach"):
+        folder = tmp_path / kind
+        folder.mkdir()
+        (folder / "info.json").write_text(json.dumps({"engine": "va", "court": {"kind": kind}}))
+        assert bokc.court_kind({"court": {"kind": kind}}) == kind
+        np.savez(folder / bokc.CACHE, model=np.array("beach"), **cache)  # InpaintNet over 0.6 s, as before
+        assert (bokc.load(folder, found) is None) == (kind == "indoor")
+        np.savez(folder / bokc.CACHE, model=np.array("beach"), inpaint_s=np.array(bokc.INPAINT_S[kind]), **cache)
+        assert bokc.load(folder, found) is not None
+
+
+def test_vbs_ball_carries_a_piece_of_tracknet_on_but_never_starts_one(monkeypatch):
+    rows = 30
+    view = np.zeros(rows, np.int32)
+    view[16:] = 1  # a cut of the video
+    monkeypatch.setattr(motion, "views", lambda found: (view, np.tile(np.eye(3), (rows, 1, 1)), None))
+    found = {"frame": np.arange(rows)}
+    seen = np.zeros((rows, 3))
+    seen[:, 0], seen[:, 1] = np.arange(rows) * 10.0, 5.0
+    seen[:10, 2] = 1  # TrackNet sees the ball on the first 10 frames, then loses it
+    xy = np.full((rows, 2), np.nan)
+    xy[:20] = np.c_[np.arange(20) * 10.0, np.full(20, 5.0)]  # vB follows the same flight further
+    xy[25] = [500.0, 300.0]  # and a ball of its own elsewhere
+    chain = np.full(rows, -1, np.int32)
+    chain[:20], chain[25] = 0, 1
+    other = balls.Path(xy, np.ones(rows), view, chain)
+    alone = bokc.ball_of(found, {"ball": seen})
+    out = bokc.ball_of(found, {"ball": seen}, other)
+    assert (alone.chain[10:] == -1).all()
+    assert (out.chain[:16] == 0).all() and np.allclose(out.xy[12], [120.0, 5.0])  # carried on, on the same view
+    assert (out.chain[16:] == -1).all() and np.isnan(out.xy[16:]).all()  # not across the cut, nor alone

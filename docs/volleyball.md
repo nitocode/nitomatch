@@ -41,6 +41,19 @@ The indoor ball weights were measured on 89 ten-second stretches of 12 indoor ve
 share of the balls found, vB's ball 0.70 / 0.37, the beach weights 0.82 / 0.48, the indoor weights
 0.81 / 0.63. vB still does better with a camera that pans (TrackNet subtracts a still background).
 
+Those are TrackNet's own peaks. vA's ball is what the app builds from them: InpaintNet (taught on a
+shuttle) fills short gaps, then the pieces too short are dropped. On an indoor court InpaintNet fills
+gaps of 0.2 s at most (0.6 s on a beach court, not measured), and where TrackNet loses the ball, vB's
+ball path carries a piece on when it starts within 15 px a frame of it, 8 frames away at most. On the
+same balls:
+
+| vA's ball | precision | share found |
+|---|---|---|
+| beach weights, gaps of 0.6 s filled | 0.68 | 0.55 |
+| indoor weights, gaps of 0.6 s filled | 0.68 | 0.69 |
+| indoor weights, gaps of 0.2 s filled | 0.78 | 0.66 |
+| indoor weights, gaps of 0.2 s, carried on by vB | 0.79 | 0.70 |
+
 ## The journey of a match
 
 In the app, under **Volleyball** (`/volleyball`):

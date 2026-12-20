@@ -110,21 +110,35 @@ class View:
     tracks: dict[int, np.ndarray]  # track -> rows (frame, time, x_m, y_m), on the pitch, in match time
     said: dict[str, list] = field(default_factory=dict)  # what the owner said in this camera's names.yaml:
     #                                      name -> [(track, match time or None)], "this piece of track is him"
+    held: dict[int, list] = field(default_factory=dict)  # the players found as the owner named them (cards.py):
+    #                                      track -> [(first frame, last frame, name)], "all of this is him"
+
+    @property
+    def own(self) -> set[str]:
+        """The names the owner gave himself in this camera (not the ones a shirt number read gave)."""
+        return set(self.said) | {name for spans in self.held.values() for *_, name in spans}
 
     def named(self, piece) -> set[str]:
-        """The names the owner gave this piece of track (the piece of that track seen at the time he named)."""
+        """The names the owner gave this piece of track: the piece of that track seen at the time he named
+        (names.yaml), else the player found he named that it was a piece of (cards.json)."""
         rows = self.tracks.get(piece[0])
-        if rows is None or not self.said:
+        if rows is None or not (self.said or self.held):
             return set()
         mine = rows[(rows[:, 0] >= piece[1]) & (rows[:, 0] <= piece[2]), 1]
         if not len(mine):
             return set()
-        return {
+        pointed = {
             name
             for name, anchors in self.said.items()
             for track, at in anchors
             if track == piece[0] and (at is None or mine[0] - 1.0 <= at <= mine[-1] + 1.0)
         }
+        if pointed or piece[0] not in self.held:
+            return pointed
+        from .cards import HELD_SHARE, owner
+
+        name, frames = owner(self.held, piece[0], piece[1], piece[2])
+        return {name} if name and frames >= HELD_SHARE * (piece[2] - piece[1] + 1) else set()
 
     def path(self, pieces: Pieces) -> np.ndarray:
         """Rows (time, x_m, y_m) of these pieces, in time order."""
@@ -181,7 +195,10 @@ def load_view(camera: str, folder: Path, calibration, offset_s: float) -> View:
         name: [(track, None if at is None else at + offset_s) for track, at in anchors]
         for name, anchors in read_names(folder / "names.yaml").items()
     }
-    return View(camera, calibration.model.position()[:2], {p["id"]: p for p in found["players"]}, tracks, said)
+    from . import cards
+
+    held = cards.spans(cards.read(folder.parent), camera, players_only=True)
+    return View(camera, calibration.model.position()[:2], {p["id"]: p for p in found["players"]}, tracks, said, held)
 
 
 def grid(views: list[View], play: tuple[float | None, float | None] = (None, None)) -> np.ndarray:
@@ -338,6 +355,19 @@ def pair(views: list[View], times: np.ndarray) -> tuple[list[Fused], list[tuple[
     for view in views[1:]:
         ids = list(view.players)
         mine = np.stack([sample(view.path(view.players[i]["pieces"]), times) for i in ids], axis=1)
+        # a name the owner gave in two cameras is one person: paired by it, whatever the positions say
+        told = {f.name: f for f in fused if f.name and any(f.name in v.own for v in views if v.camera in f.names)}
+        taken_f, taken_v = set(), set()
+        for pid in ids:
+            name = view.players[pid].get("name")
+            f = told.get(name) if name in view.own else None
+            if f is not None and f.id not in taken_f and view.camera not in f.pieces:
+                f.views[view.camera] = pid
+                f.names[view.camera] = name
+                f.numbers[view.camera] = view.players[pid].get("number")
+                f.pieces[view.camera] = [tuple(x) for x in view.players[pid]["pieces"]]
+                taken_f.add(f.id)
+                taken_v.add(pid)
         score = Counter()
         for other in views:
             members = [f for f in fused if other.camera in f.pieces]
@@ -348,13 +378,15 @@ def pair(views: list[View], times: np.ndarray) -> tuple[list[Fused], list[tuple[
             for k, f in enumerate(members):
                 for j, n in Counter(match[:, k][match[:, k] >= 0]).items():
                     score[(f.id, ids[j])] += n
-        taken_f, taken_v = set(), set()
         for (fid, pid), n in sorted(score.items(), key=lambda kv: -kv[1]):
             f = next(x for x in fused if x.id == fid)
             if fid in taken_f or pid in taken_v or n < MIN_TOGETHER_S * RATE:
                 continue
             if f.team and view.players[pid].get("team") and f.team != view.players[pid]["team"]:
                 continue
+            name = view.players[pid].get("name")
+            if name in view.own and f.name in told and name != f.name:
+                continue  # two names of the owner's: two people
             f.views[view.camera] = pid
             f.names[view.camera] = view.players[pid].get("name")
             f.numbers[view.camera] = view.players[pid].get("number")

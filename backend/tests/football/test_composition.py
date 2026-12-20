@@ -141,6 +141,29 @@ def test_each_picture_of_a_player_found_can_be_named(server):  # noqa: F811
     assert int(middle[1]) > 120 and int(corner[1]) < 80
 
 
+def test_a_picture_asked_again_is_not_cut_again(server, monkeypatch):  # noqa: F811
+    """The naming page shows the same pictures again (opened again, the list that corrects a card): the video is
+    read once per picture, until the tracks are made again."""
+    import os
+
+    import cv2
+
+    from nitomatch.sports.football.app import App
+
+    _, root = server
+    run = root / "runs" / "m1"
+    two_pieces(run)
+    app = App(root)
+    first = app.crop("m1", "cam1", 7, 5)
+    opened, real = [], cv2.VideoCapture
+    monkeypatch.setattr(cv2, "VideoCapture", lambda *a, **k: opened.append(a) or real(*a, **k))
+    assert app.crop("m1", "cam1", 7, 5) == first and not opened
+    assert app.crop("m1", "cam1", 7, 5, height=120) != first and len(opened) == 1  # another size: another picture
+    tracks = run / "cam1" / "tracks.csv"
+    os.utime(tracks, (tracks.stat().st_atime, tracks.stat().st_mtime + 5))  # made again: the boxes may have moved
+    assert app.crop("m1", "cam1", 7, 5) == first and len(opened) == 2
+
+
 def test_saying_which_team_a_colour_is(server):  # noqa: F811
     from nitomatch.sports.football.app import App
 

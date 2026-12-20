@@ -45,6 +45,13 @@ BALL_MODELS = {  # TrackNet's weights for the ball, by the court they were taugh
     "beach": "tracknetv3-beach-volleyball",
     "indoor": "tracknetv3-indoor-volleyball",
 }
+# The longest gap InpaintNet (taught on a shuttle) fills, seconds, by the kind of court. On 12 indoor venues,
+# 0.6 s put about as many balls in the wrong place as in the right one: 0.2 s raises the share of right balls
+# from 0.68 to 0.78, with the indoor weights as with the beach ones, for 2 or 3 points fewer found. Not measured
+# on a beach court: kept as it was.
+INPAINT_S = {"beach": 0.6, "indoor": 0.2}
+FILL_ROWS = 8  # vB's ball fills a gap of TrackNet's if a ball TrackNet sees is this many frames read away at most,
+FILL_PX = 15.0  # and at most this far from it (reference pixels a frame read, at 1280 pixels wide)
 
 
 def ball_model(info: dict | None) -> str:
@@ -52,10 +59,14 @@ def ball_model(info: dict | None) -> str:
     venues never seen they find 63 % of the moving balls, the beach ones 48 %), else the beach ones."""
     from nitobad.config import MODELS_DIR
 
-    beach = ((info or {}).get("court") or {}).get("kind") == "beach"
-    if not beach and (MODELS_DIR / BALL_MODELS["indoor"] / "TrackNet_best.pt").is_file():
+    if court_kind(info) == "indoor" and (MODELS_DIR / BALL_MODELS["indoor"] / "TrackNet_best.pt").is_file():
         return "indoor"
     return "beach"
+
+
+def court_kind(info: dict | None) -> str:
+    """ "beach" when the match says so, else "indoor"."""
+    return "beach" if ((info or {}).get("court") or {}).get("kind") == "beach" else "indoor"
 
 
 def weights(model: str = "beach") -> tuple[Path, Path]:
@@ -91,8 +102,13 @@ def load(folder: Path, found: dict) -> dict | None:
         if str(data["stamp"]) != _stamp(found):
             return None
         # read with other ball weights than the match would get now (the indoor ones downloaded since): again
+        info = _info(folder)
         made_with = str(data["model"]) if "model" in data.files else "beach"
-        if made_with != ball_model(_info(folder)):
+        if made_with != ball_model(info):
+            return None
+        # or with InpaintNet over other gaps than the court now gets
+        inpainted = float(data["inpaint_s"]) if "inpaint_s" in data.files else 0.6
+        if inpainted != INPAINT_S[court_kind(info)]:
             return None
         return {"ball": data["ball"].astype(float), "app": data["app"].astype(np.float32)}
 
@@ -106,7 +122,8 @@ def read(video: Path, folder: Path, found: dict, say=print) -> Path:
     from nitobad.detect import appearance
     from nitobad.shuttle import ShuttleTracker
 
-    model = ball_model(_info(folder))
+    info = _info(folder)
+    model, gap_s = ball_model(info), INPAINT_S[court_kind(info)]
     tracknet, inpaint = weights(model)
     for path in (tracknet, inpaint):
         if not path.is_file():
@@ -116,7 +133,7 @@ def read(video: Path, folder: Path, found: dict, say=print) -> Path:
             )
     say(f"bokc: ball (TrackNet {model} volleyball)")
     tracker = ShuttleTracker(tracknet, inpaint, THRESHOLD)
-    ball = tracker.track(Path(video), progress=lambda f: None)
+    ball = tracker.track(Path(video), progress=lambda f: None, inpaint_s=gap_s)
     say("bokc: the players' colours")
     frames = found["frame"]
     p_frame, boxes, points = found["p_frame"], found["p_box"].astype(float), found["p_points"].astype(float)
@@ -150,6 +167,7 @@ def read(video: Path, folder: Path, found: dict, say=print) -> Path:
         part,
         stamp=np.array(_stamp(found)),
         model=np.array(model),
+        inpaint_s=np.array(gap_s),
         ball=ball.astype(np.float32),
         app=app.astype(np.float16),
     )
@@ -252,9 +270,10 @@ def players_of(
     return people, roster
 
 
-def ball_of(found: dict, cache: dict) -> balls.Path:
+def ball_of(found: dict, cache: dict, fill: balls.Path | None = None) -> balls.Path:
     """The ball where TrackNet sees it, on the frames read, put on each view's reference picture; a piece of path
-    ends where it is lost for a moment or the view changes."""
+    ends where it is lost for a moment or the view changes. Where TrackNet loses it, `fill` (vB's path, ball.path)
+    carries a piece on when its ball is near one TrackNet sees a few frames before or after (`_fill`)."""
     frames = found["frame"]
     rows = len(frames)
     view, warp, _ = motion.views(found)
@@ -286,4 +305,29 @@ def ball_of(found: dict, cache: dict) -> balls.Path:
         else:
             out.xy[first : last + 1] = np.nan
             out.conf[first : last + 1] = 0.0
+    if fill is not None:
+        _fill(out, fill, FILL_PX * float((found.get("meta") or {}).get("width") or 1280) / 1280)
     return out
+
+
+def _fill(out: balls.Path, other: balls.Path, px: float) -> None:
+    """Where `out` has no ball, `other`'s ball when it carries one of `out`'s pieces on: within `px` a frame read of
+    a ball `out` has at most FILL_ROWS frames read before or after, on the same view; it joins that piece. Only a
+    ball that goes on from TrackNet's is taken, never one vB starts alone (on 12 indoor venues: 2 points more of
+    the moving balls found, the share of right ones unchanged; most where the camera pans, which TrackNet's still
+    background does not follow)."""
+    have = out.chain >= 0
+    rows = len(have)
+    for row in np.flatnonzero(~have & (other.chain >= 0) & np.isfinite(other.xy).all(axis=1)):
+        for step in range(1, FILL_ROWS + 1):
+            near = [
+                r
+                for r in (row - step, row + step)
+                if 0 <= r < rows
+                and have[r]
+                and out.view[r] == out.view[row]
+                and np.hypot(*(out.xy[r] - other.xy[row])) <= px * step
+            ]
+            if near:
+                out.xy[row], out.conf[row], out.chain[row] = other.xy[row], other.conf[row], out.chain[near[0]]
+                break

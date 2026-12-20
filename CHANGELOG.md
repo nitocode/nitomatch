@@ -20,6 +20,16 @@ Notable changes, newest first. The format follows
 - **A sport menu in the header.** Inside the app, the sport of the page is a button that opens the list of
   every sport (the tags no longer fit with six sports), and each sport's upload screen shows all the sports
   at the top, the current one highlighted.
+- **Football first names saved one by one, computed once.** `POST
+  /api/football/matches/<match>/names` with `"recompute": false` only saves (it answers `{saved,
+  pending}`); the match says `pending` until `POST .../recompute` is asked. `GET .../players?views=N`
+  gives up to 12 views per player, taken where the player spends his time (his long pieces of track:
+  the tallest boxes anywhere often showed a short piece that was someone else), with the name as the
+  owner sees it (`name`; `computed`: the one of the results), a card set aside (`state`) and the
+  other players seen at the same time by one camera (`together`: two people, whatever they look
+  like). `GET .../players/<player>/views` gives one view per piece of a player, and `POST .../tag`
+  takes `"!Name"` for "not him". The pictures of players are kept in memory once cut.
+
 - **Indoor five-a-side V2 reads shots from the strike.** The opt-in `indoor-v2` profile (two fixed
   cameras) ends with a new reading (`indoor_v2/strikes.py`; `indoor-v2.json` says `"version": "2.1"`).
   A shot struck hard blurs, and the classic events made "a pass nobody got, then an interception" of
@@ -310,6 +320,14 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- **Volleyball vA puts fewer balls in the wrong place indoors.** InpaintNet, taught on a badminton
+  shuttle, filled gaps of up to 0.6 s in TrackNet's ball: on 12 indoor venues it put about as many balls
+  in the wrong place as in the right one. On an indoor court it now fills gaps of 0.2 s at most, and
+  where TrackNet loses the ball, vB's ball path carries TrackNet's on when it starts next to it. On the
+  same 2,050 moving balls as the indoor weights, with the indoor weights: 79 % of vA's balls are in the
+  right place (68 % before) and 70 % of the balls are found (69 %). A ball read before is read again.
+  Beach courts are unchanged.
+
 - **Docker: every image now has its own profile.** `docker compose up -d --build` without
   `--profile` starts nothing any more: use `docker compose --profile nvidia up -d --build`
   for the NVIDIA image (the former default), `--profile rocm` for AMD or `--profile cpu`
@@ -367,6 +385,27 @@ Notable changes, newest first. The format follows
   it no longer crowds the team names on its line.
 
 ### Fixed
+
+- **A first name given to a football player found holds.** A name was tied to the three longest
+  pieces of track of each camera only, and every calculation built again as many players per team as
+  the match file announces: the rest of a named card was dealt again (on a two-camera five-a-side
+  test, a card kept about 80 % of its frames from one calculation to the next, some half), and with
+  one player announced too many a new unnamed card came back each time, asking for a name again. What
+  the owner validated is now written down (`cards.json` in the run folder: the first name, the team
+  and the pieces of each player found) and kept: a piece stays with its card unless the owner says
+  otherwise on the video, a named player stays in the team of his card, two players found given one
+  first name become one, and a place freed that way is not filled again. A card can be set aside:
+  not a player (`@none`), or one too many (`@spare`: its pieces go back to the others). On the same
+  test a card now keeps 96 to 100 % of its frames, and with six announced for five on the pitch the
+  twelve players found become ten after one calculation, none without a name. The cards are forgotten
+  when the tracks are made again.
+
+- **A football video that ends on a shot no longer fails.** With a camera at each goal, when the last
+  player to have the ball shot, the ball changed its way or came back from the goal, and the video
+  stopped before anybody had it again, the step "Actions (passes, shots, goals)" stopped with
+  `'NoneType' object has no attribute 'start'` and the whole analysis failed. The shot is now read;
+  nobody is seen with the ball afterwards, so it is a save only when the goalkeeper turned it away
+  in front of his line. Videos that did not fail give the same actions as before.
 
 - **Football players taken for the referee, and passes nobody made.** A team in a colour near the
   referee's (navy blue against black) had its players set aside as referees: eight "referees" at once,

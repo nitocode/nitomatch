@@ -59,7 +59,12 @@ SAME_TOUCH_S = 0.35  # two touches of one team closer than this are one touch
 TEAM_TOUCHES = 3
 MIN_RALLY_S = 1.0  # a rally lasts at least this, unless it is a serve nobody touches
 GAP_S = 2.5  # the ball in play is never unseen or still for longer than this
-PLAY_MS = 3.5  # a ball in play moves this fast on the picture, at the scale of the court
+PLAY_MS = 6.0  # a ball in play moves this fast on the picture, at the scale of the court: slower, it is carried,
+# rolled or lobbed back to the server after the point (at 3.5 m/s, 19 of 57 rallies of a 20-minute indoor match ran
+# 4 to 25 s past their point, until the players stood still for the next serve)
+JUMP_MS = 45.0  # ...and no faster than this (no ball flies faster than ball.BALL_MS): faster, what is found jumped
+# from one ball or spot to another, which is no play
+TOUCH_JUMP_MS = 90.0  # a break of the path this strong is such a jump, not a touch
 WAIT_S, WAIT_MS, WAIT_PLAYERS = (
     0.8,
     0.7,
@@ -446,7 +451,7 @@ def in_play(play: Play) -> np.ndarray:
         a, b = rows[: -2 * step], rows[2 * step :]
         near = (b - a <= 4 * step) & (track.chain[a] == track.chain[b])
         speed = np.linalg.norm(track.xy[b] - track.xy[a], axis=1) / np.maximum(1, b - a) * fps / metre
-        out[rows[step:-step][near & (speed >= PLAY_MS)]] = True
+        out[rows[step:-step][near & (speed >= PLAY_MS) & (speed <= JUMP_MS)]] = True
     return out
 
 
@@ -484,6 +489,14 @@ def waits(play: Play, moving: np.ndarray) -> list[tuple[int, int]]:
     return [(s, e) for s, e in joined if (e - s) / fps >= WAIT_S]
 
 
+def _played(contact: Contact, linked: bool) -> bool:
+    """Whether a contact counts as play: a touch tied to another by a flight, or a clear break of the path on a
+    player (not a jump from one ball to another), or the floor a flight reaches."""
+    if contact.what == "touch":
+        return contact.change <= TOUCH_JUMP_MS and (linked or contact.change >= STRONG_MS)
+    return contact.what == "floor" and linked
+
+
 def assemble(play: Play) -> list[Rally]:
     """The rallies: the stretches where the ball is in play, cut at each wait and at each serve."""
     court = play.calibration.court
@@ -497,12 +510,7 @@ def assemble(play: Play) -> list[Rally]:
         )
         if len(touches) >= 2 or flies:
             linked.update(chain)
-    # what counts as played: a touch tied to another by a flight, or a clear break of the path on a player
-    played = [
-        k
-        for k, c in enumerate(cs)
-        if (c.what == "touch" and (k in linked or c.change >= STRONG_MS)) or (c.what == "floor" and k in linked)
-    ]
+    played = [k for k, c in enumerate(cs) if _played(c, k in linked)]
     moving = in_play(play)
     for k in played:
         moving[min(len(moving) - 1, cs[k].row)] = True
