@@ -695,6 +695,26 @@ def test_with_a_camera_at_each_end_a_shot_is_on_target_when_it_goes_in_or_the_go
     assert shot_of(seen_by_two(scripted()), "A3") == (True, [])
 
 
+def cut_short(m, seconds: float):
+    """The same match on a video that stops at `seconds`."""
+    n = int(np.searchsorted(m.times, seconds))
+    pitch = (m.length_m, m.width_m, m.goal_width_m)
+    return ev.Match(m.times[:n], m.ball[:n], m.players[:, :n], m.ids, m.teams, m.names, m.keepers, *pitch)
+
+
+def test_a_shot_nobody_has_the_ball_after_is_still_a_shot():
+    """The video stops as B3's shot comes back from the goal: his is the last possession, nobody has the ball
+    after him. (A five-a-side cut that ended that way: the step failed, looking for who had the ball next.)"""
+    # turned away 3 m in front of his line by A1: a save, as when A2 picks up the rebound
+    assert shot_of(seen_by_two(cut_short(struck((3.0, 8.8), (7.5, 4.3)), 12.4))) == (True, ["A1"])
+    # back from the goal line itself (the boards, a post): he is not seen holding the ball afterwards, no save
+    assert shot_of(seen_by_two(cut_short(struck((0.4, 8.6), (6.5, 4.6)), 12.4))) == (False, [])
+    # the same when the video goes on and the ball is never seen again
+    m = struck((3.0, 8.8), (7.5, 4.3))
+    m.ball[m.times >= 12.4] = np.nan
+    assert shot_of(seen_by_two(m)) == (True, ["A1"])
+
+
 def test_a_touch_needs_the_ball_seen_and_a_sighting_all_alone_is_not_enough():
     """0.6 s at A1's feet. Worked out by `fuse` all along (the line between two sightings far apart): nobody is
     known to have had it."""

@@ -1083,7 +1083,8 @@ def find(
                         stops.append((q.start, catcher))
                     for at_i, keeper in stops:
                         deep = depth(m, m.ball[at_i, 0], attack_x)
-                        held_on = at_i == q.start and q.end - q.start + 1 >= d["save_hold_s"] * RATE
+                        # nobody has the ball after the last possession of a video (`q` is None): nobody held on
+                        held_on = q is not None and at_i == q.start and q.end - q.start + 1 >= d["save_hold_s"] * RATE
                         if (
                             keeper is not None
                             and deep <= d["save_zone_m"]

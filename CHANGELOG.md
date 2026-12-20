@@ -356,6 +356,13 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **A football video that ends on a shot no longer fails.** With a camera at each goal, when the last
+  player to have the ball shot, the ball changed its way or came back from the goal, and the video
+  stopped before anybody had it again, the step "Actions (passes, shots, goals)" stopped with
+  `'NoneType' object has no attribute 'start'` and the whole analysis failed. The shot is now read;
+  nobody is seen with the ball afterwards, so it is a save only when the goalkeeper turned it away
+  in front of his line. Videos that did not fail give the same actions as before.
+
 - **Football players taken for the referee, and passes nobody made.** A team in a colour near the
   referee's (navy blue against black) had its players set aside as referees: eight "referees" at once,
   more than half of its play lost. Only one referee is kept on the pitch at a time; the others go to the team
