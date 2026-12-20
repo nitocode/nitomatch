@@ -288,13 +288,18 @@ def merge_cost(a: Group, b: Group) -> float | None:
 
 
 def cluster(
-    pieces: list[Piece], k: int, named: dict[str, list[Piece]] | None = None, refused: dict[int, set] | None = None
+    pieces: list[Piece],
+    k: int,
+    named: dict[str, list[Piece]] | None = None,
+    refused: dict[int, set] | None = None,
+    sure: frozenset | set = frozenset(),
 ) -> list[Group]:
     """At most k players from the pieces, named ones then biggest first. `named` = pieces the owner named in
     names.yaml: each name starts as one group; `refused` = id(piece) -> names that piece must not get. Then the
     pieces seen clearly enough are joined, group by group (`join`); then every other piece, longest first, goes to
     the player it can belong to (seen at other times, reachable on foot) and looks most like. A piece that fits
-    nobody is left out."""
+    nobody is left out. `sure` = the names the owner gave himself: when there are more groups than k, they are kept
+    before the ones named by a shirt number read."""
     if k <= 0:
         return []
     named, refused = named or {}, refused or {}
@@ -312,7 +317,10 @@ def cluster(
             start.append(group(kept, name))
             taken.update(id(p) for p in kept)
     clear = [group([p]) for p in pieces if p.looks.get("n", 0) >= MIN_LOOKS and id(p) not in taken]
-    players = settle(Joiner(start + clear).join(k), k, taken)[:k] if start + clear else []
+    players = settle(Joiner(start + clear).join(k), k, taken) if start + clear else []
+    if sure:
+        players.sort(key=lambda g: (g.name not in sure, g.name is None, -g.seen_s))
+    players = players[:k]
     taken = {id(p) for g in players for p in g.pieces}
     for piece in sorted((p for p in pieces if id(p) not in taken), key=lambda p: -p.seen_s):
         alone = group([piece])
@@ -1075,11 +1083,18 @@ def shirt_number(name: str | None, config) -> tuple[str | None, int | None]:
 
 
 def owner_said(
-    pieces: list[Piece], config, names: dict | None = None, refusals: dict | None = None, tags: dict | None = None
+    pieces: list[Piece],
+    config,
+    names: dict | None = None,
+    refusals: dict | None = None,
+    tags: dict | None = None,
+    held=None,
 ) -> tuple[dict, dict, dict, set]:
     """What names.yaml says of the pieces: {name: [pieces]}, id(piece) -> the team the owner gave it (a name of the
     match file, "@A"), id(piece) -> names it must not get, and the ids of the pieces said not to be a player.
-    The pieces whose shirt number was read are named too (`numbered`), after the owner's."""
+    Then the cards (`held`, cards.Held: the players found as the owner named them): their pieces are that player's,
+    in his team, unless names.yaml says otherwise of a piece (named, refused, given to the other team or to
+    nobody). The pieces whose shirt number was read are named too (`numbered`), after the owner's."""
     team_ids = [t.id for t in config.teams]
     named, _ = anchored(pieces, names or {})
     tagged, _ = anchored(pieces, tags or {})
@@ -1096,6 +1111,23 @@ def owner_said(
     for name, chosen in anchored(pieces, refusals or {})[0].items():
         for p in chosen:
             refused[id(p)].add(name)
+    if held is not None:
+        pointed = {id(p) for chosen in named.values() for p in chosen} | outsiders
+        for name, chosen in named.items():  # a name the match file does not list: in the team its card was in
+            team = held.teams.get(name)
+            if team and not config.team_of(name):
+                for p in chosen:
+                    forced.setdefault(id(p), team)
+        for name, chosen in held.names.items():
+            team = config.team_of(name) or held.teams.get(name)
+            for p in chosen:
+                if id(p) in pointed or name in refused[id(p)] or (team and forced.get(id(p), team) != team):
+                    continue
+                if all(p is not q for q in named.get(name, [])):
+                    named.setdefault(name, []).append(p)
+                if team:
+                    forced[id(p)] = team
+        outsiders |= {id(p) for p in held.none if id(p) not in pointed and id(p) not in forced}
     said = {id(p) for chosen in named.values() for p in chosen} | outsiders | set(forced)
     for name, chosen in numbered(pieces, config, said).items():
         chosen = [p for p in chosen if name not in refused[id(p)]]
@@ -1105,20 +1137,33 @@ def owner_said(
 
 
 def identify_match(
-    pieces: list[Piece], config, names: dict | None = None, refusals: dict | None = None, tags: dict | None = None
+    pieces: list[Piece],
+    config,
+    names: dict | None = None,
+    refusals: dict | None = None,
+    tags: dict | None = None,
+    held=None,
 ) -> tuple[list[Player], list[Piece]]:
     """The players of the match and the pieces left out: `identify` finds what each player looks like (the pieces
     it is sure of), then every piece is given again, all at once, to the player it fits (lineup.py). A team the
-    first pass found short of players gets the missing ones, with no look yet."""
+    first pass found short of players gets the missing ones, with no look yet: as many as the match file says, or,
+    once the owner named the players found (`held`, cards.py), the ones he named and as many others as he left
+    without a name."""
+    from .cards import others
     from .lineup import lineup
 
-    players, _ = identify(pieces, config, names, refusals, tags)
-    named, forced, refused, outsiders = owner_said(pieces, config, names, refusals, tags)
+    players, _ = identify(pieces, config, names, refusals, tags, held)
+    named, forced, refused, outsiders = owner_said(pieces, config, names, refusals, tags, held)
+    own = owner_names(names, held)
     for team in config.teams:
         have = [p for p in players if p.team == team.id]
         taken = {p.id for p in players}
+        full = squad(config, team.id)
+        spare = others(held, config, team.id) if held is not None else None
+        if spare is not None:
+            full = min(full, sum(1 for p in have if p.name in own) + spare)
         for n in range(1, squad(config, team.id) + 1):
-            if len(have) >= squad(config, team.id):
+            if len(have) >= full:
                 break
             if f"{team.id}{n}" not in taken:
                 have.append(Player(f"{team.id}{n}", team.id, team.id, "player"))
@@ -1130,17 +1175,51 @@ def identify_match(
     return found, left + [p for p in pieces if id(p) in outsiders]
 
 
+def owner_names(names: dict | None, held=None) -> set[str]:
+    """The names the owner gave himself: the ones of names.yaml and of his cards (not a shirt number read)."""
+    return set(names or {}) | set(held.names if held is not None else ())
+
+
+def within(counts: dict[str, int], found: dict[str, list[Piece]], named: dict, own: set, held, config) -> dict:
+    """How many players to find in each pool once the owner named the players found (`held`, cards.py): the ones he
+    named there, plus as many others as he left without a name in that team, and no more than before. A place freed
+    by two players found given one name is not filled again with what is left: it made a new player to name at each
+    calculation. Never fewer than he named: his word comes before the match file's count."""
+    from .cards import NO_TEAM, others
+
+    team_ids = {t.id for t in config.teams}
+    out = dict(counts)
+    for key, members in found.items():
+        team = key if key in team_ids else members[0].team if members and members[0].team in team_ids else NO_TEAM
+        spare = others(held, config, team)
+        if spare is None:
+            continue
+        mine = {id(p) for p in members}
+        here = sum(1 for name in own if any(id(p) in mine for p in named.get(name, [])))
+        out[key] = max(min(counts.get(key, 0), here + spare), here)
+    return out
+
+
 def identify(
-    pieces: list[Piece], config, names: dict | None = None, refusals: dict | None = None, tags: dict | None = None
+    pieces: list[Piece],
+    config,
+    names: dict | None = None,
+    refusals: dict | None = None,
+    tags: dict | None = None,
+    held=None,
 ) -> tuple[list[Player], list[Piece]]:
     """Players per pool (a team, a goalkeeper colour, a colour of no team), and the pieces left out. `names` =
     names.yaml read by naming.read_names, `refusals` = the same with refused=True ("that piece is not this
-    player"), `tags` = naming.read_tags ("@A": someone of team A, "@none": not a player)."""
+    player"), `tags` = naming.read_tags ("@A": someone of team A, "@none": not a player), `held` = the players
+    found as the owner named them (cards.held), when he did."""
     team_ids = [t.id for t in config.teams]
-    named, forced, refused, outsiders = owner_said(pieces, config, names, refusals, tags)
+    named, forced, refused, outsiders = owner_said(pieces, config, names, refusals, tags, held)
     kept = [p for p in pieces if id(p) not in outsiders]
     found = pools(kept, config, forced)
     counts = slots(config, found)
+    own = owner_names(names, held)
+    if held is not None:
+        counts = within(counts, found, named, own, held, config)
     players, used = [], set()
     for key in sorted(found, key=lambda g: (g not in team_ids, g)):
         members = found[key]
@@ -1152,7 +1231,7 @@ def identify(
         else:
             team = members[0].team if members[0].team in team_ids else None
             role = "goalkeeper" if key.endswith("-goalkeeper") else "player" if team else "unknown"
-        for n, group in enumerate(cluster(members, counts.get(key, 0), here, refused), start=1):
+        for n, group in enumerate(cluster(members, counts.get(key, 0), here, refused, own), start=1):
             players.append(Player(f"{key}{n}", key, team, role, group.pieces, group.name))
             used.update(id(p) for p in group.pieces)
     # one name in two pools (a goalkeeper bib, a colour of no team...): one player
@@ -1167,6 +1246,8 @@ def identify(
                 same.team = player.team
     for player in merged:  # a name of the match file: that player's team, whatever the colours said
         team = config.team_of(player.name) if player.name else None
+        if not team and held is not None and player.name in own:
+            team = held.teams.get(player.name)  # ...or the team of the card the owner named
         if team:
             player.team = team
     return merged, [p for p in pieces if id(p) not in used]
@@ -1226,7 +1307,11 @@ def run(tracks_csv: Path, calibration, config, camera: str, video: Path | None =
     names = read_names(tracks_csv.with_name("names.yaml"), [t.id for t in config.teams])
     refusals = read_names(tracks_csv.with_name("names.yaml"), [t.id for t in config.teams], refused=True)
     tags = read_tags(tracks_csv.with_name("names.yaml"))
-    players, left_out = identify_match(pieces, config, names, refusals, tags)
+    from . import cards
+
+    # the players found as the owner named them (cards.json of the match, one folder up): they stay as he saw them
+    held = cards.held(pieces, cards.read(tracks_csv.parent.parent), camera)
+    players, left_out = identify_match(pieces, config, names, refusals, tags, held)
     players = [p for p in players if p.pieces]  # a player of the match file this camera never saw: not written
     out = write(tracks_csv.with_name("players.json"), camera, players, left_out)
     return {
@@ -1236,6 +1321,7 @@ def run(tracks_csv: Path, calibration, config, camera: str, video: Path | None =
         "pieces": len(pieces),
         "names": names,
         "tags": tags,
+        "held": None if held is None else sum(len(v) for v in held.names.values()) + len(held.none),
         "missing": anchored(pieces, names)[1] + anchored(pieces, tags)[1],
         "numbers": numbers,
     }

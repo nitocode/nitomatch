@@ -265,11 +265,21 @@ def build_router(app: App) -> APIRouter:
 
     # ---- players: names, teams, questions -----------------------------------------------------------------
     @router.get("/matches/{match}/players")
-    def players(match: str) -> list[Json]:
-        return app.players(match)
+    def players(match: str, views: int = 4) -> list[Json]:
+        return app.players(match, views)
+
+    @router.get("/matches/{match}/players/{player}/views")
+    def player_views(match: str, player: str, limit: int = 24) -> list[Json]:
+        """One view per piece of track of a player found: to say which ones are not him."""
+        return app.player_views(match, player, limit)
 
     @router.post("/matches/{match}/names", status_code=202)
-    def names(match: str, data: Json = Body(default_factory=dict)) -> Json:
+    def names(match: str, response: Response, data: Json = Body(default_factory=dict)) -> Json:
+        """First names for the players found ({names: {id: name}}), then the results computed again (a job); with
+        {recompute: false} they are only saved ({saved, pending}): computed when the owner asks (`recompute`)."""
+        if data.get("recompute") is False:
+            response.status_code = 200
+            return app.save_names(match, data.get("names") or {}, recompute=False)
         return app.save_names(match, data.get("names") or {}).to_json()
 
     @router.get("/matches/{match}/people/{camera}")

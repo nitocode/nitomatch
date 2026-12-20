@@ -14,6 +14,7 @@ from .i18n import tr
 from .naming import load_names_file, placeholder, save_names_file
 
 MIN_DOUBT_S = 2.0  # cameras placing a player apart for less than that: not worth a question
+TOGETHER_S = 2.0  # two players found seen at once by one camera for this long are two people (`together`)
 SKIPPED = "skipped.json"  # in the run folder: the questions the owner passed, never asked again
 COMPUTED = "names.computed"  # in the run folder: the names and answers the results were computed with
 COMPOSITION_FILE = "composition.json"  # in the run folder: teams, players and colours given (written by serve)
@@ -43,29 +44,39 @@ def boxes(run_dir: Path, camera: str) -> dict[int, np.ndarray]:
     return load_people(run_dir / camera / "tracks.csv")[0]
 
 
-def picks(player: dict, rows: dict[str, dict[int, np.ndarray]], per_camera: int = 3) -> list[dict]:
-    """A few views of a player for their picture: the tallest box in each of a few stretches of their pieces, in
-    every camera, the camera that sees them biggest first. rows = camera -> boxes()."""
-    out = []
-    for camera, pieces in player.get("pieces", {}).items():
-        chosen = []  # rows (track, frame, time, x1, y1, x2, y2)
-        for track, first, last in pieces:
+def picks(player: dict, rows: dict[str, dict[int, np.ndarray]], limit: int = 4) -> list[dict]:
+    """A few views of a player found for their card (`limit` at most), taken where they spend their time: each view
+    goes to the piece of track with the most frames per view it already has, so a long piece gets several and a short
+    one none (a short piece is the one that is most often someone else: shown on the card, it made a player look like
+    three people). A view is the tallest box of one stretch of its piece, the two ends of the piece left out (where
+    a track goes from one person to another). The biggest first. rows = camera -> boxes()."""
+    pieces = []  # (camera, track, rows of the piece: frame, time, x1, y1, x2, y2)
+    for camera, found in player.get("pieces", {}).items():
+        for track, first, last in found:
             r = rows.get(camera, {}).get(track)
-            if r is not None:
-                inside = r[(r[:, 0] >= first) & (r[:, 0] <= last)]
-                chosen += [np.r_[track, row] for row in inside]
-        if not chosen:
+            inside = r[(r[:, 0] >= first) & (r[:, 0] <= last)] if r is not None else []
+            if len(inside):
+                pieces.append((camera, int(track), inside))
+    pieces.sort(key=lambda piece: -len(piece[2]))
+    share = [0] * len(pieces)
+    for _ in range(max(int(limit), 0) if pieces else 0):
+        most = max(range(len(pieces)), key=lambda i: len(pieces[i][2]) / (share[i] + 1))
+        share[most] += 1
+    out = []
+    for (camera, track, inside), views in zip(pieces, share, strict=True):
+        if not views:
             continue
-        chosen.sort(key=lambda row: row[1])
-        for stretch in np.array_split(np.array(chosen), min(per_camera, len(chosen))):
-            best = max(stretch, key=lambda row: row[6] - row[4])
+        ends = len(inside) // 10
+        middle = inside[ends : len(inside) - ends] if len(inside) - 2 * ends >= views else inside
+        for stretch in np.array_split(middle, min(views, len(middle))):
+            best = max(stretch, key=lambda row: row[5] - row[3])
             out.append(
                 {
                     "camera": camera,
-                    "track": int(best[0]),
-                    "frame": int(best[1]),
-                    "time": round(float(best[2]), 2),
-                    "height": float(best[6] - best[4]),
+                    "track": track,
+                    "frame": int(best[0]),
+                    "time": round(float(best[1]), 2),
+                    "height": float(best[5] - best[3]),
                 }
             )
     return sorted(out, key=lambda p: -p["height"])
@@ -81,11 +92,77 @@ def anchor(track: int, first: int, last: int, rows: dict[int, np.ndarray], sever
     return f"{track}@{at:.1f}"
 
 
+def piece_views(player: dict, rows: dict[str, dict[int, np.ndarray]], limit: int = 24) -> list[dict]:
+    """One view per piece of track of a player found, for his longest pieces (`limit` at most), in time order: the
+    tallest box of the piece, and how long the piece lasts. What the owner says of a view is said of its piece.
+    rows = camera -> boxes()."""
+    out = []
+    for camera, pieces in player.get("pieces", {}).items():
+        for track, first, last in pieces:
+            r = rows.get(camera, {}).get(track)
+            inside = r[(r[:, 0] >= first) & (r[:, 0] <= last)] if r is not None else []
+            if not len(inside):
+                continue
+            best = max(inside, key=lambda row: row[5] - row[3])
+            out.append(
+                {
+                    "camera": camera,
+                    "track": int(track),
+                    "frame": int(best[0]),
+                    "time": round(float(best[1]), 2),
+                    "seconds": round(float(inside[-1, 1] - inside[0, 1]), 1),
+                }
+            )
+    longest = sorted(out, key=lambda v: -v["seconds"])[:limit]
+    return sorted(longest, key=lambda v: v["time"])
+
+
+def together(players: list[dict], rows: dict[str, dict[int, np.ndarray]]) -> dict[str, dict[str, float]]:
+    """Players found seen at the same time by one camera: id -> {other id: seconds}, for TOGETHER_S or more. One
+    person is in one place: two players found seen together that long are two people (giving them one first name
+    would be a mistake)."""
+    out = defaultdict(dict)
+    for camera in {c for p in players for c in p.get("pieces", {})}:
+        step = next(
+            (
+                float(r[-1, 1] - r[0, 1]) / float(r[-1, 0] - r[0, 0])
+                for r in rows.get(camera, {}).values()
+                if len(r) > 1 and r[-1, 0] > r[0, 0]
+            ),
+            0.04,
+        )  # seconds per frame
+        spans = {p["id"]: sorted((int(a), int(b)) for _, a, b in p.get("pieces", {}).get(camera, [])) for p in players}
+        ids = [pid for pid, found in spans.items() if found]
+        for i, a in enumerate(ids):
+            for b in ids[i + 1 :]:
+                frames, j = 0, 0
+                for first, last in spans[a]:
+                    while j < len(spans[b]) and spans[b][j][1] < first:
+                        j += 1
+                    k = j
+                    while k < len(spans[b]) and spans[b][k][0] <= last:
+                        frames += max(0, min(last, spans[b][k][1]) - max(first, spans[b][k][0]) + 1)
+                        k += 1
+                seconds = round(frames * step, 1)
+                if seconds >= TOGETHER_S and seconds > out[a].get(b, 0):
+                    out[a][b] = out[b][a] = seconds
+    return dict(out)
+
+
 def apply_names(run_dir: Path, config, names: dict[str, str]) -> list[str]:
-    """Names fused players (id -> first name, "" to remove it) in every camera's names.yaml: the player's three
-    longest pieces in that camera are tied to the name; corrections already there are kept. Returns the cameras
-    written."""
+    """Names fused players (id -> first name; "" removes it, "@none": not a player, "@spare": a player too many,
+    his pieces to deal again). The whole player found, as shown, is kept under that name (cards.json: see
+    cards.py); and in every camera's names.yaml his three longest pieces are tied to it (the examples of his team's
+    colours, the pieces fusion and the questions leave alone); corrections already there are kept. Returns the
+    cameras written."""
+    from . import cards
+    from .naming import TAG, parse_anchor
+
     players = {p["id"]: p for p in fused_players(run_dir)}
+    shown = cards.names_of(list(players.values()), cards.read(run_dir))  # names saved, not computed yet
+    current = {pid: shown.get(pid) or p.get("name") for pid, p in players.items()}
+    names = {pid: str(name or "").strip() for pid, name in names.items() if pid in players}
+    after = {**current, **names}
     unnamed = placeholder([t.id for t in config.teams])
     written = []
     for camera in config.cameras:
@@ -96,16 +173,36 @@ def apply_names(run_dir: Path, config, names: dict[str, str]) -> list[str]:
         for p in players.values():
             for track, *_ in p.get("pieces", {}).get(camera.id, []):
                 count[track] += 1
+
+        def of_player(player: dict, value: str) -> bool:
+            """Does this line of names.yaml point at a piece of this player found?"""
+            try:
+                track, at = parse_anchor(value.lstrip("!"))
+            except ValueError:
+                return False
+            for t, first, last in player.get("pieces", {}).get(camera.id, []):
+                if t != track:
+                    continue
+                r = rows.get(t)
+                inside = r[(r[:, 0] >= first) & (r[:, 0] <= last), 1] if r is not None else []
+                if at is None or (len(inside) and inside[0] - 1.0 <= at <= inside[-1] + 1.0):
+                    return True
+            return False
+
         for pid, name in names.items():
-            player = players.get(pid)
-            if player is None:
-                continue
-            old = player.get("name")
-            if old and old != name and old in entries:  # renamed: the old name's anchors go to the new one
-                moved = entries.pop(old)
-                if name:
-                    entries.setdefault(name, []).extend(moved)
-            if not name:
+            player = players[pid]
+            old = current.get(pid)
+            if old and old != name and old in entries:
+                # renamed: what was said of him under the old name goes to the new one (all of it when nobody
+                # else carries the old name: two players found given one name each keep their own lines)
+                alone = not any(q != pid and who == old for q, who in after.items())
+                moved = [v for v in entries[old] if alone or of_player(player, v)]
+                entries[old] = [v for v in entries[old] if v not in moved]
+                if name and name != cards.SPARE:
+                    entries.setdefault(name, []).extend(
+                        v for v in moved if not (name.startswith(TAG) and v.startswith("!"))
+                    )
+            if not name or name == cards.SPARE:
                 continue
             pieces = sorted(player.get("pieces", {}).get(camera.id, []), key=lambda p: p[1] - p[2])[:3]
             mine = entries.setdefault(name, [])
@@ -113,8 +210,9 @@ def apply_names(run_dir: Path, config, names: dict[str, str]) -> list[str]:
                 a = anchor(track, first, last, rows, count[track] > 1)
                 if a not in mine and f"!{a}" not in mine:
                     mine.append(a)
-        save_names_file(path, {k: list(dict.fromkeys(v)) for k, v in entries.items()}, camera.id)
+        save_names_file(path, {k: list(dict.fromkeys(v)) for k, v in entries.items() if v}, camera.id)
         written.append(camera.id)
+    cards.save(run_dir, config, names)
     return written
 
 
@@ -244,9 +342,14 @@ def skip_question(run_dir: Path, question: str, back: bool = False) -> None:
 def names_fingerprint(run_dir: Path) -> str:
     """What all the cameras' names.yaml say, and the composition of the match (teams, players, colours given), in
     one short text (it changes when a name, an answer or the composition does)."""
+    from . import cards
+
     digest = hashlib.sha1()
     for path in sorted(run_dir.glob("*/names.yaml")):
         digest.update(path.parent.name.encode() + b"\0" + path.read_bytes())
+    said = cards.said(run_dir)  # a name saved changes names.yaml nearly always; a name taken away, not always
+    if said:
+        digest.update(b"cards\0" + str(said).encode())
     if (run_dir / COMPOSITION_FILE).exists():
         digest.update(b"composition\0" + (run_dir / COMPOSITION_FILE).read_bytes())
     return digest.hexdigest()

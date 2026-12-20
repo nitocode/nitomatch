@@ -29,7 +29,8 @@ In the app, under **Football** (`/football`):
    when its result is missing, or older than what it is made from.
 4. **Name the players**: a first name under each player's pictures, or on the video (pause, tap a
    player, say who it is). A few **questions** follow where the analysis hesitates. Names and
-   answers are landmarks: the identities are computed again with them, in seconds.
+   answers are landmarks: the identities are computed again with them, in seconds, and a player
+   named stays as he was validated (see "Identities").
 5. **Video**: the videos with the top view drawn live, and the actions beside them. Click an action
    to watch it; its pencil says what you saw there (who scored, set up, shot, passed, intercepted
    or saved, that it did not happen), and **Add** gives one the analysis missed, at the video's
@@ -196,6 +197,25 @@ players the match file gives, from what each player looks like (shirt, shorts, s
 where they can and cannot be at the same time, and how fast someone can run from one place to
 another. A name given to a piece keeps that piece with that player, and keeps everyone else away
 from it. The analysis never looks for more players than announced: that is what avoids doubles.
+
+**What the owner validated is kept** (`cards.py`). Naming a player found says "all of this is one
+person, called so": the first name, the team and every piece of track of that player are written in
+`cards.json`, in the run folder. The next calculations start from it:
+
+- a piece stays with its card, even cut otherwise by a later step, unless the owner says something
+  else of it on the video (a name, "not him", a team): what is pointed at comes first;
+- a named player stays in the team of his card, and the owner's first names are kept before the
+  names a shirt number gives;
+- the same first name given to two players found makes them one (the app asks first when one camera
+  sees both at the same time: two people). The place freed is not filled again: a team has as many
+  players as the owner named, plus those he left without a name, plus those the match file adds
+  later;
+- a card can be set aside: `@none` (not a player: its pieces count for nobody, calculation after
+  calculation) or `@spare` (one card too many, a mix of several players: its pieces are dealt again
+  among the others).
+
+The cards hold for the tracks they were made from: when `tracks.csv` is made again, they are
+ignored. The app saves each first name as it is typed (`"recompute": false`) and computes once.
 
 **Shirt numbers** are read where the picture allows (`numbers.py`), and count like names: the same
 number in a team is the same player, two numbers are two players.
