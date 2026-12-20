@@ -6,6 +6,8 @@ from itertools import product
 import numpy as np
 from nitomatch.sports.football.pitch import Calibration
 
+CLOSE = "frappe rapprochée"  # the reason written for a close-range strike, followed by its camera
+
 
 def validate(app, match):
     cfg = app.config(match)
@@ -24,15 +26,26 @@ def validate(app, match):
 
 
 def shots(path, cal, fps, offset):
+    """When a camera's detections file shows a close-range strike."""
     with path.open() as stream:
-        rows = [r for r in csv.DictReader(stream) if r["kind"] == "ball" and float(r["conf"]) >= 0.16]
-    if not rows:
+        marks = [
+            (int(r["frame"]), float(r["conf"]), (float(r["x1"]) + float(r["x2"])) / 2, float(r["y2"]))
+            for r in csv.DictReader(stream)
+            if r["kind"] == "ball"
+        ]
+    return close_range(marks, cal, fps, offset)
+
+
+def close_range(marks, cal, fps, offset):
+    """The same from ball marks already read: (frame, confidence, x, foot y) in the picture."""
+    marks = [m for m in marks if m[1] >= 0.16]
+    if not marks:
         return
-    xy = cal.to_pitch(np.array([[(float(r["x1"]) + float(r["x2"])) / 2, float(r["y2"])] for r in rows]))
+    xy = cal.to_pitch(np.array([m[2:] for m in marks]))
     by = defaultdict(list)
-    for r, pt in zip(rows, xy):
+    for (frame, conf, _, _), pt in zip(marks, xy):
         if np.isfinite(pt).all():
-            by[int(r["frame"])].append((pt, float(r["conf"])))
+            by[frame].append((pt, conf))
     step = max(1, round(0.04 * fps))
     for f in sorted(by):
         if not all(j in by for j in (f - step, f + step, f + 2 * step, f + 3 * step)):
@@ -143,7 +156,7 @@ def decisions(events, owners, origins, start, end):
                 record(t, "passe", "passe native")
     for t, cam in origins:
         if not any(e["type"] == "shot" and abs(e["t"] - t) < 0.6 for e in events):
-            record(t, "tir", "frappe rapprochée " + cam)
+            record(t, "tir", f"{CLOSE} {cam}")
     return bins, why
 
 
