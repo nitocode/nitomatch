@@ -24,6 +24,7 @@ OpenCV and numpy; the frames are read once, small (about 960 pixels wide).
 """
 
 import logging
+from collections import defaultdict
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -37,6 +38,7 @@ log = logging.getLogger(__name__)
 
 WORK_WIDTH = 960  # the frames are looked at this wide
 FRAMES = 48  # frames read over the video, at most
+NEXT_FRAMES = 2  # the people taken out of a frame's lines: those of a frame the detector looked at this near
 # the lens's bend: tried at these shares of what the movement alone tells (settle.solve), further when the best
 # is the first or the last of them
 BENDS, BENDS_BELOW, BENDS_ABOVE = (0.4, 0.6, 0.8, 1.0, 1.2, 1.5), (0.25, 0.1), (1.9, 2.4)
@@ -133,23 +135,38 @@ def line_mask(frame, scale: float, people=()):
 
 def people_at(detections: Path, times, fps: float) -> dict:
     """The boxes of the people detected (detections.csv of `detect`) on the frames nearest to each of `times`:
-    {index in times: [(x1, y1, x2, y2), ...]}. Empty when the file is not there."""
+    {index in times: [(x1, y1, x2, y2), ...]}. Empty when the file is not there. The detector may have looked at 1
+    frame out of 2 (a fast video on a full-size pitch): then the people of the frame next to it, a hundredth of a
+    second away."""
     import csv
 
     out = {i: [] for i in range(len(times))}
-    if not detections or not Path(detections).exists():
+    looked = detected_frames(detections)
+    if not len(looked):
         return out
-    frames = {int(round(at * fps)): i for i, at in enumerate(times)}
+    frames = defaultdict(list)  # frame looked at -> the indices of `times` it stands for
+    for i, at in enumerate(times):
+        nearest = int(looked[np.abs(looked - at * fps).argmin()])
+        if abs(nearest - at * fps) <= NEXT_FRAMES:
+            frames[nearest].append(i)
     with Path(detections).open(encoding="utf-8") as f:
         for row in csv.DictReader(f):
             if row.get("kind") != "person":
                 continue
-            i = frames.get(int(row["frame"]))
-            if i is None:
-                i = frames.get(int(round(float(row["time"]) * fps)))
-            if i is not None:
+            found = frames.get(int(row["frame"])) or frames.get(int(round(float(row["time"]) * fps))) or ()
+            for i in found:
                 out[i].append(tuple(float(row[k]) for k in ("x1", "y1", "x2", "y2")))
     return out
+
+
+def detected_frames(detections: Path | None) -> np.ndarray:
+    """The frames the detector looked at (detections.csv of `detect`), in order; empty without the file."""
+    import csv
+
+    if not detections or not Path(detections).exists():
+        return np.array([], int)
+    with Path(detections).open(encoding="utf-8") as f:
+        return np.unique(np.array([int(row["frame"]) for row in csv.DictReader(f)], int))
 
 
 def sample(video: Path, motion, frames: int = FRAMES, detections: Path | None = None, progress=None):

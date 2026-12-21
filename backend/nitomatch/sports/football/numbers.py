@@ -244,46 +244,45 @@ def reader_path() -> Path:
     return MODELS_DIR / NUMBERS
 
 
-def views(rows: np.ndarray, frames: dict, width: int, height: int) -> np.ndarray:
+def views(rows: np.ndarray, frames: dict, width: int, height: int, on: set[int] | None = None) -> np.ndarray:
     """The views of a track to read: its rows (frame, time, x1, y1, x2, y2) STEP_S apart at least, tall enough,
-    seen whole (not cut by the edge of the picture, nobody over it)."""
+    seen whole (not cut by the edge of the picture, nobody over it). `on`: the frames to take them from
+    (frames.grid), shared by every track; None: any frame. A track with no view on the grid (shorter than its step,
+    or hidden there) takes them from its own frames, as without it."""
+    from .frames import GRID_S
     from .identify import whole
 
-    out, last = [], -1e9
-    for row in rows:
-        if (
-            row[1] - last >= STEP_S - 0.01
-            and row[5] - row[3] >= MIN_PX
-            and whole(row[2:6], frames[int(row[0])], width, height)
-        ):
-            out.append(row)
-            last = row[1]
-    return np.array(out, float).reshape(-1, 6)
+    def taken(on):
+        out, last = [], -1e9
+        soon = STEP_S - (GRID_S / 2 if on is not None else 0.01)  # on the grid, a frame or so short is fine
+        for row in rows:
+            if (
+                row[1] - last >= soon
+                and (on is None or int(row[0]) in on)
+                and row[5] - row[3] >= MIN_PX
+                and whole(row[2:6], frames[int(row[0])], width, height)
+            ):
+                out.append(row)
+                last = row[1]
+        return np.array(out, float).reshape(-1, 6)
+
+    found = taken(on)
+    return found if len(found) or on is None else taken(None)
 
 
 def read_video(video: Path, plan: dict[int, list], reading: Reading, log=None) -> dict:
-    """Reads the video once, in order; plan = frame -> [(key, box)]; returns key -> (number, sure, turned)."""
-    import cv2
+    """Reads the video once, in order; plan = frame -> [(key, box)]; returns key -> (number, sure, turned). Only the
+    planned frames become pictures (frames.py)."""
+    from .frames import frames
 
     out = {}
-    capture = cv2.VideoCapture(str(video))
-    at, done = 0, 0
-    for frame_no in sorted(plan):
-        if frame_no - at > SEEK_FRAMES:
-            capture.set(cv2.CAP_PROP_POS_FRAMES, frame_no)
-            at = frame_no
-        while at < frame_no and capture.grab():
-            at += 1
-        ok, image = capture.read()
-        at += 1
-        if not ok:
-            break
+    done = 0
+    for frame_no, image in frames(video, plan, seek=SEEK_FRAMES):
         for (key, _), answer in zip(plan[frame_no], reading.read(image, [box for _, box in plan[frame_no]])):
             out[key] = answer
         done += 1
         if log and done % 500 == 0:
             log(f"  shirt numbers: {done} of {len(plan)} pictures")
-    capture.release()
     return out
 
 
@@ -352,18 +351,21 @@ def run(
     """Gives `number` to the pieces whose shirt number can be read, and returns what was done. pieces = the pieces
     of `identify` (of a team); rows, frames = teams.load_people. Reads in the video only the views numbers.npz does
     not hold. Without the reader's weights, nothing is read."""
+    from .frames import grid as frames_grid
+
     cache = tracks_csv.with_name(CACHE)
     weights = reader_path()
     reader = stamp(weights, pose_model())
     read = load(cache, tracks_csv, reader)
     mine = defaultdict(list)  # id(piece) -> the keys of its views
     plan = defaultdict(list)
+    on = frames_grid(rows)  # every view from the same frames: only these become pictures (and go to the card together)
     grid = {}
     for piece in pieces:
         if piece.track_id not in rows:
             continue
         if piece.track_id not in grid:
-            grid[piece.track_id] = views(rows[piece.track_id], frames, width, height)
+            grid[piece.track_id] = views(rows[piece.track_id], frames, width, height, on)
         seen = grid[piece.track_id]
         for row in seen[(seen[:, 0] >= piece.first_frame) & (seen[:, 0] <= piece.last_frame)]:
             key = (piece.track_id, int(row[0]))

@@ -43,6 +43,9 @@ from .lens import CameraModel, distort, turned, undistort
 FORMAT = "nitofoot.drift"
 FILE = "drift.json"
 MEASURED = "drift.measured.json"  # the movement as measured, kept next to the one made of it (settle.py)
+# the movement of a camera that follows play measured while the graphics card detected the players (`detect
+# --movement`): the step `drift` takes it rather than measure it again (it took as long as the detection on a 4K clip)
+AHEAD = "drift.ahead.json"
 EVERY_S = 5.0  # one look at the video every this many seconds...
 FINE_S = 0.1  # ...and where the camera turned between two looks, down to this
 JUMP_DEG = 0.03  # turned between two looks: by more than this (half a pixel)
@@ -55,7 +58,9 @@ MOVED_PX = 1.0  # below this the camera "did not move" (what is said to the owne
 TURN_PX = 2.0  # the camera "turned": after it moved, the picture stays this far from where it was
 SHAKE_PX = 3.0  # a shake worth telling: the picture swinging by this much, and coming back
 # a camera that follows play
-FOLLOW_SCALE = 0.5  # measured on pictures this much smaller (twice as fast; corners stay sharp enough)
+# measured on pictures this much smaller (twice as fast; corners stay sharp enough). Not smaller: a 4K video
+# measured 960 pixels wide moved by up to 900 px from what it measured 1920 wide, and its marks were not found
+FOLLOW_SCALE = 0.5
 FOLLOW_CELLS, FOLLOW_PER_CELL = (6, 10), 10  # corners per frame, as CELLS and PER_CELL
 FOLLOW_LEFT_PX = 1.0  # a frame agrees with its keyframe when the corners are left this close (median, small picture)
 KEY_SHARE = 0.5  # a frame becomes a keyframe when the keyframe that shows the most of it shows less than this
@@ -565,25 +570,24 @@ def measure_following(
 ) -> Drift:
     """A camera that follows play: for every frame of the video, the map that sends it onto the first frame (see
     the top of this file). Returns them as a `Drift` (`maps`), in pixels of the video. `on_frame`, when given, is
-    told how many frames were measured, every 250 (a worker reports it, and stops there when told to)."""
+    told how many frames were measured, every 250 (a worker reports it, and stops there when told to). The pictures
+    are `scale` times smaller, made small and grey by `frames.py` (a 4K frame in 3 ms, 38 by way of OpenCV's BGR)."""
     import cv2
 
-    capture = cv2.VideoCapture(str(video))
-    fps = capture.get(cv2.CAP_PROP_FPS) or 25.0
+    from .frames import frames, size as video_size
+
+    width, height, fps, _ = video_size(video)
+    if not width or not height:
+        raise ValueError(f"could not read {video}")
+    small_size = (max(1, round(width * scale)), max(1, round(height * scale)))
     flow = dict(winSize=(21, 21), maxLevel=4, criteria=(cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 30, 0.01))
     keys = []  # the keyframes: picture, its map to the first frame, and that map the other way
     maps, kept, left = [], [], []
     before, to_first, step = None, np.eye(3), np.eye(3)
-    size = None
+    size = (width, height)
+    reading = frames(video, grey=small_size)
     try:
-        while True:
-            ok, image = capture.read()
-            if not ok:
-                break
-            size = size or (image.shape[1], image.shape[0])
-            grey = cv2.cvtColor(
-                cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY
-            )
+        for _, grey in reading:
             points = corners(grey, FOLLOW_CELLS, FOLLOW_PER_CELL)
             agree, off = 0, 0.0
             if before is None:
@@ -629,10 +633,11 @@ def measure_following(
                 if on_frame:
                     on_frame(len(maps) - 1)
     finally:
-        capture.release()
+        reading.close()
     if len(maps) < 2:
         raise ValueError(f"could not read {video}")
-    small = np.diag([scale, scale, 1.0])  # the maps were measured on small pictures: here in pixels of the video
+    # the maps were measured on small pictures: here in pixels of the video
+    small = np.diag([small_size[0] / width, small_size[1] / height, 1.0])
     maps = normalised(np.linalg.inv(small) @ np.array(maps) @ small, size)
     return Drift(
         np.arange(len(maps)) / fps,
@@ -756,6 +761,66 @@ def follow(calibration, folder: Path):
     return replace(calibration, drift=found) if len(found.times) else calibration
 
 
+def _measure_into(video: str, path: str) -> None:
+    _yield_to_others()
+    measure_following(Path(video)).save(Path(path))
+
+
+def _yield_to_others() -> None:
+    """Lowers the priority of this process: it takes the processor the detection leaves (the detection, which feeds
+    the graphics card, used 6 of 16 threads and was 40 % slower with this measure beside it at the same priority)."""
+    import os
+
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            below_normal = 0x4000  # BELOW_NORMAL_PRIORITY_CLASS; this process: the handle -1, pointer-wide
+            ctypes.windll.kernel32.SetPriorityClass(ctypes.c_void_p(-1), below_normal)
+        else:
+            os.nice(10)
+    except (OSError, AttributeError):
+        pass
+
+
+def measure_ahead(video: Path, folder: Path):
+    """Starts measuring the movement of a camera that follows play in a process of its own, to be written to
+    AHEAD in `folder` (the camera's run folder), while the players are detected. Returns `wait()`, which waits for
+    it and says whether it was written. Stopping the detection stops it (app.kill_tree)."""
+    import multiprocessing
+
+    target = Path(folder) / AHEAD
+    target.unlink(missing_ok=True)
+    process = multiprocessing.get_context("spawn").Process(
+        target=_measure_into, args=(str(video), str(target)), daemon=True
+    )
+    process.start()
+
+    def wait() -> bool:
+        process.join()
+        return process.exitcode == 0 and target.exists()
+
+    return wait
+
+
+def ahead(video: Path, folder: Path) -> "Drift | None":
+    """The movement measured while the players were detected (`measure_ahead`), when it is that of this video as it
+    is now, a camera that follows play; taken (the file is removed: measured again, if asked, next time)."""
+    path = Path(folder) / AHEAD
+    try:
+        fresh = path.stat().st_mtime >= Path(video).stat().st_mtime
+        found = Drift.load(path) if fresh else None
+    except (OSError, ValueError, KeyError, IndexError):
+        found = None
+    path.unlink(missing_ok=True)
+    if found is None or not found.follows or found.bend or len(found.times) < 2:
+        return None
+    from .frames import size
+
+    width, height = size(Path(video))[:2]
+    return found if tuple(found.size or ()) == (width, height) else None
+
+
 def run(
     video: Path,
     calibration,
@@ -774,7 +839,13 @@ def run(
     lens), its movement is made again for that lens (settle.py): the calibration made then still holds."""
     if follows or (follows is None and follows_play(Path(video))):
         bend = bend_of(Path(output)) if Path(output).name == FILE else 0.0
-        found = measure_following(Path(video), getattr(calibration, "camera", None), log=log)
+        found = ahead(Path(video), Path(output).parent)
+        if found is not None:
+            if log:
+                log("measured while the players were detected")
+            found.camera = getattr(calibration, "camera", None)
+        else:
+            found = measure_following(Path(video), getattr(calibration, "camera", None), log=log)
         found.save(Path(output))
         Path(output).with_name(MEASURED).unlink(missing_ok=True)  # of an earlier measure (see `as_measured`)
         note = None

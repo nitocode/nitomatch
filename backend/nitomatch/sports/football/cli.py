@@ -284,6 +284,12 @@ def cmd_detect(a):
     )
     if a.preview and (len(a.video) > 1 or Path(a.video[0]).is_dir()):
         raise SystemExit("--preview draws on one video: give the joined copy (`football prepare`), not its pieces")
+    movement = None
+    if a.movement and len(a.video) == 1 and not Path(a.video[0]).is_dir():
+        from .drift import measure_ahead
+
+        # the processor measures how the camera turns while the graphics card finds the players (`drift` takes it)
+        movement = measure_ahead(Path(a.video[0]), output.parent)
     try:
         detect(
             [Path(v) for v in a.video],
@@ -299,6 +305,8 @@ def cmd_detect(a):
         raise SystemExit(str(error)) from None
     print(f"{detections}: every box, before tracking")
     _track(detections, output, a.lost, a.conf)
+    if movement is not None:
+        print("the camera's movement: " + ("measured, for `drift`" if movement() else "not measured (`drift` will)"))
     if a.preview:
         print(f"preview: {preview(Path(a.video[0]), output, Path(a.preview))}")
 
@@ -1150,6 +1158,11 @@ def main(argv=None):
     p.add_argument("--conf", type=float, default=KEEP_CONF, help="score needed to start a track or be kept alone")
     p.add_argument(
         "--lost", type=float, default=LOST_S, help=f"seconds a hidden player's track waits (default: {LOST_S:g})"
+    )
+    p.add_argument(
+        "--movement",
+        action="store_true",
+        help="a camera that follows play: measure how it turns at the same time, for `drift` (drift.ahead.json)",
     )
     p.set_defaults(run=cmd_detect)
 

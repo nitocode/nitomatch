@@ -196,3 +196,27 @@ def test_a_video_with_nothing_to_follow_leaves_the_calibration_as_it_is(tmp_path
     done = run(video, calibration, tmp_path / "drift.json")
     assert done["note"] and not done["moved"] and len(done["drift"].times) == 0
     assert follow(calibration, tmp_path) is calibration
+
+
+def test_the_movement_measured_during_the_detection_is_taken_once(tmp_path, monkeypatch):
+    """`detect --movement` measured it: `drift` takes it when it is of this video as it is now, then removes it."""
+    import os
+    from dataclasses import replace
+
+    from nitomatch.sports.football import drift as dr
+    from nitomatch.sports.football import frames
+
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"not read here")
+    monkeypatch.setattr(frames, "size", lambda _: (640, 360, 25.0, 3))
+    measured = dr.Drift(np.arange(3) / 25.0, np.zeros((3, 3)), 0.0, maps=np.tile(np.eye(3), (3, 1, 1)), size=(640, 360))
+    measured.save(tmp_path / dr.AHEAD)
+    found = dr.ahead(video, tmp_path)
+    assert found is not None and found.follows and len(found.times) == 3
+    assert not (tmp_path / dr.AHEAD).exists() and dr.ahead(video, tmp_path) is None  # taken once
+    # measured on another picture size, or before the video was put there again: measured again
+    for size, stamp in (((1920, 1080), None), ((640, 360), video.stat().st_mtime + 10)):
+        replace(measured, size=size).save(tmp_path / dr.AHEAD)
+        if stamp:
+            os.utime(video, (stamp, stamp))
+        assert dr.ahead(video, tmp_path) is None and not (tmp_path / dr.AHEAD).exists()

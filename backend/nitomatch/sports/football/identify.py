@@ -33,6 +33,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .frames import GRID_S
+
 MIN_PIECE_S = 0.5  # shorter pieces are left out
 PATH_S = 0.5  # the way of a piece is kept every this many seconds
 END_S = 0.4  # a piece's start / end position: median over its first / last this many seconds
@@ -802,24 +804,16 @@ def read_looks(video: Path, plan: dict[int, list], empty: np.ndarray | None = No
     """Reads the video once, in order; plan = frame -> [(key, box)]; returns key -> look. Jumps over long stretches
     with nothing to read (a second run reads only the few new looks). `empty` = the pitch with nobody on it
     (empty_pitch), to cut the players out of what is behind them; `calibration` following a camera that moved:
-    the empty pitch is then looked at where it moved to, around each box."""
+    the empty pitch is then looked at where it moved to, around each box. Only the planned frames become pictures
+    (frames.py)."""
     import cv2
 
+    from .frames import frames, size
+
     looks = {}
-    capture = cv2.VideoCapture(str(video))
-    fps = capture.get(cv2.CAP_PROP_FPS) or 25.0
+    fps = size(video)[2] or 25.0
     drift = getattr(calibration, "drift", None) if calibration is not None else None
-    at = 0  # the frame the next read gives
-    for frame_no in sorted(plan):
-        if frame_no - at > SEEK_FRAMES:
-            capture.set(cv2.CAP_PROP_POS_FRAMES, frame_no)
-            at = frame_no
-        while at < frame_no and capture.grab():
-            at += 1
-        ok, image = capture.read()
-        at += 1
-        if not ok:
-            break
+    for frame_no, image in frames(video, plan, seek=SEEK_FRAMES):
         somebody = None
         if empty is not None and empty.shape == image.shape:
             # only around the boxes: comparing the whole image on every frame tripled the reading time
@@ -838,7 +832,6 @@ def read_looks(video: Path, plan: dict[int, list], empty: np.ndarray | None = No
                 somebody[part] = cv2.absdiff(image[part], back).max(axis=2) > FG_DIFF
         for key, box in plan[frame_no]:
             looks[key] = look(image, box, somebody)
-    capture.release()
     return looks
 
 
@@ -887,31 +880,42 @@ def load_looks(path: Path, tracks_csv: Path) -> dict:
         return {}
 
 
-def clear_views(rows: np.ndarray, frames: dict, width: int, height: int) -> np.ndarray:
+def clear_views(rows: np.ndarray, frames: dict, width: int, height: int, on: set[int] | None = None) -> np.ndarray:
     """The clear views of a track, one every SAMPLE_S seconds at most from its start (the same whatever pieces
-    `teams` cuts it into, so that looks read once serve again): tall enough, seen whole."""
-    out, last = [], -1e9
-    for row in rows:
-        if (
-            row[1] - last >= SAMPLE_S
-            and row[5] - row[3] >= MIN_BOX_PX
-            and whole(row[2:6], frames[int(row[0])], width, height)
-        ):
-            out.append(row)
-            last = row[1]
-    return np.array(out, float).reshape(-1, 6)
+    `teams` cuts it into, so that looks read once serve again): tall enough, seen whole. `on`: the frames to take
+    them from (frames.grid), shared by every track; None: any frame. A track with no clear view on the grid (shorter
+    than its step, or hidden there) takes them from its own frames, as without it."""
+
+    def taken(on):
+        out, last = [], -1e9
+        soon = SAMPLE_S - (GRID_S / 2 if on is not None else 0.0)  # on the grid, a frame or so short is fine
+        for row in rows:
+            if (
+                row[1] - last >= soon
+                and (on is None or int(row[0]) in on)
+                and row[5] - row[3] >= MIN_BOX_PX
+                and whole(row[2:6], frames[int(row[0])], width, height)
+            ):
+                out.append(row)
+                last = row[1]
+        return np.array(out, float).reshape(-1, 6)
+
+    views = taken(on)
+    return views if len(views) or on is None else taken(None)
 
 
 def load_pieces(tracks_csv: Path, teams_csv: Path, calibration, video: Path | None = None, log=None) -> list[Piece]:
     """The pieces of teams.csv that can be someone's (a team colour, a goalkeeper, a colour of its own), with where
     they start and end on the pitch and how they look (read from the video when given; looks already read are
     taken from looks.npz)."""
+    from .frames import grid as grid_of
     from .ground import place
     from .lens import heights
     from .stats import on_pitch
     from .teams import load_people, read
 
     rows, frames = load_people(tracks_csv)
+    on = grid_of(rows)  # every look from the same frames: only these become pictures
     model = calibration.model
     found, grid = [], {}  # found: (track, piece of teams.csv, its rows on the pitch, their metres, its clear views)
     for tid, pieces in read(teams_csv).items():
@@ -935,7 +939,7 @@ def load_pieces(tracks_csv: Path, teams_csv: Path, calibration, video: Path | No
                 continue
             # the clear views of this piece, at most MAX_LOOKS spread over it
             if tid not in grid:
-                grid[tid] = clear_views(r, frames, model.width, model.height)
+                grid[tid] = clear_views(r, frames, model.width, model.height, on)
             clear = grid[tid][np.isin(grid[tid][:, 0], part[:, 0])]
             if len(clear) > MAX_LOOKS:
                 clear = clear[np.linspace(0, len(clear) - 1, MAX_LOOKS).astype(int)]

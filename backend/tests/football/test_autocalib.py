@@ -139,3 +139,43 @@ def test_the_white_lines_of_the_turf_are_kept_not_the_people_on_it():
     assert mask[275:290, 300:700].sum() > 300  # the line, along its length
     assert mask[90:190, 390:440].sum() == 0  # nothing of the player
     assert mask[:250].sum() + mask[320:].sum() < 50  # nor of the grain
+
+
+def test_the_people_of_the_next_frame_are_taken_out_of_the_lines(tmp_path, monkeypatch):
+    """The detector looked at 1 frame out of 2: on a frame it did not look at, the people it found on the frame next
+    to it are taken out of the lines (none were before, and the players stayed in the lines). The frames read are
+    the same as when it looked at every frame."""
+    detections = tmp_path / "detections.csv"
+    rows = ["frame,time,kind,x1,y1,x2,y2"] + [f"{n},{n / 50:.4f},person,10,10,20,40" for n in range(0, 500, 2)]
+    detections.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    assert autocalib.detected_frames(detections).tolist() == list(range(0, 500, 2))
+    assert autocalib.detected_frames(tmp_path / "none.csv").size == 0
+    assert autocalib.people_at(detections, [0.02, 0.04, 20.0], 50.0) == {
+        0: [(10.0, 10.0, 20.0, 40.0)],
+        1: [(10.0, 10.0, 20.0, 40.0)],
+        2: [],  # nothing detected near it
+    }
+
+    class Capture:
+        def __init__(self, _):
+            self.at = 0
+
+        def get(self, what):
+            return {cv2.CAP_PROP_FPS: 50.0, cv2.CAP_PROP_FRAME_COUNT: 500, cv2.CAP_PROP_FRAME_WIDTH: 640}[what]
+
+        def set(self, _, value):
+            self.at = int(value)
+
+        def read(self):
+            return True, np.zeros((360, 640, 3), np.uint8)
+
+        def release(self):
+            pass
+
+    seen = {}
+    monkeypatch.setattr(cv2, "VideoCapture", Capture)
+    monkeypatch.setattr(autocalib, "line_mask", lambda frame, scale, people: (seen.setdefault(len(seen), people), 0))
+    motion = Drift(np.arange(500) / 50.0, np.zeros((500, 3)), maps=np.tile(np.eye(3), (500, 1, 1)), size=(640, 360))
+    times, _, _ = autocalib.sample(tmp_path / "clip.mp4", motion, frames=7, detections=detections)
+    assert any(round(t * 50) % 2 for t in times)  # frames the detector did not look at...
+    assert all(people for people in seen.values())  # ...with people all the same

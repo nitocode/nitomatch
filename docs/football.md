@@ -299,6 +299,11 @@ turns around one point: every frame is the same view redrawn, and a 3x3 map send
   first one: corners followed from each frame to the next, then each frame set against the
   **keyframe** that shows the most of it, so that nothing adds up over the minutes. On the test, two
   frames 40 s apart or more showing the same place line up to 2 px (median), 5 px for 9 in 10.
+  In the app, `detect` of such a camera measures this at the same time (`detect --movement`: the
+  processor measures while the graphics card finds the players, `drift.ahead.json`), and `drift`
+  only follows the players again with it. The measure is made on a picture half the video's width
+  (1920 px for 4K): at a quarter, the movement of the wide 4K test was up to 900 px wrong and its
+  marks were no longer found.
 - **`calibrate`** then takes marks and lines clicked on **several frames** (each click with its
   second, `at_s`, in the clicks file): a full-size pitch has the marks of the laws of the game
   wherever its size (penalty and goal areas, penalty spots and arcs, centre circle), and no frame
@@ -581,6 +586,11 @@ the steps of the table above:
   right one on the same 14 pictures of 17, the ball found as often. What stands at the far
   touchline is still placed 1 to 5 m off (the end of the halfway line 3.6 to 5.4 m, the far
   corners 0.9 and 2.6 m), as said there.
+  **Time**: the whole analysis of these 4 minutes takes 44 minutes on a laptop RTX 4060 (79
+  before the frames were read through PyAV, `frames.py`): detection 28 minutes (the camera's
+  movement measured meanwhile), marks 6, the rest 10. Looking at 1 frame out of 2
+  (`detect --stride 2`) would save about 11 more minutes, and find the ball on 2 pictures of the
+  39 fewer and the team that has it on 1 of the 17 fewer: every frame is kept.
 
 ## Known limits
 

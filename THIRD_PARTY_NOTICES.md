@@ -28,6 +28,7 @@ published under the MIT licence, carried forward from TrackNetV3 (licence below)
 |---|---|
 | PyTorch, torchvision | BSD-3-Clause |
 | OpenCV (opencv-python-headless) | Apache-2.0 |
+| PyAV (`av`: reads the frames of a video for the football engine; its wheels carry FFmpeg's libraries, built LGPL-3.0+) | BSD-3-Clause |
 | NumPy, SciPy | BSD-3-Clause |
 | Pillow | MIT-CMU (HPND) |
 | PyYAML | MIT |

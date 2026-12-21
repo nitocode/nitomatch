@@ -90,6 +90,7 @@ def sound_offset_of(video_a: Path, video_b: Path, rate: int = 8000) -> SoundSync
 # minutes and tens digits are the cells next to it that change only at those same moments. Then the pictures of
 # the clock, second after second, are compared between two videos: the offset is where they match.
 
+SEEK_FRAMES = 250  # reading the video: further than this to the first frame looked at, jump rather than decode
 CELL = 8  # image cells of CELL x CELL pixels
 CHANGE = 10.0  # a cell changes when its mean grey level moves by more than this between two frames
 IN_PHASE = 0.8  # share of a cell's changes at the same moment of the second, for a clock cell
@@ -106,22 +107,21 @@ class Clock:
 
 
 def _frames(video: Path, start_s: float, window_s: float):
-    """Grey frames from start_s for window_s seconds, with their video time."""
-    import cv2
+    """Grey frames from start_s for window_s seconds, with their video time. Read grey straight away (frames.py): a
+    4K video in high dynamic range took 46 s for each 20 s looked at, its colours brought back to ordinary video
+    first."""
+    import math
 
-    capture = cv2.VideoCapture(str(video))
-    fps = capture.get(cv2.CAP_PROP_FPS) or 25.0
-    capture.set(cv2.CAP_PROP_POS_FRAMES, int(round(start_s * fps)))
-    index = int(round(start_s * fps))
+    from .frames import frames, size
+
+    width, height, fps, _ = size(video)
+    first, end = int(round(start_s * fps)), math.ceil((start_s + window_s) * fps)
+    reading = frames(video, range(first, end), grey=(width, height), seek=SEEK_FRAMES)
     try:
-        while index < (start_s + window_s) * fps:
-            ok, frame = capture.read()
-            if not ok:
-                break
-            yield index / fps, cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), fps
-            index += 1
+        for index, grey in reading:
+            yield index / fps, grey, fps
     finally:
-        capture.release()
+        reading.close()
 
 
 def find_clock(video: Path, start_s: float = 0.0, window_s: float = 90.0) -> Clock | None:
