@@ -139,12 +139,16 @@ def detect(
     stride: int = 1,
     device: str | None = None,
     half: bool = False,
+    tiles: tuple[int, int] | None = None,
 ) -> Path:
     """Writes every person and ball box scoring at least `conf` to out_csv (detections.csv), without tracking.
     stride = analyse 1 frame out of `stride` (2 halves the time; `frame` and `time` stay those of the video).
     video = one video, or the pieces of one recording in order (the chapters of an action camera, or their
     folder): `frame` and `time` go on from one piece to the next, as in the copy `prepare` joins them into.
-    Detecting on the camera's own files while they are there sees more of the ball than on the lighter copy."""
+    Detecting on the camera's own files while they are there sees more of the ball than on the lighter copy.
+    tiles = (columns, rows): RF-DETR looks at each picture tile by tile, each at the size the model was trained
+    at (`imgsz` is then not used). For a full-size pitch (formats.py says which matches): its players far away
+    are too small for RF-DETR on the whole picture. YOLO keeps the picture's shape and finds them: not used."""
     import cv2
 
     from nitobad.config import settings
@@ -154,8 +158,21 @@ def detect(
 
     videos = pieces(video)
     if family(model) == "rfdetr":
-        detector = _rfdetr(model, imgsz)
         batch = max(1, settings.batch_size)
+        if tiles:
+            from nitobad.detectors.rfdetr import trained_size
+
+            detector = _rfdetr(model, trained_size(model))
+
+            def find(frames):
+                return detector.find_in_tiles(
+                    frames, conf, classes=(PERSON, BALL), across=tiles, least={PERSON: RFDETR_PERSON_CONF}, batch=batch
+                )
+        else:
+            detector = _rfdetr(model, imgsz)
+
+            def find(frames):
+                return detector.find(frames, conf, classes=(PERSON, BALL))
 
         def boxes_of(piece: Path):
             """(index of the frame read, [(xyxy, class, score)]) for each frame analysed."""
@@ -165,7 +182,7 @@ def detect(
                     numbers.append(number // stride)
                     frames.append(frame)
                 if frames and (len(frames) == batch or frame is None):
-                    for n, found in zip(numbers, detector.find(frames, conf, classes=(PERSON, BALL))):
+                    for n, found in zip(numbers, find(frames)):
                         yield n, list(_kept(found, conf))
                     numbers, frames = [], []
     else:

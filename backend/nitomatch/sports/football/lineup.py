@@ -26,6 +26,11 @@ on, smaller), and two pieces seen at once for a few seconds that were on the sam
 the first is cut there).
 
 A team is a clue too, not a wall: a bib seen orange over a red shirt goes to the player it looks like, for a price.
+On a pitch where goalkeepers stay in goal, a goalkeeper found by his own colour or by the goal he keeps is a side of
+his own (whoever is in goal): only the pieces found keeping goal are him, never an outfield piece, never one far
+from both goals.
+A camera that follows play hardly shows the goalkeepers: left free, a goalkeeper took the substitutes sitting by
+the touch line and outfield players' pieces (the 4K test match: both goalkeepers' average places 30 m out).
 What the owner said in names.yaml always holds: a named piece is that player.
 """
 
@@ -326,6 +331,21 @@ def clearness(pieces: list[Piece]) -> np.ndarray:
     return np.clip(looks / CLEAR_LOOKS, 0.5, CLEAR_MAX)
 
 
+def keeps_goal(player: Player) -> bool:
+    """A goalkeeper of a colour of his own, or of the goal he keeps (teams.keepers_by_end, keepers_in_goal)."""
+    return player.role == "goalkeeper" and player.group.endswith("-goalkeeper")
+
+
+def from_goal(piece: Piece, length_m: float) -> float:
+    """How far a piece stands from the nearer goal line, as a rule (metres): the median of its path."""
+    x = (
+        piece.path[:, 1]
+        if piece.path is not None and len(piece.path)
+        else np.array([piece.start_xy[0], piece.end_xy[0]])
+    )
+    return float(np.median(np.minimum(np.abs(x), np.abs(length_m - x))))
+
+
 def model_of(pieces: list[Piece], named: list[Piece]) -> dict:
     """A player's look: his pieces, the ones the owner named counting more."""
     return prototype(list(pieces) + list(named) * (NAMED_WEIGHT - 1))
@@ -339,10 +359,14 @@ def lineup(
     forced: dict[int, str] | None = None,
     rounds: int = ROUNDS,
     beam: int = BEAM,
+    length_m: float | None = None,
+    keeper_reach_m: float | None = None,
 ) -> tuple[list[Player], list[Piece]]:
     """Every piece to one of `players` (found by identify.identify: their id, team, name and first pieces), or to
     nobody. `named` = name -> pieces the owner named; `refused` = id(piece) -> names it must not get; `forced` =
-    id(piece) -> team the owner gave it. Returns the players with their pieces, and the pieces left out."""
+    id(piece) -> team the owner gave it. `keeper_reach_m` (with the pitch's `length_m`): a piece standing further
+    than this from both goal lines is no goalkeeper (None: no such rule, a small pitch). Returns the players with
+    their pieces, and the pieces left out."""
     named, refused, forced = named or {}, refused or {}, forced or {}
     if not players or not pieces:
         return players, [p for p in pieces if all(p is not q for pl in players for q in pl.pieces)]
@@ -360,12 +384,31 @@ def lineup(
     weight = clearness(pieces)
     fixed = np.zeros((len(pieces), len(players)))
     teams = {player.team for player in players if player.team}
-    # the side of a piece: the team the owner gave it, else its team, else its colour group (a colour of no team)
-    side = np.array([forced.get(id(p)) or (p.team if p.team in teams else p.group) for p in pieces], dtype=object)
+    # on a pitch where goalkeepers stay in goal (`keeper_reach_m` given) a goalkeeper is a side of his own: only the
+    # pieces teams.py found keeping goal; elsewhere (five-a-side) his team's pieces may be him too
+    keepers = {player.group for player in players if keeps_goal(player)} if keeper_reach_m is not None else set()
+    # the side of a piece: the team the owner gave it, else its goalkeeper's colour, else its team, else its colour
+    # group (a colour of no team)
+    side = np.array(
+        [
+            forced.get(id(p)) or (p.group if p.group in keepers else p.team if p.team in teams else p.group)
+            for p in pieces
+        ],
+        dtype=object,
+    )
     given = np.array([id(p) in forced for p in pieces])
+    far = (
+        np.array([from_goal(p, length_m) > keeper_reach_m for p in pieces])
+        if keeper_reach_m is not None and length_m
+        else np.zeros(len(pieces), bool)
+    )
     for i, player in enumerate(players):
-        other = side != (player.team or player.group)
+        own = player.group in keepers
+        other = side != (player.group if own else (player.team or player.group))
         fixed[:, i] = np.where(other, np.where(given, np.inf, TEAM_COST), 0.0)
+        if own:  # no outfield piece, nor one far from both goals; one the owner gave his team may be him
+            fixed[:, i] = np.where(other & ~(given & (side == player.team)), np.inf, fixed[:, i])
+            fixed[far, i] = np.inf
         if player.name:
             fixed[np.array([player.name in refused.get(id(p), ()) for p in pieces]), i] = np.inf
     skip = skip_costs(pieces)
@@ -393,7 +436,8 @@ def lineup(
         choice = assign(pieces, costs, skip, said, beam)
         sure = (unlike[np.arange(len(pieces)), np.maximum(choice, 0)] <= NEUTRAL) | (said >= 0)
         groups = [[pieces[k] for k in np.flatnonzero((choice == i) & sure)] for i in range(len(players))]
-    mine = np.array([[s == (player.team or player.group) for player in players] for s in side], bool)
+    sides = [player.group if player.group in keepers else (player.team or player.group) for player in players]
+    mine = np.array([[s == own for own in sides] for s in side], bool)
     choice = complete(pieces, choice, np.isfinite(fixed), mine.reshape(len(pieces), len(players)), unlike)
     out = []
     rate = frame_rate(pieces)

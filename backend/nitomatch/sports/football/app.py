@@ -829,7 +829,8 @@ class App:
                     [],
                     lambda c=c, folder=folder, frames=frames, length=length: Step(
                         f"Detect ({c.id})",
-                        self.cli("detect", c.file, "-o", folder / "tracks.csv"),
+                        # the match file says the pitch: on a full-size one the detector works in tiles
+                        self.cli("detect", c.file, "-o", folder / "tracks.csv", "--match", fiche),
                         "detect",
                         c.id,
                         length,
@@ -1886,7 +1887,7 @@ class App:
         written as the camera's drift.json, as `measure_motion` would have. Returns the calibration page's state."""
         import shutil
 
-        from .drift import FILE, Drift
+        from .drift import FILE, MEASURED, Drift
 
         config, cam, *_ = self._calibration_parts(match, camera)
         if not self.camera_follows(config, cam):
@@ -1927,6 +1928,7 @@ class App:
         part = target.with_name(target.name + ".part")
         shutil.copyfile(full, part)
         part.replace(target)  # dated now: newer than the video, so not measured again
+        target.with_name(MEASURED).unlink(missing_ok=True)  # of an earlier measure (drift.as_measured)
         self._drifts.pop(str(target), None)
         self._motions.pop(str(target), None)
         return self.calibration_state(match, camera)

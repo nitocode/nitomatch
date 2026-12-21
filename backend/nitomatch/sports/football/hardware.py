@@ -41,6 +41,8 @@ PROFILES = {
 # YOLO11m (68 % against 56 % on SportsMOT, half the flicker) and the ball about as often (38 % of the frames of the
 # B14 test against 36 %); at 704 px it loses the ball. On a laptop RTX 4060 (8 GB), PyTorch, half precision, batches
 # of 8: 18 to 20 frames a second at 1280 px against YOLO11m's 19 (1080p and 1440p clips of the B14 test).
+# On a full-size pitch each picture is looked at in tiles, at the size the model was trained at (formats.py says
+# the tiles, nitobad/detectors/rfdetr.py why): `imgsz` is then not used.
 RFDETR_PROFILES = {
     "cpu": Profile(
         "cpu", "cpu", "rfdetr-nano", 384, 2, False, 4.0, "no usable graphics card: quick tests on short clips"

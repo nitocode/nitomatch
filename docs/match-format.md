@@ -107,6 +107,11 @@ from the "top" touchline. Example of the football parts:
 | `events[].assist`, `keeper` | For a goal: who set it up, and the goalkeeper who let it in |
 | `events[].reviewed` | `true` when the action comes from the owner's review of the match (`known.corrections` in the match file): they saw it, it comes before what the analysis found |
 | `x_m`, `y_m`, `x_to_m`, `y_to_m` | Where the ball leaves from (for a goal: where it goes in), and where a pass is received or a shot reaches the goal line |
+| `team_reading` | Since 0.11: each team as a whole, `null` when not read (no actions, or not two teams). Its maps are like the heat maps (`definitions.cell_m` metres a cell), `null` where nothing was seen; **every map of a team is turned so that the team attacks towards +x** |
+| `team_reading.seen` | What the cameras showed: `pitch_share` (average share of the pitch shown; `null` when the cameras could not be placed), `view` (share of the time each cell was shown, on the plan itself), `ball_known_share`, `held_share` (share of the time a team is known to have the ball) |
+| `team_reading.periods[]` | `start_s`, `end_s`, `held_s` (seconds each team had the ball): 30 s to 15 min long, the shortest giving at most ten periods |
+| `team_reading.players.<id>` | Each player with a team, by `players[].id`, on his team's map (attacking towards +x): `team`, `goalkeeper`, `seen_s` and `place` (`all`, `with_ball`, `without_ball`: seconds seen on the pitch, average place `[x, y]`), `heatmap` (the same three, maps of `definitions.player_cell_m` metres a cell, shares of his time), `off_pitch_share` (share of his positions more than `definitions.off_pitch_m` beyond a line: high, the track is not only him), `ball` (his moments with the ball, `[start_s, end_s]`) |
+| `team_reading.teams.<id>` | `players_seen` (players of the team seen at a time, on average), `held_s`, `heatmap` and `view` (`all`, `with_ball`, `without_ball`: where its outfield players were, and how much of the time each place was shown), `control` (share of the shown pitch nearer to one of its players: `share`, `with_ball`, `without_ball`, `thirds` from its own goal, `map_with_ball`, `map_without_ball`, read over `seen_s`), `possession_zones_s` (seconds with the ball in 3 lanes, its left to its right, by 3 thirds, its own to the other) |
 
 How the actions are found is told in [football.md](football.md).
 
@@ -293,6 +298,7 @@ How the rallies are found, and what a camera cannot see, is told in [volleyball.
 
 | Version | Change |
 |---|---|
+| 0.11 | Football: `team_reading` (heat maps of the teams and of each player, possession by period and by zone, zones controlled, what the cameras showed); rows of numbers written on one line. Football files said 0.8 until then; files of the other sports are unchanged |
 | 0.10 | A fourth sport, `volleyball`, with `advice` and `highlights`. Files of the other sports are unchanged |
 | 0.9 | A third sport, `goalkeeper`, with `advice`. Files of the other sports are unchanged and still say 0.8 |
 | 0.8 | The format is named `nitomatch.match` and has a `sport`; badminton files exist. The football fields are those of `nitofoot.match` 0.7 |

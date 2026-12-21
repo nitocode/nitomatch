@@ -11,7 +11,7 @@ from pathlib import Path
 from . import __version__
 
 FORMAT = "nitomatch.match"
-FORMAT_VERSION = "0.8"
+FORMAT_VERSION = "0.11"  # 0.11: `team_reading` (football files said 0.8 before)
 SPORT = "football"
 # Every stat a player can have. None = not computed yet by this version (never 0 by default).
 STAT_KEYS = [
@@ -52,11 +52,13 @@ def match_document(
     actions: dict | None = None,
     team_names: dict[str, str] | None = None,
     game: dict | None = None,
+    team_reading: dict | None = None,
 ) -> dict:
     """The match.json document. One player per track (`track_stats`, before `identify`), or the players found by
     `identify`: `identified` = [{"id", "name", "team", "track_ids", "stats"}] (then `track_stats` is ignored).
     `actions`: events.json written by `football events` (counts per player and team, list of actions).
-    `game`: how many play and whether there is a referee, when the match file says it (formats.Format.public)."""
+    `game`: how many play and whether there is a referee, when the match file says it (formats.Format.public).
+    `team_reading`: each team as a whole (team_reading.read), null when not read."""
     names, teams = names or {}, teams or {}
     if identified is None:
         identified = [
@@ -115,10 +117,25 @@ def match_document(
         ],
         "players": players,
         "events": [{k: v for k, v in e.items() if k != "name"} for e in (actions or {}).get("events", [])],
+        # since 0.11: each team as a whole (heat maps with and without the ball, possession by period and zone,
+        # zones controlled, what the cameras showed); null when not read (no actions, or a single team)
+        "team_reading": team_reading,
     }
+
+
+def _dumps(value, depth: int = 0) -> str:
+    """JSON indented like `json.dumps(indent=2)`, a list of plain values on one line: a row of a map is one line, not
+    one line per cell (the same document, about four times smaller)."""
+    pad = "  " * depth
+    if isinstance(value, dict) and value:
+        items = [f"{pad}  {json.dumps(str(k), ensure_ascii=False)}: {_dumps(v, depth + 1)}" for k, v in value.items()]
+        return "{\n" + ",\n".join(items) + f"\n{pad}}}"
+    if isinstance(value, (list, tuple)) and any(isinstance(v, (dict, list, tuple)) for v in value):
+        return "[\n" + ",\n".join(f"{pad}  {_dumps(v, depth + 1)}" for v in value) + f"\n{pad}]"
+    return json.dumps(value, ensure_ascii=False)
 
 
 def write(document: dict, path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    path.write_text(_dumps(document) + "\n", encoding="utf-8")
     return path

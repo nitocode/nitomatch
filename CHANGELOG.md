@@ -8,6 +8,20 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Football: each team as a whole.** `stats` adds `team_reading` to `match.json` (format 0.11 for
+  football): heat maps of each team over the match, with the ball and without it; the possession by
+  period and where the ball was while each team had it (three lanes by three thirds); the zones each
+  team controls (every place to the team of the nearest player seen), with the ball and without it;
+  and what the cameras showed moment by moment, so that a camera following play says where and how
+  long the pitch was in view. Every map of a team is turned so it attacks towards +x. `events.json`
+  carries the spells of possession (`spells`) that `possession_share` counts. Who passes to whom is
+  not needed. About 4 s for a 4-minute clip: see `docs/football.md`.
+- **Football: each player, for a scout.** `team_reading.players` gives each player's maps with the
+  ball and without it, his average place in each state, how long he was seen, how often his track
+  left the pitch (a sign it mixes him with someone else), and his moments with the ball (`held` of
+  `events.json`). `match.json` writes a row of numbers on one line: the same document, about half
+  the size.
+
 - **Football first names saved one by one, computed once.** `POST
   /api/football/matches/<match>/names` with `"recompute": false` only saves (it answers `{saved,
   pending}`); the match says `pending` until `POST .../recompute` is asked. `GET .../players?views=N`
@@ -373,6 +387,54 @@ Notable changes, newest first. The format follows
   it no longer crowds the team names on its line.
 
 ### Fixed
+
+- **Football goalkeepers of a camera that follows play are the goalkeepers.** On the wide 4K view of
+  an eleven-a-side match, both goalkeepers wear black: the colours put one in each team (the orange
+  shorts of one, the dark shirt of the other) and only two short pieces of one of them were found in
+  goal. The goalkeeper, hardly filmed, was then the one player of his team left free, and his track
+  took the substitutes on the bench, the public behind a goal and field players of both teams: 49
+  and 74 s "seen", average places 30 m out of goal, 8 and 16 % of the time off the pitch. On a
+  full-size or reduced pitch `teams` now also takes as that end's goalkeeper a piece in a team's
+  colour that stays in a goal area (its depth and width half as large again, in front of the goal
+  line: the public behind it is put on the line), 3 s at least, the deepest one at a time; `identify`
+  gives a goalkeeper only those pieces, never one far from both goals; `fuse` gives him the team of
+  the goal he keeps after 3 s in it. Same clip: 14 and 50 s, places 4 and 7 m from their goal line,
+  never off the pitch; the same possession (47 / 53 %), one pass fewer for each team (the pieces the
+  goalkeepers no longer take are counted for their team, without a player). Five-a-side is unchanged.
+
+- **RF-DETR finds the players far away on a full-size football pitch.** RF-DETR resizes every picture
+  to its square input without keeping its shape: a 16:9 picture is squeezed to 56 % of its width, and
+  somebody a few pixels wide then scores under what a person needs. On a wide 4K view of an
+  eleven-a-side match (49 pictures counted by eye), 241 of the 897 people on the pitch had no box,
+  the two teams came out as one colour and the team that has the ball was the right one on 5 pictures
+  of 17; a larger input changed nothing. On a full-size pitch (ten or eleven a side, or goals of 7 m)
+  `detect` now gives RF-DETR each picture in 3 x 2 tiles sharing a band, each at the size the model
+  was trained at, and puts the boxes together again: nobody is left without a box, the teams are told
+  apart and the right team has the ball on 14 pictures of 17. The app tells `detect` the match
+  (`football detect --match <match.yaml>`; `--tiles 3x2` or `--tiles none` by hand). Detection takes
+  half as long again on such a match; smaller pitches and YOLO are analysed as before. The ball is
+  not found more often: see `docs/football.md`.
+
+- **A camera that follows play behind a lens that bends the picture: its marks are found, and hold
+  from one goal to the other.** The movement of such a camera is a free map per frame, chained from
+  keyframe to keyframe. A wide lens bends straight lines by one or two percent at the corners: each
+  map hid a little of it, and the chain was the movement of no camera. On a wide 4K clip, 30 marks
+  read by eye on 7 frames could not be held by one camera (55 px left; the marks of one end drawn
+  106 to 518 px off by a camera fitted on the other end and the middle), and the marks were not found on every run (four sets
+  of people boxes out of five, the pitch 95 to 101 m long). Before the marks are searched
+  (`football calibrate --auto`, "Find the marks", and the analysis that finds them itself), the
+  movement is now made that of one camera behind one lens (`settle.py`): frames kept every 6 degrees
+  of view, corners matched between them, the turn of each, one focal length and one bend fitted on
+  all at once; then the bend is kept that holds the lines found best (the matched corners tell it
+  loosely, the pitch sharply). The movement made is written as `drift.json` with `"lens": {"k1"}`,
+  the measured one kept as `drift.measured.json`; everything that takes a pixel to the pitch goes
+  through the bend (`Drift.straight`, `Drift.bent`). That clip: found with each of the five sets of
+  boxes, the same pitch within 10 cm for four of them (105.3 x 69.1 m), the marks read by eye 16 to
+  18 px away (38 to 44 the worst). A 4K clip through a long lens that bends half as much: its marks
+  clicked by hand 21 px away where they were 66 (78 for 230 the worst), the pitch 106.3 x 68.2 m
+  where it was 110.5 x 68.9. A lens that does not bend (under 0.005) is searched as before. The
+  search takes two to three minutes more for a lens that bends. A `drift.json` made this way is read
+  rightly by this version only: update what runs the analysis before what prepares the match.
 
 - **A first name given to a football player found holds.** A name was tied to the three longest
   pieces of track of each camera only, and every calculation built again as many players per team as

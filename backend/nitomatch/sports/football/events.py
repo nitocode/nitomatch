@@ -1220,6 +1220,18 @@ def find(
         "events": events,
         "players": players,
         "teams": teams,
+        # who has the ball, player by player: [start, end) in seconds of the match, and the player (his touches in a
+        # row; the pieces of track nobody named are left out)
+        "held": [
+            [round(float(m.times[p.start]), 2), round(float(m.times[p.end]) + 1 / RATE, 2), m.ids[p.player]]
+            for p in held
+            if not unknown(m.ids[p.player])
+        ],
+        # who has the ball: [start, end) in seconds of the match, and the team (the time of `possession_share`)
+        "spells": [
+            [round(float(m.times[a]), 2), round(float(m.times[b]) + 1 / RATE, 2), team]
+            for a, b, team in spells(m, held)
+        ],
         "check": {
             "ball_known": round(float(np.mean(~np.isnan(m.ball[:, 0]))), 3),
             "ball_held": round(float(np.mean(owners(m, d) >= 0)), 3),
@@ -2081,21 +2093,39 @@ def _per_player(m: Match, events: list[dict], held: list[Possession]) -> dict[st
     return out
 
 
+KEEPS_S = 5.0  # a team keeps the ball until the other team has it, at most this long after its last touch
+
+
+def spells(m: Match, held: list[Possession]) -> list[tuple[int, int, str]]:
+    """Which team has the ball, spell by spell: (first instant, last instant included, team). A team keeps the ball
+    from one of its possessions until the next possession, at most KEEPS_S after its last touch (a longer hole is
+    nobody's). The spells of a team in a row are one. `possession_share` is the time of each team's spells; the team
+    reading (team_reading.py) reads them too."""
+    out = []
+    for n, p in enumerate(held):
+        team = m.teams[p.player]
+        if not team:
+            continue
+        end = held[n + 1].start if n + 1 < len(held) else p.end + 1
+        last = p.start + int(min(end - p.start, p.end - p.start + 1 + KEEPS_S * RATE)) - 1
+        if out and out[-1][2] == team and out[-1][1] + 1 >= p.start:
+            out[-1] = (out[-1][0], max(out[-1][1], last), team)
+        else:
+            out.append((p.start, last, team))
+    return out
+
+
 def _per_team(m: Match, events: list[dict], held: list[Possession]) -> dict[str, dict]:
-    """Goals, possession share (a team keeps the ball until the other team has it, holes of more than 5 s left
-    out), passes, shots."""
+    """Goals, possession share (the time of each team's `spells`), passes, shots."""
     teams = sorted({t for t in m.teams if t})
     out = {
         t: {"goals": 0, "possession_share": None, "passes": 0, "passes_completed": 0, "shots": 0, "shots_on_target": 0}
         for t in teams
     }
     held_s = {t: 0.0 for t in teams}
-    for n, p in enumerate(held):
-        team = m.teams[p.player]
-        if team not in held_s:
-            continue
-        end = held[n + 1].start if n + 1 < len(held) else p.end + 1
-        held_s[team] += min(end - p.start, p.end - p.start + 1 + 5 * RATE) / RATE
+    for first, last, team in spells(m, held):
+        if team in held_s:
+            held_s[team] += (last - first + 1) / RATE
     total = sum(held_s.values())
     for t in teams:
         out[t]["possession_share"] = round(held_s[t] / total, 3) if total else None

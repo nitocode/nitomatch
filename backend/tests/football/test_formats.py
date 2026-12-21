@@ -141,6 +141,12 @@ def test_as_many_shirt_numbers_as_the_squad_has_players(per_side, size, kept):
 # ------------------------------------------------------------------------------------- the marks of a pitch
 
 
+def test_only_a_full_size_pitch_has_the_detector_look_at_tiles():
+    """The players far away are small on a full-size pitch only (the reduced one was not seen on a video yet)."""
+    assert [formats.of(config(n)).pitch.tiles for n in EVERY] == [None] * 5 + [(3, 2)] * 2
+    assert formats.of(config()).pitch.tiles is None and formats.pitch_of(None, 7.32).tiles == (3, 2)
+
+
 def test_each_kind_of_pitch_has_its_marks_and_its_usual_size():
     small, reduced, full = (PitchSize(kind=k) for k in ("small", "reduced", "full"))
     assert small.nominal().values() == (30.0, 18.0, 3.0) and not small.marked() and len(small.landmarks(True)) == 11
