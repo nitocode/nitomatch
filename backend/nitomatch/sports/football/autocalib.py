@@ -15,11 +15,16 @@ first (drift.py), says how each frame sits in the first frame's picture. From th
    and the marks where two of them cross as if clicked on them. `calibrate.fit_following` fits the camera on them
    as on clicks made by hand, and the owner can check them, move one, add or remove some before saving.
 
+A lens that bends the picture (a wide one: one or two percent at the corners) is told first: the measured movement
+is then made that of one camera behind that lens (settle.py), the marks are searched through it, and the bend is
+kept that holds the lines found best (`find`). The movement made is given back with the clicks: it is the one
+they hold through, to write as the camera's drift.json.
+
 OpenCV and numpy; the frames are read once, small (about 960 pixels wide).
 """
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -32,6 +37,9 @@ log = logging.getLogger(__name__)
 
 WORK_WIDTH = 960  # the frames are looked at this wide
 FRAMES = 48  # frames read over the video, at most
+# the lens's bend: tried at these shares of what the movement alone tells (settle.solve), further when the best
+# is the first or the last of them
+BENDS, BENDS_BELOW, BENDS_ABOVE = (0.4, 0.6, 0.8, 1.0, 1.2, 1.5), (0.25, 0.1), (1.9, 2.4)
 
 
 class NotFound(ValueError):
@@ -50,6 +58,9 @@ class Found:
     agreement: float  # share of the drawn lines seen in the video, and of the lines seen that are drawn (0 to 1)
     notes: list = field(default_factory=list)
     fit: object = None  # calibrate.fit_following on the clicks
+    # the camera's movement made that of one camera behind a lens that bends (settle.py), when the lens does: the
+    # clicks hold through it, not through the measured one (to write as the camera's drift.json)
+    motion: object = None
 
 
 # ---- 1. the lines of each frame -----------------------------------------------------------------------------
@@ -827,6 +838,155 @@ def placed_camera(motion, focal, axes, placed):
     )
 
 
+def straightened(masks, motion, scale: float):
+    """The line masks of frames (`sample`) redrawn without the lens's bend (`motion.bend`): what the maps of such
+    a movement go between."""
+    import cv2
+
+    height, width = masks[0].shape
+    xs, ys = np.meshgrid(np.arange(width, dtype=float), np.arange(height, dtype=float))
+    there = motion.bent(np.c_[xs.ravel(), ys.ravel()] / scale) * scale  # where the frame shows each pixel
+    there = np.where(np.isfinite(there), there, -1.0).astype(np.float32)
+    map_x, map_y = there[:, 0].reshape(height, width), there[:, 1].reshape(height, width)
+    return np.array([cv2.remap(mask, map_x, map_y, cv2.INTER_NEAREST) for mask in masks])
+
+
+def _as_shown(clicks: Clicks, motion) -> Clicks:
+    """Clicks found on straightened pictures, where the frames of the video show them."""
+    if not motion.bend:
+        return clicks
+    points = []
+    for p in clicks.points:
+        pixel = motion.bent([p.pixel])[0]
+        if np.isfinite(pixel).all():
+            points.append(replace(p, pixel=(float(pixel[0]), float(pixel[1]))))
+    lines = []
+    for ln in clicks.lines:
+        pixels = motion.bent(ln.pixels)
+        if np.isfinite(pixels).all():
+            lines.append(replace(ln, pixels=[(float(x), float(y)) for x, y in pixels]))
+    return replace(clicks, points=points, lines=lines)
+
+
+def _lens(video, motion):
+    """The ties of the movement and the lens they tell (settle.py), when that lens bends the picture; None when
+    it does not, or when the camera did not turn enough to tell."""
+    from . import settle
+
+    focal = first_focal(motion)
+    if focal is None:
+        return None
+    try:
+        ties = settle.tie(video, motion, focal)
+        solved = settle.solve(motion, ties)
+    except ValueError as error:
+        log.info("the lens is not told: %s", error)
+        return None
+    log.info(
+        "%d ties, %d pairs: focal %.0f -> %.0f px, bend %+.4f, matches left %.2f px",
+        len(ties.frames),
+        len(ties.pairs),
+        focal,
+        solved.focal,
+        solved.k1,
+        solved.left_px,
+    )
+    return (ties, solved) if abs(solved.k1) >= settle.BEND_MIN else None
+
+
+def _best_bend(camera, video, motion, ties, solved, found: Found, size, times, masks, scale, rounds) -> Found:
+    """The lens's bend that holds the clicks found best, and the clicks found again through it. The movement
+    alone tells the bend loosely (settle.py); the lines of the pitch tell it sharply: the clicks, found with the
+    bend the movement tells, are fitted again (calibrate.fit_following) with the movement made for other bends
+    (`BENDS`), and the one that leaves them nearest is kept."""
+    from . import settle
+    from .calibrate import click_times, fit_following
+
+    rows = sorted({int(np.argmin(np.abs(motion.times - at))) for at in click_times(found.clicks)})
+    start, tried = (found.fit.model, found.fit.size), {}
+
+    def fitted(share):
+        one = settle.solve(motion, ties, share * solved.k1, solved.x)
+        try:
+            fit = fit_following(found.clicks, size, settle.settle(motion, ties, one, rows), start)
+        except ValueError:
+            return
+        tried[share] = (fit.rms_px, one, fit)
+        log.info(
+            "bend %+.4f (focal %.0f px): the clicks %.1f px, %.1f x %.1f m",
+            one.k1,
+            one.focal,
+            fit.rms_px,
+            *fit.size[:2],
+        )
+
+    for share in BENDS:
+        fitted(share)
+    if not tried:
+        return found
+    for end, more in ((min(BENDS), BENDS_BELOW), (max(BENDS), BENDS_ABOVE)):
+        for share in more:  # the best at an end: further that way, as long as it gets better
+            if min(tried, key=lambda s: tried[s][0]) != end:
+                break
+            fitted(share)
+            end = share if share in tried else end
+    best = min(tried, key=lambda s: tried[s][0])
+    near = sorted(tried)
+    at = near.index(best)
+    if 0 < at < len(near) - 1:  # between its two neighbours: where a curve through the three is lowest
+        x, y = np.array(near[at - 1 : at + 2]), np.array([tried[k][0] for k in near[at - 1 : at + 2]])
+        a, b, _ = np.polyfit(x, y, 2)
+        if a > 0 and x[0] < -b / (2 * a) < x[2]:
+            fitted(float(-b / (2 * a)))
+    _, one, fit = tried[min(tried, key=lambda s: tried[s][0])]
+    made = settle.settle(motion, ties, one)
+    notes = [
+        *found.notes,
+        f"the lens bends the picture (k1 {one.k1:+.4f}): the camera's movement was made again for it",
+    ]
+    # the clicks again, along the lines the camera fitted through that movement draws
+    flat, kind = replace(made, bend=0.0), size.layout()
+    project = fitted_projector(camera, fit, flat)
+    clicks, again = _marks(
+        camera,
+        video,
+        flat,
+        size,
+        kind,
+        times,
+        straightened(masks, made, scale),
+        scale,
+        project,
+        fit.size,
+        (fit.model, fit.size),
+        rounds,
+    )
+    if clicks is not None and again.rms_px <= 1.25 * fit.rms_px:
+        clicks, fit = _as_shown(clicks, made), again
+    else:
+        clicks = found.clicks
+    place, half = fit.model.position(), float(np.hypot(*motion.size) / 2)
+    log.info(
+        "bend kept %+.4f: %d lines, %d marks, %.1f px, %.1f x %.1f m",
+        one.k1,
+        len(clicks.lines),
+        len(clicks.points),
+        fit.rms_px,
+        *fit.size[:2],
+    )
+    return Found(
+        clicks,
+        float(fit.model.focal * half),
+        float(-place[2]),
+        (float(place[0]), float(place[1])),
+        (float(fit.size[0]), float(fit.size[1])),
+        found.agreement,
+        notes,
+        fit,
+        made,
+    )
+
+
 def find(
     camera: str,
     video: Path,
@@ -837,15 +997,30 @@ def find(
     rounds: int = 1,
     progress=None,
 ) -> Found:
-    """The clicks of a camera that follows play, found on its video (`motion`: its movement, drift.py;
+    """The clicks of a camera that follows play, found on its video (`motion`: its movement as measured, drift.py;
     `detections`: its detections.csv, to take the people out of the lines). `progress(share, what)`: called as it
-    goes. See `find_in`."""
+    goes. See `find_in`. When the lens bends the picture, the movement is first made that of one camera behind it
+    (settle.py) and the bend kept that holds the clicks best (`_best_bend`): `Found.motion` is then the movement
+    the clicks hold through."""
     if motion is None or not motion.follows:
         raise NotFound("the camera's movement is to be measured first")
     times, masks, scale = sample(
-        video, motion, frames, detections, lambda share: progress and progress(0.3 * share, "lines")
+        video, motion, frames, detections, lambda share: progress and progress(0.25 * share, "lines")
     )
-    return find_in(camera, str(video), motion, size, times, masks, scale, rounds, progress)
+    lens = None if motion.bend else _lens(video, motion)
+    if progress:
+        progress(0.3, "lines")
+    if lens is None:
+        return find_in(camera, str(video), motion, size, times, masks, scale, rounds, progress)
+    from .settle import settle
+
+    ties, solved = lens
+    try:
+        found = find_in(camera, str(video), settle(motion, ties, solved), size, times, masks, scale, rounds, progress)
+    except NotFound as error:  # not through that lens: as before, through the movement as measured
+        log.info("not found with the lens's bend (%s): searched again without", error)
+        return find_in(camera, str(video), motion, size, times, masks, scale, rounds, progress)
+    return _best_bend(camera, str(video), motion, ties, solved, found, size, times, masks, scale, rounds)
 
 
 def find_in(
@@ -855,13 +1030,17 @@ def find_in(
     first frame's focal length from the movement, the ground from the lines' vanishing points, the pitch placed on
     the view from above and adjusted on the frames, then the line pixels along its lines taken as clicks, fitted
     (calibrate.fit_following, from the camera adjusted) and found again `rounds` times along the lines the fit
-    draws, kept when they fit as well."""
-    from .calibrate import fit_following
+    draws, kept when they fit as well. A movement behind a lens that bends (`motion.bend`, settle.py): the masks
+    are straightened first, as its maps go between straightened pictures, and the clicks are given back where
+    the frames show them."""
 
     def tell(share, what):
         if progress:
             progress(share, what)
 
+    shown = motion
+    if motion.bend:
+        masks, motion = straightened(masks, motion, scale), replace(motion, bend=0.0)
     notes = []
     focal = first_focal(motion)
     if focal is None:
@@ -909,10 +1088,33 @@ def find_in(
     )
     height, cx, cy = -model.position()[2], *model.position()[:2]
     project, where, start = model_projector(motion, model), (length, width, goal), (model, (length, width, goal))
+    clicks, fit = _marks(camera, video, motion, size, kind, times, masks, scale, project, where, start, rounds, tell)
+    if clicks is None:
+        raise NotFound("the lines found do not hold the camera")
+    tell(1.0, "marks")
+    return Found(
+        _as_shown(clicks, shown),
+        focal,
+        float(height),
+        (float(cx), float(cy)),
+        (float(length), float(width)),
+        float(agreement),
+        notes,
+        fit,
+    )
+
+
+def _marks(camera, video, motion, size, kind, times, masks, scale, project, where, start, rounds=1, tell=None):
+    """The clicks along the lines `project` draws (a pitch of the size `where`), fitted from the camera `start`,
+    then found again `rounds` times along the lines the fit draws, kept when they fit as well: (clicks, fit), or
+    (None, None) when the lines found do not hold a camera."""
+    from .calibrate import fit_following
+
     band = 6.0 / scale
     clicks, fit = None, None
     for turn in range(rounds + 1):
-        tell(0.86 + 0.12 * turn / (rounds + 1), "marks")
+        if tell:
+            tell(0.86 + 0.12 * turn / (rounds + 1), "marks")
         try:
             again = found_clicks(camera, video, motion, project, where, kind, times, masks, scale, band)
             refit = fit_following(again, size, motion, start)
@@ -931,16 +1133,4 @@ def find_in(
         clicks, fit = again, refit
         project, where, band = fitted_projector(camera, fit, motion), fit.size, 6.0 / scale
         start = (fit.model, fit.size)
-    if clicks is None:
-        raise NotFound("the lines found do not hold the camera")
-    tell(1.0, "marks")
-    return Found(
-        clicks,
-        focal,
-        float(height),
-        (float(cx), float(cy)),
-        (float(length), float(width)),
-        float(agreement),
-        notes,
-        fit,
-    )
+    return clicks, fit

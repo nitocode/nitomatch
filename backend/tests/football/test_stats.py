@@ -133,7 +133,8 @@ def test_a_player_joined_from_pieces_is_not_seen_while_hidden(tmp_path):
 def test_match_document_marks_unknown_stats_as_null():
     doc = match_document({7: {"distance_m": 300.0, "top_speed_kmh": 20.0, "time_seen_s": 280.0}}, 30, 20, [])
     stats = doc["players"][0]["stats"]
-    assert doc["format"] == "nitomatch.match" and doc["version"] == "0.8" and doc["sport"] == "football"
+    assert doc["format"] == "nitomatch.match" and doc["version"] == "0.11" and doc["sport"] == "football"
+    assert doc["team_reading"] is None  # no actions: not read
     assert stats["distance_m"] == 300.0 and stats["goals"] is None and stats["sprints"] is None
     assert stats["passes_completed"] is None and doc["events"] == [] and doc["teams"] == []
     assert doc["players"][0]["heatmap"] is None
@@ -164,3 +165,5 @@ def test_schema_declares_every_field_written():
     declared = set(schema["properties"]["events"]["items"]["properties"])
     assert {k for e in find(scripted())["events"] for k in e} <= declared
     assert {"goal_width_m", "size_estimated"} <= set(schema["properties"]["match"]["properties"]["pitch"]["properties"])
+    reading = schema["properties"]["team_reading"]["properties"]
+    assert {"definitions", "seen", "periods", "teams"} <= set(reading)

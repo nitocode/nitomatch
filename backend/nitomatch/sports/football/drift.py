@@ -28,6 +28,8 @@ map (a homography), zoom included. `measure_following` finds that map for every 
 (corners followed by optical flow), then against a keyframe, a frame kept each time the picture shows something
 new, so that the errors of thousands of small steps do not add up. `Drift.maps` holds them; with the calibration
 (fitted on marks clicked on any frames, calibrate.py) every pixel of every frame goes to its place on the pitch.
+Behind a lens that bends the picture, these maps are made the movement of one camera (settle.py): they then go
+between the pictures without the bend (`Drift.bend`, `Drift.straight`).
 """
 
 import json
@@ -36,10 +38,11 @@ from pathlib import Path
 
 import numpy as np
 
-from .lens import CameraModel, turned
+from .lens import CameraModel, distort, turned, undistort
 
 FORMAT = "nitofoot.drift"
 FILE = "drift.json"
+MEASURED = "drift.measured.json"  # the movement as measured, kept next to the one made of it (settle.py)
 EVERY_S = 5.0  # one look at the video every this many seconds...
 FINE_S = 0.1  # ...and where the camera turned between two looks, down to this
 JUMP_DEG = 0.03  # turned between two looks: by more than this (half a pixel)
@@ -103,6 +106,9 @@ class Drift:
     maps: np.ndarray | None = None
     size: tuple | None = None  # ...the size of the picture the maps were measured on
     keyframes: int = 0  # ...and how many keyframes it took
+    # ...behind a lens that bends the picture (settle.py): the lens's k1 (lens.undistort, the picture's half
+    # diagonal as unit); the maps then go between the pictures without the bend ("straightened")
+    bend: float = 0.0
 
     @property
     def follows(self) -> bool:
@@ -118,6 +124,23 @@ class Drift:
         share = np.clip((times - before) / np.maximum(after - before, 1e-9), 0.0, 1.0)[:, None, None]
         return (1 - share) * self.maps[at - 1] + share * self.maps[at]
 
+    def straight(self, pixels) -> np.ndarray:
+        """Pixels of a frame (N, 2) -> where the same frame without the lens's bend shows them: what the maps
+        take. The same pixels for a lens that does not bend."""
+        pixels = np.asarray(pixels, float).reshape(-1, 2)
+        if not self.bend:
+            return pixels
+        middle, half = np.array(self.size, float) / 2, float(np.hypot(*self.size) / 2)
+        return undistort((pixels - middle) / half, self.bend, 0.0)[0] * half + middle
+
+    def bent(self, pixels) -> np.ndarray:
+        """The other way: pixels of a straightened frame -> where the frame shows them."""
+        pixels = np.asarray(pixels, float).reshape(-1, 2)
+        if not self.bend:
+            return pixels
+        middle, half = np.array(self.size, float) / 2, float(np.hypot(*self.size) / 2)
+        return distort((pixels - middle) / half, self.bend, 0.0) * half + middle
+
     def through(self, onto: np.ndarray) -> "Drift":
         """The same camera, its maps leading to another picture: `onto` sends the picture they led to onto it
         (the picture of the calibration, which is not a frame of the video: see calibrate.level)."""
@@ -126,18 +149,20 @@ class Drift:
     def _through(self, each: np.ndarray, pixels: np.ndarray, back: bool) -> np.ndarray:
         maps = self.map_at(each)
         if not back:
-            return apply(np.linalg.inv(maps), pixels.reshape(-1, 2)).reshape(pixels.shape)
+            return self.bent(apply(np.linalg.inv(maps), pixels.reshape(-1, 2))).reshape(pixels.shape)
         if pixels.ndim == 2 and pixels.shape[1] == 4:
             # a box holds someone standing: their feet and their head each go to their place, and the box is drawn
             # again around them, upright (the calibration's picture is level: what stands is upright in it). The
             # two corners of the box sent one by one would lean with the picture, and the feet with them
             maps = maps[::2]
             middle = (pixels[:, 0] + pixels[:, 2]) / 2
-            feet, head = apply(maps, np.c_[middle, pixels[:, 3]]), apply(maps, np.c_[middle, pixels[:, 1]])
-            wide = np.linalg.norm(apply(maps, pixels[:, [2, 3]]) - apply(maps, pixels[:, [0, 3]]), axis=1)
+            feet = apply(maps, self.straight(np.c_[middle, pixels[:, 3]]))
+            head = apply(maps, self.straight(np.c_[middle, pixels[:, 1]]))
+            left, right = self.straight(pixels[:, [0, 3]]), self.straight(pixels[:, [2, 3]])
+            wide = np.linalg.norm(apply(maps, right) - apply(maps, left), axis=1)
             tall = np.linalg.norm(feet - head, axis=1)
             return np.c_[feet[:, 0] - wide / 2, feet[:, 1] - tall, feet[:, 0] + wide / 2, feet[:, 1]]
-        return apply(maps, pixels.reshape(-1, 2)).reshape(pixels.shape)
+        return apply(maps, self.straight(pixels.reshape(-1, 2))).reshape(pixels.shape)
 
     def turn(self, times) -> np.ndarray:
         """The rotation vector at each of `times` (N, 3): between two looks, in a straight line."""
@@ -271,9 +296,10 @@ class Drift:
         return path
 
     def _save_maps(self, path: Path, note: str | None = None) -> Path:
+        missing = [0] * len(self.times)  # a movement not measured on a video (made, or a test's): no corners counted
         rows = [
             [round(float(t), 4), *(float(f"{v:.9g}") for v in m.ravel()), int(k), round(float(left), 2)]
-            for t, m, k, left in zip(self.times, self.maps, self.kept, self.left_px)
+            for t, m, k, left in zip(self.times, self.maps, [*self.kept, *missing], [*self.left_px, *missing])
         ]
         document = {
             "format": FORMAT,
@@ -284,6 +310,8 @@ class Drift:
             "every_s": self.every_s,
             "size": list(self.size or ()),
             "keyframes": int(self.keyframes),
+            # the lens bends the picture: the maps go between the pictures without the bend (settle.py)
+            **({"lens": {"k1": float(f"{self.bend:.6g}")}} if self.bend else {}),
             "columns": ["time_s", *(f"m{i}{j}" for i in "123" for j in "123"), "corners", "left_px"],
             # what the interface says of it; how far it turned is only known with the calibration
             "summary": {
@@ -323,6 +351,7 @@ class Drift:
                 maps=rows[:, 1:10].reshape(-1, 3, 3),
                 size=tuple(data.get("size") or ()) or None,
                 keyframes=int(data.get("keyframes") or 0),
+                bend=float((data.get("lens") or {}).get("k1") or 0.0),
             )
         rows = np.array([r[:4] for r in data.get("rows") or []], float).reshape(-1, 4)
         more = [r for r in data.get("rows") or [] if len(r) >= 6]
@@ -665,6 +694,50 @@ def reference_time(calibration, calibration_path: Path | None = None) -> float:
     return 5.0
 
 
+def as_measured(folder: Path):
+    """The movement of the camera of this folder as it was measured: the file kept aside when the marks search
+    made it the movement of one camera (`keep_settled`), else drift.json. None when not measured, or not that of a
+    camera that follows play."""
+    for name in (MEASURED, FILE):
+        try:
+            found = Drift.load(Path(folder) / name)
+        except (OSError, ValueError, KeyError, IndexError):
+            continue
+        if found.follows and not found.bend:
+            return found
+    return None
+
+
+def keep_settled(folder: Path, settled: "Drift") -> Path:
+    """Writes the movement made of the measured one (settle.py) as the camera's drift.json: what every step reads.
+    The measured one is kept next to it (drift.measured.json), for the marks to be searched again from it."""
+    path, aside = Path(folder) / FILE, Path(folder) / MEASURED
+    if path.exists() and not aside.exists():
+        try:
+            measured = not Drift.load(path).bend
+        except (OSError, ValueError, KeyError, IndexError):
+            measured = False
+        if measured:
+            path.replace(aside)
+    return settled.save(path)
+
+
+def keep_measured(folder: Path) -> None:
+    """The movement as measured is the camera's drift.json again: the one kept aside by `keep_settled` put back
+    (marks searched again, and found this time through the movement as measured)."""
+    path, aside = Path(folder) / FILE, Path(folder) / MEASURED
+    if aside.exists():
+        aside.replace(path)
+
+
+def bend_of(path: Path) -> float:
+    """The lens's bend the movement written there goes with (0: none, no file, not a movement)."""
+    try:
+        return float((json.loads(Path(path).read_text(encoding="utf-8")).get("lens") or {}).get("k1") or 0.0)
+    except (OSError, ValueError, AttributeError, TypeError):
+        return 0.0
+
+
 def follow(calibration, folder: Path):
     """The calibration of a camera, following the camera if `folder` (where its tracks.csv is) has a drift.json:
     `calibration.still` then sends pixels back to the calibration frame. Without the file, the calibration as it
@@ -696,15 +769,29 @@ def run(
     follow in the picture, unreadable) gives a file without looks and a `note`: the steps that follow then use the
     calibration as it is, as before this step existed.
     A camera that follows play (`follows`; None: the video tells) is measured frame by frame, with or without a
-    calibration: the calibration of such a camera is made after this step, from marks clicked on any frames."""
+    calibration: the calibration of such a camera is made after this step, from marks clicked on any frames.
+    Measured again after its marks were found behind a lens that bends the picture (drift.json there with a
+    lens), its movement is made again for that lens (settle.py): the calibration made then still holds."""
     if follows or (follows is None and follows_play(Path(video))):
+        bend = bend_of(Path(output)) if Path(output).name == FILE else 0.0
         found = measure_following(Path(video), getattr(calibration, "camera", None), log=log)
         found.save(Path(output))
+        Path(output).with_name(MEASURED).unlink(missing_ok=True)  # of an earlier measure (see `as_measured`)
+        note = None
+        if bend:
+            from .settle import again
+
+            made = again(Path(video), found, bend)
+            if made is None:
+                note = "its marks were found through a lens this measure does not tell: find them again"
+            else:
+                keep_settled(Path(output).parent, made)
+                found = made
         return {
             "path": Path(output),
             "drift": found,
             "at_s": 0.0,
-            "note": None,
+            "note": note,
             "follows": True,
             "moved": True,
             "keyframes": found.keyframes,

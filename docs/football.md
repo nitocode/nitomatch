@@ -122,6 +122,7 @@ holding their own constants:
 | "In goal" for the stats: 20 s or more within (kept out of the heat map) | 4 x 8 m | 4 x 12 m | 5.5 x 18.32 m (the goal area) |
 | A shot: from at most, ending within, a save within | 20, 7, 5 m | 28, 10, 7 m | 35, 14, 9 m |
 | The ball "at a goal", "near" it, "gone" from it, "back" at it | 3, 8, 12, 4 m | 4, 13, 20, 6 m | 5.5, 16.5, 30, 8 m |
+| What RF-DETR is given of each picture (`NITOMATCH_DETECTOR=rfdetr`) | the whole picture | the whole picture | 3 x 2 tiles |
 
 - **The squad** of a team is `teams[].size` (at least the players listed); without it, the players
   listed, and at least a full side once `players_per_side` is given (five when nothing is said).
@@ -151,6 +152,14 @@ holding their own constants:
   (an extra player, to set aside in the app: Players tab, colours seen, "Not a player"). In a
   colour close to a team's, they are taken for a player of that team. When one team has no colour
   of its own (`colour` empty), every such colour is given to that team.
+- **The players far away, with RF-DETR.** RF-DETR resizes every picture to its square input without
+  keeping its shape: a 16:9 picture is squeezed to 56 % of its width, and somebody a few pixels wide
+  then scores under what a person needs. On a full-size pitch `detect` therefore gives it each picture
+  in 3 x 2 tiles about as wide as tall, neighbours sharing a band, each at the size the model was
+  trained at, and puts the boxes together again (what two tiles both show is kept once). The app
+  tells `detect` the match (`football detect --match <match.yaml>`); by hand, `--tiles 3x2` or
+  `--tiles none` say it. YOLO keeps the picture's shape and finds them on the whole picture: nothing
+  changes with it. Measures in "What quality to expect".
 - **Not measured on a video yet:** six-a-side (same pitch as five, one more player a side), and
   everything of the "7, 8 and 9" column. The reduced pitch is the French "foot à 8" one (half a
   full-size pitch); other seven-a-side pitches are marked differently: click only the marks that
@@ -188,6 +197,42 @@ are in `match.json` (`definitions.events`).
   `events.json`): a correction made since makes that step stale, and only `events` and `stats` run
   again. The app tells what became of each correction (taken into account, to compute, or not
   applied and why).
+
+### Each team as a whole
+
+`stats` also reads each team as a whole, for a scout or a coach (`team_reading.py`, written into
+`match.json` as `team_reading`; format in [match-format.md](match-format.md)). It needs the actions
+(`events`) and two teams; it comes on top of the rest, which stands without it.
+
+- **Who has the ball**: the spells of possession of `events.json` (`spells`: a team keeps the ball
+  from one of its possessions until the next one, at most 5 s after its last touch), the very time
+  `possession_share` counts. Without the passes: who passes to whom is not needed.
+- **Possession by period** (30 s to 15 min, the shortest giving at most ten periods) and **by zone**:
+  where the ball was while each team had it, in three lanes by three thirds.
+- **Heat maps of the team**, its outfield players over the whole match, while it had the ball and
+  while the other team had it.
+- **Zones controlled**: every place of the pitch goes to the team of the nearest player seen there
+  (at the moments each team has at least `control_min_players` seen), with the ball and without it;
+  as a share of the pitch, by third, and as maps.
+- **Each player**, for a scout: where he was with the ball and without it (maps of 5 x 5 m cells,
+  on his team's map), his average place in each state, how long he was seen, and his moments with
+  the ball (`held` of `events.json`: each player's touches in a row, the possessions the passes are
+  read from). His maps and places count the moments he was on the pitch; `off_pitch_share` says how
+  often his track was beyond a line (more than 0.5 m): high, the track mixes him with someone off
+  the pitch (staff, the public, a goalkeeper hardly filmed).
+- **What the cameras showed**, moment by moment: the border of each picture sent onto the pitch. A
+  camera that follows play shows a third to a half of an eleven-a-side pitch at a time, and the
+  players far from the ball are not seen: each map comes with the share of the time each place was
+  shown (with the ball and without it apart), and the control is read only where the pitch was shown.
+
+Every map of a team is turned so that it attacks towards +x: its two halves add up. Read every
+2 x 2 m cell every half second. On the wide 4K clip of the eleven-a-side test (4 min 07, camera
+following play) it takes 4 s; 39 % of the pitch is shown on average, 8 to 9 players a team seen at a
+time out of 11. The heat map of a team without the ball there is mostly where the ball was: read it
+with the share of the time each place was shown. Its two goalkeepers are hardly filmed (14 and 50 s
+of 4 min): both wear black, so `teams` takes as a goalkeeper whoever stays in a goal area in a
+team's colour (see "From five- to eleven-a-side"), and `fuse` gives him the team of the goal he
+keeps (the one in orange shorts keeps the blue team's goal).
 
 ### Identities
 
@@ -282,8 +327,9 @@ turns around one point: every frame is the same view redrawn, and a 3x3 map send
   after `drift` and asks for this calibration. Clicked that way, the test came out 104.4 x 69.0 m
   (17 marks and 80 points of lines on three frames).
 - The fit of such a camera is allowed to be less close than a fixed one's: good under 10 px from the
-  clicks on average, fair under 15 (3 and 6 for a fixed camera). It has no lens terms, the movement
-  is known to a few pixels, and the lines of a pitch are not painted exactly where the laws put
+  clicks on average, fair under 15 (3 and 6 for a fixed camera). It has no lens terms of its own
+  (the bend found with the marks, when there is one, goes with the movement), the movement is known
+  to a few pixels, and the lines of a pitch are not painted exactly where the laws put
   them: the careful clicks of the test are 7 px from the model, its marks 10 px (median). A mark is
   shown as probably misplaced when it is three times farther than the others (15 px at least).
 - **On a server without a graphics card** (the app as a service, the analysis sent elsewhere), the
@@ -313,13 +359,51 @@ turns around one point: every frame is the same view redrawn, and a 3x3 map send
   pixels near each line of the drawing taken as its clicks, with a mark where two of them cross.
   They are fitted as clicks are, written to `calib/<camera>.points.yaml` (an earlier file kept as
   `<camera>.points.before-auto.yaml`) and shown on the page, to move, take away or add to. Two
-  minutes on a laptop. Against the marks of the calibration clicked by hand, on every sampled frame
-  (median): 9 px on the 1080p test (talentz-arena-test), 33 px on a 4K clip that zooms up to 19
-  times (talentz-arena-4k). On a wide 4K clip that barely zooms (the same arena, small pitches
-  painted across the big one), against 13 marks read by eye on 5 frames: 14 px, the near half of the
-  centre circle the worst (73 px: the clip's lens bends its lines a little, and the camera is fitted
-  without lens terms). It needs the lines to be seen: a pitch without painted lines, or a camera
-  that never shows both goals, is still clicked.
+  minutes on a laptop, four to five when the lens bends the picture (next point). How far the
+  calibration found draws each mark from where a person put it (median): 15 px on the 1080p test
+  (talentz-arena-test, 17 marks clicked by hand, the worst 42 px), 21 px on the 4K clip
+  (talentz-arena-4k, 22 marks clicked, the worst 78 px), 16 px on a wide 4K clip of the same arena
+  (30 marks read by eye on 7 frames, the worst 38 px). It needs the lines to be seen: a pitch
+  without painted lines, or a camera that never shows both goals, is still clicked.
+- **A lens that bends the picture** (`settle.py`). The map of each frame onto the first one is free
+  (eight numbers): right for a lens that keeps straight lines straight. A wide lens bends them by
+  one or two percent at the corners; each map then hides a little of the bend, and the maps chained
+  from keyframe to keyframe are the movement of no camera at all. On the wide 4K clip the 30 marks
+  read by eye could not be held by one camera: fitted on those very marks, it left them 55 px away,
+  and a camera fitted on the middle and one end drew the marks of the other end 106 to 518 px off.
+  The search for the marks then kept one place for the pitch among several that fitted about as
+  badly, and a few boxes more or fewer on the frames changed which one (found with four sets of
+  boxes out of five, the pitch 95 to 101 m long). So, before the marks are searched: frames are kept
+  each time the camera looks 6 degrees further ("ties"), corners are matched between every two that
+  share a part of their pictures, and **one** camera is fitted on all of them at once: the turn of
+  each tie, one focal length, one bend of the lens (`k1`). When that bend is at least 0.005 (half a
+  percent at the corners), every frame gets the turn and zoom nearest to its measured map, and the
+  maps then go between the pictures without the bend (`"lens": {"k1"}` in `drift.json`; every step
+  that takes a pixel to the pitch, or the pitch to a frame, goes through it). The matched corners
+  tell the bend loosely (a little more bend with a longer focal length fits them as well: 4.1 px
+  left from 0.012 to 0.036 on that clip); **the pitch tells it sharply**: the clicks found are
+  fitted again with the movement made for six bends or more, and the one that leaves them nearest is
+  kept (that clip: 9.4 px at 0.010, 4.7 px at 0.019, 20 px at 0.038; the pitch 101.7 m long, 105.2
+  m, 115.5 m). The marks are then found again through it, and the movement made is written as the
+  camera's `drift.json`, the measured one kept next to it (`drift.measured.json`: a later search
+  starts from it again, and puts it back when it finds the marks without the bend). A movement
+  measured again afterwards (`football drift`) is made again for the lens the file there says, so
+  that the calibration still holds; one measured elsewhere and given to the app (`.../motion/local`)
+  is not: find the marks again. Measured: on the wide clip the marks are found with each of the five
+  sets of boxes, the same pitch every time (105.3 to 105.8 m by 69.0 to 70.8 m, four of the five
+  within 10 cm), the marks read by eye 16 to 18 px from where they are drawn (38 to 44 px the
+  worst), and one camera fitted on those 30 marks through the movement made leaves them 13 px away
+  (55 before); on the 4K clip (bend 0.010) the marks clicked by hand went from 66 to 21 px (the
+  worst from 230 to 78), the pitch from 110.5 x 68.9 to 106.3 x 68.2 m; the lens of the 1080p test
+  does not bend (0.004 at most) and it is searched as before: its pitch still comes out 101.0 x 67.5
+  m when its marks are found, 104.7 x 68.9 m when they are clicked (the same pitch as the two
+  others). What is left: a mark on the far touchline, 100 m from a camera 8 m up, is 20 cm further
+  for each pixel, and a pitch is not flat (the 30 marks: 0.85 m on the ground for half of them, 3.6
+  to 5.4 m for the far end of the halfway line: 30 cm of slope there would be enough); each tie
+  keeps its measured zoom, which drifts a little with the bend (found with the rest it did no better
+  on the wide clip, 15 px for 16, and worse on the long lens, the worst mark 161 px away for 78);
+  and only the search for the marks tells the bend: marks clicked by hand on a movement never
+  searched are fitted as before, without it.
 - **During the analysis.** A camera said to follow play (`follows: true`) and not calibrated on
   several frames does not stop the analysis: after its movement (`drift`) comes a step that finds
   its marks (`calibrate:<camera>`, the same `--auto`), then what places its players. Nothing is
@@ -331,7 +415,10 @@ turns around one point: every frame is the same view redrawn, and a 3x3 map send
 - A pitch is **full-size** when its goals are (`pitch.goal_width_m` of 7 m or more, 7.32 by the
   laws), or when the match file says ten or eleven a side. The public is then all around: people
   who stay behind a goal line are put aside like those on a touchline, and somebody in a
-  goalkeeper's colour far from both goals is not a goalkeeper. A reduced pitch (seven to nine a
+  goalkeeper's colour far from both goals is not a goalkeeper. A goalkeeper whose shirt reads as a
+  team's is found where he stays: in a goal area (half as large again, in front of the goal line), 3 s
+  or more, the deepest one there at a time; his track then takes nothing else of his team, and
+  nothing further than a third of the length from both goals. A reduced pitch (seven to nine a
   side) has the same rules: see "From five- to eleven-a-side".
 - **Two teams in colours of about the same hue** (blue against purple on the test) are told apart by
   their hue, not by the distance between colours: see `teams.py`.
@@ -470,6 +557,30 @@ the steps of the table above:
   flights 10 % too near the camera (it turns to follow the ball, and the size of the pitch was a
   guess): a flight is put where its lower end is on the ground when that is near enough, and all
   of them as far as the others say (`ball.paths`).
+  **The players far away, with RF-DETR** (third test: a wide 4K view that shows a third to a half
+  of the pitch, 4 minutes, 49 pictures counted by eye, one every 5 seconds: 897 people on the
+  pitch, the team that has the ball on 17 of them). On the whole picture RF-DETR left 241 of the
+  897 without a box, and a larger input (1600, 1920 px) changed nothing; in 3 x 2 tiles none is
+  left (14 people a frame over the clip, then 33). What follows from it, same match file, same
+  marks: the teams were one colour for both (86 % of the boxes in one team, people on chairs as
+  the other) and are now told apart, with the referee; the team that has the ball is the right
+  one on 14 of the 17 pictures (5 before; the other team once, nobody twice), and where a team
+  has it, it is the blue one on 52 % of the pictures against 59 % for the eye (17 % before); 17
+  of the 22 players are shown at a time (14). The ball is found no more often (on 28
+  of the 39 pictures where the eye sees it, 29 before), and on 4 of them another thing is taken
+  for it (1 before): the tiles bring more false balls. Detection takes half as long again (27
+  minutes against 18 for these 4 minutes on a laptop RTX 4060). **The marks of this clip were not
+  found by themselves on every run** (not with the tiles' boxes): its lens bends the picture, and
+  the movement measured through it was that of no camera. They are now (see "A lens that bends
+  the picture", in "A camera that follows play"): found with every set of boxes tried, 16 to 18 px
+  from the marks read by eye. The whole analysis run again with nothing given (the marks found in
+  4 minutes 30, the pitch 105.3 x 69.1 m where the earlier marks made it 101.4 x 65.2 m): the
+  players shown on a picture are nearer the eye's count, within one of it on 78 % of the pictures
+  for one team and 90 % for the other (35 and 63 % before; 0.9 and 0.3 too many a picture, 2.1 and
+  1.1 before: people beside the pitch are no longer on it); the team that has the ball is the
+  right one on the same 14 pictures of 17, the ball found as often. What stands at the far
+  touchline is still placed 1 to 5 m off (the end of the halfway line 3.6 to 5.4 m, the far
+  corners 0.9 and 2.6 m), as said there.
 
 ## Known limits
 

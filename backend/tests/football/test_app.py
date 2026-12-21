@@ -184,6 +184,15 @@ def test_an_uncalibrated_camera_stops_the_analysis(server):
     assert job.state == "failed" and "calibr" in job.error
 
 
+def test_detection_is_told_the_match(server):
+    """The match file says the pitch, and on a full-size one the detector looks at each picture in tiles."""
+    from nitomatch.sports.football.app import App
+
+    _, root = server
+    step = next(s for s in App(root).plan("m1", redo={"detect"}) if s.kind == "detect")
+    assert step.run[step.run.index("--match") + 1] == str(root / "matches" / "m1" / "match.yaml")
+
+
 def test_answers_become_lines_of_names_yaml(tmp_path):
     from nitomatch.sports.football.config import from_dict
     from nitomatch.sports.football.naming import load_names_file, read_names

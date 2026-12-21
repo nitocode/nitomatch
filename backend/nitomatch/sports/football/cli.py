@@ -215,7 +215,7 @@ def cmd_calibrate(a):
                 "(`football detect`, then `football drift`)"
             )
     if a.auto:
-        _found_marks(a, config if a.match else None, video, output, size, motion)
+        motion = _found_marks(a, config if a.match else None, video, output, size, motion)
     try:
         done = calibrate(
             Path(video),
@@ -241,6 +241,32 @@ def cmd_calibrate(a):
     )
 
 
+def _tiles(a, model: str) -> tuple[int, int] | None:
+    """The tiles `detect` cuts each picture into: `--tiles` when given, else what the pitch of `--match` asks for
+    (a full-size one: formats.py). RF-DETR only, None with YOLO: it finds the players far away as it is."""
+    from nitobad.detectors import family
+
+    if family(model) != "rfdetr" or a.tiles == "none":
+        return None
+    if a.tiles:
+        try:
+            columns, rows = (int(n) for n in a.tiles.lower().split("x"))
+        except ValueError:
+            raise SystemExit(f"--tiles {a.tiles}: columns x rows, as in 3x2, or none") from None
+        if columns < 1 or rows < 1:
+            raise SystemExit(f"--tiles {a.tiles}: at least 1x1")
+        return (columns, rows) if columns * rows > 1 else None
+    if not a.match:
+        return None
+    from .config import ConfigError, load
+    from .formats import of as game_of
+
+    try:
+        return game_of(load(Path(a.match))).pitch.tiles
+    except ConfigError as error:
+        raise SystemExit(f"match file: {error}") from None
+
+
 def cmd_detect(a):
     from .detect import detect, preview
     from .hardware import resolve
@@ -250,7 +276,12 @@ def cmd_detect(a):
     detections = output.with_name("detections.csv")
     if output.name == detections.name:
         raise SystemExit(f"{output} would be overwritten by the tracks: name the output tracks.csv")
-    print(f"profile {p.name}: {a.model or p.model}, {a.imgsz or p.imgsz} px, 1 frame out of {a.stride or p.stride}")
+    tiles = _tiles(a, a.model or p.model)
+    print(
+        f"profile {p.name}: {a.model or p.model}, "
+        + (f"{tiles[0]} x {tiles[1]} tiles (a full-size pitch)" if tiles else f"{a.imgsz or p.imgsz} px")
+        + f", 1 frame out of {a.stride or p.stride}"
+    )
     if a.preview and (len(a.video) > 1 or Path(a.video[0]).is_dir()):
         raise SystemExit("--preview draws on one video: give the joined copy (`football prepare`), not its pieces")
     try:
@@ -262,6 +293,7 @@ def cmd_detect(a):
             stride=a.stride or p.stride,
             device=a.device or p.device,
             half=p.half,
+            tiles=tiles,
         )
     except ValueError as error:
         raise SystemExit(str(error)) from None
@@ -296,7 +328,9 @@ def cmd_track(a):
 
 def _found_marks(a, config, video, output: Path, size, motion):
     """`calibrate --auto`: the marks and lines of a camera that follows play found on its video (autocalib.py),
-    written as its clicks file, an earlier one kept aside as <camera>.points.before-auto.yaml."""
+    written as its clicks file, an earlier one kept aside as <camera>.points.before-auto.yaml. Returns the
+    camera's movement the clicks hold through: the one given, or, behind a lens that bends the picture, the one
+    made of the measured one (settle.py), written as the camera's drift.json (the measured one kept next to it)."""
     from .autocalib import NotFound, find
 
     if motion is None or not getattr(motion, "follows", False):
@@ -305,11 +339,14 @@ def _found_marks(a, config, video, output: Path, size, motion):
             "(`football detect`, then `football drift`)"
         )
     points = Path(a.points) if a.points else output.with_name(output.stem + ".points.yaml")
-    detections = None
+    detections, folder = None, None
     if config is not None:
+        from .drift import as_measured
         from .review import run_dir_of
 
-        detections = run_dir_of(config) / a.camera / "detections.csv"
+        folder = run_dir_of(config) / a.camera
+        detections = folder / "detections.csv"
+        motion = as_measured(folder) or motion  # searched again: from the movement as it was measured
 
     def progress(share: float, what: str):
         print(f"frame {round(share * 100)} ({what})", flush=True)
@@ -327,6 +364,15 @@ def _found_marks(a, config, video, output: Path, size, motion):
     )
     for note in found.notes:
         print(f"note     {note}")
+    if folder is not None:
+        from .drift import keep_measured, keep_settled
+
+        if found.motion is not None:
+            keep_settled(folder, found.motion)
+            motion = found.motion
+        else:  # found through the movement as measured: it is the camera's again, were it made for a lens before
+            keep_measured(folder)
+    return motion
 
 
 def _match_camera(match: str, camera_id: str, calibrated: bool = True):
@@ -376,6 +422,10 @@ def cmd_drift(a):
             from .track import KEEP_CONF, LOST_S
 
             _track(detections, Path(a.tracks), LOST_S, KEEP_CONF)
+        if done["drift"].bend:
+            print(f"made again for the lens its marks were found through (k1 {done['drift'].bend:+.4f})")
+        elif done["note"]:
+            print(f"note: {done['note']}")
         if calibration is None:
             print(
                 f"next: its marks, clicked on several frames, then `football calibrate --match {a.match} "
@@ -815,6 +865,38 @@ def cmd_adopt(a):
     print(f"  results: {done['results']}" + (f" ({done['files']} files copied)" if done["files"] else ""))
 
 
+def _team_reading(run_dir: Path, config, calibration, game, actions: dict, offsets: dict | None) -> dict | None:
+    """match.json's `team_reading`; None, said, when it cannot be read: it comes on top of the rest of the results,
+    which stand without it."""
+    import time
+
+    from .events import DEFINITIONS as EVENTS
+    from .team_reading import cameras_of, read
+
+    began = time.time()
+    try:
+        found = read(
+            run_dir,
+            calibration.length_m,
+            calibration.width_m,
+            calibration.goal_width_m,
+            cameras=cameras_of(run_dir, config, calibration, offsets),
+            actions=actions,
+            event_definitions=game.event_definitions(EVENTS),
+            players_per_side=game.players,
+        )
+    except (ValueError, OSError, KeyError, IndexError) as error:
+        print(f"team reading left out: {error}")
+        return None
+    if found:
+        share = found["seen"]["pitch_share"]
+        print(
+            f"team reading in {time.time() - began:.0f} s"
+            + (f": {share:.0%} of the pitch in view on average" if share is not None else "")
+        )
+    return found
+
+
 def cmd_stats(a):
     import cv2
 
@@ -888,6 +970,9 @@ def cmd_stats(a):
     team_names, match_date = None, None
     if config:
         team_names, match_date = {t.id: t.name for t in config.teams}, config.date  # the day it was played
+    reading = None
+    if fused and actions is not None:
+        reading = _team_reading(tracks.parent, config, calibration, game, actions, (found or {}).get("offsets_s"))
     document = match_document(
         stats,
         calibration.length_m,
@@ -902,6 +987,7 @@ def cmd_stats(a):
         team_names=team_names,
         match_date=match_date,
         game=game.public(),
+        team_reading=reading,
     )
     output = write(document, Path(a.output))
     if actions:
@@ -1056,6 +1142,11 @@ def main(argv=None):
     p.add_argument("--imgsz", type=int, help="input size in pixels (default: from the profile)")
     p.add_argument("--stride", type=int, help="analyse 1 frame out of N (default: from the profile)")
     p.add_argument("--device", help="cpu or 0 (default: from the profile)")
+    p.add_argument(
+        "--match",
+        help="the match file: on a full-size pitch RF-DETR looks at each picture in tiles (players far away are small)",
+    )
+    p.add_argument("--tiles", help="the tiles themselves, columns x rows (3x2), or none: instead of what --match asks")
     p.add_argument("--conf", type=float, default=KEEP_CONF, help="score needed to start a track or be kept alone")
     p.add_argument(
         "--lost", type=float, default=LOST_S, help=f"seconds a hidden player's track waits (default: {LOST_S:g})"

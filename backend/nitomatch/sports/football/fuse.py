@@ -92,6 +92,8 @@ SMOOTH_S = 0.3  # then a gaussian average of this spread (seconds): no more shak
 MEND_S = 3.0  # a player jumping further than he can run (BRIDGE_SPEED, 1 m of slack), within reach again of
 #                      where he was at most this long after (or before): what is in between is not him there
 KEEPER_SHARE = 0.6  # a player standing in one goal zone this share of the time seen is that goal's goalkeeper
+KEEPER_MIN_S = 3.0  # a goalkeeper already found (teams.py: by his colour, by the goal he keeps) seen this long in a
+#                     goal zone: of the team defending that goal (a camera that follows play shows him 14 s)
 GOAL_DEPTH_M = 0.8  # nobody stands further than this behind a goal line (the depth of a small goal)
 FIELDS = ["time", "player", "name", "team", "x_m", "y_m", "cameras", "z_m"]
 UNKNOWN = "?"  # unknown.csv: a piece of track `identify` gave to nobody, of a known team: id "?<team>.<n>"
@@ -807,8 +809,10 @@ def goalkeepers_by_goal(
     fused: list["Fused"], where: dict, ball: np.ndarray | None, length_m: float, width_m: float, team_of=None, game=None
 ) -> list[tuple[str, str | None, str]]:
     """A player who stands in a goal zone most of the time (KEEPER_SHARE) is a goalkeeper, of the team that defends
-    that goal: a goalkeeper often wears no bib (or another shirt) and the colours put him in the other team. Which
-    goal each team defends comes from the outfield players and the kick-offs (events.team_sides). A player named
+    that goal: a goalkeeper often wears no bib (or another shirt) and the colours put him in the other team. A
+    goalkeeper found before on a pitch where goalkeepers stay in goal (teams.py: the goalkeeper of one end) gets the
+    team of the goal he keeps as soon as he is seen KEEPER_MIN_S in a goal zone. Which goal each team defends comes
+    from the outfield players and the kick-offs (events.team_sides). A player named
     after someone of the match file keeps that person's team (`team_of(name)`): the owner knows better. `game`: the
     game played (formats.Format: its goal zone; None: five-a-side). Returns the players moved: (id, team by colour,
     team by goal)."""
@@ -822,11 +826,15 @@ def goalkeepers_by_goal(
     if len(sides) != 2:
         return []
     zone = in_goal_zone(players, length_m, width_m, d)
+    in_goal = bool(game and game.play.keeper_reach)  # goalkeepers who stay in goal: found before, by teams.py
     moved = []
     for k, f in enumerate(fused):
         seen = ~np.isnan(players[k, :, 0])
         inside = np.flatnonzero(zone[k] & seen)
-        if seen.sum() < 60 * RATE or len(inside) < KEEPER_SHARE * seen.sum():
+        if in_goal and f.role == "goalkeeper":  # found keeping goal before: only his team is to tell
+            if len(inside) < KEEPER_MIN_S * RATE:
+                continue
+        elif seen.sum() < 60 * RATE or len(inside) < KEEPER_SHARE * seen.sum():
             continue
         goal_x = np.where(players[k, inside, 0] < length_m / 2, 0.0, length_m)
         team = max(sides, key=lambda t: int((sides[t][inside] == goal_x).sum()))

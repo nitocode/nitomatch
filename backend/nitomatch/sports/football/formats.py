@@ -59,6 +59,9 @@ class PitchKind:
     goal_zone_m: tuple[float, float] | None = None  # where a goalkeeper stands: depth, width around the goal
     keeping_m: tuple[float, float] | None = None  # where only who keeps goal stays twenty seconds: the stats'
     #                                                  time in goal (defenders stay that long in a penalty area)
+    # the players far away are small in the picture: RF-DETR looks at it in this many tiles, columns and rows
+    # (detect.py; None: the whole picture at once, as on a small pitch, where nobody is far)
+    tiles: tuple[int, int] | None = None
     events: tuple[tuple[str, float], ...] = ()  # thresholds of the actions (events.DEFINITIONS)
 
     @property
@@ -112,6 +115,7 @@ PITCHES = {
         keeper_reach=1 / 3,
         goal_zone_m=(16.5, 40.32),
         keeping_m=(5.5, 18.32),
+        tiles=(3, 2),
         events=(
             ("shot_max_m", 35.0),
             ("shot_wide_m", 4.0),

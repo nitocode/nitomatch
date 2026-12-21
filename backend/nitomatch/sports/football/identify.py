@@ -1143,9 +1143,12 @@ def identify_match(
     refusals: dict | None = None,
     tags: dict | None = None,
     held=None,
+    length_m: float | None = None,
 ) -> tuple[list[Player], list[Piece]]:
     """The players of the match and the pieces left out: `identify` finds what each player looks like (the pieces
-    it is sure of), then every piece is given again, all at once, to the player it fits (lineup.py). A team the
+    it is sure of), then every piece is given again, all at once, to the player it fits (lineup.py). `length_m`:
+    the pitch's, for where a goalkeeper can stand (formats.py: on a full-size pitch, within a third of the length
+    of a goal line; None: anywhere). A team the
     first pass found short of players gets the missing ones, with no look yet: as many as the match file says, or,
     once the owner named the players found (`held`, cards.py), the ones he named and as many others as he left
     without a name."""
@@ -1169,7 +1172,18 @@ def identify_match(
                 have.append(Player(f"{team.id}{n}", team.id, team.id, "player"))
                 players.append(have[-1])
     kept = [p for p in pieces if id(p) not in outsiders]
-    found, left = lineup(kept, players, named, refused, forced)
+    from .formats import of
+
+    reach = of(config).play.keeper_reach
+    found, left = lineup(
+        kept,
+        players,
+        named,
+        refused,
+        forced,
+        length_m=length_m,
+        keeper_reach_m=reach * length_m if reach and length_m else None,
+    )
     for player in found:  # "A#7" was a name only to join the pieces: the player has a number, and no name yet
         player.name, player.number = shirt_number(player.name, config)
     return found, left + [p for p in pieces if id(p) in outsiders]
@@ -1311,7 +1325,7 @@ def run(tracks_csv: Path, calibration, config, camera: str, video: Path | None =
 
     # the players found as the owner named them (cards.json of the match, one folder up): they stay as he saw them
     held = cards.held(pieces, cards.read(tracks_csv.parent.parent), camera)
-    players, left_out = identify_match(pieces, config, names, refusals, tags, held)
+    players, left_out = identify_match(pieces, config, names, refusals, tags, held, calibration.length_m)
     players = [p for p in players if p.pieces]  # a player of the match file this camera never saw: not written
     out = write(tracks_csv.with_name("players.json"), camera, players, left_out)
     return {
