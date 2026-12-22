@@ -3,9 +3,10 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import SiteFooter from './components/SiteFooter.vue'
+import SportMenu from './components/SportMenu.vue'
 import { api } from './lib/api'
 import { BETA, REPO_URL, SITE } from './lib/site'
-import { AVAILABLE, lastSport, shownSport, type SportId } from './lib/sports'
+import { lastSport, shownSport, type SportId } from './lib/sports'
 import { LANGS, setLang, type Lang } from './i18n'
 
 const { t, locale } = useI18n()
@@ -58,12 +59,8 @@ onBeforeUnmount(() => clearTimeout(retry))
         <span class="name">NITO<b>MATCH</b></span>
         <span v-if="BETA" class="beta">Beta</span>
       </RouterLink>
-      <!-- inside the app: the sport of the page, and the way to the others -->
-      <nav v-if="inApp" class="sports" :aria-label="t('nav.sports')">
-        <RouterLink v-for="s in AVAILABLE" :key="s.id" :to="s.route" class="sport-tag" :class="{ on: sport === s.id }">
-          {{ t(`sports.${s.id}.name`) }}
-        </RouterLink>
-      </nav>
+      <!-- inside the app: the sport of the page, and a menu of the others -->
+      <SportMenu v-if="inApp" :sport="sport" />
       <nav class="nav" :aria-label="t('nav.main')">
         <RouterLink to="/#sports" class="hide-sm">{{ t('nav.sports') }}</RouterLink>
         <RouterLink to="/demo">{{ t('nav.demo') }}</RouterLink>
@@ -147,34 +144,12 @@ onBeforeUnmount(() => clearTimeout(retry))
   border-radius: 4px;
   padding: 1px 6px;
 }
-.sports {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.sport-tag {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 99px;
-  padding: 2px 8px;
-  white-space: nowrap;
-}
-.sport-tag:hover {
-  color: var(--text);
-}
-.sport-tag.on {
-  color: var(--accent-2);
-  border-color: rgba(92, 242, 166, 0.4);
-}
 .nav {
   display: flex;
   align-items: center;
   gap: 18px;
   margin-left: 12px;
+  flex: none;
 }
 .nav a {
   color: var(--muted);
@@ -213,20 +188,13 @@ onBeforeUnmount(() => clearTimeout(retry))
   .right .badge {
     display: none;
   }
-  /* the sport of the page stays; the others are on the home page */
-  .sport-tag:not(.on) {
-    display: none;
-  }
 }
 @media (max-width: 640px) {
-  /* a phone: the bar has room for the name, the demo and the language only */
-  .sports {
-    display: none;
-  }
-}
-@media (max-width: 640px) {
+  /* a phone: the sport menu takes the room of the Beta badge and the GitHub link */
   .hide-sm,
-  .open-app {
+  .open-app,
+  .beta,
+  .gh {
     display: none;
   }
   .nav {

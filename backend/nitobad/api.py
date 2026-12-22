@@ -25,6 +25,8 @@ from nitomatch.sports.football.api import build_router as football_router
 from nitomatch.sports.football.app import App as FootballApp
 from nitomatch.sports.football.goalkeeper.api import build_router as goalkeeper_router
 from nitomatch.sports.football.goalkeeper.app import App as GoalkeeperApp
+from nitomatch.sports.tennis.api import build_router as tennis_router
+from nitomatch.sports.tennis.jobs import TennisStore
 from nitomatch.sports.volleyball.api import build_router as volleyball_router
 from nitomatch.sports.volleyball.app import App as VolleyballApp
 
@@ -79,14 +81,32 @@ goalkeeper = GoalkeeperApp(DATA_DIR / "goalkeeper", football)
 # Volleyball has its own engine, matches and routes (/api/volleyball/...), and its own videos: those sent to it,
 # and the same folders of NITOMATCH_VIDEOS, used where they are.
 volleyball = VolleyballApp(DATA_DIR / "volleyball", football.video_folders, videos_read_only=football.videos_read_only)
-# one analysis at a time on the graphics card, whatever the sport
-football.busy = lambda: store.running is not None or goalkeeper.computing() or volleyball.computing()
-goalkeeper.busy = lambda: store.running is not None or football.computing() or volleyball.computing()
-volleyball.busy = lambda: store.running is not None or football.computing() or goalkeeper.computing()
-store.hold = lambda: football.computing() or goalkeeper.computing() or volleyball.computing()
+# Tennis works like badminton (a job per video, the same queue and corrections) in its own folder and routes
+# (/api/tennis/...).
+tennis = TennisStore(DATA_DIR / "tennis", football.video_folders)
+# one analysis at a time on the graphics card, whatever the sport: each asks whether one of the others computes
+_computing = {
+    "badminton": lambda: store.running is not None,
+    "tennis": lambda: tennis.running is not None,
+    "football": lambda: football.computing(),
+    "goalkeeper": lambda: goalkeeper.computing(),
+    "volleyball": lambda: volleyball.computing(),
+}
+
+
+def _others(sport: str):
+    return lambda: any(busy() for name, busy in _computing.items() if name != sport)
+
+
+football.busy = _others("football")
+goalkeeper.busy = _others("goalkeeper")
+volleyball.busy = _others("volleyball")
+store.hold = _others("badminton")
+tennis.hold = _others("tennis")
 app.include_router(football_router(football))
 app.include_router(goalkeeper_router(goalkeeper))
 app.include_router(volleyball_router(volleyball))
+app.include_router(tennis_router(tennis))
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
 

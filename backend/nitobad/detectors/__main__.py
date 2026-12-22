@@ -1,5 +1,6 @@
 """Downloads the detection weights the engine uses on a graphics card, for the family NITOMATCH_DETECTOR picks: the
-pose model (badminton, goalkeeper, shirt numbers), football's player and ball model and volleyball's two. Used to build
+pose model (badminton, goalkeeper, shirt numbers), football's player and ball model, volleyball's two and
+tennis's rackets. Used to build
 the worker image (Dockerfile.worker), where the machine starts from nothing every time; elsewhere the weights come on
 first use.
 
@@ -18,12 +19,14 @@ def wanted() -> list[str]:
     from nitomatch.sports.football.goalkeeper.detect import POSE_MODEL, RFDETR_POSE
     from nitomatch.sports.football.hardware import profiles
     from nitomatch.sports.football.numbers import pose_model
+    from nitomatch.sports.tennis.racket import MODELS as RACKET
     from nitomatch.sports.volleyball.detect import models
 
     from ..config import settings
 
     goalkeeper = RFDETR_POSE if chosen() == "rfdetr" else POSE_MODEL["gpu"]
-    return list(dict.fromkeys([settings.pose_model, profiles()["gpu"].model, goalkeeper, pose_model(), *models()]))
+    named = [settings.pose_model, profiles()["gpu"].model, goalkeeper, pose_model(), *models(), RACKET[chosen()]]
+    return list(dict.fromkeys(named))
 
 
 def main(argv: list[str]) -> int:

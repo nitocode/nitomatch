@@ -1,0 +1,326 @@
+// The tennis API (/api/tennis/...): its jobs (a video each), their preparation, their results (match.json).
+
+export type Side = 'A' | 'B'
+export type Point = [number, number]
+export type JobStatus = 'uploaded' | 'queued' | 'processing' | 'done' | 'error' | 'cancelled'
+export type Level = 'beginner' | 'club' | 'competitive' | 'pro'
+// "groundstroke": a forehand or a backhand, the video does not tell which
+export type Kind = 'serve' | 'return' | 'forehand' | 'backhand' | 'groundstroke' | 'volley' | 'smash' | 'lob' | 'drop'
+export const KINDS: Kind[] = [
+  'serve',
+  'return',
+  'forehand',
+  'backhand',
+  'groundstroke',
+  'volley',
+  'smash',
+  'lob',
+  'drop',
+]
+export type Hand = 'left' | 'right'
+/** a player's racket hand: given by the user, read from all their shots, or right by default (not read) */
+export interface ReadHand {
+  hand: Hand
+  how: 'given' | 'read' | 'default'
+  sure: number
+  read?: Hand
+}
+export const LEVELS: Level[] = ['beginner', 'club', 'competitive', 'pro']
+
+export interface HudOptions {
+  lang: 'fr' | 'en'
+  accent: string
+  scoreboard: boolean
+  corner: 'TL' | 'TR' | 'BL' | 'BR'
+  trail: boolean
+  bounces: boolean
+  shots: boolean
+}
+
+export interface ScoreStart {
+  sets: [number, number]
+  games: [number, number]
+  points: [number, number]
+  server: Side | null
+}
+
+export interface Override {
+  winner?: Side | null
+  ignore?: boolean
+}
+
+export interface Settings {
+  corners: Point[]
+  /** the time of the picture they were placed on (seconds of the whole video) */
+  corners_t?: number | null
+  mode: 'singles' | 'doubles'
+  names: [string, string]
+  near_at_start: '' | Side
+  format: number
+  score_start: ScoreStart
+  level: Level
+  /** a player left out: read from the video */
+  hands: Partial<Record<Side, Hand>>
+  trim: [number, number] | null
+  init_time: number
+  focal: number | null
+  point_overrides: Record<string, Override>
+  hud: HudOptions
+}
+
+export interface Job {
+  id: string
+  filename: string
+  status: JobStatus
+  stage: string | null
+  progress: number
+  error: string | null
+  meta: { width: number; height: number; fps: number; duration_s: number }
+  settings: Settings | null
+  cancelled_settings?: Settings | null
+  has_output: boolean
+  video_stale?: boolean
+  cancelling?: boolean
+  correct_error?: string | null
+  created_at: number
+  finished_at?: number
+}
+
+export interface Score {
+  sets: [number, number]
+  games: [number, number]
+  points: [number, number]
+  labels: [string, string]
+  server: number
+  tiebreak: boolean
+  done: boolean
+  history: [number, number][]
+  ends: [number, number]
+  text: string
+}
+
+export interface Flight {
+  speed_kmh: number
+  contact_z: number
+  apex_m: number
+  net_clearance_m: number | null
+  bounce: Point | null
+  bounce_t: number | null
+  bounce_seen: boolean
+  ok: boolean
+  path?: [number, number, number][]
+  path_dt?: number
+}
+
+export interface Hit {
+  t: number
+  slot: number
+  end: number
+  side: number
+  pos: Point
+  serve: boolean
+  kind: Kind
+  flight?: Flight
+  speed_kmh?: number
+  direction?: 'cross' | 'middle' | 'line' | 'angle'
+  depth?: 'short' | 'middle' | 'deep'
+  stroke?: 'forehand' | 'backhand'
+  two_handed?: boolean
+  second?: boolean
+  net_clearance?: number
+}
+
+export interface Rally {
+  t0: number
+  t1: number
+  outcome: 'in' | 'out' | 'net' | 'unknown'
+  fault: boolean
+  hits: Hit[]
+}
+
+export interface MatchPoint {
+  id: number
+  t0: number
+  t1: number
+  server: number
+  server_end: number | null
+  deuce: boolean | null
+  serve_seen: boolean
+  first_fault: boolean
+  winner: number
+  winner_end: number | null
+  how: 'ace' | 'winner' | 'error' | 'double_fault' | 'corrected' | 'unknown'
+  outcome: string
+  sure: number
+  corrected: boolean
+  missed_before: number
+  score_before: Score
+  score_after: Score
+  rallies: Rally[]
+}
+
+export interface Ratio {
+  value: number | null
+  num: number
+  n: number
+}
+export interface Mean {
+  value: number | null
+  n: number
+}
+
+export interface PlayerStats {
+  points_won: number
+  points: number
+  first_serve_in: Ratio
+  double_faults: Ratio
+  aces: number
+  won_on_first: Ratio
+  won_on_second: Ratio
+  return_won: Ratio
+  winners: number
+  errors: number
+  shots: Partial<Record<Kind, number>>
+  speed: Record<string, { mean: number; max: number; n: number }>
+  depth: { short: number; middle: number; deep: number; n: number }
+  direction: { cross: number; middle: number; line: number; angle: number; n: number }
+  return_depth: { short: number; middle: number; deep: number; n: number }
+  net_clearance: Mean
+  behind_baseline: Mean
+  off_centre: Mean
+  at_net: Ratio
+  run_per_point: Mean
+}
+
+export interface Advice {
+  id: string
+  kind: 'work' | 'strength'
+  weight: number
+  fr: { finding: string; advice: string; drill: string }
+  en: { finding: string; advice: string; drill: string }
+}
+
+export interface Match {
+  format: 'nitomatch.match'
+  sport: 'tennis'
+  version: string
+  video: { fps: number; samples_per_s: number; width: number; height: number; duration_s: number; offset_s?: number }
+  court: { corners: Point[] }
+  hands?: Record<Side, ReadHand>
+  scoring: Record<string, number | boolean>
+  mode: 'singles' | 'doubles'
+  names: [string, string]
+  level: Level
+  points: MatchPoint[]
+  score: Score
+  stats: {
+    '0': PlayerStats
+    '1': PlayerStats
+    match: { points: number; rally_mean: number | null; rally_max: number | null; short_rallies: Ratio }
+  }
+  heatmap: { cell_m: number; x0: number; grids: Record<'0' | '1', number[][]> }
+  advice: Record<'0' | '1', Advice[]>
+  settings: Settings
+  timings: { analyse_s: number; render_s?: number }
+}
+
+export interface Tracks {
+  sps: number
+  t0: number
+  side: number[]
+  pos: ([number | null, number | null] | null)[][]
+}
+
+const NO_ANSWER = 'no answer from the server'
+const BASE = '/api/tennis'
+
+async function json<T>(r: Response): Promise<T> {
+  if (!r.ok) {
+    if (r.status >= 502 && r.status <= 504) throw new Error(NO_ANSWER)
+    let msg = `${r.status}`
+    try {
+      const body = await r.json()
+      msg = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail ?? body)
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(msg)
+  }
+  return r.json() as Promise<T>
+}
+
+const post = (url: string, body: unknown) =>
+  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
+export const api = {
+  jobs: () => fetch(`${BASE}/jobs`).then((r) => json<Job[]>(r)),
+  job: (id: string) => fetch(`${BASE}/jobs/${id}`).then((r) => json<Job>(r)),
+  remove: (id: string) => fetch(`${BASE}/jobs/${id}`, { method: 'DELETE' }).then((r) => json<{ ok: boolean }>(r)),
+  cancel: (id: string) => post(`${BASE}/jobs/${id}/cancel`, {}).then((r) => json<Job>(r)),
+  snap: (id: string, corners: Point[], t: number) =>
+    post(`${BASE}/jobs/${id}/court/snap`, { corners, t }).then((r) =>
+      json<{ corners: Point[]; how: string; error_px?: number }>(r),
+    ),
+  start: (id: string, settings: Settings) => post(`${BASE}/jobs/${id}/start`, settings).then((r) => json<Job>(r)),
+  correct: (id: string, changes: Partial<Settings>) =>
+    post(`${BASE}/jobs/${id}/correct`, changes).then((r) => json<Job>(r)),
+  redraw: (id: string) => post(`${BASE}/jobs/${id}/render`, {}).then((r) => json<Job>(r)),
+  match: (id: string) => fetch(`${BASE}/jobs/${id}/match.json`).then((r) => json<Match>(r)),
+  tracks: (id: string, t0: number, t1: number, every = 1) =>
+    fetch(`${BASE}/jobs/${id}/tracks?t0=${t0.toFixed(2)}&t1=${t1.toFixed(2)}&every=${every}`).then((r) =>
+      json<Tracks>(r),
+    ),
+  hudPreview: async (id: string, hud: HudOptions, t: number) => {
+    const r = await post(`${BASE}/jobs/${id}/hud/preview?t=${t.toFixed(2)}`, hud)
+    if (!r.ok) throw new Error(`${r.status}`)
+    return URL.createObjectURL(await r.blob())
+  },
+  frameUrl: (id: string, t: number) => `${BASE}/jobs/${id}/frame?t=${t.toFixed(2)}`,
+  thumbUrl: (id: string) => `${BASE}/jobs/${id}/thumbnail`,
+  videoUrl: (id: string, v?: number) => `${BASE}/jobs/${id}/video${v ? `?v=${v}` : ''}`,
+  analysedUrl: (id: string) => `${BASE}/jobs/${id}/analysed`,
+  downloadUrl: (id: string) => `${BASE}/jobs/${id}/video?download=true`,
+  matchUrl: (id: string) => `${BASE}/jobs/${id}/match.json?download=true`,
+  upload(file: File, onProgress: (f: number) => void): Promise<Job> {
+    return new Promise((resolve, reject) => {
+      const form = new FormData()
+      form.append('file', file)
+      const xhr = new XMLHttpRequest()
+      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText))
+        else if (xhr.status >= 502 && xhr.status <= 504) reject(new Error(NO_ANSWER))
+        else {
+          let msg = `${xhr.status}`
+          try {
+            msg = JSON.parse(xhr.responseText).detail ?? msg
+          } catch {
+            /* ignore */
+          }
+          reject(new Error(msg))
+        }
+      }
+      xhr.onerror = () => reject(new Error(NO_ANSWER))
+      xhr.open('POST', `${BASE}/jobs`)
+      xhr.send(form)
+    })
+  },
+}
+
+export const DEFAULT_HUD: HudOptions = {
+  lang: 'fr',
+  accent: '#c8f03c',
+  scoreboard: true,
+  corner: 'TR',
+  trail: true,
+  bounces: true,
+  shots: true,
+}
+
+export function clock(s: number): string {
+  const m = Math.floor(s / 60)
+  const sec = Math.floor(s % 60)
+  return `${m}:${sec.toString().padStart(2, '0')}`
+}
+
+export const pct = (v: number | null | undefined) => (v == null ? '–' : `${Math.round(v * 100)} %`)

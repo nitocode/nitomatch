@@ -1,10 +1,12 @@
 import football from './football.fr'
 import goalkeeper from './goalkeeper.fr'
+import tennis from './tennis.fr'
 import volleyball from './volleyball.fr'
 
 export default {
   football,
   goalkeeper,
+  tennis,
   volleyball,
   app: {
     tagline: 'Analyse vidéo de sport',
@@ -20,6 +22,7 @@ export default {
     home: 'Accueil NitoMatch',
     main: 'Navigation principale',
     sports: 'Sports',
+    chooseSport: 'Choisir le sport',
     demo: 'Démo',
     docs: 'Installation',
     github: 'Code source sur GitHub',
@@ -93,7 +96,7 @@ export default {
     sportsKicker: 'Sports',
     sportsTitle: 'Un moteur, plusieurs sports',
     sportsLead:
-      'Le badminton, le foot à 5 et le volley-ball sont prêts. Les autres sports arrivent, chacun avec ses règles, sa balle et ses coups, dans la même appli.',
+      'Le badminton, le foot à 5, le volley-ball et le tennis sont prêts. Les autres sports arrivent, chacun avec ses règles, sa balle et ses coups, dans la même appli.',
     available: 'Disponible',
     soon: 'Bientôt',
     sportsHelp: 'Envie d’aider à ajouter un sport ?',

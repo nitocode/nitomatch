@@ -17,6 +17,8 @@ install or image with RF-DETR holds no Ultralytics code or weights.
 | ByteTrack (method and code, ported in `backend/nitomatch/sports/football/bytetrack.py`) | football: tracking | MIT | https://github.com/ifzhang/ByteTrack |
 | TrackNetV3 + InpaintNet (architecture adapted in `backend/nitobad/shuttle.py`, checkpoints) | shuttle tracking | MIT | https://github.com/qaz812345/TrackNetV3 |
 | TrackNetV3 fine-tuned on beach volleyball (`tracknet_best.pt`, downloaded only with `--beach-volleyball`)¹ | volleyball vA: ball | MIT | https://huggingface.co/deadfast/beach-volley-vision-models |
+| WASB-SBDT (HRNet ball detector, network copied in `backend/nitomatch/sports/tennis/wasb_net.py`, `wasb_tennis_best.pth.tar` tennis weights) | tennis: ball | MIT | https://github.com/nttcom/WASB-SBDT |
+| HRNet (the network inside WASB-SBDT) | (part of WASB-SBDT) | MIT | https://github.com/HRNet/deep-high-resolution-net.pytorch |
 
 ¹ Fine-tuned from TrackNetV3 on 12 hand-annotated beach volleyball rally clips. The model card
 does not say where those clips come from, and they have no stated licence; the weights are
@@ -90,8 +92,38 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## WASB-SBDT licence
+
+```
+MIT License
+
+Copyright (c) 2023 NTT Communications Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+The HRNet code it carries (and `wasb_net.py` with it) is "Copyright (c) Microsoft, licensed under the MIT License" (written by Bin Xiao, modified by Bowen Cheng).
+
 ## Research credits
 
+- Tarashima et al., *Widely Applicable Strong Baseline for Sports Ball Detection and
+  Tracking* (BMVC 2023).
 - Zhang et al., *ByteTrack: Multi-Object Tracking by Associating Every Detection Box*
   (ECCV 2022).
 - Robinson et al., *RF-DETR: Neural Architecture Search for Real-Time Detection Transformers*

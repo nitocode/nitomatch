@@ -11,6 +11,8 @@
   Creative Commons BY videos; MIT, from a release of the bokc/nitomatch fork, checked
   against its SHA-256) -> backend/models/tracknetv3-indoor-volleyball/. Volleyball vA uses it for indoor
   courts when it is there.
+- WASB-SBDT's tennis ball model (MIT, Tarashima et al. 2023, from the official link of
+  https://github.com/nttcom/WASB-SBDT, checked against its SHA-256) -> backend/models/wasb-tennis/.
 
 Standard library only. Run with any Python 3.10+:  python scripts/download_models.py
 """
@@ -65,6 +67,38 @@ def tracknet() -> bool:
     return True
 
 
+WASB_TENNIS_URL = (
+    "https://drive.usercontent.google.com/download?id=14AeyIOCQ2UaQmbZLNQJa1H_eSwxUXk7z&export=download&confirm=t"
+)
+WASB_TENNIS_SHA256 = "9d391239ab10c733f8e5bfadf16ab72838e7a8ebc88e8ae2038501c03d42b4bb"
+
+
+def tennis() -> bool:
+    dest = MODELS / "wasb-tennis" / "wasb_tennis_best.pth.tar"
+    if dest.exists():
+        print(f"WASB tennis: already in {dest.parent}")
+        return True
+    print("WASB tennis: downloading the ball model (~6 MB)...", flush=True)
+    try:
+        req = urllib.request.Request(WASB_TENNIS_URL, headers={"User-Agent": "nitomatch-setup"})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            data = r.read()
+        if hashlib.sha256(data).hexdigest() != WASB_TENNIS_SHA256:
+            raise ValueError("the file is not the expected one (SHA-256 differs)")
+    except Exception as e:  # network, Google Drive quota, changed file
+        print(
+            f"WASB tennis: download failed ({e}).\n"
+            f"  Get wasb_tennis_best.pth.tar from the MODEL_ZOO of https://github.com/nttcom/WASB-SBDT\n"
+            f"  and put it in {dest.parent}. Without it tennis cannot be analysed.",
+            file=sys.stderr,
+        )
+        return False
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(data)
+    print(f"WASB tennis: ok ({dest.parent})")
+    return True
+
+
 def _checked(name: str, url: str, sha256: str, dest: Path, size: str) -> bool:
     """One checkpoint from a fixed revision, kept only when its SHA-256 is the expected one."""
     if dest.exists():
@@ -102,6 +136,7 @@ def indoor_volleyball() -> bool:
 
 if __name__ == "__main__":
     ok = tracknet()
+    ok = tennis() and ok
     if "--beach-volleyball" in sys.argv:
         ok = beach_volleyball() and ok
     if "--indoor-volleyball" in sys.argv:

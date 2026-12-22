@@ -191,7 +191,9 @@ class PoseDetector:
                 cls._instance = cls()
             return cls._instance
 
-    def _found(self, frames: list[np.ndarray]) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    def _found(
+        self, frames: list[np.ndarray], imgsz: int | None = None
+    ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
         """For each frame: the people's boxes (n, 4), scores (n,) and keypoints (n, 17, 3)."""
         if self.rfdetr:
             from .detectors import PERSON
@@ -202,7 +204,7 @@ class PoseDetector:
             # quantize=16: half precision (Ultralytics' name for it since `half` was deprecated)
             results = self.model.predict(
                 frames,
-                imgsz=self.imgsz,
+                imgsz=imgsz or self.imgsz,
                 conf=self.conf,
                 device=self.device,
                 quantize=16 if self.half else None,
@@ -225,9 +227,11 @@ class PoseDetector:
             out.append((boxes, confs, kpts))
         return out
 
-    def detect(self, frames: list[np.ndarray]) -> list[list[Detection]]:
+    def detect(self, frames: list[np.ndarray], imgsz: int | None = None) -> list[list[Detection]]:
+        """The people of each frame. `imgsz`: the size YOLO reads small pictures at (zooms on a player), when the
+        model's own would only enlarge them more (RF-DETR always reads at its own)."""
         out: list[list[Detection]] = []
-        for frame, (boxes, confs, kpts) in zip(frames, self._found(frames)):
+        for frame, (boxes, confs, kpts) in zip(frames, self._found(frames, imgsz)):
             dets: list[Detection] = []
             for b, c, k in zip(boxes, confs, kpts):
                 d = Detection(bbox=np.asarray(b, np.float64), conf=float(c), kpts=np.asarray(k, np.float32))

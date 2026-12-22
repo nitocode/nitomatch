@@ -21,7 +21,7 @@ a command line can be read by the other users of the machine.
 | `--workdir` | where a video is kept while it is analysed (default: the temporary folder) |
 | `--poll` | seconds between two questions when there is no work (default 10) |
 | `--once` | stop after one analysis, or at once when there is none |
-| `--sports` | the sports to take, e.g. `badminton` (default: `badminton,football,goalkeeper,volleyball`; or `NITOMATCH_WORKER_SPORTS`) |
+| `--sports` | the sports to take, e.g. `badminton` (default: `badminton,football,goalkeeper,tennis,volleyball`; or `NITOMATCH_WORKER_SPORTS`) |
 
 What to know before leaving it running:
 
@@ -178,6 +178,26 @@ corrections, marks its goal and computes the results again in seconds, without a
 The summary holds the goalkeeper's name and the counts of the session: `actions`, `shots`,
 `saves`, `goals`, `unknown` (shots whose end was not seen), `save_rate`, `dives`,
 `distributions`, and `seconds` of video analysed.
+
+## Tennis
+
+A tennis match ([tennis.md](tennis.md)) is one video and the settings of the app.
+
+| Field | What |
+|---|---|
+| `sport` | `"tennis"`: only given to a worker that claims it |
+| `video` | `{"url", "name", "size"}`: the match's one video |
+| `settings` | `corners` (needed: the court's four corners in the picture at `corners_t` seconds); optional: `mode`, `names`, `hands` (`{"A": "left"}`; a player left out is read from the video), `near_at_start`, `format` (1 to 7), `score_start`, `level`, `trim`, `init_time`, `focal`, `point_overrides`, `hud`, and the match's `name` |
+
+The worker runs the analysis the way the app does; the stages it reports after `download` are
+`detect` (the players and the ball), `track` (the shots, the points, the score) and `render`. Missing
+corners or a format that does not exist are refused without a retry.
+
+It sends back `output.mp4` (the part analysed, with the HUD), `match.json` and `analysis.zip`, the
+analysis's bundle: the settings, the results, the points read and the players' places, never a video.
+The app (`POST /api/tennis/import/local`) opens it, and takes corrections (names, hands, score, points)
+in about a second, without a graphics card. The summary holds the `players` (`name`, `hand`,
+`points_won`, `aces`, `winners`), the count of `points`, the `longest_rally` in shots and the `score`.
 
 ## Volleyball
 

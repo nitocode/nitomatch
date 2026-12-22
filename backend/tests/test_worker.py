@@ -470,7 +470,7 @@ def test_once_without_work_asks_and_stops(fake, monkeypatch, tmp_path):
         (
             "claim/",
             {
-                "sports": ["badminton", "football", "goalkeeper", "volleyball"],
+                "sports": ["badminton", "football", "goalkeeper", "tennis", "volleyball"],
                 "kinds": ["analysis", "motion"],
                 "version": "nitomatch worker, Test GPU",
             },
@@ -484,8 +484,8 @@ def test_a_worker_takes_only_the_sports_it_is_told(fake, monkeypatch, tmp_path, 
     # the movement of a camera that follows play is football's: a worker without it says so
     assert main(fake, monkeypatch, tmp_path, "--sports", "badminton") == 0
     assert fake.calls[-1][1]["kinds"] == ["analysis"]
-    assert main(fake, monkeypatch, tmp_path, "--sports", "tennis") == 2
-    assert "tennis" in capsys.readouterr().err
+    assert main(fake, monkeypatch, tmp_path, "--sports", "padel") == 2
+    assert "padel" in capsys.readouterr().err
 
 
 def test_once_with_work_does_it(fake, monkeypatch, tmp_path):
