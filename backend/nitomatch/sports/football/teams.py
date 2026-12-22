@@ -300,7 +300,7 @@ def plan_samples(
 ) -> dict[int, list]:
     """Which crops to take: frame -> [(track_id, box)], every SAMPLE_S seconds of each kept track, the torso not
     hidden. rows = track_id -> array (frame, time, x1, y1, x2, y2); frames = frame -> every person box. `on`: the
-    frames to take them from (frames.grid), shared by every track; None: any frame. A track the grid gives no crop
+    frames to take them from (frames.shared), the same for every track; None: any frame. A track the grid gives no crop
     (shorter than its step, or hidden on each of its frames there) takes them from its own frames, as without it."""
     plan = defaultdict(list)
     for tid in keep:
@@ -1341,7 +1341,7 @@ def run(
     import cv2
 
     from .drift import follow
-    from .frames import grid
+    from .frames import shared
     from .ground import EDGE_PX, place
     from .formats import of as game_of
     from .stats import DEFINITIONS, on_pitch
@@ -1378,7 +1378,7 @@ def run(
                 beside.add(tid)
     cache = tracks_csv.with_name(CACHE)
     before = load_colours(cache, tracks_csv, keep - sideline)
-    on = grid(rows)  # every crop from the same frames: only these become pictures
+    on = shared(rows, calibration, around)  # the frames every crop is taken from, when they are the same for all
     if before is None:
         colours = read_colours(video, plan_samples(rows, frames, keep - sideline, on))
         save_colours(cache, colours, keep - sideline)

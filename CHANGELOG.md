@@ -327,10 +327,12 @@ Notable changes, newest first. The format follows
   79 minutes on a laptop RTX 4060 and now takes 44. Most of the time went into reading frames:
   OpenCV turns every frame into a picture, in one thread, 38 ms for such a 4K frame. The steps now
   read through PyAV (`frames.py`: FFmpeg in several threads, the same pixels as OpenCV; OpenCV
-  still reads where PyAV is missing) and make pictures only of the frames they use: `teams`,
-  `identify` and the shirt numbers look at the players on one grid of frames shared by every
-  track, one every 0.25 s (a track too short for it on its own frames, as before; teams 336 →
-  132 s, identities 1032 → 351 s); the clock shown on screen is read on small grey pictures, each
+  still reads where PyAV is missing) and make pictures only of the frames they use. On a full-size
+  pitch filmed by a camera that follows play, `teams`, `identify` and the shirt numbers look at the
+  players on one grid of frames shared by every track, one every 0.25 s (a track too short for it on
+  its own frames, as before; teams 336 → 132 s, identities 1032 → 351 s). Everywhere else each track
+  keeps its own frames: on an indoor five-a-side match with two fixed cameras, the grid lost 3 of the
+  31 actions read right and saved little. The clock shown on screen is read on small grey pictures, each
   place of the video looked at once (221 → 51 s). The camera's movement is measured while the
   graphics card finds the players (`detect --movement`, which the app runs for a camera that
   follows play, at a lower priority so that the detection keeps its pace), on grey pictures half

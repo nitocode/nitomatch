@@ -107,3 +107,73 @@ def test_a_track_the_grid_misses_is_looked_at_on_its_own_frames():
     for views in (identify.clear_views, numbers.views):
         assert set(views(rows[1], frames, 1920, 1080, on)[:, 0].astype(int)) <= on
         assert views(rows[2], frames, 1920, 1080, on)[:, 0].tolist() == [301]
+
+
+def test_only_a_full_size_pitch_filmed_by_a_camera_that_follows_play_has_the_grid():
+    from nitomatch.sports.football.formats import FULL, PITCHES, REDUCED, SMALL
+
+    rows = {1: np.array([[f, f / 25, 0, 0, 10, 20] for f in range(0, 31)], float)}
+    follows = SimpleNamespace(drift=SimpleNamespace(follows=True))
+    assert fr.shared(rows, follows, PITCHES[FULL]) == fr.grid(rows)
+    for pitch in (SMALL, REDUCED):
+        assert fr.shared(rows, follows, PITCHES[pitch]) is None
+    for fixed in (
+        SimpleNamespace(),
+        SimpleNamespace(drift=None),
+        SimpleNamespace(drift=SimpleNamespace(follows=False)),
+    ):
+        assert fr.shared(rows, fixed, PITCHES[FULL]) is None
+
+
+@pytest.mark.parametrize("follows, players", [(True, 11), (False, 11), (True, 5), (False, 5)])
+def test_looks_and_numbers_are_read_on_the_grid_only_there(tmp_path, monkeypatch, follows, players):
+    from nitomatch.sports.football import identify, numbers, teams
+
+    class Read(Exception):
+        pass
+
+    rows, given = {1: np.array([[f, f / 25, 0, 0, 10, 20] for f in range(0, 31)], float)}, []
+
+    def read_numbers(*_, on, **__):
+        given.append(on)
+        raise Read
+
+    monkeypatch.setattr(teams, "load_people", lambda path: (rows, {}))
+    monkeypatch.setattr(identify, "load_pieces", lambda *_, on, **__: given.append(on) or [])
+    monkeypatch.setattr(numbers, "run", read_numbers)
+    (tmp_path / "teams.csv").touch()
+    calibration = SimpleNamespace(
+        drift=SimpleNamespace(follows=follows), goal_width_m=None, model=SimpleNamespace(width=1920, height=1080)
+    )
+    with pytest.raises(Read):
+        identify.run(tmp_path / "tracks.csv", calibration, SimpleNamespace(players_per_side=players, teams=[]), "cam1")
+    assert given == [fr.grid(rows) if follows and players == 11 else None] * 2
+
+
+@pytest.mark.parametrize("follows, players", [(True, 11), (False, 11), (True, 5), (False, 5)])
+def test_colours_are_read_on_the_grid_only_there(tmp_path, monkeypatch, follows, players):
+    from nitomatch.sports.football import formats, ground, teams
+
+    class Read(Exception):
+        pass
+
+    rows, given = {1: np.array([[f, f / 25, 0, 0, 10, 20] for f in range(0, 31)], float)}, []
+
+    def plan(*_):
+        given.append(_[-1])
+        raise Read
+
+    monkeypatch.setattr(teams, "load_people", lambda path: (rows, {}))
+    monkeypatch.setattr(teams, "plan_samples", plan)
+    monkeypatch.setattr(ground, "place", lambda calibration, seconds, boxes: (np.full((len(boxes), 2), 9.0), None))
+    calibration = SimpleNamespace(
+        drift=SimpleNamespace(follows=follows),
+        goal_width_m=None,
+        length_m=40.0,
+        width_m=20.0,
+        model=SimpleNamespace(width=1920, height=1080),
+    )
+    game = formats.of(SimpleNamespace(players_per_side=players))
+    with pytest.raises(Read):
+        teams.run(tmp_path / "tracks.csv", tmp_path / "video.mp4", calibration, [], game=game)
+    assert given == [fr.grid(rows) if follows and players == 11 else None]

@@ -588,7 +588,9 @@ the steps of the table above:
   corners 0.9 and 2.6 m), as said there.
   **Time**: the whole analysis of these 4 minutes takes 44 minutes on a laptop RTX 4060 (79
   before the frames were read through PyAV, `frames.py`): detection 28 minutes (the camera's
-  movement measured meanwhile), marks 6, the rest 10. Looking at 1 frame out of 2
+  movement measured meanwhile), marks 6, the rest 10. The players' colours, looks and numbers are
+  read there on one grid of frames shared by every track (`frames.shared`); with fixed cameras or on
+  a smaller pitch, each track is looked at on its own frames. Looking at 1 frame out of 2
   (`detect --stride 2`) would save about 11 more minutes, and find the ball on 2 pictures of the
   39 fewer and the team that has it on 1 of the 17 fewer: every frame is kept.
 

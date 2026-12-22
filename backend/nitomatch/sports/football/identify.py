@@ -883,8 +883,8 @@ def load_looks(path: Path, tracks_csv: Path) -> dict:
 def clear_views(rows: np.ndarray, frames: dict, width: int, height: int, on: set[int] | None = None) -> np.ndarray:
     """The clear views of a track, one every SAMPLE_S seconds at most from its start (the same whatever pieces
     `teams` cuts it into, so that looks read once serve again): tall enough, seen whole. `on`: the frames to take
-    them from (frames.grid), shared by every track; None: any frame. A track with no clear view on the grid (shorter
-    than its step, or hidden there) takes them from its own frames, as without it."""
+    them from (frames.shared), the same for every track; None: any frame. A track with no clear view on the grid
+    (shorter than its step, or hidden there) takes them from its own frames, as without it."""
 
     def taken(on):
         out, last = [], -1e9
@@ -904,18 +904,18 @@ def clear_views(rows: np.ndarray, frames: dict, width: int, height: int, on: set
     return views if len(views) or on is None else taken(None)
 
 
-def load_pieces(tracks_csv: Path, teams_csv: Path, calibration, video: Path | None = None, log=None) -> list[Piece]:
+def load_pieces(
+    tracks_csv: Path, teams_csv: Path, calibration, video: Path | None = None, log=None, on: set[int] | None = None
+) -> list[Piece]:
     """The pieces of teams.csv that can be someone's (a team colour, a goalkeeper, a colour of its own), with where
     they start and end on the pitch and how they look (read from the video when given; looks already read are
-    taken from looks.npz)."""
-    from .frames import grid as grid_of
+    taken from looks.npz). `on`: the frames the looks are taken from (frames.shared); None: any frame."""
     from .ground import place
     from .lens import heights
     from .stats import on_pitch
     from .teams import load_people, read
 
     rows, frames = load_people(tracks_csv)
-    on = grid_of(rows)  # every look from the same frames: only these become pictures
     model = calibration.model
     found, grid = [], {}  # found: (track, piece of teams.csv, its rows on the pitch, their metres, its clear views)
     for tid, pieces in read(teams_csv).items():
@@ -1309,18 +1309,25 @@ def run(tracks_csv: Path, calibration, config, camera: str, video: Path | None =
     from .naming import read_names, read_tags
 
     calibration = follow(calibration, tracks_csv.parent)  # the camera may have turned since it was calibrated
-    pieces = load_pieces(tracks_csv, teams_csv, calibration, video, log=log)
+    from .formats import of
+    from .frames import shared
     from .numbers import run as read_numbers
     from .teams import load_people
+
+    rows, frames = load_people(tracks_csv)
+    on = shared(rows, calibration, of(config, calibration.goal_width_m).pitch)
+    pieces = load_pieces(tracks_csv, teams_csv, calibration, video, log=log, on=on)
 
     numbers = read_numbers(
         tracks_csv,
         video,
         [p for p in pieces if p.team in {t.id for t in config.teams}],
-        *load_people(tracks_csv),
+        rows,
+        frames,
         calibration.model.width,
         calibration.model.height,
         log=log,
+        on=on,
     )
     names = read_names(tracks_csv.with_name("names.yaml"), [t.id for t in config.teams])
     refusals = read_names(tracks_csv.with_name("names.yaml"), [t.id for t in config.teams], refused=True)

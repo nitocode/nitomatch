@@ -247,7 +247,7 @@ def reader_path() -> Path:
 def views(rows: np.ndarray, frames: dict, width: int, height: int, on: set[int] | None = None) -> np.ndarray:
     """The views of a track to read: its rows (frame, time, x1, y1, x2, y2) STEP_S apart at least, tall enough,
     seen whole (not cut by the edge of the picture, nobody over it). `on`: the frames to take them from
-    (frames.grid), shared by every track; None: any frame. A track with no view on the grid (shorter than its step,
+    (frames.shared), the same for every track; None: any frame. A track with no view on the grid (shorter than its step,
     or hidden there) takes them from its own frames, as without it."""
     from .frames import GRID_S
     from .identify import whole
@@ -346,20 +346,26 @@ def number_of(readings: list[tuple[int, float]]) -> int | None:
 
 
 def run(
-    tracks_csv: Path, video: Path | None, pieces: list, rows: dict, frames: dict, width: int, height: int, log=None
+    tracks_csv: Path,
+    video: Path | None,
+    pieces: list,
+    rows: dict,
+    frames: dict,
+    width: int,
+    height: int,
+    log=None,
+    on: set[int] | None = None,
 ) -> dict:
     """Gives `number` to the pieces whose shirt number can be read, and returns what was done. pieces = the pieces
     of `identify` (of a team); rows, frames = teams.load_people. Reads in the video only the views numbers.npz does
-    not hold. Without the reader's weights, nothing is read."""
-    from .frames import grid as frames_grid
-
+    not hold. Without the reader's weights, nothing is read. `on`: the frames the views are taken from
+    (frames.shared); None: any frame."""
     cache = tracks_csv.with_name(CACHE)
     weights = reader_path()
     reader = stamp(weights, pose_model())
     read = load(cache, tracks_csv, reader)
     mine = defaultdict(list)  # id(piece) -> the keys of its views
     plan = defaultdict(list)
-    on = frames_grid(rows)  # every view from the same frames: only these become pictures (and go to the card together)
     grid = {}
     for piece in pieces:
         if piece.track_id not in rows:

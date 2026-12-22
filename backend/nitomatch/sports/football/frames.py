@@ -16,6 +16,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .formats import FULL
+
 # colour properties of a video (FFmpeg's numbers) that OpenCV brings to ordinary video when it makes a picture
 HDR_TRANSFERS = {16, 18}  # SMPTE ST 2084 (PQ), ARIB STD-B67 (HLG)
 WIDE_PRIMARIES = {9}  # BT.2020
@@ -23,8 +25,9 @@ WIDE_PRIMARIES = {9}  # BT.2020
 TO_SDR = "out_transfer=bt709:out_primaries=bt709:out_range=pc"
 THREADS = 8  # threads of FFmpeg's scale filter when the colours are brought back (high dynamic range)
 TABLE_FRAMES = 6  # ...and the frames its grey is compared on, to bring it to OpenCV's (`grey_table`)
-# the steps that look at the players (teams, identify, numbers) take every crop from the same frames, one every this
-# many seconds: each player is looked at as often as before, but only these frames become pictures (`grid`)
+# on a full-size pitch filmed by one camera that follows play, the steps that look at the players (teams, identify,
+# numbers) take every crop from the same frames, one every this many seconds: only these frames become pictures
+# (`shared`)
 GRID_S = 0.25
 
 
@@ -42,6 +45,16 @@ def grid(rows: dict, step_s: float = GRID_S) -> set[int]:
     tick = np.floor(time / step_s + 1e-6)
     first = np.r_[True, tick[1:] != tick[:-1]]
     return set(frame[first].astype(int).tolist())
+
+
+def shared(rows: dict, calibration, pitch) -> set[int] | None:
+    """The frames every track is looked at on (`grid`), or None: each track on its own clock. Only a full-size pitch
+    (`pitch` = formats.PitchKind) filmed by a camera that follows play has the grid: it gives each track a few crops
+    fewer, which costs little there (the same ball, the same team with it, 0.1 player a picture apart) and saves most of
+    the reading. With two fixed cameras on a five-a-side pitch, whose frames are quick to read, it made the actions
+    worse for hardly any time: 28 right of 44 instead of 31, 8 wrong ones instead of 6 (63 clips read by eye)."""
+    follows = bool(getattr(getattr(calibration, "drift", None), "follows", False))
+    return grid(rows) if follows and pitch.name == FULL else None
 
 
 def _av():
