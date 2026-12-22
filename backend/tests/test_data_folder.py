@@ -79,44 +79,42 @@ def test_a_chosen_folder_that_is_gone_is_not_made_again(tmp_path):
     assert (tmp_path / "data").is_dir()
 
 
-@pytest.fixture
-def client(env_file, monkeypatch):
+def client(source="default", service=False):
     pytest.importorskip("httpx")
+    from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from nitobad import api
+    from nitobad.storage_api import build_router
 
-    monkeypatch.setattr(api, "DATA_SOURCE", "default")
-    monkeypatch.setattr(api, "DATA_DIR", data_folder.DEFAULT)
-    return TestClient(api.app)
+    app = FastAPI()
+    app.include_router(build_router(data_folder.DEFAULT, source, service))
+    return TestClient(app)
 
 
-def test_the_page_chooses_for_the_next_start(client, tmp_path):
-    before = client.get("/api/storage").json()
+def test_the_page_chooses_for_the_next_start(env_file, tmp_path):
+    page = client()
+    before = page.get("/api/storage").json()
     assert before["next"] == before["folder"] and not before["locked"]
-    after = client.put("/api/storage", json={"folder": str(tmp_path / "big disk")}).json()
+    after = page.put("/api/storage", json={"folder": str(tmp_path / "big disk")}).json()
     assert after["folder"] == before["folder"]
     assert Path(after["next"]) == tmp_path / "big disk" and after["next_free_bytes"] > 0
-    assert client.put("/api/storage", json={"folder": None}).json() == before
+    back = page.put("/api/storage", json={"folder": None}).json()
+    assert back["next"] == before["next"] and not env_file.exists()
 
 
-def test_the_page_says_why_a_folder_is_refused(client):
-    answer = client.put("/api/storage", json={"folder": "videos"})
+def test_the_page_says_why_a_folder_is_refused(env_file):
+    answer = client().put("/api/storage", json={"folder": "videos"})
     assert (answer.status_code, answer.json()["detail"]) == (400, "not_absolute")
 
 
-def test_a_folder_set_by_the_environment_is_not_chosen_here(client, tmp_path, monkeypatch):
-    from nitobad import api
+def test_a_folder_set_by_the_environment_is_not_chosen_here(env_file, tmp_path):
+    page = client(source="environment")
+    assert page.get("/api/storage").json()["locked"]
+    assert page.put("/api/storage", json={"folder": str(tmp_path)}).status_code == 409
+    assert not env_file.exists()
 
-    monkeypatch.setattr(api, "DATA_SOURCE", "environment")
-    assert client.get("/api/storage").json()["locked"]
-    assert client.put("/api/storage", json={"folder": str(tmp_path)}).status_code == 409
 
-
-def test_a_service_does_not_tell_its_folders(client, monkeypatch):
-    from nitobad import api
-
-    monkeypatch.setattr(api, "SERVICE_TOKEN", "secret")
-    headers = {"Authorization": "Bearer secret"}
-    assert client.get("/api/storage", headers=headers).status_code == 404
-    assert client.put("/api/storage", json={"folder": None}, headers=headers).status_code == 404
+def test_a_service_does_not_tell_its_folders(env_file):
+    page = client(service=True)
+    assert page.get("/api/storage").status_code == 404
+    assert page.put("/api/storage", json={"folder": None}).status_code == 404

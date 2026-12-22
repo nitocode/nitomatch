@@ -40,6 +40,7 @@ from .jobs import JobStore
 from .pipeline import JobSettings, calibrate_camera, ensure_scene, preview_players
 from .scoring import check_sequence, parse_scores
 from .shuttle import ShuttleTracker
+from .storage_api import build_router as storage_router
 from .video import read_frame
 
 data_folder.open_or_exit(DATA_DIR, DATA_SOURCE)
@@ -125,6 +126,7 @@ app.include_router(football_router(football))
 app.include_router(goalkeeper_router(goalkeeper))
 app.include_router(volleyball_router(volleyball))
 app.include_router(tennis_router(tennis))
+app.include_router(storage_router(DATA_DIR, DATA_SOURCE, service=bool(SERVICE_TOKEN)))
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
 
@@ -309,49 +311,6 @@ def health() -> dict:
         "pose_model": settings.pose_model,
         "shuttle_model": ShuttleTracker.available(),
     }
-
-
-class StorageChoice(BaseModel):
-    folder: str | None = Field(max_length=1000)  # None: back to data/ in the project
-
-
-def _storage() -> dict:
-    following = DATA_DIR if DATA_SOURCE == "environment" else data_folder.chosen() or data_folder.DEFAULT
-    return {
-        "folder": str(DATA_DIR),
-        "free_bytes": data_folder.free_bytes(DATA_DIR),
-        "default": str(data_folder.DEFAULT),
-        # set by NITOMATCH_DATA_DIR (Docker does): it cannot be chosen from the interface
-        "locked": DATA_SOURCE == "environment",
-        # the folder of the next start, and its room: another one when it was just chosen
-        "next": str(following),
-        "next_free_bytes": data_folder.free_bytes(following),
-    }
-
-
-@app.get("/api/storage")
-def storage() -> dict:
-    """Where the videos sent and the analyses are kept."""
-    if SERVICE_TOKEN:
-        raise HTTPException(404, "not found")
-    return _storage()
-
-
-@app.put("/api/storage")
-def choose_storage(req: StorageChoice) -> dict:
-    """Keep them elsewhere from the next start. Nothing is moved. A refusal is a code of data_folder.FolderError."""
-    if SERVICE_TOKEN:
-        raise HTTPException(404, "not found")
-    if DATA_SOURCE == "environment":
-        raise HTTPException(409, "locked")
-    try:
-        folder = None if req.folder is None else data_folder.prepare(req.folder)
-        data_folder.save(None if folder == data_folder.DEFAULT else folder)
-    except data_folder.FolderError as error:
-        raise HTTPException(400, error.code)
-    except OSError:
-        raise HTTPException(500, "not_saved")
-    return _storage()
 
 
 @app.get("/api/jobs")
