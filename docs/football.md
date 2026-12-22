@@ -593,6 +593,18 @@ the steps of the table above:
   a smaller pitch, each track is looked at on its own frames. Looking at 1 frame out of 2
   (`detect --stride 2`) would save about 11 more minutes, and find the ball on 2 pictures of the
   39 fewer and the team that has it on 1 of the 17 fewer: every frame is kept.
+  **The ball thrown away by the turning camera** (same clip): the detector had a box on 35 of the 39
+  balls the eye sees, but what is "seen" as a ball at one place of the picture all match long is left
+  out (a mark, a lamp), and the ball a camera follows is always near the middle of its picture: one
+  box in six of those the detector is sure of was left out. For such a camera the places are now
+  directions seen from it (`ball.directions`), and a box the detector is sure of stays even where the
+  others are weak. The ball is found on 34 of the 39 pictures (28 before), another thing taken for it
+  on 1 (4), and the team that has the ball is the right one on 15 of the 17 pictures (14); of 30
+  balls added, drawn at random over the clip, 28 at least are the ball. On 2 of the 7 pictures where the eye
+  cannot tell, a ball is now shown (none before). The possession went from 46 / 54 % to 51 / 49 % and
+  the actions from 34 to 44, not checked one by one. Measured on this clip only: with the boxes of an
+  older run (whole picture) the gain is about the same, with those of another detector (YOLO) there is none
+  (it gives few weak boxes, hence few places to leave out).
 
 ## Known limits
 

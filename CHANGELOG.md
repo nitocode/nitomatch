@@ -428,6 +428,15 @@ Notable changes, newest first. The format follows
   never off the pitch; the same possession (47 / 53 %), one pass fewer for each team (the pieces the
   goalkeepers no longer take are counted for their team, without a player). Five-a-side is unchanged.
 
+- **A camera that follows play no longer throws the ball away.** What is seen as a ball at one place of
+  the picture all match long is not the ball (a mark, a lamp) and is left out; but a camera that follows
+  the ball keeps it near the middle of its picture, and one ball in six that the detector was sure of
+  went with the marks. For such a camera a place is now a direction seen from it, whatever way it is
+  turned, and a box the detector is sure of stays even where the others are weak (the ball rolling over a
+  penalty spot). On the wide 4K view of an eleven-a-side match, against the pictures read by eye: the
+  ball on 34 of 39 (28 before), something else taken for it on 1 (4 before), the right team with the ball
+  on 15 of 17 (14 before). Matches filmed by fixed cameras are read exactly as before.
+
 - **RF-DETR finds the players far away on a full-size football pitch.** RF-DETR resizes every picture
   to its square input without keeping its shape: a 16:9 picture is squeezed to 56 % of its width, and
   somebody a few pixels wide then scores under what a person needs. On a wide 4K view of an

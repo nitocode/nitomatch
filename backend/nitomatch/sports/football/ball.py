@@ -5,7 +5,9 @@ pitch, a lamp, a white shoe. Taken instant by instant (the best box of each one,
 54-minute match was known 65 % of the time, and lost for 2 s or more a quarter of the time. Here the whole video is
 read at once, weak boxes included (from 0.1):
 
-- the spots of the image where a "ball" is seen all match long are not the ball (STATIC_*): left out;
+- the spots of the image where a "ball" is seen all match long are not the ball (STATIC_*): left out. A camera that
+  follows play keeps the ball near the middle of its image, which is then no spot at all: its spots are directions
+  (`directions`), and a box the detector is sure of is not left out for the weak ones of its spot;
 - the ball is the path through the boxes that collects the most score without ever going faster than a ball can.
   How fast that is in pixels is told by the ball itself: a ball is 22 cm wide, so one seen 15 pixels wide cannot
   move more than 40 pixels from one frame to the next at 60 frames a second (35 m/s). A box off that path, however
@@ -57,6 +59,7 @@ BUCKET_S = 5.0
 STATIC_SHARE = 0.15  # ...a square with a ball box in this share of the spans is something that does not move
 STATIC_WEAK = 0.03  # (the centre spot at kick-offs: 6 %); from this share when the boxes are weak (median score
 WEAK_CONF = 0.25  # below WEAK_CONF: a mark on the pitch, a lamp)
+SURE_CONF = 0.4  # ...or, when the camera follows play, the ball rolling over that mark: a box this sure stays
 AIR_MORE = 1.25  # a ball this many times wider than one lying where its box meets the ground is in the air...
 SMALL = 0.75  # ...one this much narrower is not a ball...
 SMALL_CONF = 0.4  # ...unless the detector is this sure of it (a ball half hidden by a foot, by the net)
@@ -130,12 +133,20 @@ def read_boxes(detections_csv: Path) -> tuple[np.ndarray, float]:
     return table, fps
 
 
-def still(boxes: np.ndarray) -> np.ndarray:
-    """True for the boxes on a spot of the image where a ball is seen all match long (not the ball)."""
+def _middles(boxes: np.ndarray) -> np.ndarray:
+    return np.c_[(boxes[:, 3] + boxes[:, 5]) / 2, (boxes[:, 4] + boxes[:, 6]) / 2]
+
+
+def still(boxes: np.ndarray, places: np.ndarray | None = None) -> np.ndarray:
+    """True for the boxes on a spot of the image where a ball is seen all match long (not the ball). `places` (N, 2),
+    for a camera that follows play: where each box is, in pixels that do not move with the camera (`directions`).
+    The ball rolls over the marks too: there, a box the detector is sure of (SURE_CONF) stays when the others of its
+    spot are weak."""
     if not len(boxes):
         return np.zeros(0, bool)
-    cx, cy = (boxes[:, 3] + boxes[:, 5]) / 2, (boxes[:, 4] + boxes[:, 6]) / 2
-    cell = (cx // CELL_PX).astype(np.int64) * 100003 + (cy // CELL_PX).astype(np.int64)
+    sure = np.inf if places is None else SURE_CONF
+    places = _middles(boxes) if places is None else places
+    cell = (places[:, 0] // CELL_PX).astype(np.int64) * 100003 + (places[:, 1] // CELL_PX).astype(np.int64)
     bucket = (boxes[:, 1] // BUCKET_S).astype(np.int64)
     spans = max(int(bucket.max() - bucket.min()) + 1, 1)
     out = np.zeros(len(boxes), bool)
@@ -146,9 +157,22 @@ def still(boxes: np.ndarray) -> np.ndarray:
     for a, b in zip(edges[:-1], edges[1:]):
         mine = order[a:b]
         share = len(np.unique(bucket[mine])) / spans
-        if share >= STATIC_SHARE or (share >= STATIC_WEAK and np.median(boxes[mine, 2]) < WEAK_CONF):
-            out[mine] = True
+        weak = np.median(boxes[mine, 2]) < WEAK_CONF
+        if share >= STATIC_SHARE or (share >= STATIC_WEAK and weak):
+            out[mine] = boxes[mine, 2] < sure if weak else True
     return out
+
+
+def directions(boxes: np.ndarray, calibration) -> np.ndarray | None:
+    """Where each box is seen from a camera that follows play (`calibration` with its movement, drift.follow): how far
+    to the side and how far down of where the calibration's picture looks, in pixels of that picture's middle (N, 2).
+    An angle, not a pixel of that picture: it would stretch what is far from where it looks. None for a camera that
+    does not follow play."""
+    if not len(boxes) or not getattr(getattr(calibration, "drift", None), "follows", False):
+        return None
+    model = calibration.model
+    x, y, z = model.rays(calibration.still(boxes[:, 1], _middles(boxes))).T
+    return np.nan_to_num(np.c_[np.arctan2(x, z), np.arctan2(y, np.hypot(x, z))]) * model.focal * model.scale
 
 
 def follow(boxes: np.ndarray, fps: float) -> np.ndarray:
@@ -629,10 +653,11 @@ def fly(model, boxes: np.ndarray, times: np.ndarray, place: np.ndarray, kind: np
     return place, kind
 
 
-def follow_file(detections_csv: Path, out_csv: Path | None = None) -> dict:
-    """detections.csv -> ball.csv next to it (or `out_csv`); returns what was done."""
+def follow_file(detections_csv: Path, out_csv: Path | None = None, calibration=None) -> dict:
+    """detections.csv -> ball.csv next to it (or `out_csv`); returns what was done. `calibration`, with its movement
+    (drift.follow), is needed for a camera that follows play (`directions`)."""
     boxes, fps = read_boxes(detections_csv)
-    fixed = still(boxes)
+    fixed = still(boxes, directions(boxes, calibration))
     moving = boxes[~fixed]
     kept = moving[follow(moving, fps)]
     out_csv = out_csv or detections_csv.with_name("ball.csv")
