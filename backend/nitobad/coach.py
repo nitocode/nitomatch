@@ -902,8 +902,9 @@ class Coach(Tactics):
                     )
                     items += [it] if it else []
             else:
-                base = np.array([COURT_WIDTH / 2, NET_Y + (-3.3 if side == 0 else 3.3)])
-                dist = [float(np.linalg.norm(p.pos[h.frame] - base)) for h in opp]
+                # the base of the half the player is in (they change ends between games)
+                base = [np.array([COURT_WIDTH / 2, NET_Y + (-3.3 if p.pos[h.frame][1] < NET_Y else 3.3)]) for h in opp]
+                dist = [float(np.linalg.norm(p.pos[h.frame] - b)) for h, b in zip(opp, base)]
                 v = _nanmed(dist)
                 m["base_dist_m"] = round(v, 2)
                 it = self._judge(

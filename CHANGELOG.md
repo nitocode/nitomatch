@@ -8,6 +8,30 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Badminton: a camera that moves a little.** Before the analysis, the court is looked for on frames
+  spread over the video. When it is not where it was clicked (a phone that slides, a tripod bumped
+  into), every frame is placed on the floor of the court and the video is written again on one still
+  view, which the whole analysis then uses. A still camera is analysed as before, on its own video.
+  See `docs/badminton.md`.
+
+- **Badminton: who serves, read from the way the players stand.** A side stands the same way every
+  time it serves from a court. The serve setups of a match are now compared with one another, and
+  with the rules of the game they tell who served when the serve itself is not seen, hence who won
+  the rally before. On 119 serves checked by eye or on a TV scoreboard, 110 servers are right
+  instead of 78. See `docs/badminton.md`.
+
+- **Badminton: players who change ends.** The analysis finds when the two sides change ends (from
+  what they wear); names, score, shots and statistics then follow the people, and the score starts
+  again. A match of several games no longer has to be cut into games, unless both sides dress alike.
+  `stats.json` gives the times (`ends_changed`).
+
+- **Badminton: shots that are heard.** On a video whose shots can be heard, a shot the camera did
+  not see is put at the time of its sound instead of half way between its neighbours. The sound is
+  only used when it agrees with the shots that are seen (not in a hall full of other matches).
+
+- **Badminton: the score is worked out in a fraction of a second** instead of up to a few minutes,
+  and no longer gives up on a final score typed in the setup because the clues make it unlikely.
+
 - **Football: each team as a whole.** `stats` adds `team_reading` to `match.json` (format 0.11 for
   football): heat maps of each team over the match, with the ball and without it; the possession by
   period and where the ball was while each team had it (three lanes by three thirds); the zones each
@@ -408,6 +432,16 @@ Notable changes, newest first. The format follows
   it no longer crowds the team names on its line.
 
 ### Fixed
+
+- **Badminton: only the people playing are followed.** A player who walked out past a spectator could
+  leave their name on them for the rest of the match: it now goes back to the player as soon as they
+  are in the lines again, and what the spectator did meanwhile is forgotten. A player lost for
+  more than 1.5 s, or after a cut in the video, is only looked for in the lines, no longer among the
+  people standing next to them. Partners in the same kit no longer exchange their names when they
+  cross or after a cut: their shoes tell them apart.
+
+- **Badminton: rallies of an edited video are no longer dropped from the score.** When the pauses were
+  cut out of the video, the main rally between two cuts is counted as a point.
 
 - The automatic marks search of a football camera that follows play, when the detector looked at
   1 frame out of 2 (`detect --stride 2`), sampled frames without people boxes: the people were not

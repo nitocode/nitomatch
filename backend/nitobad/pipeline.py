@@ -16,7 +16,7 @@ import cv2
 import numpy as np
 
 from .analysis import Analysis, PlayerTrack, clean_trajectory, ground_contact
-from . import replay
+from . import replay, steady
 from .camera import Camera, background_image
 from .cancel import Background, Cancelled, checkpoint, run_process
 from .outputs import StagedResult
@@ -26,11 +26,13 @@ from .coach import coach_report
 from .config import settings
 from .court import COURT_LENGTH, COURT_WIDTH, NET_Y, Court
 from .detect import Detection, PoseDetector, foot_point
+from .ends import exchange, other_ends
 from .events import analyze_events, events_stats
 from .hud import HudOptions, HudRenderer, player_colors
 from .i18n import strings
 from .memory import free_gpu, is_out_of_memory
 from .shuttle import ShuttleTracker
+from .sound import sharp_sounds
 from .takes import Takes, find_takes
 from .takes import scan as scan_takes
 from .tracker import (
@@ -40,6 +42,7 @@ from .tracker import (
     _on_side,
     chosen_players,
     find_init_frame,
+    fix_swaps,
     initial_players,
     merge_detections,
     pick_players,
@@ -51,6 +54,11 @@ from .tracker import (
 from .video import VideoWriter, ffmpeg_bin, iter_frames, prefetch, probe, read_frame
 
 Progress = Callable[[str, float], None]
+# Share of the "detect" stage taken by putting the video of a moving camera back on one view
+STEADY_SHARE = 0.3
+# Only the people playing (tracker.py): a player's slot left on somebody out of the lines goes back to them after
+# this long (seconds)
+TAKE_BACK_S = 1.0
 # TrackNet batch sizes tried in turn when the GPU runs out of memory
 SHUTTLE_BATCHES = (16, 8, 4, 2)
 # Zoomed detection (zoom_detect): a crop must be seen at least this much bigger than in the
@@ -323,7 +331,14 @@ def build_analysis(
     court = Court(np.array(job.corners))
     project_detections(all_dets, court)
     pps = job.players_per_side
-    cfg = TrackerConfig(players_per_side=pps, fps=fps, flip_x=court.mirrored)
+    cfg = TrackerConfig(
+        players_per_side=pps,
+        fps=fps,
+        flip_x=court.mirrored,
+        take_back_s=TAKE_BACK_S,
+        only_players=True,
+        fix_swaps=False,  # done below, by people
+    )
     known = None
     if keep is not None:
         # each player of the first tracking, found again among the detections of that frame
@@ -356,6 +371,12 @@ def build_analysis(
             "Check the court corners and the singles/doubles mode."
         )
     assign = track(all_dets, cfg, init, known)
+    ends = other_ends(all_dets, assign, fps, init)
+    people = exchange(assign, ends)
+    swapped = fix_swaps(all_dets, people, cfg, init)
+    if swapped:
+        print(f"[nitobad] tracking: partners' names put back on {swapped} frames ({swapped / fps:.1f} s)")
+    assign = exchange(people, ends)
     names = job.names()
     hud_opts = HudOptions.from_dict(job.hud)
     colors = player_colors(hud_opts, job.mode)
@@ -406,6 +427,7 @@ def build_analysis(
         players=players,
         team_names=team_names,
         init_frame=init,
+        ends=ends,
     )
     a.compute_formations()
     return a
@@ -575,27 +597,77 @@ OLD_POSE_MODEL = "yolo11m-pose.pt"
 
 
 def _reset_caches(out_dir: Path, key: dict) -> None:
-    """Detections, shuttle track and background depend on the part of the video analysed; the detections on the
-    pose model too (`pose_model` in `key`): another model detects again, the shuttle track is kept."""
+    """Detections, shuttle track and background depend on the part of the video analysed and on the view it was
+    put back on (`steady`); the detections on the pose model too (`pose_model` in `key`): another model detects
+    again, the shuttle track is kept."""
     kfile = out_dir / "cache_key.json"
     old = json.loads(kfile.read_text(encoding="utf-8")) if kfile.exists() else {}
     if old and "pose_model" in key:
         old.setdefault("pose_model", OLD_POSE_MODEL)
+    if old and "steady" in key:
+        old.setdefault("steady", None)  # written before steady.py: made on the video as it was filmed
     if old != key:
         same_part = bool(old) and {k: v for k, v in old.items() if k != "pose_model"} == {
             k: v for k, v in key.items() if k != "pose_model"
         }
-        names = POSE_CACHES if same_part else (*POSE_CACHES, "shuttle.npy", "background.jpg")
+        names = POSE_CACHES if same_part else (*POSE_CACHES, "shuttle.npy", "background.jpg", "sounds.npz")
         for name in names:
             (out_dir / name).unlink(missing_ok=True)
         kfile.write_text(json.dumps(key), encoding="utf-8")
 
 
-def analyse(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _noop, zoom: bool = True):
+def _still_view(
+    video: Path, out_dir: Path, job: JobSettings, progress: Progress, measure: bool
+) -> tuple[Path, JobSettings, steady.Steady | None, bool]:
+    """The video to analyse: the part of it asked for, put back on one view when the camera moves (steady.py), and
+    the job on that video (corners, players' boxes, reference frame). The last value: it was made just now.
+    `measure=False` only makes it again when it was made before and is gone."""
+    bounds = trim_bounds(job, probe(video)["duration_s"])
+    # as it was found by an earlier run; without `measure`, whatever the settings are now
+    known, still = steady.kept(out_dir, job.corners, job.init_time, bounds, any_key=not measure)
+    made = False
+    if still is None:
+        source = video
+        if bounds is not None:
+            video = trimmed_video(video, out_dir, *bounds, progress)
+        if (measure or steady.lost(out_dir)) and not known:
+            fps = probe(video)["fps"]
+            still = steady.steady_video(
+                video,
+                out_dir,
+                read_frame(source, job.init_time),
+                job.corners,
+                job.init_time,
+                bounds,
+                int(round(max(0.0, job.init_time - (bounds[0] if bounds else 0.0)) * fps)),
+                lambda frac: progress("detect", STEADY_SHARE * frac),
+            )
+            made = still is not None
+            if made and bounds is not None:
+                video.unlink(missing_ok=True)  # the steady video holds that part: no need for both on the disk
+    if bounds is not None:
+        # times chosen on the original video (reference frame) move with the cut
+        job = JobSettings.from_dict({**asdict(job), "init_time": max(0.0, job.init_time - bounds[0])})
+    if still is not None:
+        video = still.path
+        moved = {"corners": still.view.corners(job.corners), "player_boxes": still.view.boxes(job.player_boxes)}
+        job = JobSettings.from_dict({**asdict(job), **moved})
+    return video, job, still, made
+
+
+def analyse(
+    video: Path,
+    out_dir: Path,
+    job: JobSettings,
+    progress: Progress = _noop,
+    zoom: bool = True,
+    measure: bool = True,
+):
     """Detection (cached) -> tracking -> events -> coaching. Returns (analysis, ev, video used).
 
     `zoom=False` skips the zoomed second detection pass (to rebuild something from the
-    caches of an analysis made without it, exactly as it was).
+    caches of an analysis made without it, exactly as it was). `measure=False` does not look for
+    movements of the camera an earlier run did not look for (steady.py), for the same reason.
 
     A cancelled analysis leaves from here by `Cancelled` (see cancel.py): the loops over the
     frames of the video and the score decoding stop where they are, the shorter steps
@@ -603,13 +675,21 @@ def analyse(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _
     (detections, shuttle track) stays, so the next run starts from there."""
     out_dir.mkdir(parents=True, exist_ok=True)
     bounds = trim_bounds(job, probe(video)["duration_s"])
+    video, job, still, made = _still_view(video, out_dir, job, progress, measure)
     _reset_caches(
-        out_dir, {"trim": [round(v, 2) for v in bounds] if bounds else None, "pose_model": settings.pose_model}
+        out_dir,
+        {
+            "trim": [round(v, 2) for v in bounds] if bounds else None,
+            "pose_model": settings.pose_model,
+            "steady": still.token if still is not None else None,
+        },
     )
-    if bounds is not None:
-        video = trimmed_video(video, out_dir, *bounds, progress)
-        # times chosen on the original video (reference frame) move with the cut
-        job = JobSettings.from_dict({**asdict(job), "init_time": max(0.0, job.init_time - bounds[0])})
+    whole = progress
+    if made:  # the video was written again first: the detection takes the rest of its share of the progress
+
+        def progress(stage: str, frac: float) -> None:
+            whole(stage, STEADY_SHARE + (1 - STEADY_SHARE) * frac if stage == "detect" else frac)
+
     # the scan for cuts (takes.py) decodes the whole video on the processor: it runs while the
     # graphics card detects the players and follows the shuttle
     scan = Background(scan_video, video, out_dir)
@@ -624,7 +704,7 @@ def analyse(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _
         scan.stop()
     # an edited video (other cameras, jump cuts between rallies) is analysed take by take, on
     # a timeline with a pause between two takes (see takes.py); `run` is the job on that timeline
-    takes = video_takes(video, out_dir, all_dets, job, scanned)
+    takes = video_takes(video, out_dir, all_dets, job, scanned, still.jumps if still is not None else ())
     run, dets = job, all_dets
     if takes.edited:
         fps = probe(video)["fps"]
@@ -658,7 +738,9 @@ def analyse(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _
     if shuttle is not None or takes.edited:
         cam = calibrate_camera(video, job.corners, analysis.width, analysis.height, job.focal, out_dir)
     if takes.edited:
+        analysis.follow_people()
         swapped = takes.settle_partners(analysis, cam)
+        analysis.follow_people()
         if swapped:
             print(f"[nitobad] edited video: partners' names put back in {swapped} takes (from how tall they stand)")
     ev = None
@@ -674,8 +756,13 @@ def analyse(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _
             parse_scores(run.score_sequence) or None,
             run.hit_overrides,
             run.handed,
+            [takes.padded(c) for c in takes.cuts],
+            takes.pad_sounds(*sharp_sounds(video, out_dir / "sounds.npz")),
         )
         analysis.shuttle_xy, analysis.rallies, analysis.timeline = ev.xy, rallies, timeline
+    if analysis.ends is not None and analysis.ends.any():
+        print("[nitobad] the players change ends: the names and the score follow them")
+        analysis.follow_people()
     if takes.edited:
         takes.unpad(analysis, ev)
         analysis.on_air, analysis.takes = takes.on_air, takes.to_json()
@@ -695,12 +782,13 @@ def video_takes(
     all_dets: list[list[Detection]],
     job: JobSettings,
     scanned: tuple[np.ndarray, np.ndarray] | None = None,
+    jumps: list[int] = (),
 ) -> Takes:
     """The takes of the video (one, unless it was edited): see takes.py. `scanned`: what
-    `scan_video` gave, when it was run already."""
+    `scan_video` gave, when it was run already. `jumps`: see find_takes."""
     project_detections(all_dets, Court(np.array(job.corners)))
     sim, diff = scanned if scanned is not None else scan_video(video, out_dir)
-    return find_takes(sim, diff, all_dets, probe(video)["fps"])
+    return find_takes(sim, diff, all_dets, probe(video)["fps"], jumps)
 
 
 def _on_video(analysis: Analysis, takes: Takes) -> Analysis:
@@ -731,7 +819,7 @@ def ensure_scene(video: Path, out_dir: Path, job: JobSettings) -> bool:
         return True
     if not (out_dir / "detections.pkl").exists() or not (out_dir / "shuttle.npy").exists():
         return False
-    analysis, ev, _ = analyse(video, out_dir, job, zoom=(out_dir / "detections_zoom.pkl").exists())
+    analysis, ev, _ = analyse(video, out_dir, job, zoom=(out_dir / "detections_zoom.pkl").exists(), measure=False)
     save_scene(out_dir / "scene.npz", analysis, ev)
     return (out_dir / "scene.npz").exists()
 
@@ -761,7 +849,8 @@ def run(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _noop
 
     before = last_timings(out_dir)
     t0 = time.time()
-    analysis, ev, video = analyse(video, out_dir, job, watched)
+    # a correction (no video drawn) keeps the view of the results it corrects
+    analysis, ev, video = analyse(video, out_dir, job, watched, measure=render)
     events = events_stats(analysis, ev, analysis.rallies) if ev is not None else None
     stats = analysis.stats()
     stats["events"] = events

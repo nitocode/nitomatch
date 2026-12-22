@@ -4,7 +4,8 @@ decoding takes from them."""
 import numpy as np
 
 from nitobad.court import COURT_WIDTH, NET_Y
-from nitobad.events import LONELY_SINGLES_SETUP_P, EventAnalyzer, Hit, Rally
+from nitobad.events import LONELY_SINGLES_SETUP_P, TAKE_POINT_P, EventAnalyzer, Hit, Rally
+from nitobad.scoring import Candidate
 
 FPS = 30.0
 MID = COURT_WIDTH / 2
@@ -92,3 +93,27 @@ def test_a_first_hit_seen_long_after_the_serve_does_not_tell_the_server():
     late = Rally(index=0, start=200, end=260, hits=[Hit(frame=150 + int(2.0 * FPS), pid=0, side=0, score=1.0)])
     assert ev._serve_clues(soon)[2] == 0.74
     assert ev._serve_clues(late)[2] == 0.5
+
+
+def test_the_main_rally_between_two_cuts_is_a_point():
+    """The pauses were cut out of the video: what is left between two cuts is play."""
+    ev = EventAnalyzer.__new__(EventAnalyzer)
+
+    def rally(start, shots):
+        return Rally(
+            index=0, start=start, end=start + 20 * shots, hits=[Hit(start + 20 * k, 0, 0, 1.0) for k in range(shots)]
+        )
+
+    rallies = [rally(100, 4), rally(1100, 2), rally(1300, 4), rally(1500, 1), rally(2100, 1), Rally(0, 3100, 3100, [])]
+    seen = [0.97, 0.9, 0.97, 0.9, 0.35, 0.55]
+
+    def decoded(takes):
+        ev.takes = takes
+        cands = [Candidate(real_p=p) for p in seen]
+        ev._points_of_takes(rallies, cands)
+        return [c.real_p for c in cands]
+
+    assert decoded([]) == seen  # one take: nothing was cut out
+    # the first take may start anywhere; in the second one the longest rally; a lone doubtful shot
+    # and a take without any shot stay what they are
+    assert decoded([1000, 2000, 3000]) == [0.97, 0.9, TAKE_POINT_P, 0.9, 0.35, 0.55]

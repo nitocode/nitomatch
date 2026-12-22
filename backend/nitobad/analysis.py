@@ -209,6 +209,7 @@ class Analysis:
     # edited videos (takes.py): frames shot by the main camera, and where the takes are
     on_air: np.ndarray | None = None  # (n,) bool; None: the whole video is one take of one camera
     takes: dict | None = None  # {"cuts": [s, ...], "off_air": [[s, s], ...]}
+    ends: np.ndarray | None = None  # (n,) bool: the sides have changed ends; None: cannot be told (ends.py)
 
     FORMATION_KEYS = ("transition", "front_back", "side_by_side")
 
@@ -230,6 +231,20 @@ class Analysis:
             out[side] = np.repeat(coarse, step)[:n]
         self.formations = out
 
+    def follow_people(self) -> None:
+        """The tracks are made by halves of the court (side 0 is whoever plays in the first one): from here on
+        they are those of the people, who change ends between games. Doing it twice undoes it."""
+        if self.ends is None or not self.ends.any():
+            return
+        k = len(self.players) // 2
+        for one, two in zip(self.players[:k], self.players[k:]):
+            for name in ("pos", "observed", "bbox", "kpts"):
+                a, b = getattr(one, name), getattr(two, name)
+                a[self.ends], b[self.ends] = b[self.ends].copy(), a[self.ends].copy()
+        for p in self.players:
+            p.finalize(self.court, self.fps)
+        self.compute_formations()
+
     # ------------------------------------------------------------------ stats
     def stats(self) -> dict:
         fps = self.fps
@@ -247,8 +262,12 @@ class Analysis:
             sprint_starts = int(np.sum(np.diff(sprint.astype(np.int8)) == 1))
             nx = int(round((HEAT_X1 - HEAT_X0) / HEAT_CELL))
             ny = int(round((HEAT_Y1 - HEAT_Y0) / HEAT_CELL))
+            # on the half the player began on, whichever end they play at
+            spots = p.pos
+            if self.ends is not None:
+                spots = np.where(self.ends[:, None], np.array([COURT_WIDTH, COURT_LENGTH]) - spots, spots)
             heat, _, _ = np.histogram2d(
-                p.pos[:, 0], p.pos[:, 1], bins=[nx, ny], range=[[HEAT_X0, HEAT_X1], [HEAT_Y0, HEAT_Y1]]
+                spots[:, 0], spots[:, 1], bins=[nx, ny], range=[[HEAT_X0, HEAT_X1], [HEAT_Y0, HEAT_Y1]]
             )
             heat = heat / max(heat.sum(), 1)
             step = max(1, int(round(fps / 5)))
@@ -313,6 +332,9 @@ class Analysis:
             "mode": self.mode,
             "init_frame": self.init_frame,
             "court_corners": self.court.to_json(),
+            "ends_changed": []
+            if self.ends is None
+            else [round((int(f) + 1) / fps, 2) for f in np.flatnonzero(np.diff(self.ends.astype(np.int8)))],
             "players": players,
             "teams": teams,
         }

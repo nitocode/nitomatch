@@ -38,6 +38,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+import numpy as np
+
 from .cancel import checkpoint
 
 NEG = 1e9
@@ -63,8 +65,14 @@ class Candidate:
     right_p: float = 0.9
     holder: int | None = None  # side whose front player was seen with the shuttle in hand (the server)
     holder_p: float = 0.92
+    flight: int | None = None  # side the first flight of the shuttle came from, after the players took their places
+    flight_p: float = 0.5  # probability that this is the server
+    # how likely each server and its service court are ([server][right, left]) from the way the players stand,
+    # compared with the other serves of the match (serving.py)
+    stance: tuple[tuple[float, float], tuple[float, float]] | None = None
     game_end_p: float = 1.0  # can a game end with this point? (no: play goes on at once after it)
     break_before_p: float = 1.0  # can a game have ended (on missed points) just before this rally?
+    new_ends: bool = False  # the players have changed ends since the rally before: a new game, as a rule
 
 
 @dataclass
@@ -75,6 +83,7 @@ class Decoded:
     missed_before: list[list[int]] = field(default_factory=list)  # winners of points missed before rally i
     missed_after: list[int] = field(default_factory=list)  # winners of points missed after the last rally
     scores: list[tuple[int, int]] = field(default_factory=list)  # score after rally i (current game)
+    fresh: list[bool] = field(default_factory=list)  # a new game started just before rally i (change of ends)
     cost: float = 0.0
 
 
@@ -100,6 +109,11 @@ def _obs_cost(c: Candidate, server: int, server_score: int, bits: tuple[int, int
         cost += nlog(p_serve if c.first_side == server else 1 - p_serve)
     if c.holder is not None:
         cost += nlog(c.holder_p if c.holder == server else 1 - c.holder_p)
+    # against what they would cost if they said nothing: they are no reason to doubt that it is a point
+    if c.flight is not None:
+        cost += nlog(c.flight_p if c.flight == server else 1 - c.flight_p) - nlog(0.5)
+    if c.stance is not None:
+        cost += nlog(c.stance[server][server_score % 2]) - nlog(0.25)
     return cost
 
 
@@ -110,9 +124,9 @@ def _pass_cost(c: Candidate, last_winner: int) -> float:
     return nlog(PASS_P if last_winner == c.pass_to else 1 - PASS_P)
 
 
+NEW_GAME_P = 0.9  # players who have changed ends start a game (else: the middle of a deciding game)
 PASS_P = 0.85
 SWAP_P = 0.04  # a side's players swap courts against the rules (and keep it so) at a point
-BEAM = 25.0  # hypotheses this much less likely than the best one are dropped (e^-25)
 START_P = 0.15  # the score at the start was left at 0-0 but the video may start during a game
 
 
@@ -124,6 +138,215 @@ def _swaps(bits: tuple[int, int]):
     yield (1 - ra, rb), keep + nlog(SWAP_P)
     yield (ra, 1 - rb), keep + nlog(SWAP_P)
     yield (1 - ra, 1 - rb), 2 * nlog(SWAP_P)
+
+
+# --------------------------------------------------------- every score at once
+# The state of a match before a rally: (points of side 0, points of side 1, who serves next: 0 / 1 / 2 = unknown,
+# which player of side 0 stands in its right court, same for side 1). The costs of all the states are held in one
+# array indexed by them, and a point moves the whole array at once.
+CAP = 30
+SHAPE = (CAP, CAP, 3, 2, 2)
+_SW = np.full((2, 2, 2, 2), np.inf)  # [as the rules say][where they do stand]
+for _u in (0, 1):
+    for _v in (0, 1):
+        for (_x, _y), _cost in _swaps((_u, _v)):
+            _SW[_u, _v, _x, _y] = _cost
+# [winner][a, b]: the point ends the game
+_OVER = np.array(
+    [[[game_over(a + (w == 0), b + (w == 1)) for b in range(CAP)] for a in range(CAP)] for w in (0, 1)], dtype=bool
+)
+
+
+def _serving(F: np.ndarray, srv: int) -> np.ndarray:
+    """The costs of the states where side `srv` serves (or may: the first server is not known)."""
+    return np.minimum(F[:, :, srv], F[:, :, 2])
+
+
+def _after(P: np.ndarray, srv: int, w: int, end_cost: float, swaps: bool) -> np.ndarray:
+    """Costs after a point served by `srv` and won by `w`, from those before it (P, [a, b, ra, rb]): the winner's
+    score goes up, the two players of a side that scores on its own serve change courts, and a game that ends
+    starts again at 0-0 with the players anyhow."""
+    if w == srv:
+        P = np.flip(P, axis=2 + w)
+    over = _OVER[w]
+    ended = P[over].min() + end_cost
+    out = np.full(P.shape, np.inf)
+    live = np.where(over[:, :, None, None], np.inf, P)
+    if swaps:
+        live = (live.reshape(CAP, CAP, 4, 1, 1) + _SW.reshape(4, 2, 2)).min(axis=2)
+    if w == 0:
+        out[1:] = live[:-1]
+    else:
+        out[:, 1:] = live[:, :-1]
+    out[0, 0] = ended
+    return out
+
+
+def _obs_table(c: Candidate, srv: int) -> np.ndarray:
+    """What was seen at the start of the rally, for every state ([a, b, ra, rb]), if `srv` serves."""
+    t = np.array([[[_obs_cost(c, srv, par, (ra, rb)) for rb in (0, 1)] for ra in (0, 1)] for par in (0, 1)])
+    par = np.arange(CAP) % 2
+    return np.broadcast_to(t[par][:, None] if srv == 0 else t[par][None], (CAP, CAP, 2, 2))
+
+
+class _Search:
+    """The costs of every state before and after every rally."""
+
+    def __init__(self, cands: list[Candidate], first: np.ndarray, max_missed: int):
+        self.cands = cands
+        self.obs = [[_obs_table(c, srv) for srv in (0, 1)] for c in cands]
+        self.skip = [np.array([nlog(1 - c.real_p) + _pass_cost(c, s) for s in (0, 1, 2)]) for c in cands]
+        # fronts[i][k]: before rally i, with k points before it that were not detected at all
+        self.fronts: list[list[np.ndarray]] = []
+        self.entry: list[np.ndarray] = []  # before a change of ends
+        layer = first
+        for i, c in enumerate(cands):
+            checkpoint()  # a cancelled analysis stops here
+            self.entry.append(layer)
+            if c.new_ends:
+                layer = _restart(layer)
+            fronts = [layer]
+            for _ in range(max_missed):
+                fronts.append(self._missed(c, fronts[-1]))
+            self.fronts.append(fronts)
+            ways = [layer + self.skip[i][None, None, :, None, None]]
+            for F in fronts:
+                N = np.full(SHAPE, np.inf)
+                for w in (0, 1):
+                    N[:, :, w] = np.minimum(
+                        *(_after(self._played(i, F, srv, w), srv, w, nlog(c.game_end_p), True) for srv in (0, 1))
+                    )
+                ways.append(N)
+            layer = np.min(ways, axis=0)
+        self.last = layer
+
+    def _missed(self, c: Candidate, F: np.ndarray) -> np.ndarray:
+        """One point more that was not detected."""
+        cost = nlog(c.missed_p) + nlog(0.5)
+        N = np.full(SHAPE, np.inf)
+        for w in (0, 1):
+            N[:, :, w] = np.minimum(
+                *(_after(_serving(F, srv) + cost, srv, w, nlog(c.break_before_p), False) for srv in (0, 1))
+            )
+        return N
+
+    def _point(self, i: int, w: int) -> float:
+        c = self.cands[i]
+        return nlog(c.real_p) + nlog(1 - c.missed_p) + nlog(c.win_p[w])
+
+    def _played(self, i: int, F: np.ndarray, srv: int, w: int) -> np.ndarray:
+        return _serving(F, srv) + self.obs[i][srv] + self._point(i, w)
+
+    # ------------------------------------------------------ the way back
+    def _before_ends(self, i: int, st: tuple) -> tuple[tuple, bool]:
+        """The state before the players changed ends, from the one after: (state, a new game started)."""
+        L = self.entry[i]
+        if st[:2] != (0, 0):
+            return st, False
+        by_server = np.moveaxis(L, 2, 0)[st[2]]
+        at = np.unravel_index(int(np.argmin(by_server)), by_server.shape)
+        if float(L[st]) + nlog(1 - NEW_GAME_P) <= float(by_server[at]) + nlog(NEW_GAME_P):
+            return st, False
+        a, b, x, y = (int(v) for v in at)
+        return (a, b, st[2], x, y), True
+
+    def _origin(self, F: np.ndarray, st: tuple, cost, end_cost: float, swaps: bool) -> tuple[float, tuple, int]:
+        """The likeliest state of F a point led to `st` from: (total cost, state, server). `cost(srv)`: what the
+        point itself costs, for every state."""
+        a, b, w, x, y = st
+        best = (np.inf, None, -1)
+        for srv in (0, 1):
+            P = _serving(F, srv) + cost(srv)
+            if (a, b) == (0, 0):
+                P = np.where(_OVER[w][:, :, None, None], P, np.inf)
+                at = np.unravel_index(int(np.argmin(P)), P.shape)
+                total = float(P[at]) + end_cost
+            else:
+                pa, pb = (a - 1, b) if w == 0 else (a, b - 1)
+                if pa < 0 or pb < 0:
+                    continue
+                here = np.flip(P[pa, pb], axis=w) if w == srv else P[pa, pb]  # as they stand after the point
+                here = here + _SW[:, :, x, y] if swaps else np.where(_AT[x][y], here, np.inf)
+                u, v = np.unravel_index(int(np.argmin(here)), (2, 2))
+                total = float(here[u, v])
+                if w == srv:
+                    u, v = (1 - u, v) if w == 0 else (u, 1 - v)
+                at = (pa, pb, u, v)
+            if total < best[0]:
+                pa, pb, u, v = (int(q) for q in at)
+                s = srv if F[pa, pb, srv, u, v] <= F[pa, pb, 2, u, v] else 2
+                best = (total, (pa, pb, s, u, v), srv)
+        return best
+
+    def path(self, st: tuple) -> tuple[list, tuple]:
+        """The likeliest way to the state `st` after the last rally: for each rally None (not a point) or (winners
+        of the points missed before it, server, winner), the state it started from, and before which rallies a new
+        game started at a change of ends."""
+        out: list = [None] * len(self.cands)
+        self.fresh = [False] * len(self.cands)
+        for i in range(len(self.cands) - 1, -1, -1):
+            c, fronts, w = self.cands[i], self.fronts[i], st[2]
+            best = (float(fronts[0][st]) + float(self.skip[i][w]), -1, None, -1)
+            if w in (0, 1):
+                for k, F in enumerate(fronts):
+                    point = self._point(i, w)
+                    total, prev, srv = self._origin(
+                        F, st, lambda q, p=point: self.obs[i][q] + p, nlog(c.game_end_p), True
+                    )
+                    if total < best[0] - 1e-9:
+                        best = (total, k, prev, srv)
+            _, k, prev, srv = best
+            if k < 0:
+                if c.new_ends:
+                    st, self.fresh[i] = self._before_ends(i, st)
+                continue
+            missed = []
+            cost = nlog(c.missed_p) + nlog(0.5)
+            for j in range(k, 0, -1):
+                missed.append(prev[2])
+                _, prev, _ = self._origin(fronts[j - 1], prev, lambda q: cost, nlog(c.break_before_p), False)
+            out[i] = (missed[::-1], srv, w)
+            st = prev
+            if c.new_ends:
+                st, self.fresh[i] = self._before_ends(i, st)
+        return out, st
+
+
+def _restart(layer: np.ndarray) -> np.ndarray:
+    """The players have changed ends: the score starts again at 0-0 and the winner of the last point serves, the
+    players standing anyhow; seldom, the game goes on (ends are changed in the middle of a deciding game)."""
+    anew = np.full(SHAPE, np.inf)
+    anew[0, 0] = layer.min(axis=(0, 1, 3, 4))[:, None, None] + nlog(NEW_GAME_P)
+    return np.minimum(layer + nlog(1 - NEW_GAME_P), anew)
+
+
+_AT = [[np.array([[(u, v) == (x, y) for v in (0, 1)] for u in (0, 1)]) for y in (0, 1)] for x in (0, 1)]
+
+
+def _first_states(start: tuple[int, int], first_server: int | None, known: bool) -> np.ndarray:
+    out = np.full(SHAPE, np.inf)
+    srv = 2 if first_server is None else first_server
+    out[min(start[0], CAP - 1), min(start[1], CAP - 1), srv] = 0.0
+    if start == (0, 0) and not known:
+        # the video may start during a game: the parity of the score at the start is
+        # tried both ways for each side (the scores shown still count from 0-0)
+        for da in (0, 1):
+            for db in (0, 1):
+                out[da, db, srv] = (da + db) * nlog(START_P)
+    return out
+
+
+def _last_states(final: tuple[int, int] | None, max_missed: int) -> np.ndarray:
+    """Cost of ending in each state: nothing, or the points missed after the last rally to reach the final score."""
+    if final is None:
+        return np.zeros(SHAPE)
+    out = np.full(SHAPE, np.inf)
+    for a in range(CAP):
+        for b in range(CAP):
+            need = (final[0] - a, final[1] - b)
+            if min(need) >= 0 and sum(need) <= max_missed + 1:
+                out[a, b] = sum(need) * (nlog(0.05) + nlog(0.5))
+    return out
 
 
 def decode(
@@ -138,129 +361,32 @@ def decode(
     """Most likely points. `sequence`: every score of the game (after each point), in order."""
     if sequence:
         return _decode_sequence(cands, start, sequence, max_missed)
-    if start == (0, 0) and final is None and not start_known:
-        # the video may start during a game: the parity of the score at the start is
-        # tried both ways for each side (the scores shown still count from 0-0)
-        best = None
-        for da in (0, 1):
-            for db in (0, 1):
-                out = decode(cands, (da, db), first_server, None, None, max_missed, start_known=True)
-                out.cost += (da + db) * nlog(START_P)
-                if best is None or out.cost < best[0].cost:
-                    best = (out, da, db)
-        out, da, db = best
-        out.scores = [(x - da if (x, y) != (0, 0) else x, y - db if (x, y) != (0, 0) else y) for x, y in out.scores]
-        out.scores = [(max(0, x), max(0, y)) for x, y in out.scores]
-        return out
-    # state: (a, b, next server: 0 / 1 / 2 = unknown, player of side 0 in its right court, same for side 1)
-    State = tuple[int, int, int, int, int]
-    srv0 = 2 if first_server is None else first_server
-    layers: list[dict[State, tuple[float, tuple | None]]] = [
-        {(start[0], start[1], srv0, ra, rb): (0.0, None) for ra in (0, 1) for rb in (0, 1)}
-    ]
-
-    def play(
-        state: State, server: int, winner: int, swaps: bool = True, end_cost: float = 0.0
-    ) -> list[tuple[State, float]]:
-        a, b, _, ra, rb = state
-        if winner == server:  # the serving side scores: its two players swap courts
-            ra, rb = (1 - ra, rb) if winner == 0 else (ra, 1 - rb)
-        a, b = (a + 1, b) if winner == 0 else (a, b + 1)
-        if game_over(a, b):  # next game: score restarts, players may stand anyhow
-            return [((0, 0, winner, x, y), end_cost) for x in (0, 1) for y in (0, 1)]
-        if not swaps:
-            return [((a, b, winner, ra, rb), 0.0)]
-        return [((a, b, winner) + bits, extra) for bits, extra in _swaps((ra, rb))]
-
-    for i, c in enumerate(cands):
-        checkpoint()  # the search takes minutes on a long match: a cancelled analysis stops here
-        nxt: dict[State, tuple[float, tuple | None]] = {}
-
-        def push(st: State, cost: float, back: tuple) -> None:
-            if cost < nxt.get(st, (NEG, None))[0]:
-                nxt[st] = (cost, back)
-
-        for st, (cost0, _) in layers[-1].items():
-            # (1) not a point: the shuttle picked up or sent back to the next server...
-            push(st, cost0 + nlog(1 - c.real_p) + _pass_cost(c, st[2]), ("skip", st))
-            # (2) a point, possibly after up to `max_missed` points that were not detected at all
-            frontier = [(st, cost0, ())]
-            for k in range(max_missed + 1):
-                new_frontier = []
-                for s0, c0, missed in frontier:
-                    for srv in (0, 1) if s0[2] == 2 else (s0[2],):
-                        sc = s0[0] if srv == 0 else s0[1]
-                        o = _obs_cost(c, srv, sc, (s0[3], s0[4]))
-                        for w in (0, 1):
-                            cc = c0 + nlog(c.real_p) + nlog(1 - c.missed_p) + o + nlog(c.win_p[w])
-                            for s1, extra in play(s0, srv, w, end_cost=nlog(c.game_end_p)):
-                                push(s1, cc + extra, ("point", st, missed, srv, w))
-                        if k < max_missed:
-                            for w in (0, 1):
-                                for s1, extra in play(s0, srv, w, swaps=False, end_cost=nlog(c.break_before_p)):
-                                    new_frontier.append((s1, c0 + extra + nlog(c.missed_p) + nlog(0.5), missed + (w,)))
-                frontier = new_frontier
-        if nxt:
-            floor = min(v[0] for v in nxt.values()) + BEAM
-            nxt = {k: v for k, v in nxt.items() if v[0] <= floor}
-        layers.append(nxt)
-
-    # end: optionally reach the final score (missed points after the last rally allowed)
-    best_cost, best_state, tail = NEG, None, ()
-    for st, (cost, _) in layers[-1].items():
-        if final is None:
-            if cost < best_cost:
-                best_cost, best_state, tail = cost, st, ()
-            continue
-        # complete with missed points to reach the final score
-        need = (final[0] - st[0], final[1] - st[1])
-        if need[0] < 0 or need[1] < 0 or need[0] + need[1] > max_missed + 1:
-            continue
-        extra = (need[0] + need[1]) * (nlog(0.05) + nlog(0.5))
-        if cost + extra < best_cost:
-            best_cost, best_state, tail = cost + extra, st, (0,) * need[0] + (1,) * need[1]
-    if best_state is None:  # the final score cannot be reached: ignore it
+    known = start_known or final is not None
+    search = _Search(cands, _first_states(start, first_server, known), max_missed)
+    total = search.last + _last_states(final, max_missed)
+    at = tuple(int(v) for v in np.unravel_index(int(np.argmin(total)), SHAPE))
+    if not np.isfinite(total[at]):  # the final score cannot be reached: ignore it
         return decode(cands, start, first_server, None, None, max_missed, start_known)
-    return _backtrack(layers, best_state, best_cost, list(tail), start)
-
-
-def _backtrack(layers, state, cost, tail, start) -> Decoded:
-    n = len(layers) - 1
-    out = Decoded(
-        real=[False] * n,
-        winner=[-1] * n,
-        server=[-1] * n,
-        missed_before=[[] for _ in range(n)],
-        missed_after=tail,
-        scores=[(0, 0)] * n,
-        cost=cost,
-    )
-    st = state
-    for i in range(n, 0, -1):
-        _, back = layers[i][st]
-        if back[0] == "skip":
-            st = back[1]
-            continue
-        _, prev, missed, srv, w = back
-        out.real[i - 1] = True
-        out.winner[i - 1] = w
-        out.server[i - 1] = srv
-        out.missed_before[i - 1] = list(missed)
-        st = prev
+    path, began = search.path(at)
+    tail = [0] * (final[0] - at[0]) + [1] * (final[1] - at[1]) if final is not None else []
+    out = Decoded(missed_after=tail, cost=float(total[at]))
+    a, b = began[:2]
+    da, db = a - start[0], b - start[1]
     # scores after each rally (replayed forward, game resets included)
-    a, b = start
-    for i in range(n):
-        for w in out.missed_before[i]:
-            a, b = (a + 1, b) if w == 0 else (a, b + 1)
+    for step, fresh in zip(path, search.fresh):
+        missed, srv, w = step if step is not None else ([], -1, -1)
+        if fresh:
+            a = b = da = db = 0
+        for x in missed + ([w] if step is not None else []):
             if game_over(a, b):
-                a, b = 0, 0
-        if out.real[i]:
-            a, b = (a + 1, b) if out.winner[i] == 0 else (a, b + 1)
-            out.scores[i] = (a, b)
-            if game_over(a, b):
-                a, b = 0, 0
-        else:
-            out.scores[i] = (a, b)
+                a = b = da = db = 0
+            a, b = (a + 1, b) if x == 0 else (a, b + 1)
+        out.real.append(step is not None)
+        out.winner.append(w)
+        out.server.append(srv)
+        out.missed_before.append(list(missed))
+        out.fresh.append(fresh)
+        out.scores.append((max(0, a - da), max(0, b - db)))
     return out
 
 

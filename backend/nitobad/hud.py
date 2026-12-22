@@ -973,12 +973,13 @@ class HudRenderer:
             T.draw(img, p.name, c[0], c[1] - S(10), S(13), self.WHITE, "semi", "mb")
         # team names (+ doubles formation) under their half
         fy = y0 + h - S(9)
-        for side in (0, 1):
+        for half in (0, 1):
+            side = half if a.ends is None or not a.ends[i] else 1 - half  # who plays there now
             col = a.players[0 if side == 0 else -1].color
             label = a.team_names[side]
             if a.formations is not None and self.o.show_formation:
                 label += "  ·  " + t[Analysis.FORMATION_KEYS[a.formations[side, i]]]
-            if side == 0:
+            if half == 0:
                 T.draw(img, label, x0 + S(16), fy, S(14), self.readable(col), "semi", "lb")
             else:
                 T.draw(img, label, x0 + w - S(16), fy, S(14), self.readable(col), "semi", "rb")

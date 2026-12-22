@@ -98,9 +98,12 @@ backend/nitobad/
   court.py         BWF court model + image <-> metres homography
   court_detect.py  fit of the corners to the painted lines (top-hat + local search)
   detect.py        pose (GPU; YOLO or RF-DETR, see detectors/), ground contact point, colour descriptor
+  steady.py        a camera that moves a little: every frame placed on the floor of the court, the
+                   video written again on one still view before anything is detected
   tracker.py       offline tracking: N fixed players per side, nobody crosses the net,
                    Hungarian assignment (ground distance + appearance), forward/backward passes,
                    then partners exchanged by the tracker get their names back (outfits, Viterbi)
+  ends.py          the players changing ends between games: found from what they wear
   analysis.py      track cleaning (jumps, outliers), speeds, energy, zones,
                    doubles formations, stats JSON
   shuttle.py       TrackNetV3 (median background + 8-frame windows, temporal ensemble, InpaintNet)
@@ -108,13 +111,15 @@ backend/nitobad/
   trajectory.py    shuttle flights in 3D: gravity + drag, batched Levenberg-Marquardt
   events.py        hits, rallies, landings, points, score, shot speed and type
   scoring.py       whole-match score decoding with the rules of the game
+  serving.py       who serves, from the way the players stand at every serve of the match
+  sound.py         shots heard on the sound track, when they agree with those that are seen
   coach.py         coaching: point explanations, posture, movement, rotations
   tactics.py       coaching, the choices: return of serve, who lifts first, high shuttles,
                    positions, game plan against the other side, level of each player
   replay.py        3D replay scene (players and shuttle in metres)
   hud.py           HUD render (OpenCV + Pillow text sprites): themes, colours, elements, logo
   hud_preview.py   live HUD preview: real render on a frame, simulated rally
-  pipeline.py      detection -> shuttle -> tracking (+ zoomed detection of small or lost
+  pipeline.py      still view -> detection -> shuttle -> tracking (+ zoomed detection of small or lost
                    players) -> events -> render (ffmpeg)
   jobs.py, api.py  job queue (one analysis at a time, cancellable) + REST API
   cancel.py        cancelling an analysis: a token set by the queue, checkpoints in the long loops
@@ -145,8 +150,7 @@ knowledge/         badminton knowledge base (shots, positioning, posture, thresh
   `checkpoint()`, which raises `Cancelled`, and the analysis unwinds through its `finally`
   blocks (ffmpeg stopped, video files closed, GPU cache given back). The token is declared
   around the run by the worker thread rather than passed down every signature: the score
-  decoding, the longest step that is not a frame loop (about 100 s for 20 minutes of
-  video), sits many calls below the pipeline. `POST /api/jobs/{id}/cancel` answers at
+  decoding and the 3D fits sit many calls below the pipeline. `POST /api/jobs/{id}/cancel` answers at
   once: the job is `cancelling` until the pipeline has stopped, then `cancelled`, or `done`
   again with its previous result. That result is whole because `stats.json`, `tracks.npz`,
   `scene.npz` and `output.mp4` are written under temporary names and renamed together once
@@ -177,6 +181,16 @@ knowledge/         badminton knowledge base (shots, positioning, posture, thresh
   short occlusion at contact) within racket reach of a player; the shuttle's direction of
   travel (towards side A or B) separates players who overlap on the image; two hits in a
   row by the same side imply an unseen hit by the other side, which is deduced ("?").
+- **Shots that are heard** (`sound.py`): the sharp sounds of the sound track (1.5 to 8 kHz, 9 dB
+  above the second around) are compared with the hits that are seen. When enough of them have
+  their sound at one same delay, the video lets its shots be heard: 67 % of the hits seen on a
+  broadcast singles, 54 % on a broadcast doubles, 33 % on a singles filmed from a corner of the
+  court; 14 to 19 % in halls full of other matches, where the sound is then not used at all. An
+  unseen hit is put on the loudest sound between its two neighbours instead of half way, and the
+  shot before it gets its flight time. Measured by hiding hits that were seen: put back within 0.1 s
+  of their true time 70 % of the time instead of 12 % (broadcast singles), 43 % instead of 27 %
+  (broadcast doubles). It adds no hit: shuttles that appear next to a player without a turn were
+  tried as hits, and none of them was heard.
 - **Landing and point**: a still shuttle that nobody holds is on the floor, so its
   projection through the homography gives the exact position: in, out or net (shuttle
   fallen back on the hitter's side). When the landing is not seen (or only computed
@@ -213,6 +227,17 @@ knowledge/         badminton knowledge base (shots, positioning, posture, thresh
     goes unnoticed. Hand height (receiver with the racket up, server with the hands at the
     waist) only separates server and receiver for players seen from the front: it is not
     used.
+  - The way the players stand tells the server when the serve is not seen (`serving.py`). A side
+    stands the same way every time it serves from a court: the serve setups of the match are
+    gathered by likeness, for each side (joints and place on the court). A group has one server and
+    one service court; the rules tie the groups together (a side changes courts between one of its
+    serves and the next one), and each rally brings weak clues that its whole group shares: where the
+    first flight of the shuttle comes from (right about 3 times in 4), the first shot seen, the
+    shuttle in a hand, how the rally ended. How far each clue can be trusted is read on the video
+    itself. Solved by belief propagation; used only when no other set of servers is about as likely.
+    On 119 serves whose server was read by eye or on the TV scoreboard (seven sets of four videos,
+    two of them broadcast), 110 servers are right, 78 without it. The settings were chosen on 100 of them; on
+    the 19 others, never used for that, nothing changes: 17 right with or without.
   - Other inputs: end-of-rally clues (landing seen, 3D flight), the probability that a
     short rally is a real point or the shuttle sent back to the server (which then goes to
     the winning side), points missed entirely, the end of a game at 21 (30 at most; a game
@@ -222,6 +247,10 @@ knowledge/         badminton knowledge base (shots, positioning, posture, thresh
   - A long rally (3 hits or more) after a serve setup is almost certainly a point:
     dropping it costs a lot, which stops the decoder from "repairing" a misread winner by
     erasing two points that were seen correctly.
+  - Every score is searched at once with arrays, far faster than state by state (52 s -> 0.3 s
+    on five minutes of an edited match), and nothing is dropped on the way: a final score given
+    by the user is reached however unlikely the clues make it, when enough rallies were found (up to
+    two missed points are added before a rally, three after the last one).
   - On 8 min of doubles with the real sequence (37 points): with nothing given, 1
     difference from the real sequence, on the last point (14 with the former local rule);
     with the final score, 0; with the sequence, 0. The last point of a video has no next
@@ -294,18 +323,43 @@ knowledge/         badminton knowledge base (shots, positioning, posture, thresh
     low (under 0.5 m), from the 3D flight or the viewing ray at the player;
   - *jump* on overhead strokes: the lower ankle against an ankle standing where the player
     is on the floor (15 cm at least).
+- **A camera that moves a little** (`steady.py`): a phone clamped to a balcony that slides, a
+  tripod somebody bumps into, a camera turned to follow the play a little. The court is clicked
+  on one frame only: when the view slides by 40 px, the players at the far end stand metres away
+  from where they are, and the people behind the court stand in it. Before anything is detected,
+  48 frames spread over the video are compared with the frame the court was clicked on. When the
+  court stays in place (1.5 px on a picture 1280 wide, or 10 cm), nothing is done. Otherwise
+  every frame is placed on the floor of the court (the marks of its lines, followed from a clean
+  picture of the floor without the players; two views of one plane are one homography apart,
+  whatever the camera did) and the video is written again as a still camera would have filmed it,
+  a little wider when that keeps more of the court. The whole analysis, the HUD video and the 3D
+  replay use that video. What a frame did not film of it is filled from the clean picture. It adds
+  about half the length of the video on a laptop RTX 4060, once: the result is kept in the
+  analysis' folder (`steady.mp4`, `steady.json`). Limits: the camera has to stay in about the same
+  place, and most of the court in view.
 - **Edited videos** (`takes.py`): the analysis assumes one fixed camera filming play as it
   happened. A frame that no longer looks like the background of the video (correlation
-  under 0.85 at 160 x 90) is another camera: nothing is detected or drawn there. A jump cut
+  of its lines and edges under 0.55 at 160 x 90) is another camera: nothing is detected or drawn there. A jump cut
   of the main camera is a frame that changes four times more than its neighbours while at
-  least half of the players are somewhere else from one frame to the next. The video is
+  least half of the players are somewhere else from one frame to the next, or, when the camera
+  was moved (`steady.py`), one where its view is suddenly elsewhere. The video is
   then a list of takes; tracking and the rally rules run on a timeline with a 35 s pause
   between two takes (nobody on the court, no shuttle), and the results go back to the
   frames of the video. Partners are told apart again after each cut by how tall they stand
   (shoulders above the ankles, in metres), when they clearly differ in the take where
-  they were named. Limits: a highlights edit skips rallies, so the score cannot be
-  followed from the serves; a change of ends between games is not handled (analyse each
-  game on its own).
+  they were named. Whoever cut the video took the pauses out, so the main rally between two
+  cuts is counted as a point, though the service courts or the shots seen do not agree with the
+  score. Limit: a highlights edit skips rallies, so the score cannot be followed from the serves,
+  and the winner of a rally is then only known when its end is seen.
+- **Changes of ends** (`ends.py`): the tracker follows whoever plays in each half of the court.
+  What the players wear (learnt around the frame where they were named) says when the two sides have
+  changed halves: at least 15 s of clear evidence, the change being placed in the pause. From there
+  on the names, the score, the shots and the statistics follow the people, and the score starts again
+  at 0-0 unless the change comes in the middle of a deciding game. Players who stay at their ends
+  have not finished their game: the score does not start again there. The 3D replay and the HUD show
+  everybody where they are; the heatmaps are drawn on the half a player began on. `stats.json` gives
+  the times (`ends_changed`). Limit: two sides dressed alike cannot be told apart, and each game is
+  then to be analysed on its own.
 - **Speed off the racket**: from the 3D flight when reliable, otherwise from the distance
   to the next hit and the flight time with the drag law (compared with 3D flights: mean
   error ~23 km/h, correlation 0.88), otherwise from the distance flown during the first
@@ -399,8 +453,18 @@ knowledge/         badminton knowledge base (shots, positioning, posture, thresh
 - **Who is who**: the frame-by-frame tracker follows positions and can exchange two
   partners who cross. A last pass learns each partner's outfit (colour histograms where
   both are clearly apart) and decodes the most likely "straight / swapped" sequence over
-  the whole video, changing only where the partners meet or one of them was lost. On that
+  the whole video, changing only where the partners meet or one of them was lost. Partners in
+  the same kit are told apart by the colour of their shoes (mixed doubles in matching shirts,
+  26 cuts: names exchanged 35 % of the time without them, never with them). On that
   test video the far pair had their names exchanged during 20 s out of 92.
+- **Only the people playing**: a lost player is only looked for within 75 cm of the lines, and
+  somebody farther out is followed only as the continuation of a player who walked there. When a
+  player walks out past a spectator, the tracker can stay on the spectator: as soon as somebody
+  dressed like the player stands in the lines while the slot has been out of them for a second,
+  the slot goes back to them, and what the spectator did meanwhile is forgotten. Out of the 75 cm,
+  the box followed has to overlap the last one: a player who jumps at the baseline is not
+  replaced by the person standing behind it. A player lost for more than 1.5 s, or after a cut in
+  the video, is only looked for in the lines, anywhere on their side.
 - **Hidden feet**: when no ankle is seen (legs behind a partner, an opponent or the net)
   the foot point is worked out from the knees or the torso instead of the bottom of the
   box, and ignored altogether when the feet are seen again within 2 s. The jump filter
@@ -470,8 +534,8 @@ visible on the floor at the end of a rally.
   reliability and the moments to review. The split-step (a small hop of a few
   centimetres) is barely above the measurement noise at this resolution: it is marked
   "indicative". Points whose end is not seen are only partly explained.
-- A single fixed camera, without lens distortion correction: a strongly distorting wide
-  angle degrades the 3D calibration.
+- A single camera in one place (small movements are taken off), without lens distortion
+  correction: a strongly distorting wide angle degrades the 3D calibration.
 - The hit and bounce rules are tuned for a fixed camera on the side / in a corner; a
   camera in the axis of the court will need tuning.
 

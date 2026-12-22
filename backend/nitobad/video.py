@@ -110,9 +110,19 @@ def ffmpeg_bin() -> str:
 class VideoWriter:
     """Pipes BGR frames to ffmpeg; muxes the audio of `audio_from` if it has any."""
 
-    def __init__(self, path: str | Path, width: int, height: int, fps: float, audio_from: str | Path | None = None):
+    def __init__(
+        self,
+        path: str | Path,
+        width: int,
+        height: int,
+        fps: float,
+        audio_from: str | Path | None = None,
+        crf: int | None = None,
+    ):
+        """`crf`: the quality of this video (settings.crf when not given, the one of the HUD video)."""
+        crf = settings.crf if crf is None else crf
         # the graphics card's encoder when one works here (NVIDIA, AMD, Intel, Apple), else the CPU
-        enc = encoders.pick(ffmpeg_bin(), settings.encoder, settings.crf)
+        enc = encoders.pick(ffmpeg_bin(), settings.encoder, crf)
         cmd = [
             ffmpeg_bin(),
             "-hide_banner",
@@ -144,7 +154,7 @@ class VideoWriter:
                 "160k",
                 "-shortest",
             ]
-        cmd += encoders.quality_args(enc, settings.crf)
+        cmd += encoders.quality_args(enc, crf)
         cmd += ["-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path)]
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
         self.encoder = enc

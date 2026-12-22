@@ -25,7 +25,15 @@ from .export import match_document
 SPORT = "badminton"
 SETTINGS = "job/settings.json"
 RESULTS = ("stats.json", "tracks.npz", "scene.npz", "output.mp4")
-CACHES = ("cache_key.json", "detections.pkl", "detections_zoom.pkl", "shuttle.npy", "background.jpg", "takes.npz")
+CACHES = (
+    "cache_key.json",
+    "detections.pkl",
+    "detections_zoom.pkl",
+    "shuttle.npy",
+    "background.jpg",
+    "takes.npz",
+    "steady.json",  # not steady.mp4, which is the match video: it is made again there (steady.lost)
+)
 HUD_VIDEO = "run/output.mp4"  # the one video a bundle may hold: a result of the analysis, not the match video
 
 
@@ -153,6 +161,7 @@ def import_into(store, job_id: str, bundle: Path) -> dict:
             raise BundleError("this file holds no results")
         for name in RESULTS + CACHES:  # what the bundle does not have would not match what it brings
             (folder / name).unlink(missing_ok=True)
+        (folder / "steady.mp4").unlink(missing_ok=True)
         for path in staging.iterdir():
             if path.is_file() and path.name in RESULTS + CACHES:
                 path.replace(folder / path.name)

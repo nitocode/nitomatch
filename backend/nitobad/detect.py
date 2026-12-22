@@ -44,6 +44,7 @@ class Detection:
     foot_img: np.ndarray = field(default_factory=lambda: np.zeros(2))  # ground contact point (px)
     court: np.ndarray = field(default_factory=lambda: np.zeros(2))  # ground contact point (m)
     app: np.ndarray | None = None  # appearance descriptor (colour histogram)
+    shoes: np.ndarray | None = None  # colour histogram of the shoes, for partners in the same kit (tracker.fix_swaps)
 
     def to_json(self) -> dict:
         return {
@@ -114,6 +115,23 @@ def appearance(frame: np.ndarray, bbox: np.ndarray, kpts: np.ndarray) -> np.ndar
         hist = cv2.calcHist([hsv], [0, 1, 2], None, [8, 3, 3], [0, 180, 0, 256, 0, 256]).flatten()
         hists.append(hist / max(hist.sum(), 1e-6))
     return np.concatenate([hists[0] * 0.6, hists[1] * 0.4]).astype(np.float32)
+
+
+def shoes(frame: np.ndarray, bbox: np.ndarray, kpts: np.ndarray) -> np.ndarray | None:
+    """HSV colour histogram around the ankles seen: what tells two partners in the same kit apart."""
+    H, W = frame.shape[:2]
+    h = bbox[3] - bbox[1]
+    total = np.zeros(72, np.float32)
+    for x, y, conf in kpts[[L_ANK, R_ANK]]:
+        if conf < 0.4:
+            continue
+        x1, x2 = int(max(0, x - 0.05 * h)), int(min(W, x + 0.05 * h))
+        y1, y2 = int(max(0, y - 0.02 * h)), int(min(H, y + 0.07 * h))
+        if x2 - x1 < 3 or y2 - y1 < 3:
+            continue
+        hsv = cv2.cvtColor(frame[y1:y2, x1:x2], cv2.COLOR_BGR2HSV)
+        total += cv2.calcHist([hsv], [0, 1, 2], None, [8, 3, 3], [0, 180, 0, 256, 0, 256]).flatten()
+    return total / total.sum() if total.sum() > 0 else None
 
 
 def appearance_distance(a: np.ndarray | None, b: np.ndarray | None) -> float:
@@ -215,6 +233,7 @@ class PoseDetector:
                 d = Detection(bbox=np.asarray(b, np.float64), conf=float(c), kpts=np.asarray(k, np.float32))
                 d.foot_img = foot_point(d.bbox, d.kpts)
                 d.app = appearance(frame, d.bbox, d.kpts)
+                d.shoes = shoes(frame, d.bbox, d.kpts)
                 dets.append(d)
             out.append(dets)
         return out
