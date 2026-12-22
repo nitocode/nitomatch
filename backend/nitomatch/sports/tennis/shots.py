@@ -34,6 +34,7 @@ DROP_KMH = 60.0
 BACK_S, AFTER_S = 0.35, 0.12  # seconds of the gesture looked at before and after the contact
 TOGETHER = 0.13  # wrists closer than this (body heights) hold the racket together
 MIN_KPT = 0.3
+SIDE_LEAST = 0.66  # met_on below this: the side is not told, rather than told wrong now and then
 
 
 @dataclass
@@ -183,7 +184,7 @@ def classify(rally, players, hands: dict[int, str], sps: float) -> None:
         detail: dict = {}
         side = met_on(g, hands.get(h.slot, "right")) if g is not None else 0.0
         stroke = None
-        if abs(side) > 0.12:
+        if abs(side) >= SIDE_LEAST:
             stroke = "forehand" if ("right" if side > 0 else "left") == hands.get(h.slot, "right") else "backhand"
             detail["stroke_sure"] = round(min(1.0, abs(side) / 1.2), 2)
             if stroke == "backhand" and two_handed(g):

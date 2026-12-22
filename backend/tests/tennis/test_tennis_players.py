@@ -6,12 +6,13 @@ import cv2
 import numpy as np
 import pytest
 
+from nitobad.detect import Detection
 from nitomatch.sports.tennis import who
 from nitomatch.sports.tennis.camera import Camera
 from nitomatch.sports.tennis.court import Court
 from nitomatch.sports.tennis.flight import simulate
 from nitomatch.sports.tennis.hud import Hud
-from nitomatch.sports.tennis.players import LOOK_EVERY
+from nitomatch.sports.tennis.players import LOOK_EVERY, whole_legs
 from nitomatch.sports.tennis.steady import Shake, Steady
 
 CORNERS = [[219.9, 597.7], [1783.6, 624.6], [1149.3, 369.1], [810.1, 364.5]]
@@ -94,3 +95,25 @@ def test_topspin_dives():
 def test_the_camera_stands_behind_the_near_end():
     cam = Camera.from_focal(Court(np.array(CORNERS)), 1920, 1080, 1000.0)
     assert cam.center[1] < 0 and cam.center[2] > 0
+
+
+def _behind_the_net(knees_y: float) -> Detection:
+    """A player volleying, the box stopped at the net's tape (y = 366), as RF-DETR gives it."""
+    k = np.zeros((17, 3), np.float32)
+    k[13:15] = [[968, knees_y, 0.8], [957, knees_y, 0.9]]
+    k[15:17] = [[967, knees_y + 6, 0.1], [957, knees_y + 6.5, 0.1]]
+    return Detection(np.array([954.0, 321.0, 978.0, 366.0]), 0.5, k, np.array([966.0, 366.0]))
+
+
+def test_legs_behind_the_net_are_part_of_the_player():
+    court = Court(np.array([[196.0, 678.0], [1756.0, 700.0], [1225.0, 366.0], [660.0, 366.0]]))
+    d = _behind_the_net(377.0)
+    whole_legs(d, court)
+    assert d.bbox[3] == pytest.approx(385.75) and d.foot_img == pytest.approx([962.0, 384.4])
+    seen = _behind_the_net(350.0)  # the knees well inside the box: it is whole
+    whole_legs(seen, court)
+    assert seen.bbox[3] == 366.0 and seen.foot_img[1] == 366.0
+    beside = _behind_the_net(377.0)  # somebody sitting by the net post
+    beside.kpts[13:17, 0] -= 700
+    whole_legs(beside, court)
+    assert beside.bbox[3] == 366.0

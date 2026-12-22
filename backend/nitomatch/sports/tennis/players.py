@@ -17,7 +17,7 @@ from nitobad.analysis import clean_trajectory, ground_contact
 from nitobad.detect import Detection
 from nitobad.tracker import _drop_hidden_feet, _iou
 
-from .court import LENGTH, NET_Y, WIDTH, Court
+from .court import LENGTH, NET_Y, POST_OUT, WIDTH, Court
 
 BEHIND_M = 7.0  # metres behind a baseline a player may stand (a deep return, a defensive rally)
 WIDE_M = 3.5  # metres outside the doubles sidelines
@@ -263,6 +263,23 @@ class Players:
                 "observed": self.observed, "side": self.side}  # fmt: skip
 
 
+def whole_legs(d: Detection, court: Court) -> None:
+    """A player behind the net: a detector may stop the box at the tape, though the knees are seen below it (RF-DETR
+    does). The box goes down to the feet, or they would stand metres farther from the net. People beside the net (the
+    umpire's chair) are left as they are."""
+    h = float(d.bbox[3] - d.bbox[1])
+    knees, ankles = d.kpts[13:15], d.kpts[15:17]
+    if h <= 0 or (knees[:, 2] < 0.5).any() or knees[:, 1].min() < d.bbox[3] - 0.05 * h:
+        return
+    foot = np.array([float(ankles[:, 0].mean()), float(ankles[:, 1].max()) + 0.02 * h])
+    x, y = court.to_court(foot[None])[0]
+    if y < NET_Y or not -POST_OUT <= x <= WIDTH + POST_OUT:
+        return
+    d.bbox = np.asarray(d.bbox, np.float64).copy()
+    d.bbox[3] = float(ankles[:, 1].max()) + 0.05 * h
+    d.foot_img = foot
+
+
 def follow(
     people: list[list[Detection]],
     court: Court,
@@ -276,6 +293,8 @@ def follow(
     n = len(people)
     for dets in people:
         if dets:
+            for d in dets:
+                whole_legs(d, court)
             pts = court.to_court(np.array([d.foot_img for d in dets]))
             for d, p in zip(dets, pts):
                 d.court = p

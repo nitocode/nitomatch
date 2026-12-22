@@ -222,8 +222,6 @@ def analyse(
 def run(video: Path, out_dir: Path, settings: dict, progress: Progress = _noop, render: bool = True) -> dict:
     """The job's analysis (jobs.py): the part of the video chosen, match.json, and the HUD video unless `render` is
     False (a correction: the results again from the caches, in about a second)."""
-    from nitobad.pipeline import trim_bounds, trimmed_video
-
     job = TennisSettings.from_dict(settings)
     source = video
     before = {}
@@ -239,6 +237,8 @@ def run(video: Path, out_dir: Path, settings: dict, progress: Progress = _noop, 
         match["video"]["offset_s"] = before["video"].get("offset_s", 0.0)
         match["video"]["source"] = before["video"].get("source")
     else:
+        from nitobad.pipeline import trim_bounds, trimmed_video
+
         bounds = trim_bounds(job, probe(video)["duration_s"])  # type: ignore[arg-type]
         if bounds is not None:
             video = trimmed_video(Path(video), out_dir, *bounds, progress)

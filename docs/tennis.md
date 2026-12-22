@@ -73,22 +73,23 @@ Checked by eye against two videos (2026-12-22):
 **An amateur singles match**, three minutes, 21 points whose score is known; the 30 shots of the first 82 seconds
 were read one by one:
 
-| | |
-|---|---|
-| Points found | 19 of 21 (and 2 that are not points) |
-| End that served | 19 of 19 |
-| Shots found | 29 of 30, and 7 that are not shots, most of them after a rally's last ball |
-| Time of the contact | median 0.03 s off; 2 more than 0.1 s off |
-| Serves named | 10 of 10 |
-| Forehand or backhand | 16 of 19, none inverted: the other 3 are said unclear |
-| Racket hands | both right |
-| Who won the point, read from the last shot | 10 of 16; 11 of 19 once the score is decoded |
+| | YOLO | RF-DETR |
+|---|---|---|
+| Points found (and points that are not) | 19 of 21 (2) | 20 of 21 (2) |
+| End that served | 19 of 19 | 20 of 20 |
+| Shots found (and shots that are not, most of them after a rally's last ball) | 29 of 30 (7) | 29 of 30 (6) |
+| Time of the contact | median 0.03 s off; 2 more than 0.1 s off | the same |
+| Serves named | 10 of 10 | 10 of 10 |
+| Forehand or backhand, none inverted: the others are said unclear | 16 of 19 | 17 of 19 |
+| Racket hands | both right | both right |
+| Who won the point, read from the last shot | 10 of 16 | 10 of 17 |
+| Who won the point, once the score is decoded | 11 of 19 | 8 of 20 |
 
 **A broadcast rally** (Djokovic near the camera, right-handed, Nadal, left-handed): the 37 shots of the first
 50 seconds are read as one rally with its serve, and both hands are right.
 
-Read again with **RF-DETR**'s detectors instead of YOLO's, the broadcast rally gives the same two hands and 36 of its 38
-shots the same. The two others are backhands: RF-DETR reads the one YOLO left unclear, and takes the other for a forehand.
+Read again with RF-DETR, the broadcast rally gives the same two hands and 35 of its 38 shots the same. One backhand of the
+far player is timed 0.4 s late and called a forehand; two others are told by one family and left unclear by the other.
 
 On a third video, cut and edited, both racket hands are right and so are the strokes looked at; the light
 changes the colours of the outfits too much there, so the change of ends is not read.
