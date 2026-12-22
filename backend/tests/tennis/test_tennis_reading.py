@@ -9,7 +9,7 @@ from nitomatch.sports.tennis.camera import Camera
 from nitomatch.sports.tennis.court import LENGTH, Court
 from nitomatch.sports.tennis.flight import FlightFitter, simulate
 from nitomatch.sports.tennis.players import Players
-from nitomatch.sports.tennis.reading import BOUNCE, HIT, read_ball
+from nitomatch.sports.tennis.reading import BOUNCE, HIT, Chain, Event, read_ball
 
 FPS = 30.0
 CORNERS = [[219.9, 797.7], [1783.6, 797.7], [1215.0, 469.1], [780.0, 469.1]]
@@ -160,3 +160,26 @@ def test_a_sound_rise():
     x[sound.RATE : sound.RATE + 400] += np.random.default_rng(1).normal(0, 0.4, 400).astype(np.float32)
     r = sound.rises(x)
     assert abs(int(r.argmax()) * sound.STEP_S - 1.0) < 0.03 and r.max() > 0.9
+
+
+def _chain(first: float, sps: float, serve: float, ends: tuple[int, ...]) -> Chain:
+    """Shots a second apart from `first` (seconds), by turns, each landing in the other half but the last."""
+    out = []
+    for k, end in enumerate(ends):
+        feet = np.array([6.5, -0.4]) if end == 0 else np.array([4.5, LENGTH + 0.4])
+        f = (first + k) * sps
+        out.append(Event(f, HIT, np.zeros(2), np.array([*feet, 1.0]), 2.0, None, slot=end, end=end, feet=feet,
+                         serve=serve if k == 0 else 0.0))  # fmt: skip
+        if k < len(ends) - 1:
+            down = np.array([5.0, LENGTH - 6 if end == 0 else 6.0, 0.0])
+            out.append(Event(f + 0.6 * sps, BOUNCE, np.zeros(2), down, 1.0, None, end=1 - end))
+    return Chain(out, score=6.0)
+
+
+@pytest.mark.parametrize(("lost", "rallies"), [(3.5, 1), (6.0, 2)])
+def test_a_ball_lost_for_a_moment_does_not_cut_the_rally(filmed, lost, rallies):
+    # a lob out of the picture, a player running to the net: the rally goes on, no new point without a serve
+    court, sps = filmed[1], 25.0
+    chains = [_chain(1.0, sps, 0.9, (0, 1)), _chain(2.0 + lost, sps, 0.0, (0, 1, 0))]
+    got = events.rallies_from(chains, court, 600, sps)
+    assert len(got) == rallies and got[0].hits[0].serve

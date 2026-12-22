@@ -159,6 +159,7 @@ def _serve_of(r: Rally) -> None:
 
 
 JOIN_S = 3.2  # two parts of a rally, the ball lost between them
+LONG_JOIN_S = 4.0  # the same, the second part long and sure: alone, it would be a point without a serve
 
 
 def rallies_from(chains: list[Chain], court: Court, n: int, sps: float) -> list[Rally]:
@@ -172,7 +173,8 @@ def rallies_from(chains: list[Chain], court: Court, n: int, sps: float) -> list[
         if not r.hits[0].serve:
             # a long exchange just after a rally that looked over: it was not, a new point starts with a serve
             goes_on = len(r.hits) >= 3 and r.trust >= 4.0
-            if before is not None and r.f0 - before.f_end <= JOIN_S * sps and (goes_on or not _over(before)):
+            near = (LONG_JOIN_S if goes_on else JOIN_S) * sps
+            if before is not None and r.f0 - before.f_end <= near and (goes_on or not _over(before)):
                 before.hits += r.hits
                 before.f_end, before.net, before.twice = r.f_end, r.net, r.twice
                 before.trust += r.trust
