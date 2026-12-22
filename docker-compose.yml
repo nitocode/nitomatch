@@ -10,7 +10,9 @@ x-app: &app
   ports:
     - "8000:8000"
   volumes:
-    - ./data:/app/data          # analyses (videos, results), same folder as a direct install
+    # analyses (videos, results), same folder as a direct install: ./data, or the one of
+    # NITOMATCH_DATA_DIR in a .env file next to this one (NITOMATCH_DATA_DIR=/mnt/videos/nitomatch)
+    - ${NITOMATCH_DATA_DIR:-./data}:/app/data
     - models:/app/backend/models  # detector + TrackNetV3 weights, downloaded on first use
   # the HUD is drawn by several processes that pass the frames through shared memory
   # (3 frames each, 75 MB with 4 at 1080p): Docker's 64 MB would hold only part of them

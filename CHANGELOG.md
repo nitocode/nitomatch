@@ -8,6 +8,12 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Choose where the videos and analyses go.** A Storage page in the app (the disk icon) shows the
+  folder in use and the room left, and takes another one, on any disk, from the next start; the setup
+  takes it too (`-DataDir`, `--data-dir`), and Docker Compose reads the same `.env` file. A badminton
+  or tennis video being sent no longer goes through the system disk's temporary folder. See
+  `docs/install.md`.
+
 - **Badminton: a camera that moves a little.** Before the analysis, the court is looked for on frames
   spread over the video. When it is not where it was clicked (a phone that slides, a tripod bumped
   into), every frame is placed on the floor of the court and the video is written again on one still

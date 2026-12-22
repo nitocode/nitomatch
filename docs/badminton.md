@@ -551,4 +551,4 @@ visible on the floor at the end of a rally.
 | `NITOMATCH_BATCH_SIZE` | `8` | batch size |
 | `NITOMATCH_ENCODER` | `auto` | the card's encoder when it works (`encoders.py`), else `libx264` |
 | `NITOMATCH_RENDER_WORKERS` | `0` | processes drawing the HUD (`render_pool.py`): `0` = one per free core, at most 4 |
-| `NITOMATCH_DATA_DIR` | `data/` | analysis storage |
+| `NITOMATCH_DATA_DIR` | `data/` | analysis storage (also chosen in the app: [install.md](install.md#where-the-videos-and-analyses-go)) |

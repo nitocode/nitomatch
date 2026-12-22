@@ -6,7 +6,9 @@ import hashlib
 import io
 import json
 import os
+import tempfile
 import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -30,8 +32,8 @@ from nitomatch.sports.tennis.jobs import TennisStore
 from nitomatch.sports.volleyball.api import build_router as volleyball_router
 from nitomatch.sports.volleyball.app import App as VolleyballApp
 
-from . import exchange, hud_preview, replay, service
-from .config import DATA_DIR, ROOT_DIR, env_raw, settings
+from . import data_folder, exchange, hud_preview, replay, service
+from .config import DATA_DIR, DATA_SOURCE, ROOT_DIR, env_raw, settings
 from .export import match_document
 from .court_detect import snap_corners
 from .jobs import JobStore
@@ -40,7 +42,23 @@ from .scoring import check_sequence, parse_scores
 from .shuttle import ShuttleTracker
 from .video import read_frame
 
-app = FastAPI(title="NitoMatch", version="0.1.0-beta")
+data_folder.open_or_exit(DATA_DIR, DATA_SOURCE)
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    """When the server starts (not when the tests import this module)."""
+    # The steps run as other processes keep this folder even if another one is chosen meanwhile
+    os.environ[data_folder.VARIABLE] = str(DATA_DIR)
+    # A video sent by a form is first written whole in the temporary folder: keep it on the chosen disk,
+    # not on the system one, which may not have the room
+    temporary = DATA_DIR / "tmp"
+    temporary.mkdir(parents=True, exist_ok=True)
+    tempfile.tempdir = str(temporary)
+    yield
+
+
+app = FastAPI(title="NitoMatch", version="0.1.0-beta", lifespan=_lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -291,6 +309,49 @@ def health() -> dict:
         "pose_model": settings.pose_model,
         "shuttle_model": ShuttleTracker.available(),
     }
+
+
+class StorageChoice(BaseModel):
+    folder: str | None = Field(max_length=1000)  # None: back to data/ in the project
+
+
+def _storage() -> dict:
+    following = DATA_DIR if DATA_SOURCE == "environment" else data_folder.chosen() or data_folder.DEFAULT
+    return {
+        "folder": str(DATA_DIR),
+        "free_bytes": data_folder.free_bytes(DATA_DIR),
+        "default": str(data_folder.DEFAULT),
+        # set by NITOMATCH_DATA_DIR (Docker does): it cannot be chosen from the interface
+        "locked": DATA_SOURCE == "environment",
+        # the folder of the next start, and its room: another one when it was just chosen
+        "next": str(following),
+        "next_free_bytes": data_folder.free_bytes(following),
+    }
+
+
+@app.get("/api/storage")
+def storage() -> dict:
+    """Where the videos sent and the analyses are kept."""
+    if SERVICE_TOKEN:
+        raise HTTPException(404, "not found")
+    return _storage()
+
+
+@app.put("/api/storage")
+def choose_storage(req: StorageChoice) -> dict:
+    """Keep them elsewhere from the next start. Nothing is moved. A refusal is a code of data_folder.FolderError."""
+    if SERVICE_TOKEN:
+        raise HTTPException(404, "not found")
+    if DATA_SOURCE == "environment":
+        raise HTTPException(409, "locked")
+    try:
+        folder = None if req.folder is None else data_folder.prepare(req.folder)
+        data_folder.save(None if folder == data_folder.DEFAULT else folder)
+    except data_folder.FolderError as error:
+        raise HTTPException(400, error.code)
+    except OSError:
+        raise HTTPException(500, "not_saved")
+    return _storage()
 
 
 @app.get("/api/jobs")

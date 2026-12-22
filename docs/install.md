@@ -89,6 +89,33 @@ cd nitomatch
 `setup.sh` looks at your graphics card and installs the PyTorch build that matches it:
 NVIDIA, AMD, Intel Arc or Apple silicon, the CPU build otherwise.
 
+## Where the videos and analyses go
+
+The videos you send to NitoMatch and their analyses are kept in `data/`, in the project's
+folder. They can be large: choose another folder, for example on a disk with more room.
+
+- **In the app**: the disk icon at the top right (**Storage**) shows the folder in use and
+  the room left on its disk. Type the full path of another folder, then restart NitoMatch.
+- **With the setup**: `.\setup.ps1 -DataDir E:\NitoMatch`, or
+  `./setup.sh --data-dir=/mnt/videos/nitomatch`.
+- **By hand**: the choice is one line of a file named `.env` at the root of the project,
+  `NITOMATCH_DATA_DIR=E:/NitoMatch`. It is the only setting NitoMatch reads there; an
+  environment variable of the same name wins over it.
+
+A video being sent is written in this folder too, not in the system's temporary folder: a
+badminton or tennis video needs twice its size there until it has arrived. The model
+weights stay in the project (`NITOMATCH_MODELS_DIR` moves them), and
+`analyse.ps1` / `analyse.sh` write next to the video, or in this folder with `--library`.
+
+**Nothing is moved** when you change folder: the analyses you have stay in the former one
+and come back if you choose it again. To take badminton and tennis along, close NitoMatch
+and copy the `jobs` and `tennis` folders into the new one. Football, goalkeeper and
+volleyball matches remember the full path of their video: export them, then import them
+after the change.
+
+If the disk is not plugged in, the server says so in its window and stops, instead of
+starting an empty library.
+
 ## The detector family
 
 The players, the ball and the poses are found by **Ultralytics YOLO** (AGPL-3.0) by
@@ -194,7 +221,9 @@ The detector family is chosen when the image is built (YOLO by default):
 RF-DETR and nothing of Ultralytics.
 
 Open <http://localhost:8000> (the server also serves the interface). Analyses are stored
-in `./data` (same layout as a direct install), model weights in the `models` volume,
+in `./data` (same layout as a direct install; to keep them elsewhere, write
+`NITOMATCH_DATA_DIR=/mnt/videos/nitomatch` in a file named `.env` next to
+`docker-compose.yml`, then run the command again), model weights in the `models` volume,
 downloaded on first start. Logs: `docker compose logs -f`.
 
 ## Models
@@ -230,7 +259,7 @@ Environment variables:
 | `NITOMATCH_ENCODER` | `auto` | `h264_nvenc`, `h264_amf`, `h264_qsv`, `h264_videotoolbox` or `libx264` |
 | `NITOMATCH_PARALLEL_JOBS` | `1` | football: jobs of different matches computed together (a match has one at a time). Keep `1` on a computer, whose graphics card they share; a server whose jobs run on its processors (corrections, imports, clips) can take more, as its cores and memory allow |
 | `NITOMATCH_RENDER_WORKERS` | `0` | processes drawing the result video: `0` = one per free core, at most 4; `1` = none |
-| `NITOMATCH_DATA_DIR` | `data/` | where analyses are stored (football: `data/football/`) |
+| `NITOMATCH_DATA_DIR` | `data/` | where the videos sent and the analyses are stored (football: `data/football/`), see [Where the videos and analyses go](#where-the-videos-and-analyses-go) |
 | `NITOMATCH_VIDEOS` | (none) | football: folders of videos on other disks, offered in the app without being copied (several: separated like `PATH` entries) |
 | `NITOMATCH_VIDEOS_READONLY` | (none) | football: set when those folders cannot be written (a storage mounted read-only): the results and cuts of their matches stay in the data folder instead of going next to the videos |
 | `NITOMATCH_MODELS_DIR` | `backend/models/` | model weights |
@@ -275,6 +304,7 @@ are offered without being copied. Filming and the rest: [football.md](football.m
 | "git" is not recognized | Close and reopen PowerShell after step 1 of the Windows install (PATH), or run `winget install Git.Git` again and then reopen PowerShell. |
 | The header badge says CPU | PyTorch does not see your graphics card: update its driver, run `setup` again (see [Graphics cards](#graphics-cards)). |
 | "ffmpeg not found" | Install ffmpeg, reopen the terminal (PATH). |
+| "The data folder … cannot be opened" in the server window | The disk you chose for the analyses is not plugged in, or the folder was renamed: see [Where the videos and analyses go](#where-the-videos-and-analyses-go). |
 | No shuttle tracking | TrackNetV3 weights missing: `python scripts/download_models.py`. |
 | Port 8000 / 5173 in use | Close the other app or change the port in `start.ps1` / `start.sh`. |
 | "Server offline" in the header, or a video that cannot be sent | The analysis server is not answering. It takes a few seconds to start, and the page notices by itself when it is ready. If it stays offline, look at the server window (the one with "uvicorn"): it shows the error. Run `setup` again if the install was interrupted. |

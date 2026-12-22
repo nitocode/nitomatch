@@ -88,6 +88,24 @@ onBeforeUnmount(() => clearTimeout(retry))
         <span v-else-if="inApp && offline" class="badge error" :title="t('app.offlineHint')">{{
           t('app.offline')
         }}</span>
+        <RouterLink
+          v-if="inApp && !SITE"
+          to="/storage"
+          class="storage"
+          :aria-label="t('storage.title')"
+          :title="t('storage.title')"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path
+              d="M5 5h14l2 9v5H3v-5zM3 14h18M7 16.5h.01M10.5 16.5h.01"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </RouterLink>
         <div class="seg" role="group" :aria-label="t('app.language')">
           <button v-for="l in LANGS" :key="l" :class="{ on: locale === l }" @click="setLang(l as Lang)">
             {{ l.toUpperCase() }}
@@ -163,6 +181,15 @@ onBeforeUnmount(() => clearTimeout(retry))
 .gh {
   display: inline-flex;
 }
+.storage {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted);
+}
+.storage:hover,
+.storage.router-link-exact-active {
+  color: var(--text);
+}
 .right {
   display: flex;
   align-items: center;
@@ -194,7 +221,8 @@ onBeforeUnmount(() => clearTimeout(retry))
   .hide-sm,
   .open-app,
   .beta,
-  .gh {
+  .gh,
+  .storage {
     display: none;
   }
   .nav {

@@ -18,6 +18,35 @@ export default {
     analyses: 'Analyses',
     language: 'Langue',
   },
+  storage: {
+    title: 'Stockage',
+    lead: 'Choisis le dossier où NitoMatch garde les vidéos que tu lui envoies et leurs analyses, par exemple sur un disque qui a plus de place.',
+    current: 'Dossier utilisé',
+    free: '{size} Go libres',
+    label: 'Nouveau dossier',
+    placeholder: 'E:\\NitoMatch ou /mnt/videos/nitomatch',
+    hint: 'Donne le chemin complet, sur le PC où tourne NitoMatch. Le dossier est créé s’il n’existe pas.',
+    save: 'Utiliser ce dossier',
+    reset: 'Revenir au dossier d’origine',
+    saved:
+      'C’est enregistré. Redémarre NitoMatch pour l’utiliser : ferme la fenêtre du serveur, puis relance « start ».',
+    next: 'Au prochain démarrage',
+    moveTitle: 'Et mes analyses actuelles ?',
+    move: 'Rien n’est déplacé ni supprimé : elles restent dans l’ancien dossier, et reviennent si tu le choisis à nouveau.',
+    moveCopy:
+      'Pour emporter le badminton et le tennis, copie les dossiers « jobs » et « tennis » dans le nouveau dossier, NitoMatch fermé. Pour le football, le gardien et le volley, exporte chaque match puis importe-le après le changement.',
+    locked:
+      'Ce dossier est fixé par la variable NITOMATCH_DATA_DIR (c’est toujours le cas avec Docker) : change-le là où elle est définie. Le guide d’installation explique comment.',
+    errors: {
+      empty: 'Indique un dossier.',
+      not_absolute: 'Donne le chemin complet du dossier, par exemple E:\\NitoMatch.',
+      bad_name: 'Ce nom de dossier n’est pas accepté par cet ordinateur.',
+      no_disk: 'Ce disque est introuvable. Est-il bien branché ?',
+      not_a_folder: 'C’est un fichier, pas un dossier.',
+      not_writable: 'NitoMatch ne peut pas écrire dans ce dossier.',
+      not_saved: 'Le choix n’a pas pu être enregistré dans le fichier .env du projet.',
+    },
+  },
   nav: {
     home: 'Accueil NitoMatch',
     main: 'Navigation principale',

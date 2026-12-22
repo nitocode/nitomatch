@@ -127,6 +127,13 @@ const pages: RouteRecordRaw[] = [
     component: SITE ? localOnly : () => import('./tennis/views/TennisJob.vue'),
     meta: { app: true, sport: 'tennis' },
   },
+  // where the videos sent and the analyses are kept on this computer (every sport)
+  {
+    path: '/storage',
+    name: 'storage',
+    component: SITE ? localOnly : () => import('./views/StorageView.vue'),
+    meta: { app: true },
+  },
   // links of the first versions
   { path: '/jobs/:id/setup', redirect: (to) => `/badminton/jobs/${to.params.id}/setup` },
   { path: '/jobs/:id', redirect: (to) => `/badminton/jobs/${to.params.id}` },

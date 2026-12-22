@@ -483,12 +483,32 @@ async function json<T>(res: Response): Promise<T> {
 const post = (url: string, body: unknown) =>
   fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
+/** Where the server keeps the videos sent and the analyses. */
+export interface Storage {
+  folder: string
+  free_bytes: number | null
+  default: string
+  /** set by the environment (Docker): not chosen here */
+  locked: boolean
+  /** the folder used from the next start */
+  next: string
+  next_free_bytes: number | null
+}
+
 /** Message of the error when a request got no answer at all: the server is not running. */
 export const NO_ANSWER = 'network error'
 
 export const api = {
   health: () =>
     fetch('/api/health').then((r) => json<{ ok: boolean; gpu: boolean; device: string; shuttle_model: boolean }>(r)),
+  storage: () => fetch('/api/storage').then((r) => json<Storage>(r)),
+  /** null: back to the default folder */
+  chooseStorage: (folder: string | null) =>
+    fetch('/api/storage', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folder }),
+    }).then((r) => json<Storage>(r)),
   jobs: () => fetch('/api/jobs').then((r) => json<Job[]>(r)),
   /** everything the analysis knows about [t0, t1] (s) in 3D, for the replay */
   replay: (id: string, t0: number, t1: number) =>

@@ -6,6 +6,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import data_folder
+
 ENV_PREFIX = "NITOMATCH_"
 
 
@@ -16,7 +18,8 @@ def env_raw(name: str) -> str | None:
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 ROOT_DIR = BACKEND_DIR.parent
-DATA_DIR = Path(env_raw("DATA_DIR") or ROOT_DIR / "data")
+# where the videos sent and the analyses go, and who said it: "environment", "chosen" (.env) or "default"
+DATA_DIR, DATA_SOURCE = data_folder.current()
 JOBS_DIR = DATA_DIR / "jobs"
 MODELS_DIR = Path(env_raw("MODELS_DIR") or BACKEND_DIR / "models")
 KNOWLEDGE_DIR = ROOT_DIR / "knowledge"

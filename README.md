@@ -120,6 +120,9 @@ The installer picks the PyTorch build of your graphics card. Without the interfa
 `.\analyse.ps1 C:\videos\match.mp4` asks a few questions, lets you click the court corners
 and writes the HUD video and the statistics next to the video.
 
+Videos and analyses go to `data/` in the project; choose another folder or disk on the **Storage**
+page of the app, or with `.\setup.ps1 -DataDir E:\NitoMatch`.
+
 Full guide, graphics cards, command line and troubleshooting: [docs/install.md](docs/install.md).
 
 ## How it works

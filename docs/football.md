@@ -432,7 +432,7 @@ What it does not do yet is in "What quality to expect".
 
 ## Data
 
-Everything is under `data/football` (`NITOMATCH_DATA_DIR` moves `data`):
+Everything is under `data/football` (`data` can be [another folder](install.md#where-the-videos-and-analyses-go)):
 
 ```
 matches/<match>/match.yaml     the match file

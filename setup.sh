@@ -6,20 +6,30 @@
 #   ./setup.sh --torch=cpu     or choose: cuda (NVIDIA), rocm (AMD), xpu (Intel Arc), mps, cpu, skip
 #   ./setup.sh --detector=rfdetr   the detector family: yolo (Ultralytics, AGPL-3.0, the default) or
 #                              rfdetr (RF-DETR, Apache-2.0); only that one is installed
+#   ./setup.sh --data-dir=/mnt/videos/nitomatch   where the videos sent and the analyses go (data/
+#                              here by default); it can be changed later on the Storage page of the app
 #
 # "skip" leaves PyTorch alone, for a build you installed yourself.
 set -euo pipefail
+FROM="$PWD"
 cd "$(dirname "$0")"
 
 TORCH=auto
 DETECTOR=yolo
+DATA=
 for arg in "$@"; do
   case "$arg" in
     --torch=*) TORCH="${arg#--torch=}" ;;
     --detector=*) DETECTOR="${arg#--detector=}" ;;
-    *) echo "Unknown option: $arg (expected --torch=<variant> or --detector=<family>)" >&2; exit 2 ;;
+    --data-dir=*) DATA="${arg#--data-dir=}" ;;
+    *) echo "Unknown option: $arg (expected --torch=<variant>, --detector=<family> or --data-dir=<folder>)" >&2; exit 2 ;;
   esac
 done
+# a relative folder starts from where the script is called
+case "$DATA" in
+  ""|/*|"~"*) ;;
+  *) DATA="$FROM/$DATA" ;;
+esac
 case "$DETECTOR" in
   yolo|rfdetr) ;;
   *) echo "Unknown detector family '$DETECTOR' (expected: yolo, rfdetr)" >&2; exit 2 ;;
@@ -42,6 +52,7 @@ command -v ffmpeg >/dev/null 2>&1 || echo "Warning: ffmpeg not found. It is need
 
 [ -d backend/.venv ] || "$PY" -m venv backend/.venv
 VPY=backend/.venv/bin/python
+if [ -n "$DATA" ]; then (cd backend && .venv/bin/python -m nitobad.data_folder "$DATA"); fi
 "$VPY" -m pip install --upgrade pip
 "$VPY" scripts/install_torch.py --variant "$TORCH"
 "$VPY" -m pip install -r "backend/requirements-$DETECTOR.txt"
@@ -49,4 +60,5 @@ VPY=backend/.venv/bin/python
 
 (cd frontend && npm ci --no-audit --no-fund)
 (cd backend && .venv/bin/python -c "from nitobad import device; d = device.current(); print('Analysis will run on:', d.name if d.accelerated else 'the CPU (no usable graphics card found: slower)')")
+(cd backend && .venv/bin/python -m nitobad.data_folder)
 echo "OK. Start NitoMatch with ./start.sh, or analyse a video from the command line with ./analyse.sh"
