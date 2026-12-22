@@ -6,7 +6,6 @@ import pytest
 
 from nitobad import steady
 from nitobad.court import COURT_LENGTH, COURT_WIDTH, Court
-from nitobad.pipeline import JobSettings, _still_view
 
 W, H = 960, 540
 CORNERS = [[150.0, 500.0], [830.0, 480.0], [620.0, 130.0], [330.0, 134.0]]
@@ -156,6 +155,9 @@ def test_a_moving_camera_gives_a_still_video(tmp_path):
 def test_a_still_video_that_is_gone_is_made_again_the_same(tmp_path):
     """An analysis brought from another computer comes without its still video; a correction, which
     does not look for movements, must not fall back on the video as it was filmed."""
+    pytest.importorskip("torch")  # the pipeline loads the shuttle model's code
+    from nitobad.pipeline import JobSettings, _still_view
+
     img = hall()
     frames = [moved(img, camera(14 * np.sin(f / 9), 6 * np.sin(f / 13))) for f in range(75)]
     write(tmp_path / "v.mp4", frames)
