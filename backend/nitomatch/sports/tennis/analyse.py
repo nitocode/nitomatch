@@ -33,7 +33,8 @@ from .players import follow
 from .scoring import Clue, Format, Score, decode, settle, starts_for
 
 Progress = Callable[[str, float], None]
-VERSION = 2  # of the events cache
+MISSED_SURE = 0.75  # an unseen end is called an error from this sure on
+VERSION = 3  # of the events cache
 FORMAT_VERSION = "1.0"  # of match.json (schema/tennis.match.schema.json): a minor change only adds fields
 SIDES = ("A", "B")
 
@@ -125,15 +126,25 @@ def _override(overrides: dict, t0: float) -> dict | None:
     return None
 
 
-def _how(p: events.Point) -> str:
+def _how(p: events.Point, won: int | None) -> str:
+    """How the point ended; `won`: the end the score says won it."""
     r = p.last
+    if _doubted(p, won):
+        return "unknown"
     if p.double_fault:
         return "double_fault"
     if r.outcome == "in":
         return "ace" if len(r.hits) == 1 and r.hits[0].serve else "winner"
     if r.outcome in ("out", "net"):
         return "error"
+    if r.end_won is not None and r.end_won != r.hits[-1].end and r.sure >= MISSED_SURE:
+        return "error"  # where the ball went was not seen, but its last hitter lost the point
     return "unknown"
+
+
+def _doubted(p: events.Point, won: int | None) -> bool:
+    """The score that fits all the points gives this one to the other end than its last shot does."""
+    return won is not None and p.last.end_won is not None and won != p.last.end_won
 
 
 def _events_key(job: TennisSettings) -> dict:
@@ -320,6 +331,7 @@ def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta
         for r in p.rallies:
             shots.classify(r, pl, by_slot, sps)
         first = p.rallies[0]
+        won = bef.end_of(w) if w >= 0 else None
         pts_json.append(
             {
                 "id": i,
@@ -331,10 +343,10 @@ def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta
                 "serve_seen": first.server_end is not None,
                 "first_fault": len(p.rallies) == 2,
                 "winner": w,
-                "winner_end": bef.end_of(w) if w >= 0 else None,
-                "how": "corrected" if ov.get("winner") else _how(p),
+                "winner_end": won,
+                "how": "corrected" if ov.get("winner") else _how(p, won),
                 "outcome": p.last.outcome,
-                "sure": round(float(p.last.sure), 2),
+                "sure": 0.5 if _doubted(p, won) else round(float(p.last.sure), 2),
                 "corrected": bool(ov),
                 "missed_before": miss,
                 "score_before": bef.to_json(),

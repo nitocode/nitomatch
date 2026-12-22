@@ -27,6 +27,9 @@ LAGS = np.arange(-0.6, 1.0001, 0.01)
 DRIFT = 0.02  # s of change of the delay between two hits that costs as much as a hit without its sound
 MIN_HITS = 6
 DRAWS = 8
+STANDS_OUT = 5.5  # how far one delay for all the hits must stand above the other delays, in their spreads
+MANY_HITS = 12  # below, one delay may stand out by chance
+AROUND = 0.2  # s the delay may drift away from it
 MIN_OVER = 0.08  # how much more sudden the sound must be at the hits than at as many moments drawn at random
 
 
@@ -105,22 +108,37 @@ class Sound:
         return out
 
 
-def _best_delay(wide: np.ndarray, t: np.ndarray, far: np.ndarray) -> tuple[float, np.ndarray]:
-    """How sudden the sound is at the hits under the best slowly changing delay, and that delay (Viterbi)."""
-    at = np.rint(((t + far / WAVE_MPS)[:, None] + LAGS[None]) / STEP_S).astype(int)
+def _one_delay(wide: np.ndarray, t: np.ndarray, far: np.ndarray) -> tuple[float, float]:
+    """The one delay under which all the hits meet the most sudden sounds, and how far it stands out from the others.
+    A few hits read wrong, or timed badly, do not hide it: the right ones still agree."""
+    lags = np.arange(-1.5, 1.5001, 0.01)
+    at = np.rint(((t + far / WAVE_MPS)[:, None] + lags[None]) / STEP_S).astype(int)
+    p = np.where((at >= 0) & (at < len(wide)), wide[np.clip(at, 0, len(wide) - 1)], 0.0).mean(axis=0)
+    k = int(np.argmax(np.where((lags >= LAGS[0]) & (lags <= LAGS[-1]), p, -1.0)))
+    others = p[np.abs(lags - lags[k]) > 0.1]
+    return float(lags[k]), float((p[k] - others.mean()) / max(float(others.std()), 1e-6))
+
+
+def _best_delay(
+    wide: np.ndarray, t: np.ndarray, far: np.ndarray, about: float | None = None
+) -> tuple[float, np.ndarray]:
+    """How sudden the sound is at the hits under the best slowly changing delay (`about`: near this one), and that
+    delay (Viterbi)."""
+    lags = LAGS if about is None else LAGS[np.abs(LAGS - about) <= AROUND]
+    at = np.rint(((t + far / WAVE_MPS)[:, None] + lags[None]) / STEP_S).astype(int)
     S = np.where((at >= 0) & (at < len(wide)), wide[np.clip(at, 0, len(wide) - 1)], 0.0)
-    cost = np.minimum(np.abs(LAGS[:, None] - LAGS[None]) / DRIFT * 0.5, 3.0)
+    cost = np.minimum(np.abs(lags[:, None] - lags[None]) / DRIFT * 0.5, 3.0)
     best, back = S[0].copy(), []
     for i in range(1, len(S)):
         tot = best[None] - cost
         j = tot.argmax(axis=1)
         back.append(j)
-        best = tot[np.arange(len(LAGS)), j] + S[i]
+        best = tot[np.arange(len(lags)), j] + S[i]
     path = [int(best.argmax())]
     for j in back[::-1]:
         path.append(int(j[path[-1]]))
     k = np.array(path[::-1])
-    return float(S[np.arange(len(S)), k].mean()), LAGS[k]
+    return float(S[np.arange(len(S)), k].mean()), lags[k]
 
 
 def delay_of(rise: np.ndarray, hits: list[tuple[float, float]]) -> Sound | None:
@@ -132,6 +150,11 @@ def delay_of(rise: np.ndarray, hits: list[tuple[float, float]]) -> Sound | None:
     k = 4  # a hit is timed to about 20 ms, by the ball at its best
     wide = np.max([np.roll(rise, i) for i in range(-k, k + 1)], axis=0)
     t, far = np.array(hits, float).T
+    if len(t) >= MANY_HITS:
+        about, stands = _one_delay(wide, t, far)
+        if stands >= STANDS_OUT:
+            got, delay = _best_delay(wide, t, far, about)
+            return Sound(rise, t, delay, got, float(wide.mean()))
     got, delay = _best_delay(wide, t, far)
     rng = np.random.default_rng(0)
     by_chance = max(_best_delay(wide, np.sort(rng.uniform(t[0], t[-1], len(t))), far)[0] for _ in range(DRAWS))

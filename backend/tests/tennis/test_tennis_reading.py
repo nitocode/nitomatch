@@ -148,6 +148,18 @@ def test_the_sound_of_the_hits_gives_its_own_delay():
     assert got.says(float(t[5]), 10.0) > 0 > got.says(float(t[5]) + 0.3, 10.0)
 
 
+def test_the_delay_is_found_though_half_the_hits_are_read_wrong():
+    rng = np.random.default_rng(5)
+    rise = rng.uniform(0, 0.15, int(130 / sound.STEP_S))
+    true = np.sort(rng.uniform(2, 120, 60))
+    for t in true:
+        rise[int(round((t + 0.14 + 20 / sound.WAVE_MPS) / sound.STEP_S))] = 1.0
+    read = np.r_[true[::2], rng.uniform(2, 120, 30)]
+    got = sound.delay_of(rise, [(float(t), 20.0) for t in read])
+    assert got is not None and abs(np.median(got.delay) - 0.14) < 0.03
+    assert sound.delay_of(rise, [(float(t), 20.0) for t in rng.uniform(2, 120, 60)]) is None
+
+
 def test_a_sound_that_does_not_follow_the_hits_is_left_aside():
     rng = np.random.default_rng(0)
     rise = np.where(rng.uniform(size=12000) < 0.01, 1.0, 0.1)  # music: beats everywhere

@@ -19,10 +19,19 @@ import numpy as np
 
 from .court import ALLEY, LENGTH, NET_Y, WIDTH, Court, in_doubles, in_singles, service_box
 from .flight import Flight, FlightFitter
-from .reading import BOUNCE, HIT, Chain, read_ball
+from .reading import BOUNCE, HIT, REACH_X, REACH_Z, Chain, _at_depth, read_ball
 from .shots import Gesture, gesture
+from .touch import Signs
 
 SECOND_SERVE_S = 30.0  # a fault and the second serve
+BEFORE_SERVE_S = 1.2  # the server's arms move before the serve: no shot of the rally before
+BEFORE_CUT_S = 1.5  # nobody cuts a film right on the last shot
+# how likely the last player seen to touch the ball won the point
+MISSED = 0.2  # the ball is not seen again
+FAR_OUT = 0.4  # a bounce read behind the far baseline: a ball still in the air there looks just the same
+NET_READ = 0.45
+RAN, RAN_SAYS = (0.3, 1.0, 1.6, 2.2), (-0.5, 0.0, 1.2, 1.8)  # how fast the other player ran after it, in log-odds
+AT_NET_M, AT_NET_SAYS = 6.5, 1.0  # a shot hit this close to the net
 LINE_MARGIN = 0.03  # a ball touching the line is in (ball radius)
 LAST_S = 1.6  # seconds of the last shot's flight explained by the physics
 
@@ -45,6 +54,7 @@ class Hit:
     landed: tuple[float, float, float] | None = None  # the bounce seen after it: sample, x, y (metres)
     gesture: Gesture | None = None  # shots.py
     rackets: list = field(default_factory=list)  # racket.py: the racket in the hitter's hands around the contact
+    touch: bool = False  # not on the ball's path: told by the swing, the sound and the ball near the player (touch.py)
 
     @property
     def landing(self) -> tuple[float, float] | None:
@@ -158,11 +168,31 @@ def _serve_of(r: Rally) -> None:
     r.deuce = _deuce(first) if first.serve else None
 
 
+READY_S = 2.5  # a server needs longer than this after the last shot of a rally
 JOIN_S = 3.2  # two parts of a rally, the ball lost between them
 LONG_JOIN_S = 4.0  # the same, the second part long and sure: alone, it would be a point without a serve
 
 
-def rallies_from(chains: list[Chain], court: Court, n: int, sps: float) -> list[Rally]:
+def split_at_cuts(chains: list[Chain], cuts) -> list[Chain]:
+    """No rally goes on from one side of a cut of the film to the other."""
+    out = []
+    for c in chains:
+        part: list = []
+        for e in c.events:
+            if part and any(part[-1].f < f <= e.f for f in cuts):
+                out.append(part)
+                part = []
+            if part or e.kind == HIT:  # a chain starts with a shot
+                part.append(e)
+        if part:
+            out.append(part)
+        if out and out[-1] is part and len(part) == len(c.events):
+            out[-1] = c
+    share = {id(e): c.score / len(c.events) for c in chains for e in c.events}
+    return [c if isinstance(c, Chain) else Chain(c, [], sum(share[id(e)] for e in c)) for c in out]
+
+
+def rallies_from(chains: list[Chain], court: Court, n: int, sps: float, cuts=()) -> list[Rally]:
     """The rallies of the video. A chain that does not start with a serve goes on with the rally before it when that
     one was not over (the ball was lost for a moment); else it is kept only when it is long enough to be a rally
     whose serve was not seen: between the points, balls are hit back to the server."""
@@ -170,11 +200,17 @@ def rallies_from(chains: list[Chain], court: Court, n: int, sps: float) -> list[
     for c in chains:
         r = rally_of(c, n)
         before = out[-1] if out else None
+        if before is not None and len(before.hits) > 1 and before.hits[-1].end != r.hits[0].end:
+            gap = (r.f0 - before.hits[-1].f) / sps
+            if gap < READY_S and not any(before.hits[-1].f < f <= r.f0 for f in cuts):
+                r.hits[0].serve = False  # nobody serves so soon after a shot: a ball met high
+                _serve_of(r)
         if not r.hits[0].serve:
             # a long exchange just after a rally that looked over: it was not, a new point starts with a serve
             goes_on = len(r.hits) >= 3 and r.trust >= 4.0
             near = (LONG_JOIN_S if goes_on else JOIN_S) * sps
-            if before is not None and r.f0 - before.f_end <= near and (goes_on or not _over(before)):
+            together = before is not None and not any(before.hits[-1].f < f <= r.f0 for f in cuts)
+            if together and r.f0 - before.f_end <= near and (goes_on or not _over(before)):
                 before.hits += r.hits
                 before.f_end, before.net, before.twice = r.f_end, r.net, r.twice
                 before.trust += r.trust
@@ -218,6 +254,31 @@ def stop_at_faults(r: Rally) -> None:
             r.f_end = int(np.ceil(r.hits[-1].landed[0]))
             r.net = r.twice = False
             return
+
+
+def play_on(rallies: list[Rally], signs: Signs) -> None:
+    """The shots after the last one the ball's path shows (touch.py), added to their rally."""
+    sps = signs.sps
+    for k, r in enumerate(rallies):
+        h = r.hits[-1]
+        until = rallies[k + 1].f0 - int(BEFORE_SERVE_S * sps) if k + 1 < len(rallies) else len(signs.cands) - 1
+        until = min([until, *(int(f - BEFORE_CUT_S * sps) for f in signs.cuts if f > h.f)])
+        got = signs.follow(h.f, h.end, until)
+        if not got:
+            continue
+        if h.landed is not None and _landed_in(r, len(r.hits) - 1) is False:
+            h.landed = None  # what looked like a bounce out was the opponent's racket
+        for t in got:
+            pos = signs.players.pos[t.slot, t.f].astype(float)
+            p = np.r_[pos[:2], 1.0]
+            if t.ball is not None:
+                q = _at_depth(signs.cam, t.ball, float(pos[1]) + (0.4 if t.end == 0 else -0.4))
+                if q is not None and abs(q[0] - pos[0]) < REACH_X and 0.0 < q[2] < REACH_Z:
+                    p = q
+            img = np.asarray(t.ball, float) if t.ball is not None else signs.cam.project(p[None])[0]
+            r.hits.append(Hit(t.f, t.slot, t.end, pos[:2].copy(), img, t.score, p=p, touch=True))
+        r.net = r.twice = False
+        r.f_end = got[-1].f
 
 
 def _obs(track_xy, seen, f0, f1):
@@ -282,50 +343,81 @@ def fit_flights(rallies: list[Rally], fitter: FlightFitter, court: Court, xy: np
                     fl.bounce, fl.bounce_f = (h.landed[1], h.landed[2]), h.landed[0]
 
 
-def judge(r: Rally, court: Court, cam) -> None:
-    """In, out or net, for the rally's last shot; who won it, and how sure that is."""
+def _odds(p: float) -> float:
+    return float(np.log(p / (1.0 - p)))
+
+
+def judge(r: Rally, court: Court, cam, signs: Signs | None = None) -> None:
+    """In, out or net, for the rally's last shot; who won it, and how sure that is. The ball's path is weighed with
+    what the players do (`signs`): nobody runs after a ball that is out, and a shot from the net is often the last."""
     i = len(r.hits) - 1
     h = r.hits[i]
     fl = h.flight
-    opp = 1 - h.end
     good = _landed_in(r, i)
-    if r.net:
-        r.outcome, r.sure = "net", 0.85
+    # how likely the hitter won, from the ball alone
+    if r.net and not h.touch:
+        # a low ball at the far side of the net looks the same from behind the court
+        r.outcome, won = "net", NET_READ
     elif good is not None:
         p = _p_in(r, i, court, cam)
         r.outcome = "in" if p >= 0.5 else "out"
         # in, the hitter wins unless the shot was sent back unseen: after a second bounce it was not
         won = p * (0.95 if r.twice else 0.78) + 0.05
-        r.sure = max(0.5, won if p >= 0.5 else 1.0 - won)
-    elif fl is not None and fl.ok and fl.bounce is not None:
+        if r.outcome == "out" and h.end == 0 and ALLEY - 0.6 <= h.landing[0] <= WIDTH - ALLEY + 0.6:
+            won = max(won, FAR_OUT)  # long, not wide: a camera behind the court tells left from right far better
+    elif not h.touch and fl is not None and fl.ok and fl.bounce is not None:
         nc = fl.net_clearance
         if nc is None or nc < -0.05:
-            r.outcome, r.sure = "net", 0.7
+            r.outcome, won = "net", NET_READ
         else:
             x, y = fl.bounce
             on_side = y > NET_Y if h.end == 0 else y < NET_Y
             r.outcome = "in" if on_side and in_singles(x, y, 0.3) else "out"
-            r.sure = 0.6
-    elif len(r.hits) > 1:
-        # the ball is lost after the last shot read: more points end on a miss than on a winner, and a ball that
-        # comes back into play is seen again
-        r.outcome, r.end_won, r.sure = "unknown", opp, 0.62
-        return
+            won = 0.6 if r.outcome == "in" else 0.4
+    elif i > 0:
+        # the ball is lost after the last shot: a ball that comes back into play is seen again, so it was missed
+        r.outcome, won = "unknown", MISSED
     else:
         r.outcome, r.end_won, r.sure = "unknown", None, 0.5
         return
-    r.end_won = h.end if r.outcome == "in" else opp
-    r.fault = bool(len(r.hits) == 1 and h.serve and r.outcome in ("out", "net"))
+    r.fault = bool(i == 0 and h.serve and r.outcome in ("out", "net"))
+    odds = _odds(float(np.clip(won, 0.05, 0.95)))
+    if signs is not None and i > 0:
+        ran = signs.ran(h.f, h.end)
+        if ran is not None:
+            odds += float(np.interp(ran, RAN, RAN_SAYS))
+        if abs(float(h.pos[1]) - NET_Y) < AT_NET_M:
+            odds += AT_NET_SAYS
+        if odds > 0:
+            r.outcome = "in"
+        elif r.outcome == "in":
+            r.outcome = "unknown"
+    r.end_won = h.end if odds > 0 else 1 - h.end
+    r.sure = float(np.clip(1.0 / (1.0 + np.exp(-abs(odds))), 0.5, 0.95))
 
 
-def points_from(rallies: list[Rally], sps: float) -> list[Point]:
+def _served_again(r: Rally, nx: Rally, sps: float, cuts=()) -> bool:
+    """`nx` starts with the second serve of the point `r` started: the same server, from the same side, soon after."""
+    if nx.server_end is None or (nx.server_end, nx.deuce) != (r.server_end, r.deuce):
+        return False
+    if nx.f0 - r.hits[0].f > SECOND_SERVE_S * sps:
+        return False
+    # a first serve sent back out of politeness looks like a return; the side served from does not change by itself
+    sent_back = len(r.hits) == 2 and r.hits[1].touch and not any(r.f0 < f <= nx.f0 for f in cuts)
+    if sent_back and not r.fault:
+        r.hits, r.outcome, r.fault, r.sure = r.hits[:1], "out", True, 0.6
+        r.end_won = 1 - r.hits[0].end
+    return r.fault
+
+
+def points_from(rallies: list[Rally], sps: float, cuts=()) -> list[Point]:
     pts: list[Point] = []
     i = 0
     while i < len(rallies):
         r = rallies[i]
-        if r.fault and i + 1 < len(rallies):
+        if i + 1 < len(rallies):
             nx = rallies[i + 1]
-            if nx.server_end == r.server_end and nx.deuce == r.deuce and nx.f0 - r.f_end <= SECOND_SERVE_S * sps:
+            if _served_again(r, nx, sps, cuts):
                 p = Point([r, nx], double_fault=nx.fault)
                 pts.append(p)
                 i += 2
@@ -346,8 +438,9 @@ def point_clue(p: Point) -> dict:
     if p.double_fault and first.server_end is not None:
         clue["p_end0"] = 0.2 if first.server_end == 0 else 0.8
     elif r.fault and len(p.rallies) == 1:
-        # a fault and no second serve seen: probably a point we only half saw
-        clue["p_end0"] = 0.5
+        # a fault and no second serve seen: the first one was not shown, or not read (a serve that was in after all,
+        # and not returned, looks the same)
+        clue["p_end0"] = 0.3 if first.server_end == 0 else 0.7
     elif r.end_won is not None:
         clue["p_end0"] = r.sure if r.end_won == 0 else 1 - r.sure
     return clue
@@ -356,22 +449,23 @@ def point_clue(p: Point) -> dict:
 def read(players, court: Court, fitter: FlightFitter, cands: list[np.ndarray], sps: float, rise=None, rackets=None):
     """Everything above, from the ball's candidates and the video's sound (sound.onsets): (the ball's track, rallies,
     points). `rackets(hits)`: looks for the rackets on the video (racket.look)."""
-    chains, track, _brks = read_ball(cands, players, court, fitter.cam, sps, rise)
+    chains, track, signs = read_ball(cands, players, court, fitter.cam, sps, rise)
     n = len(cands)
-    rallies = rallies_from(chains, court, n, sps)
+    rallies = rallies_from(split_at_cuts(chains, signs.cuts), court, n, sps, signs.cuts)
     for r in rallies:
         stop_at_faults(r)
+    play_on(rallies, signs)
     fit_flights(rallies, fitter, court, track.xy, track.seen)
     if rackets is not None:
         rackets([h for r in rallies for h in r.hits])
     for r in rallies:
-        judge(r, court, fitter.cam)
+        judge(r, court, fitter.cam, signs)
         for h in r.hits:
             at = track.xy[h.f] if track.seen[h.f] else h.img
             h.gesture = gesture(players, h.slot, h.f, at, h.end, sps)
             if h.gesture is not None:
                 h.gesture.rackets = h.rackets
-    return track, rallies, points_from(rallies, sps)
+    return track, rallies, points_from(rallies, sps, signs.cuts)
 
 
 __all__ = ["Hit", "Point", "Rally", "in_doubles", "judge", "point_clue", "points_from", "rallies_from", "read"]

@@ -25,7 +25,10 @@ import numpy as np
 
 from . import ball as ballmod
 from .court import LENGTH, NET_Y, WIDTH, Court
+from .players import cuts
 from .sound import Sound, delay_of
+from .swing import Swings
+from .touch import Signs
 
 DRAG_K = 0.0195  # as flight.py
 G = 9.81
@@ -571,8 +574,8 @@ def _time_hits(chains: list[Chain], sound: Sound, cam, sps: float) -> None:
 
 
 def read_ball(cands: list[np.ndarray], players, court: Court, cam, sps: float, rise: np.ndarray | None = None):
-    """From the ball's candidates to the rallies: (chains, the ball's track, breaks). `rise`: the video's sound
-    (sound.onsets)."""
+    """From the ball's candidates to the rallies: (chains, the ball's track, what tells the touches the path does not).
+    `rise`: the video's sound (sound.onsets)."""
     cands = ballmod.drop_haunted(ballmod.drop_static(cands, sps), sps, 18.0 * cam.height / 1080.0)
     diag = float(np.hypot(cam.width, cam.height))
     rows = ballmod.row_reach(court, int(cam.height), sps)
@@ -590,10 +593,11 @@ def read_ball(cands: list[np.ndarray], players, court: Court, cam, sps: float, r
     chains = read_chain(evs, brks, path, cam, sps)
     sound = None
     for _ in range(2 if rise is not None else 0):
-        # the delay from the surest rallies only: between the points balls are knocked about, read as doubtful hits
-        sure = [c for c in chains if c.score >= SURE] or chains
-        hits = [e for c in sure for e in c.events if e.kind == HIT]
-        got = delay_of(rise, [(e.f / sps, float(np.linalg.norm(e.p - cam.center))) for e in hits])
+        # from all the shots read, else from the surest rallies only: between the points balls are knocked about
+        got = None
+        for least in (0.0, SURE):
+            hits = [e for c in chains if c.score >= least for e in c.events if e.kind == HIT]
+            got = got or delay_of(rise, [(e.f / sps, float(np.linalg.norm(e.p - cam.center))) for e in hits])
         if got is None:
             break
         sound = got
@@ -601,7 +605,10 @@ def read_ball(cands: list[np.ndarray], players, court: Court, cam, sps: float, r
         chains = read_chain(evs, brks, path, cam, sps, sound)
     if sound is not None:
         _time_hits(chains, sound, cam, sps)
-    return chains, _track_of(chains, path, len(cands), sps), brks
+    swings = Swings(players, sps)
+    swings.learn([(e.slot, e.f) for c in chains if c.score >= SURE for e in c.events if e.kind == HIT])
+    signs = Signs(players, swings, sound, cands, cam, sps, cuts(players, sps))
+    return chains, _track_of(chains, path, len(cands), sps), signs
 
 
 def _track_of(chains: list[Chain], path: Path, n: int, sps: float) -> ballmod.Track:

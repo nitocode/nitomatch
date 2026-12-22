@@ -209,9 +209,9 @@ class Clue:
 
     p_end0: float | None = None
     server_end: int | None = None
-    server_sure: float = 0.85
+    server_sure: float = 0.97
     deuce: bool | None = None
-    deuce_sure: float = 0.8
+    deuce_sure: float = 0.95
     p_a: float | None = None
     server: int | None = None
     fixed: int | None = None
@@ -263,7 +263,7 @@ def decode(
     clues: list[Clue],
     fmt: Format,
     start: Score | list[Score] | None = None,
-    missed_cost: float = 4.0,
+    missed_cost: float = 3.0,
     max_missed: int = 2,
     keep: int = 400,
     margin: float = 30.0,

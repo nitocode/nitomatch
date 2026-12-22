@@ -326,3 +326,40 @@ def follow(
         pos[pid] = clean_trajectory(raw, fps, vmax=8.5)
     side = np.array([0] * pps + [1] * pps)
     return Players(pos=pos, foot=foot, bbox=bbox, kpts=kpts, observed=assign >= 0, side=side, init=start, looks=looks)
+
+
+CUT_BODIES = 0.55  # body heights the players jump, from where they were going to where they are, when the film is cut
+CUT_NEAR_S = 0.2  # both at the same moment
+
+
+def cuts(players: Players, sps: float) -> np.ndarray:
+    """Samples where the film was cut: the players of both ends are suddenly somewhere else. Many match videos are cut between the
+    points, and nothing goes on from one side of a cut to the other. The camera's own movement is already taken out."""
+    k, n = players.pos.shape[:2]
+    found = np.zeros((2, n))
+    win = np.lib.stride_tricks.sliding_window_view
+    for s in range(k):
+        b = players.bbox[s].astype(np.float64)
+        at = np.flatnonzero(np.isfinite(b[:, 0]))
+        if len(at) < 9:
+            continue
+        b = b[at]
+        c = np.stack([(b[:, 0] + b[:, 2]) / 2, (b[:, 1] + b[:, 3]) / 2], axis=1)
+        tall = np.maximum(win(b[:, 3] - b[:, 1], 4)[:-3].mean(axis=1), 8.0)
+        # four sights of the player before, three after (row i: before is i..i+3, after i+4..i+6)
+        before, after = win(c, 4, axis=0)[:-3], np.median(win(c, 3, axis=0)[4:], axis=2)
+        old, new = before[..., :2].mean(axis=2), before[..., 2:].mean(axis=2)
+        away = np.hypot(*(after - new - 0.75 * (new - old)).T) / tall
+        hole = (at[4:-2] - at[3:-3] - 1) / sps  # not seen in between: they had the time to run
+        jump = np.where(hole <= 0.5, away - RUN_BODIES_S * hole, 0.0)
+        end = int(players.side[s])
+        found[end, at[4:-2]] = np.maximum(found[end, at[4:-2]], jump)
+
+    def widest(x: np.ndarray, half: int) -> np.ndarray:
+        return win(np.pad(x, half), 2 * half + 1).max(axis=1)
+
+    near = max(1, int(round(CUT_NEAR_S * sps)))
+    both = np.minimum(widest(found[0], near), widest(found[1], near))
+    total = np.where(both > CUT_BODIES, found.sum(axis=0), 0.0)
+    top = np.flatnonzero((total > 0) & (total >= widest(total, int(0.5 * sps))))
+    return top[np.diff(top, prepend=-n) > 0.5 * sps]
