@@ -19,7 +19,7 @@ CUT_BPP = 0.38  # the part of the video analysed, cut at high quality (pipeline.
 HUD_BPP = 0.21  # the video with the HUD (settings.crf)
 # and how much larger than its part of the source each may be: one from the web is compressed far more than these
 CUT_OF_SOURCE = 3.0
-HUD_OF_SOURCE = 2.5
+HUD_OF_SOURCE = 3.5
 
 
 class NoRoom(OSError):
