@@ -77,29 +77,50 @@ were read one by one:
 
 | | YOLO | RF-DETR |
 |---|---|---|
-| Points found (and points that are not) | 19 of 21 (2) | 20 of 21 (2) |
-| End that served | 19 of 19 | 20 of 20 |
-| Shots found (and shots that are not, most of them after a rally's last ball) | 29 of 30 (7) | 29 of 30 (6) |
-| Time of the contact | median 0.03 s off; 2 more than 0.1 s off | the same |
+| Points found (and others whose result is not known) | 21 of 21 (1) | 20 of 21 (2) |
+| End that served | 21 of 21 | 20 of 20 |
+| Shots found (and shots that are not, most of them after a rally's last ball) | 29 of 30 (7) | 29 of 30 (8) |
+| Time of the contact | median 0.02 s off; 3 more than 0.1 s off | median 0.03 s off; 2 more than 0.1 s off |
 | Serves named | 10 of 10 | 10 of 10 |
-| Forehand or backhand, none inverted: the others are said unclear | 16 of 19 | 17 of 19 |
+| Forehand or backhand, none inverted: the others are said unclear | 16 of 19 | 16 of 19 |
 | Racket hands | both right | both right |
-| Who won the point, read from the last shot | 10 of 16 | 10 of 17 |
-| Who won the point, once the score is decoded | 11 of 19 | 8 of 20 |
+| Who won the point, read from the rally's end | 18 of 21 | 18 of 20 |
+| Who won the point, once the score is decoded | 19 of 21 | 20 of 20 |
 
-**A broadcast rally** (Djokovic near the camera, right-handed, Nadal, left-handed): the 37 shots of the first
-50 seconds are read as one rally with its serve, and both hands are right.
+Eight more shots of these 82 seconds, after the ball's path was lost, are found now and were checked by eye; so were
+the 25 shots added that way over the three minutes: 22 are real.
 
-Read again with RF-DETR, the broadcast rally gives the same two hands and 35 of its 38 shots the same. One backhand of the
-far player is timed 0.4 s late and called a forehand; two others are told by one family and left unclear by the other.
+**Who won the point, on more of both amateur matches.** Their films show the scoreboard, which gives the winner of
+every point. The engine does not read it; it only served to check, with YOLO:
+
+| | Points found | Winner right, before | Winner right, now |
+|---|---|---|---|
+| First match, the 3 minutes above, used to set the engine | 21 of 21 | 13 of 20 | 19 of 21 |
+| First match, 3 minutes looked at along the way | 15 of 16 | 6 of 12 | 10 of 15 |
+| First match, 3 minutes never looked at before | 19 of 19 | 7 of 17 | 15 of 19 |
+| Second match, 2 minutes, a few points looked at | 6 of 10 | 3 of 5 | 6 of 6 |
+| Second match, 3 minutes never looked at before | 10 of 11 | 5 of 10 | 6 of 10 |
+
+The serving end is right on every point where a serve is read. "Before" and "now" start from the same score.
+On the second match the camera is so close that the near player is often out of the picture.
+
+**A broadcast rally** (Djokovic near the camera, right-handed, Nadal, left-handed): the whole exchange,
+72 seconds and 54 shots, is read as one rally with its serve, and both hands are right. Its very last shot, a ball in
+the net, is missed, so its winner is wrong.
+
+Read again with RF-DETR, the broadcast rally gives the same two hands and 48 of its 54 shots the same. Two shots of the
+far player are timed 0.4 s later, one of them called a forehand instead of a backhand; four others are told by one
+family and left unclear by the other.
 
 On a third video, cut and edited, both racket hands are right and so are the strokes looked at; the light
 changes the colours of the outfits too much there, so the change of ends is not read.
 
 What is still weak:
 
-- **who won the point**: it hangs on the last ball, often lost against the fence or read as one more shot. The owner
-  gives the winners in the **Points** tab (one click each) and everything else follows;
+- **who won the point**: about four in five are right. A shot that is missed after the last one read, or a winner
+  nobody runs for, turns it round. The doubtful ones are marked in the **Points** tab, where the owner gives the
+  winner with one click and everything else follows;
+- both amateur films are cut between the points: a film left running between them was not checked;
 - a ball that disappears next to a player counts as hit;
 - doubles: accepted, not tuned, and the racket hands are not read;
 - the figures come from two matches: another camera height or court may do better or worse.
