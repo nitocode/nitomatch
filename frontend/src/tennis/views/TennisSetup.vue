@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { apply, homography } from '../../lib/court'
 import '../tennis.css'
-import { api, clock, DEFAULT_HUD, LEVELS, type Job, type Point, type Settings, type Side } from '../lib/api'
+import { api, clock, DEFAULT_HUD, LEVELS, type Hand, type Job, type Point, type Settings, type Side } from '../lib/api'
 import { CORNERS, lines } from '../lib/court'
 
 const { t, locale } = useI18n()
@@ -19,6 +19,7 @@ const busy = ref(false)
 const time = ref(1)
 const img = ref({ w: 1920, h: 1080 })
 const corners = ref<Point[]>([])
+const cornersT = ref<number | null>(null) // the picture they were placed on: a camera that turns is followed from it
 const snapping = ref(false)
 const snapNote = ref('')
 
@@ -33,8 +34,8 @@ const form = reactive({
   points: [0, 0] as [number, number],
   server: '' as '' | Side,
   level: 'club' as Settings['level'],
-  handA: 'right' as 'left' | 'right',
-  handB: 'right' as 'left' | 'right',
+  handA: '' as '' | Hand,
+  handB: '' as '' | Hand,
   trimOn: false,
   start: 0,
   end: 0,
@@ -52,6 +53,8 @@ onMounted(async () => {
     const s = job.value.settings || job.value.cancelled_settings
     if (s) {
       corners.value = s.corners
+      cornersT.value = s.corners_t ?? null
+      if (cornersT.value !== null) time.value = cornersT.value
       form.mode = s.mode
       form.nameA = s.names?.[0] || ''
       form.nameB = s.names?.[1] || ''
@@ -62,8 +65,8 @@ onMounted(async () => {
       form.points = [...(s.score_start?.points || [0, 0])] as [number, number]
       form.server = s.score_start?.server || ''
       form.level = s.level || 'club'
-      form.handA = s.hands?.A || 'right'
-      form.handB = s.hands?.B || 'right'
+      form.handA = s.hands?.A || ''
+      form.handB = s.hands?.B || ''
       if (s.trim) {
         form.trimOn = true
         form.start = s.trim[0]
@@ -86,6 +89,7 @@ function toImage(ev: PointerEvent): Point {
 function down(ev: PointerEvent) {
   if (corners.value.length < 4) {
     corners.value = [...corners.value, toImage(ev)]
+    cornersT.value = time.value
     snapNote.value = ''
   }
 }
@@ -99,6 +103,7 @@ function move(ev: PointerEvent) {
   const c = [...corners.value]
   c[dragging.value] = toImage(ev)
   corners.value = c
+  cornersT.value = time.value
 }
 function up() {
   dragging.value = null
@@ -113,6 +118,7 @@ async function snap() {
   try {
     const got = await api.snap(id.value, corners.value, time.value)
     corners.value = got.corners
+    cornersT.value = time.value
     snapNote.value =
       got.how === 'lines' ? t('tennis.setup.snapLines', { px: got.error_px?.toFixed(1) }) : t('tennis.setup.snapRough')
   } catch (e) {
@@ -150,13 +156,14 @@ async function start() {
   error.value = ''
   const settings: Settings = {
     corners: corners.value,
+    corners_t: cornersT.value,
     mode: form.mode,
     names: [form.nameA.trim(), form.nameB.trim()],
     near_at_start: form.near,
     format: form.format,
     score_start: { sets: form.sets, games: form.games, points: form.points, server: form.server || null },
     level: form.level,
-    hands: { A: form.handA, B: form.handB },
+    hands: { ...(form.handA && { A: form.handA }), ...(form.handB && { B: form.handB }) },
     trim: form.trimOn ? [form.start, form.end] : null,
     init_time: form.trimOn ? 0 : 0,
     focal: null,
@@ -266,6 +273,7 @@ const POINTS = ['0', '15', '30', '40', 'AD']
             <label class="field">
               {{ t('tennis.setup.handA') }}
               <select v-model="form.handA">
+                <option value="">{{ t('tennis.setup.handAuto') }}</option>
                 <option value="right">{{ t('tennis.setup.right') }}</option>
                 <option value="left">{{ t('tennis.setup.left') }}</option>
               </select>
@@ -273,6 +281,7 @@ const POINTS = ['0', '15', '30', '40', 'AD']
             <label class="field">
               {{ t('tennis.setup.handB') }}
               <select v-model="form.handB">
+                <option value="">{{ t('tennis.setup.handAuto') }}</option>
                 <option value="right">{{ t('tennis.setup.right') }}</option>
                 <option value="left">{{ t('tennis.setup.left') }}</option>
               </select>

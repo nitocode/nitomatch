@@ -4,6 +4,7 @@ corners), the analysis queue, the results (match.json), the HUD video, the corre
 from __future__ import annotations
 
 import json
+import uuid
 from pathlib import Path
 from typing import Literal
 
@@ -11,9 +12,12 @@ import cv2
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
+from nitobad import service
 from nitobad.video import read_frame
 
+from . import bundle as bundles
 from .jobs import TennisStore
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
@@ -23,6 +27,17 @@ Side = Literal["A", "B"]
 class Corners(BaseModel):
     corners: list[list[float]] = Field(min_length=4, max_length=4)
     t: float = 0.0
+
+
+class LentCorners(Corners):
+    url: str = Field(min_length=10, max_length=4096)  # the video, lent through a link
+
+
+class LocalBundle(BaseModel):
+    bundle: str = Field(min_length=1, max_length=4096)  # in the data folder or a folder given with NITOMATCH_VIDEOS
+    video: str = Field(min_length=1, max_length=4096)  # the match's video, there too
+    name: str = Field(pattern=r"^[0-9a-f]{8,64}$")  # the id the job takes here
+    replace: bool = False
 
 
 class ScoreStart(BaseModel):
@@ -49,13 +64,14 @@ class Override(BaseModel):
 
 class StartRequest(BaseModel):
     corners: list[list[float]] = Field(min_length=4, max_length=4)
+    corners_t: float | None = Field(default=None, ge=0)  # the picture they were placed on, seconds of the whole video
     mode: Literal["singles", "doubles"] = "singles"
     names: list[str] = Field(default=["", ""], max_length=2)
     near_at_start: Literal["", "A", "B"] = ""
     format: int = Field(default=1, ge=1, le=7)
     score_start: ScoreStart = ScoreStart()
     level: Literal["beginner", "club", "competitive", "pro"] = "club"
-    hands: dict[Side, Literal["left", "right"]] = {}
+    hands: dict[Side, Literal["left", "right"]] = {}  # a player left out: read from the video
     trim: list[float] | None = Field(default=None, max_length=2)
     init_time: float = 0.0
     focal: float | None = Field(default=None, gt=100, lt=20000)
@@ -79,6 +95,20 @@ def _jpeg(frame, quality: int = 88) -> Response:
     if not ok:
         raise HTTPException(500, "encoding failed")
     return Response(buf.tobytes(), media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+
+
+def _snapped(img, corners: list[list[float]]) -> dict:
+    """The corners placed by hand, put exactly on the painted lines (the lines' crossings, calibrate.py)."""
+    from .calibrate import fit_lines, snap_corners
+
+    try:
+        got = fit_lines(img, corners)
+        if got.get("crossings", 0) >= 4 and got.get("error_px", 99) < 6:
+            return {"corners": got["corners"], "how": "lines", "error_px": got["error_px"]}
+    except Exception:
+        pass
+    got = snap_corners(img, corners)
+    return {"corners": got["corners"], "how": "snap", "score": got["score"]}
 
 
 def build_router(store: TennisStore) -> APIRouter:
@@ -136,19 +166,22 @@ def build_router(store: TennisStore) -> APIRouter:
 
     @r.post("/jobs/{job_id}/court/snap")
     def court_snap(job_id: str, req: Corners) -> dict:
-        """The corners placed by hand, put exactly on the painted lines (the lines' crossings, calibrate.py)."""
-        from .calibrate import fit_lines, snap_corners
-
         job_of(job_id)
-        img = read_frame(store.video_path(job_id), req.t)
+        return _snapped(read_frame(store.video_path(job_id), req.t), req.corners)
+
+    @r.post("/court/snap/lent")
+    def lent_court_snap(req: LentCorners) -> dict:
+        """The same on a video that stays on the server that lends it: for the app run as a service
+        (nitobad/service.py)."""
+        if not service.token():
+            raise HTTPException(404, "not found")
+        if not service.link_ok(req.url):
+            raise HTTPException(400, "not a web link")
         try:
-            got = fit_lines(img, req.corners)
-            if got.get("crossings", 0) >= 4 and got.get("error_px", 99) < 6:
-                return {"corners": got["corners"], "how": "lines", "error_px": got["error_px"]}
-        except Exception:
-            pass
-        got = snap_corners(img, req.corners)
-        return {"corners": got["corners"], "how": "snap", "score": got["score"]}
+            img = read_frame(req.url, req.t)
+        except Exception as exc:
+            raise HTTPException(409, f"the picture could not be read: {exc}")
+        return _snapped(img, req.corners)
 
     @r.post("/jobs/{job_id}/start")
     def start(job_id: str, req: StartRequest) -> dict:
@@ -237,6 +270,38 @@ def build_router(store: TennisStore) -> APIRouter:
             side = z["side"].tolist()
         pos = np.where(np.isfinite(pos), np.round(pos, 2), None)
         return {"sps": sps / every, "t0": a / sps, "side": side, "pos": pos.tolist()}
+
+    @r.get("/jobs/{job_id}/bundle")
+    def bundle(job_id: str):
+        """The analysis as a file to open on another computer (bundle.py): everything but its videos."""
+        job = job_of(job_id)
+        target = store.root / f"export-{job_id}-{uuid.uuid4().hex[:8]}.zip"
+        try:
+            path = bundles.export(
+                store.dir(job_id), job.get("settings") or {}, job.get("meta") or {}, job["filename"], job_id, target
+            )
+        except ValueError as exc:
+            raise HTTPException(409, str(exc))
+        return FileResponse(
+            path,
+            media_type="application/zip",
+            filename=f"nitomatch-tennis-{job_id}.zip",
+            background=BackgroundTask(path.unlink, missing_ok=True),
+        )
+
+    @r.post("/import/local", status_code=201)
+    def import_local(req: LocalBundle) -> dict:
+        """A bundle already on this computer made a job, its video read where it is (409 when the name is taken,
+        unless `replace`)."""
+        try:
+            found = store.here(req.bundle, {".zip"})
+            return bundles.import_into(store, found, store.here(req.video, VIDEO_EXT), req.name, req.replace)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc))
+        except (FileExistsError, RuntimeError) as exc:
+            raise HTTPException(409, str(exc))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise HTTPException(400, str(exc))
 
     @r.post("/jobs/{job_id}/hud/preview")
     def hud_preview(job_id: str, req: Hud, t: float = 0.0):

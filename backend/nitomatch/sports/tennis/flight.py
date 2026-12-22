@@ -3,7 +3,9 @@
 Between two hits a tennis ball feels gravity, air drag (quadratic in speed, a = g - k |v| v with
 k = rho Cd A / 2m ~ 0.02 /m: a 150 km/h serve loses about a quarter of its speed before it bounces) and bounces
 on the court (the vertical speed comes back at ~75 %, the horizontal at ~70 %: ITF ball and court-pace tests).
-Spin is ignored. A flight is described by where it leaves the racket p0 and its velocity v0 (6 numbers), found by
+Topspin pulls the ball down and slice holds it up (Magnus): at 110 km/h a topspin forehand falls almost twice as
+fast as gravity alone would have it, so one number says how much. A flight is described by where it leaves the racket
+p0, its velocity v0 and that lift (7 numbers), found by
 matching the projected flight to the ball seen in the picture, with soft priors that the ball leaves the hitter's
 racket and reaches the next hitter's racket. Gravity gives the metric scale, which is what makes depth
 recoverable from one camera (as for the shuttle in badminton).
@@ -27,20 +29,22 @@ G = 9.81
 DRAG_K = 0.0195  # 1/m: rho 1.2 kg/m3, Cd 0.55, ball 6.7 cm and 57.5 g
 BOUNCE_Z = 0.75  # vertical speed kept by a bounce
 BOUNCE_H = 0.70  # horizontal speed kept by a bounce
-SUB = 4  # integration steps per frame (a bounce needs them)
+SUB = 2  # integration steps per sample (within 5 cm of a hundred steps up to the bounce)
 PX_SIGMA = 3.0  # ball position noise, pixels of a 1080p picture
 ROBUST_C = 2.0
+PM_SIGMA = 0.06  # and metres: close to the camera a fast ball is a long smear
+LIFT_SIGMA, LIFT_MAX = 0.004, 0.011  # 1/m, like DRAG_K: lift coefficients reach ~0.3 with heavy spin
 MAX_V0 = 75.0  # m/s (270 km/h, above the fastest serve)
 _GVEC = np.array([0.0, 0.0, -G])
-_LO = np.array([-8, -12, 0.0, -MAX_V0, -MAX_V0, -40.0])
-_HI = np.array([WIDTH + 8, LENGTH + 12, 3.6, MAX_V0, MAX_V0, 40.0])
-_EPS = np.array([1e-3, 1e-3, 1e-3, 1e-2, 1e-2, 1e-2])
+_LO = np.array([-8, -12, 0.0, -MAX_V0, -MAX_V0, -40.0, -LIFT_MAX])
+_HI = np.array([WIDTH + 8, LENGTH + 12, 3.6, MAX_V0, MAX_V0, 40.0, LIFT_MAX])
+_EPS = np.array([1e-3, 1e-3, 1e-3, 1e-2, 1e-2, 1e-2, 1e-5])
 
 
 # ------------------------------------------------------------------ physics
-def simulate(p0: np.ndarray, v0: np.ndarray, n: int, fps: float, sub: int = SUB, bounces: int = 2):
+def simulate(p0: np.ndarray, v0: np.ndarray, n: int, fps: float, sub: int = SUB, bounces: int = 2, lift=0.0):
     """Positions at frames 0..n after the start, batched: (B, 3) -> (B, n + 1, 3), and the (fractional) frame of
-    the first bounce of each (B,) (inf: none within n frames)."""
+    the first bounce of each (B,) (inf: none within n frames). `lift`: 1/m, below 0 for topspin; gone at the bounce."""
     p = np.array(p0, dtype=np.float64, ndmin=2)
     v = np.array(v0, dtype=np.float64, ndmin=2)
     B = p.shape[0]
@@ -49,10 +53,13 @@ def simulate(p0: np.ndarray, v0: np.ndarray, n: int, fps: float, sub: int = SUB,
     out[:, 0] = p
     first = np.full(B, np.inf)
     left = np.full(B, bounces)
+    lift = np.broadcast_to(np.asarray(lift, dtype=np.float64), (B,)).copy()[:, None]
     for i in range(1, n + 1):
         for s in range(sub):
             sp = np.linalg.norm(v, axis=1, keepdims=True)
-            a = _GVEC - DRAG_K * sp * v
+            flat = np.maximum(np.hypot(v[:, 0], v[:, 1]), 1e-6)[:, None]
+            up = np.concatenate([-v[:, 2:] * v[:, :2] / flat, flat], axis=1)  # across the flight, as long as v
+            a = _GVEC - DRAG_K * sp * v + lift * sp * up
             v_new = v + a * h
             p_new = p + 0.5 * (v + v_new) * h
             hit = (p_new[:, 2] < 0) & (v_new[:, 2] < 0) & (left > 0)
@@ -68,6 +75,7 @@ def simulate(p0: np.ndarray, v0: np.ndarray, n: int, fps: float, sub: int = SUB,
                 v_new[hit] = vb
                 p_new[hit] = pb
                 left[hit] -= 1
+                lift[hit] = 0.0
             p, v = p_new, v_new
         out[:, i] = p
     return out, first
@@ -107,7 +115,7 @@ def _batched_lm(fun, X0: np.ndarray, lo: np.ndarray, hi: np.ndarray, iters: int 
         X[idx[better]] = Xn[better]
         cost[idx[better]] = cn[better]
         lam[idx] = np.where(better, lam[idx] * 0.3, lam[idx] * 8.0)
-        done = (better & (gain < 1e-6)) | (lam[idx] > 1e7)
+        done = (better & (gain < 1e-4)) | (lam[idx] > 1e7)
         active[idx[done]] = False
     return X, cost
 
@@ -131,6 +139,7 @@ class Flight:
     speed_bounce: float = 0.0  # m/s just before the bounce
     outliers: int = 0
     first_gap: int = 0  # samples between the hit and the first observation
+    lift: float = 0.0  # 1/m: below 0 topspin, above slice
     ok: bool = False
     speed_ok: bool = False
 
@@ -169,6 +178,7 @@ class Flight:
             "bounce_seen": self.bounce_seen,
             "n_obs": self.n_obs,
             "rms_px": round(self.rms_px, 1),
+            "lift": round(self.lift, 4),
             "ok": self.ok,
             # the fitted flight, every other sample from the hit (court metres, z up): the replay draws it
             **(
@@ -185,13 +195,18 @@ class FlightFitter:
         self.fps = fps
         self.px = max(float(cam.height), 1.0) / 1080.0
 
+    def _sigma(self, pts: np.ndarray) -> np.ndarray:
+        """Noise of the ball's place, in pixels of this picture, for balls at `pts`."""
+        far = np.maximum(np.linalg.norm(pts - self.cam.center, axis=-1), 1.0)
+        return np.maximum(PX_SIGMA * self.px, PM_SIGMA * float(self.cam.K[0, 0]) / far)
+
     def _residuals(self, th, n, obs_i, obs_uv, start, end):
         th = np.atleast_2d(th)
-        path, _ = simulate(th[:, :3], th[:, 3:], n, self.fps)
+        path, _ = simulate(th[:, :3], th[:, 3:6], n, self.fps, lift=th[:, 6])
         res = []
         if len(obs_i):
-            uv = self.cam.project(path[:, obs_i])
-            e = np.linalg.norm(uv - obs_uv[None], axis=2) / (PX_SIGMA * self.px)
+            pts = path[:, obs_i]
+            e = np.linalg.norm(self.cam.project(pts) - obs_uv[None], axis=2) / self._sigma(pts)
             res.append(np.sqrt(2 * ROBUST_C**2 * (np.sqrt(1 + (e / ROBUST_C) ** 2) - 1)))
         sxy, sz, s_xy, s_z = start
         res.append((th[:, :2] - sxy) / s_xy)
@@ -201,7 +216,8 @@ class FlightFitter:
             pe = path[:, n]
             res.append((pe[:, :2] - exy) / e_xy)
             res.append(((pe[:, 2] - ez) / e_z)[:, None])
-        sp = np.linalg.norm(th[:, 3:], axis=1)
+        res.append(th[:, 6:7] / LIFT_SIGMA)
+        sp = np.linalg.norm(th[:, 3:6], axis=1)
         res.append((np.maximum(sp - MAX_V0, 0.0) / 3.0)[:, None])
         return np.concatenate(res, axis=1)
 
@@ -229,12 +245,6 @@ class FlightFitter:
         if target is None:
             target = np.array([WIDTH / 2, LENGTH - sxy[1] if abs(sxy[1] - NET_Y) > 1 else NET_Y])
         T = n / self.fps
-        if end is not None:
-            de = float(np.linalg.norm(np.asarray(end[0], float) - sxy))
-            vh = (np.exp(DRAG_K * min(de, 40)) - 1) / (DRAG_K * max(T, 1e-3))
-            speeds = [vh * 0.8, vh * 1.15]
-        else:
-            speeds = [12.0, 22.0, 35.0]
         p0s = [np.r_[sxy, np.clip(sz, 0.1, 3.4)]]
         # the first sight of the ball, at the hitter's depth: a start that already projects right
         if obs_i[0] <= max(4, int(0.15 * self.fps)):
@@ -244,28 +254,32 @@ class FlightFitter:
                 q = c + s_ * ray
                 if s_ > 0 and 0.1 < q[2] < 3.6 and abs(q[0] - sxy[0]) < 3.0:
                     p0s.append(q)
-        inits = np.array(
-            [
-                np.r_[p, dir_ * s, vz]
-                for p in p0s
-                for dir_ in [
-                    (np.asarray(target, float) - p[:2]) / max(np.linalg.norm(np.asarray(target, float) - p[:2]), 1e-6)
-                ]
-                for s in speeds
-                for vz in (-4.0, 1.0, 5.0, 10.0)
-            ]
-        )
+        inits = []
+        for p in p0s:
+            to = np.asarray(target if end is None else end[0], float) - p[:2]
+            far = max(float(np.linalg.norm(to)), 1e-6)
+            if end is not None:
+                # drag and gravity leave one flight between two points in a given time; when the end is a racket the
+                # ball may have bounced on the way: flatter starts too
+                v = (np.exp(DRAG_K * min(far, 40)) - 1) / (DRAG_K * max(T, 1e-3))
+                vz = (float(end[1]) - p[2] + 0.5 * G * T * T) / T
+                speeds = [(v, vz), (v * 1.1, vz - 2.0)] if end[3] < 0.2 else [
+                    (v * k, z) for k in (0.8, 1.15) for z in (-4.0, 1.0, 5.0, 10.0)]  # fmt: skip
+            else:
+                speeds = [(v, z) for v in (12.0, 22.0, 35.0) for z in (-4.0, 1.0, 5.0, 10.0)]
+            inits += [np.r_[p, to / far * v, vz, 0.0] for v, vz in speeds]
+        inits = np.array(inits)
 
         def fun(th, oi=obs_i, ouv=obs_uv):
             return self._residuals(th, n, oi, ouv, start, end)
 
-        X, cost = _batched_lm(fun, inits, _LO, _HI, iters=40)
+        X, cost = _batched_lm(fun, inits, _LO, _HI, iters=25)
         best = X[int(np.argmin(cost))]
         outliers = 0
         if len(obs_i) >= 6:
-            path, _ = simulate(best[:3], best[3:], n, self.fps)
-            err = np.linalg.norm(self.cam.project(path[0, obs_i]) - obs_uv, axis=1) / self.px
-            keep = err < max(5 * PX_SIGMA, 3 * float(np.median(err)))
+            path, _ = simulate(best[:3], best[3:6], n, self.fps, lift=best[6])
+            err = np.linalg.norm(self.cam.project(path[0, obs_i]) - obs_uv, axis=1) / self._sigma(path[0, obs_i])
+            keep = err < max(5.0, 3 * float(np.median(err)))
             if 0 < (~keep).sum() and keep.sum() >= 5:
                 obs_f, obs_i, obs_uv = obs_f[keep], obs_i[keep], obs_uv[keep]
                 X, _ = _batched_lm(
@@ -273,14 +287,16 @@ class FlightFitter:
                 )
                 best = X[0]
                 outliers = int((~keep).sum())
-        path, _ = simulate(best[:3], best[3:], n, self.fps)
+        path, _ = simulate(best[:3], best[3:6], n, self.fps, lift=best[6])
         err = np.linalg.norm(self.cam.project(path[0, obs_i]) - obs_uv, axis=1) / self.px
         rms = float(np.sqrt(np.mean(np.minimum(err, 60) ** 2)))
+        off = err * self.px / self._sigma(path[0, obs_i])  # in noises
         fl = Flight(
             f0=int(f0),
             f1=int(f1),
             p0=best[:3].copy(),
-            v0=best[3:].copy(),
+            v0=best[3:6].copy(),
+            lift=float(best[6]),
             n_obs=int(len(obs_i)),
             rms_px=rms,
             outliers=outliers,
@@ -290,7 +306,7 @@ class FlightFitter:
         span = (obs_i[-1] - obs_i[0]) / self.fps
         fl.ok = bool(
             fl.n_obs >= 5
-            and rms <= 8.0
+            and float(np.sqrt(np.mean(np.minimum(off, 20) ** 2))) <= 2.7
             and span >= 0.15
             and outliers <= 0.3 * (fl.n_obs + outliers)
             and float(np.linalg.norm(best[:2] - sxy)) < 2.5
@@ -302,7 +318,7 @@ class FlightFitter:
     def _extend(self, fl: Flight, obs_i: np.ndarray, max_s: float = 4.0) -> None:
         """Fly on: first bounce, net crossing, apex."""
         m = int(max(fl.f1 - fl.f0, max_s * self.fps))
-        path, first = simulate(fl.p0, fl.v0, m, self.fps)
+        path, first = simulate(fl.p0, fl.v0, m, self.fps, lift=fl.lift)
         path = path[0]
         fb = float(first[0])
         if np.isfinite(fb):

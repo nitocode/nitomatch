@@ -322,8 +322,6 @@ def drop_static(cands: list[np.ndarray], fps: float, window_s: float = 4.0, shar
     if not rows:
         return cands
     allp = np.concatenate(rows)
-    order = np.argsort(allp[:, 0], kind="stable")
-    allp = allp[order]
     starts = np.searchsorted(allp[:, 0], np.arange(len(cands)) - win // 2)
     ends = np.searchsorted(allp[:, 0], np.arange(len(cands)) + win // 2, side="right")
     out = []
@@ -335,10 +333,16 @@ def drop_static(cands: list[np.ndarray], fps: float, window_s: float = 4.0, shar
         keep = np.ones(len(c), bool)
         for k, row in enumerate(c):
             near = np.hypot(sel[:, 1] - row[0], sel[:, 2] - row[1]) < radius
-            if len(np.unique(sel[near, 0])) >= share * win:
-                keep[k] = False
+            if near.sum() >= share * win:
+                keep[k] = len(np.unique(sel[near, 0])) < share * win
         out.append(c[keep])
     return out
+
+
+def drop_haunted(cands: list[np.ndarray], fps: float, radius: float):
+    """Candidates around a spot where one is found again and again over 20 s, a few pixels off each time: a leaf, a
+    crack or a mark of the court. A rally brings the ball back to a spot, but only passing by."""
+    return drop_static(cands, fps, window_s=20.0, share=0.1, radius=radius)
 
 
 MAX_BALL_MPS = 50.0  # a hard shot's speed through the picture's plane (a serve's 50 m/s slows down quickly)
@@ -392,15 +396,31 @@ class Piece:
     score: float = 0.0
 
 
-def pieces(tr: Track, index: int, max_gap: int) -> list[Piece]:
+def _leaps(tr: Track, fs: np.ndarray, floor: float) -> np.ndarray:
+    """Between consecutive seen samples `fs`: whether the track leaps to another ball. A hit ball flies off fast and
+    stays fast; one that covers a step far longer than those before and after it is not the same ball."""
+    if len(fs) < 3:
+        return np.zeros(max(0, len(fs) - 1), bool)
+    dt = np.diff(fs)
+    v = np.linalg.norm(np.diff(tr.xy[fs], axis=0), axis=1) / dt
+    out = np.zeros(len(v), bool)
+    for i in range(len(v)):
+        near = np.r_[v[max(0, i - 2) : i], v[i + 1 : i + 3]]
+        out[i] = v[i] * dt[i] > floor and v[i] > 3.0 * near.max()
+    return out
+
+
+def pieces(tr: Track, index: int, max_gap: int, leap: float = 60.0) -> list[Piece]:
+    """The stretches of a track without a long gap nor a leap (`leap`: pixels under which a step never is one)."""
     seen = np.flatnonzero(tr.seen)
     out = []
     if not len(seen):
         return out
+    leaps = _leaps(tr, seen, leap)
     a = prev = int(seen[0])
-    for f in seen[1:]:
+    for i, f in enumerate(seen[1:]):
         f = int(f)
-        if f - prev > max_gap:
+        if f - prev > max_gap or leaps[i]:
             out.append(Piece(index, a, prev))
             a = f
         prev = f

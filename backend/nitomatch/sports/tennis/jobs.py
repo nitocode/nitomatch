@@ -24,8 +24,21 @@ class TennisEngine(Engine):
 
 
 class TennisStore(JobStore):
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, video_folders: tuple[Path, ...] | list[Path] = ()) -> None:
         super().__init__(root, TennisEngine())
+        # folders of other disks (NITOMATCH_VIDEOS): what an import names is read there, or in the data folder
+        self.video_folders = [Path(folder).resolve() for folder in video_folders]
+
+    def here(self, path: str, suffixes: set[str]) -> Path:
+        """A file an import may name: in the data folder or a folder given with NITOMATCH_VIDEOS."""
+        given = Path(path)
+        full = (given if given.is_absolute() else self.root / path).resolve()
+        allowed = [self.root.resolve(), *self.video_folders]
+        if not path or full.suffix.lower() not in suffixes or not any(base in full.parents for base in allowed):
+            raise ValueError(f"not a file NitoMatch may use: {path}")
+        if not full.is_file():
+            raise LookupError(f"no such file: {path}")
+        return full
 
     def correct(self, job_id: str, changes: dict) -> dict:
         with self.lock:

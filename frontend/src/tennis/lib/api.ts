@@ -4,8 +4,27 @@ export type Side = 'A' | 'B'
 export type Point = [number, number]
 export type JobStatus = 'uploaded' | 'queued' | 'processing' | 'done' | 'error' | 'cancelled'
 export type Level = 'beginner' | 'club' | 'competitive' | 'pro'
-export type Kind = 'serve' | 'return' | 'forehand' | 'backhand' | 'volley' | 'smash' | 'lob' | 'drop'
-export const KINDS: Kind[] = ['serve', 'return', 'forehand', 'backhand', 'volley', 'smash', 'lob', 'drop']
+// "groundstroke": a forehand or a backhand, the video does not tell which
+export type Kind = 'serve' | 'return' | 'forehand' | 'backhand' | 'groundstroke' | 'volley' | 'smash' | 'lob' | 'drop'
+export const KINDS: Kind[] = [
+  'serve',
+  'return',
+  'forehand',
+  'backhand',
+  'groundstroke',
+  'volley',
+  'smash',
+  'lob',
+  'drop',
+]
+export type Hand = 'left' | 'right'
+/** a player's racket hand: given by the user, read from all their shots, or right by default (not read) */
+export interface ReadHand {
+  hand: Hand
+  how: 'given' | 'read' | 'default'
+  sure: number
+  read?: Hand
+}
 export const LEVELS: Level[] = ['beginner', 'club', 'competitive', 'pro']
 
 export interface HudOptions {
@@ -32,13 +51,16 @@ export interface Override {
 
 export interface Settings {
   corners: Point[]
+  /** the time of the picture they were placed on (seconds of the whole video) */
+  corners_t?: number | null
   mode: 'singles' | 'doubles'
   names: [string, string]
   near_at_start: '' | Side
   format: number
   score_start: ScoreStart
   level: Level
-  hands: Partial<Record<Side, 'left' | 'right'>>
+  /** a player left out: read from the video */
+  hands: Partial<Record<Side, Hand>>
   trim: [number, number] | null
   init_time: number
   focal: number | null
@@ -184,6 +206,7 @@ export interface Match {
   version: string
   video: { fps: number; samples_per_s: number; width: number; height: number; duration_s: number; offset_s?: number }
   court: { corners: Point[] }
+  hands?: Record<Side, ReadHand>
   scoring: Record<string, number | boolean>
   mode: 'singles' | 'doubles'
   names: [string, string]

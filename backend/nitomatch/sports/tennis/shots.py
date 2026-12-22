@@ -1,11 +1,11 @@
 """What each hit is, read from the hitter's pose and the ball's flight (rule based, explainable):
 
   * serve: the first hit of a rally, from behind a baseline (events.py); return: the hit after it;
-  * forehand / backhand: the side of the body the ball is met on, against the hitter's racket hand. The player at
-    end A has their back to the camera (their right is the picture's right), the one at end B faces it. A ball
-    met with both wrists together on the non-racket side is a two-handed backhand;
-  * volley: met before it bounced (the previous flight had not reached the ground yet), usually near the net;
-    smash: met overhead (contact above 2.3 m, wrist above the head) and not a serve;
+  * forehand / backhand: the side of the body the ball is met on (the racket's when it is seen, racket.py, and the
+    wrist that holds it), against the hitter's racket hand. The racket hand is the one the racket is seen in over all
+    of a player's shots (racket_hands), unless the owner gave it;
+  * volley: met before it bounced, near the net; smash: the same, met overhead and not a serve;
+  * groundstroke: the side cannot be told (the ball in front of the body, the pose not seen);
   * lob: the flight climbs above 4.5 m; drop shot: slow and bouncing within 4 m of the net.
 
 Also, for every shot with a flight: its direction (cross-court, middle, down the line, from where it was hit to
@@ -14,46 +14,143 @@ where it bounced), its depth (zone of the bounce: short, middle, deep, from the 
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+
 import numpy as np
 
 from .court import LENGTH, NET_Y, SERVICE_FROM_NET, WIDTH
 
-NOSE, L_SHO, R_SHO, L_WR, R_WR, L_HIP, R_HIP = 0, 5, 6, 9, 10, 11, 12
-KINDS = ("serve", "return", "forehand", "backhand", "volley", "smash", "lob", "drop")
+L_SHO, R_SHO, L_WR, R_WR, L_HIP, R_HIP = 5, 6, 9, 10, 11, 12
+KINDS = ("serve", "return", "forehand", "backhand", "groundstroke", "volley", "smash", "lob", "drop")
 OVERHEAD_Z = 2.3
 LOB_APEX = 4.5
 DROP_NET_M = 4.0
 DROP_KMH = 60.0
 
 
-def _side_of_body(kpts: np.ndarray, ball_x: float, end: int) -> str | None:
-    """'right' or 'left' of the player's own body, from the picture: the ball against the middle of the hips and
-    shoulders (end A: back to the camera, end B: facing it)."""
-    if kpts is None or not np.isfinite(kpts).all():
-        return None
-    pts = [k for k in (L_SHO, R_SHO, L_HIP, R_HIP) if kpts[k, 2] > 0.3]
-    if len(pts) < 2:
-        return None
-    cx = float(np.mean([kpts[k, 0] for k in pts]))
-    width = max(abs(kpts[L_SHO, 0] - kpts[R_SHO, 0]), 6.0)
-    d = ball_x - cx
-    if abs(d) < 0.25 * width:
-        return None
-    right_in_picture = d > 0
-    return ("right" if right_in_picture else "left") if end == 0 else ("left" if right_in_picture else "right")
+# A gesture is read in the player's own frame, whatever way they face: `out` is how far to their right a point is
+# from the middle of the body, in body heights. The player at end A turns their back to the camera (their right is the
+# picture's right), the one at end B faces it.
+BACK_S, AFTER_S = 0.35, 0.12  # seconds of the gesture looked at before and after the contact
+TOGETHER = 0.13  # wrists closer than this (body heights) hold the racket together
+MIN_KPT = 0.3
 
 
-def _two_handed(kpts: np.ndarray) -> bool:
-    if kpts is None or kpts[L_WR, 2] < 0.3 or kpts[R_WR, 2] < 0.3:
+@dataclass
+class Gesture:
+    """The hitter around the contact."""
+
+    ball: float | None  # how far to the player's right the ball is met (body heights)
+    left: np.ndarray  # (m, 2) the left wrist: to the player's right, up (from the hips), in body heights
+    right: np.ndarray
+    dt: np.ndarray  # (m,) seconds from the contact
+    gap: np.ndarray  # (m,) distance between the wrists
+    rackets: list = field(default_factory=list)  # racket.Seen: the racket in the hitter's hands
+
+
+def gesture(players, slot: int, f: int, ball_xy, end: int, sps: float) -> Gesture | None:
+    kp, bb = players.kpts[slot], players.bbox[slot]
+    n = len(kp)
+    lo, hi = max(0, f - int(round(BACK_S * sps))), min(n - 1, f + int(round(AFTER_S * sps)))
+    near = [i for i in range(max(0, f - 3), min(n, f + 4)) if np.isfinite(bb[i, 0]) and np.isfinite(kp[i]).all()]
+    if not near:
+        return None
+    tall = float(np.nanmedian([bb[i, 3] - bb[i, 1] for i in range(max(0, f - 12), min(n, f + 13))]))
+    if not np.isfinite(tall) or tall < 12:
+        return None
+    sign = 1.0 if end == 0 else -1.0
+
+    def middle(k):
+        pts = [k[j, :2] for j in (L_SHO, R_SHO, L_HIP, R_HIP) if k[j, 2] > MIN_KPT]
+        return np.mean(pts, axis=0) if len(pts) >= 2 else None
+
+    at = min(near, key=lambda i: abs(i - f))
+    m = middle(kp[at].astype(np.float64))
+    ball = None
+    if m is not None and np.isfinite(ball_xy[0]):
+        ball = sign * (float(ball_xy[0]) - float(m[0])) / tall
+    left, right, dt, gap = [], [], [], []
+    for i in range(lo, hi + 1):
+        k = kp[i].astype(np.float64)
+        if not np.isfinite(k).all():
+            continue
+        c = middle(k)
+        if c is None or k[L_WR, 2] < MIN_KPT or k[R_WR, 2] < MIN_KPT:
+            continue
+        q = [np.array([sign * (k[w, 0] - c[0]), c[1] - k[w, 1]]) / tall for w in (L_WR, R_WR)]
+        left.append(q[0])
+        right.append(q[1])
+        dt.append((i - f) / sps)
+        gap.append(float(np.linalg.norm(k[L_WR, :2] - k[R_WR, :2])) / tall)
+    if not left and ball is None:
+        return None
+    return Gesture(ball, np.array(left).reshape(-1, 2), np.array(right).reshape(-1, 2), np.array(dt), np.array(gap))
+
+
+def _around(g: Gesture, a: float, b: float) -> np.ndarray:
+    return (g.dt >= a) & (g.dt <= b) if len(g.dt) else np.zeros(0, bool)
+
+
+def _weights(dt: np.ndarray) -> np.ndarray:
+    """How much each moment says of the contact: the contact itself, and what comes just before more than after."""
+    return np.where((dt >= -0.17) & (dt <= 0.07), np.exp(-0.5 * ((dt + 0.02) / 0.06) ** 2), 0.0)
+
+
+def met_on(g: Gesture, hand: str = "right") -> float:
+    """The side of the body the ball is met on: above 0 the player's right, below 0 the left; its size says how sure
+    it is (1: clear). The racket's side when it is seen; the racket hand's wrist; then, much less, the ball (off the
+    strings it is on the other side a few hundredths of a second later) and where the hands were taken back to."""
+    s = 0.0
+    if g.rackets:
+        w = _weights(np.array([r.dt for r in g.rackets])) * np.array([r.conf for r in g.rackets])
+        if w.sum() > 0.02:
+            out = float((w * [r.out for r in g.rackets]).sum() / w.sum())
+            s += 1.6 * min(1.0, float(w.sum()) / 0.4) * float(np.clip(out / 0.2, -1.0, 1.0))
+    if len(g.dt):
+        w = _weights(g.dt)
+        if w.sum() > 0.05:
+            wrist = (g.right if hand == "right" else g.left)[:, 0]
+            s += float(np.clip((w * wrist).sum() / w.sum() / 0.2, -1.0, 1.0))
+    if g.ball is not None:
+        s += 0.35 * float(np.clip(g.ball / 0.25, -1.0, 1.0))
+    back = _around(g, -0.33, -0.12)
+    if back.any():
+        s += 0.35 * float(np.clip(0.5 * (g.left[back, 0] + g.right[back, 0]).mean() / 0.16, -1.0, 1.0))
+    return s
+
+
+def two_handed(g: Gesture) -> bool:
+    now = _around(g, -0.15, 0.07)
+    return bool(now.any() and np.median(g.gap[now]) < TOGETHER)
+
+
+def _overhead(g: Gesture | None) -> bool:
+    if g is None:
         return False
-    sh = max(abs(kpts[L_SHO, 0] - kpts[R_SHO, 0]), 6.0)
-    return float(np.hypot(*(kpts[L_WR, :2] - kpts[R_WR, :2]))) < 0.45 * sh
+    now = _around(g, -0.07, 0.07)
+    return bool(now.any() and max(g.left[now, 1].max(), g.right[now, 1].max()) > 0.42)
 
 
-def _overhead(kpts: np.ndarray) -> bool:
-    if kpts is None or kpts[NOSE, 2] < 0.3:
-        return False
-    return any(kpts[w, 2] > 0.3 and kpts[w, 1] < kpts[NOSE, 1] for w in (L_WR, R_WR))
+def hand_vote(g: Gesture, overhead: bool) -> float:
+    """What one shot says of the racket hand: above 0 right, below 0 left, 0 nothing. Holding the racket between the
+    points says nothing (many right-handed players keep it in the left hand); the contact does:
+      * the racket is seen in one hand, the other one away from it: the surest;
+      * a serve or a smash is met with the racket arm up, the other one down by then;
+      * a shot met with both hands on the racket is a backhand: it is met on the side opposite the racket hand."""
+    v = 0.0
+    for r in g.rackets:
+        if abs(r.hold) > 0.08:
+            v += r.conf * float(np.clip(r.hold / 0.3, -1.0, 1.0))
+    if abs(v) > 0.2:
+        return float(np.clip(v, -2.0, 2.0))
+    now = _around(g, -0.07, 0.07)
+    if not now.any():
+        return 0.0
+    if not overhead:
+        # the wrists' side does not depend on the hand when they are together
+        side = met_on(g)
+        return -0.8 * float(np.clip(side, -1.0, 1.0)) if two_handed(g) and abs(side) > 0.6 else 0.0
+    return 0.7 * float(np.clip((g.right[now, 1].mean() - g.left[now, 1].mean()) / 0.25, -1.0, 1.0))
 
 
 def direction(hit_xy: np.ndarray, bounce: tuple[float, float], end: int) -> str:
@@ -78,38 +175,32 @@ def depth(bounce: tuple[float, float], end: int) -> str:
     return "middle"
 
 
-def classify(rally, players, hands: dict[int, str]) -> None:
+def classify(rally, players, hands: dict[int, str], sps: float) -> None:
     """Names every hit of a rally (sets hit.kind and hit.detail). `hands`: racket hand per player slot."""
-    prev = None
     for i, h in enumerate(rally.hits):
         fl = h.flight
-        kp = players.kpts[h.slot, h.f] if h.slot < players.kpts.shape[0] else None
-        kp = None if kp is None or not np.isfinite(kp[:, :2]).all() else kp
+        g = h.gesture
         detail: dict = {}
-        hand = hands.get(h.slot, "right")
-        side = _side_of_body(kp, float(h.img[0]), h.end) if kp is not None else None
+        side = met_on(g, hands.get(h.slot, "right")) if g is not None else 0.0
         stroke = None
-        if side is not None:
-            stroke = "forehand" if side == hand else "backhand"
-            if stroke == "backhand" and _two_handed(kp):
+        if abs(side) > 0.12:
+            stroke = "forehand" if ("right" if side > 0 else "left") == hands.get(h.slot, "right") else "backhand"
+            detail["stroke_sure"] = round(min(1.0, abs(side) / 1.2), 2)
+            if stroke == "backhand" and two_handed(g):
                 detail["two_handed"] = True
-        bounced_before = True
-        if prev is not None and prev.flight is not None and prev.flight.ok:
-            bf = prev.flight.bounce_f
-            bounced_before = bool(bf >= 0 and bf < h.f - 0.5)
-        contact_z = float(fl.p0[2]) if fl is not None and fl.ok else None
+        bounced_before = h.bounced if h.bounced is not None else True
+        contact_z = float(h.p[2]) if h.p is not None else None
+        near_net = abs(float(h.pos[1]) - NET_Y) < SERVICE_FROM_NET + 1.5
         if h.serve:
             kind = "serve"
         elif i == 1 and rally.hits[0].serve:
             kind = "return"
-        elif (contact_z is not None and contact_z > OVERHEAD_Z) or (
-            kp is not None and _overhead(kp) and not bounced_before
-        ):
+        elif not bounced_before and contact_z is not None and contact_z > OVERHEAD_Z - 0.3 and _overhead(g):
             kind = "smash"
-        elif not bounced_before:
+        elif not bounced_before and near_net:
             kind = "volley"
         else:
-            kind = stroke or "forehand"
+            kind = stroke or "groundstroke"
         if fl is not None and fl.ok and kind not in ("serve", "smash"):
             if fl.apex > LOB_APEX:
                 kind = "lob"
@@ -124,37 +215,26 @@ def classify(rally, players, hands: dict[int, str]) -> None:
             if fl.bounce is not None:
                 detail["direction"] = direction(h.pos, fl.bounce, h.end)
                 detail["depth"] = depth(fl.bounce, h.end)
-            if contact_z is not None:
-                detail["contact_z"] = round(contact_z, 2)
+            detail["contact_z"] = round(contact_z if contact_z is not None else float(fl.p0[2]), 2)
             if fl.net_clearance is not None:
                 detail["net_clearance"] = round(fl.net_clearance, 2)
         h.kind = kind
-        h.detail = detail
-        prev = h
+        h.detail = {**{k: v for k, v in h.detail.items() if k == "second"}, **detail}
 
 
-def racket_hands(rallies, players, side_of=None) -> dict[int, str]:
-    """Each player's racket hand, from their serves: the wrist above the head at the serve's contact. `side_of(rally,
-    slot)` says who stood in a slot during a rally (the players change ends); by default the slot itself."""
-    side_of = side_of or (lambda r, slot: slot)
-    votes: dict[int, list[str]] = {}
-    for r in rallies:
-        for h in r.hits:
-            if not h.serve:
-                continue
-            kp = players.kpts[h.slot, h.f]
-            if not np.isfinite(kp[:, :2]).all():
-                continue
-            up = [(w, kp[w, 1]) for w in (L_WR, R_WR) if kp[w, 2] > 0.3]
-            if len(up) < 2:
-                continue
-            high = min(up, key=lambda t: t[1])[0]
-            # the picture's left wrist keypoint is the player's left wrist whatever way they face
-            votes.setdefault(side_of(r, h.slot), []).append("left" if high == L_WR else "right")
+def racket_hands(hits) -> dict[int, tuple[str, float]]:
+    """Each side's racket hand from all their shots (hit.side: who hit it): {side: (hand, how sure, 0..1)}. Missing
+    when the shots say nothing or do not agree."""
+    votes: dict[int, list[float]] = {}
+    for h in hits:
+        if h.side < 0 or h.gesture is None:
+            continue
+        v = hand_vote(h.gesture, h.serve or h.kind == "smash")
+        if v:
+            votes.setdefault(h.side, []).append(v)
     out = {}
-    for slot, vs in votes.items():
-        if len(vs) >= 3 and vs.count("left") > 0.7 * len(vs):
-            out[slot] = "left"
-        else:
-            out[slot] = "right"
+    for side, vs in votes.items():
+        tot, size = sum(vs), sum(abs(v) for v in vs)
+        if size >= 1.0 and abs(tot) >= 0.25 * size:
+            out[side] = ("right" if tot > 0 else "left", round(min(1.0, abs(tot) / size * min(1.0, size / 4.0)), 2))
     return out

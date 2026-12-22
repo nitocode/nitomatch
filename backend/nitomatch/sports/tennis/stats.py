@@ -13,7 +13,7 @@ import numpy as np
 from .court import LENGTH, NET_Y, WIDTH
 
 GRID_M = 1.0  # heat map cells
-GROUND = ("forehand", "backhand")
+GROUND = ("forehand", "backhand", "groundstroke")
 
 
 def _ratio(num: int, den: int) -> dict:

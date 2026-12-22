@@ -14,7 +14,6 @@ one, the starting score, the names) runs it again from the caches (`render=False
 from __future__ import annotations
 
 import json
-import pickle
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,9 +22,9 @@ from typing import Callable
 import numpy as np
 
 from nitobad.cancel import checkpoint
-from nitobad.video import probe
+from nitobad.video import probe, read_frame
 
-from . import advice, events, shots, stats
+from . import advice, cache, events, racket, shots, sound, stats, who
 from .camera import Camera, background_image
 from .court import Court
 from .detect import detect_video
@@ -34,7 +33,7 @@ from .players import follow
 from .scoring import Clue, Format, Score, decode, settle, starts_for
 
 Progress = Callable[[str, float], None]
-VERSION = 1  # of the events cache
+VERSION = 2  # of the events cache
 FORMAT_VERSION = "1.0"  # of match.json (schema/tennis.match.schema.json): a minor change only adds fields
 SIDES = ("A", "B")
 
@@ -54,7 +53,8 @@ class TennisSettings:
         default_factory=dict
     )  # {"sets": [a, b], "games": [a, b], "points": [a, b], "server": "A"}
     level: str = "club"
-    hands: dict = field(default_factory=dict)  # {"A": "right" | "left"}; missing: read from the serves
+    hands: dict = field(default_factory=dict)  # {"A": "right" | "left"}; missing: read from all their shots
+    corners_t: float | None = None  # the time of the picture the corners were clicked on, in the whole video
     trim: list | None = None
     init_time: float = 0.0
     focal: float | None = None
@@ -138,51 +138,76 @@ def _how(p: events.Point) -> str:
 
 def _events_key(job: TennisSettings) -> dict:
     """What the points read depend on: the rest (names, score, corrections, level) only changes match.json."""
-    return {"v": VERSION, "corners": job.corners, "mode": job.mode, "init_time": job.init_time, "focal": job.focal}
+    return {"v": VERSION, "corners": job.corners, "mode": job.mode, "init_time": job.init_time, "focal": job.focal,
+            "corners_t": job.corners_t, "trim": job.trim}  # fmt: skip
 
 
-def read_video(video: Path, out_dir: Path, job: TennisSettings, progress: Progress = _noop) -> dict:
+def _kept(out_dir: Path, job: TennisSettings) -> dict | None:
+    """The points already read for these settings, None when they have to be read from the video."""
+    got = cache.load(out_dir)
+    # kept by a version that did not write the part of the video down: the same part
+    return got if got and {"trim": job.trim, **got["key"]} == _events_key(job) else None
+
+
+def _reference(source: Path, job: TennisSettings) -> np.ndarray | None:
+    """The picture the corners were clicked on."""
+    try:
+        return read_frame(source, job.corners_t or 0.0)
+    except Exception:
+        return None
+
+
+def read_video(
+    video: Path, out_dir: Path, job: TennisSettings, progress: Progress = _noop, source: Path | None = None
+) -> dict:
     """Detections (cached by detect.py), players, ball and points (cached in events.pkl): what build() needs."""
-    cache = out_dir / "events.pkl"
-    key = _events_key(job)
-    if cache.exists():
-        try:
-            with open(cache, "rb") as fh:
-                got = pickle.load(fh)
-            if got.get("key") == key:
-                progress("detect", 1.0)
-                return got
-        except Exception:
-            pass
+    got = _kept(out_dir, job)
+    if got is not None:
+        progress("detect", 1.0)
+        return got
     meta = probe(video)
     W, H = int(meta["width"]), int(meta["height"])
     court = Court(np.asarray(job.corners, dtype=np.float64))
-    det = detect_video(video, court, out_dir, progress, ball=True, players_per_side=job.pps)
+    reference = _reference(Path(source or video), job)
+    det = detect_video(video, court, out_dir, progress, ball=True, players_per_side=job.pps, reference=reference)
     sps = det["fps"] / det["step"]
     checkpoint()
     progress("track", 0.0)
     pl = follow(det["people"], court, sps, job.pps, job.init_time)
     progress("track", 0.3)
-    cam = Camera.calibrate(court, W, H, background_image(video), job.focal)
+    # the net is looked for on the median picture; a camera that turns has none, but the reference picture
+    still = reference if det["shake"].moving else background_image(video)
+    cam = Camera.calibrate(court, W, H, still, job.focal)
     cands = [c[c[:, 2] >= 0.3] if len(c) else c for c in det["ball"]]
-    track = events.follow_ball(cands, pl, cam, sps, float(np.hypot(W, H)), court)
+
+    def rackets(hits):
+        progress("track", 0.45)
+        racket.look(
+            video, hits, pl, det["shake"], sps, det["step"], progress=lambda x: progress("track", 0.45 + x * 0.3)
+        )
+
+    track, rallies, points = events.read(pl, court, FlightFitter(cam, sps), cands, sps, sound.onsets(video), rackets)
     np.savez_compressed(out_dir / "tracks.npz", **pl.arrays(), **track.to_arrays(), sps=sps, step=det["step"])
-    progress("track", 0.6)
+    progress("track", 0.78)
     checkpoint()
-    _tns, _hits, rallies, points = events.read(pl, court, FlightFitter(cam, sps), track.xy, track.seen, sps)
-    got = {"key": key, "meta": meta, "court": court, "cam": cam, "players": pl, "sps": sps, "step": det["step"],
+    got = {"key": _events_key(job), "meta": meta, "court": court, "cam": cam, "players": pl, "sps": sps, "step": det["step"],
            "rallies": rallies, "points": points}  # fmt: skip
-    with open(cache.with_suffix(".tmp"), "wb") as fh:
-        pickle.dump(got, fh)
-    cache.with_suffix(".tmp").replace(cache)
+    cache.save(out_dir, got)
     return got
 
 
-def analyse(video: Path, out_dir: Path, job: TennisSettings, progress: Progress = _noop) -> dict:
-    """match.json of a video (already cut to the part analysed)."""
+def analyse(
+    video: Path,
+    out_dir: Path,
+    job: TennisSettings,
+    progress: Progress = _noop,
+    source: Path | None = None,
+    got: dict | None = None,
+) -> dict:
+    """match.json of a video (already cut to the part analysed). `got`: the points already read (`read_video`)."""
     t_start = time.time()
     out_dir.mkdir(parents=True, exist_ok=True)
-    got = read_video(video, out_dir, job, progress)
+    got = got or read_video(video, out_dir, job, progress, source)
     progress("track", 0.8)
     match = build(got["points"], got["rallies"], got["players"], got["cam"], got["court"], job, got["sps"],
                   got["meta"], got["step"])  # fmt: skip
@@ -201,21 +226,28 @@ def run(video: Path, out_dir: Path, settings: dict, progress: Progress = _noop, 
 
     job = TennisSettings.from_dict(settings)
     source = video
-    meta = probe(video)
-    bounds = trim_bounds(job, meta["duration_s"])  # type: ignore[arg-type]
-    if bounds is not None:
-        video = trimmed_video(Path(video), out_dir, *bounds, progress)
     before = {}
     if (out_dir / "match.json").exists():
         try:
-            before = json.loads((out_dir / "match.json").read_text(encoding="utf-8")).get("timings", {})
+            before = json.loads((out_dir / "match.json").read_text(encoding="utf-8"))
         except Exception:
             pass
-    match = analyse(Path(video), out_dir, job, progress)
-    if not render and before.get("render_s") is not None:
-        match["timings"]["render_s"] = before["render_s"]  # the video on disk is the previous run's
-    match["video"]["offset_s"] = bounds[0] if bounds else 0.0
-    match["video"]["source"] = Path(source).name if not str(source).startswith("http") else None
+    got = None if render or not before.get("video") else _kept(out_dir, job)
+    if got is not None:
+        # a correction: the video is not needed (it may not even be here, bundle.py)
+        match = analyse(Path(video), out_dir, job, progress, got=got)
+        match["video"]["offset_s"] = before["video"].get("offset_s", 0.0)
+        match["video"]["source"] = before["video"].get("source")
+    else:
+        bounds = trim_bounds(job, probe(video)["duration_s"])  # type: ignore[arg-type]
+        if bounds is not None:
+            video = trimmed_video(Path(video), out_dir, *bounds, progress)
+        match = analyse(Path(video), out_dir, job, progress, Path(source))
+        match["video"]["offset_s"] = bounds[0] if bounds else 0.0
+        match["video"]["source"] = Path(source).name if not str(source).startswith("http") else None
+    drawn = (before.get("timings") or {}).get("render_s")
+    if not render and drawn is not None:
+        match["timings"]["render_s"] = drawn  # the video on disk is the previous run's
     (out_dir / "match.json").write_text(json.dumps(match, ensure_ascii=False), encoding="utf-8")
     if render:
         from .hud import render as draw
@@ -225,6 +257,27 @@ def run(video: Path, out_dir: Path, settings: dict, progress: Progress = _noop, 
         match["timings"]["render_s"] = round(time.time() - t, 1)
         (out_dir / "match.json").write_text(json.dumps(match, ensure_ascii=False), encoding="utf-8")
     return match
+
+
+def _hands(kept, dec, pl, job: TennisSettings, sps: float) -> dict:
+    """Each player's racket hand: the owner's word, else what all their shots say, else right (nine in ten)."""
+    hits = []
+    for (p, _), bef in zip(kept, dec.before):
+        for h in (h for r in p.rallies for h in r.hits):
+            h.side = 0 if bef.end_of(0) == h.end else 1
+            hits.append(h)
+    read = shots.racket_hands(hits) if job.pps == 1 else {}
+    out = {}
+    for i, name in enumerate(SIDES):
+        if job.hands.get(name) in ("left", "right"):
+            out[name] = {"hand": job.hands[name], "how": "given", "sure": 1.0}
+        elif i in read:
+            out[name] = {"hand": read[i][0], "how": "read", "sure": read[i][1]}
+        else:
+            out[name] = {"hand": "right", "how": "default", "sure": 0.0}
+        if i in read:
+            out[name]["read"] = read[i][0]
+    return out
 
 
 def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta: dict, step: int) -> dict:
@@ -242,7 +295,11 @@ def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta
             c.fixed = SIDES.index(ov["winner"])
         clues.append(c)
         kept.append((p, ov))
+    for c, s in zip(clues, who.swapped(pl, [(p.f0, p.f1) for p, _ in kept])):
+        if s is not None:
+            c.swapped, c.swapped_sure = s
     dec = decode(clues, fmt, job.start())
+    hands = _hands(kept, dec, pl, job, sps)
     pts_json, hits_by_point = [], []
     sides_at = np.full((pl.pos.shape[1], 2), -1, int)  # per sample: the side at end 0 and end 1
     k = pl.pos.shape[0]
@@ -259,12 +316,9 @@ def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta
         # second serve: the serve of the second rally of a point
         if len(p.rallies) == 2 and p.rallies[1].hits and p.rallies[1].hits[0].serve:
             p.rallies[1].hits[0].detail["second"] = True
-        hands = {}
-        for s in range(k):
-            side = side_at_end[int(pl.side[s])]
-            hands[s] = job.hands.get(SIDES[side], "right")
+        by_slot = {s: hands[SIDES[side_at_end[int(pl.side[s])]]]["hand"] for s in range(k)}
         for r in p.rallies:
-            shots.classify(r, pl, hands)
+            shots.classify(r, pl, by_slot, sps)
         first = p.rallies[0]
         pts_json.append(
             {
@@ -322,6 +376,7 @@ def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta
         "mode": job.mode,
         "names": names,
         "level": job.level,
+        "hands": hands,
         "points": pts_json,
         "score": final.to_json(),
         "stats": st,

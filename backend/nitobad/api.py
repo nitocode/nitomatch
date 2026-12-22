@@ -83,7 +83,7 @@ goalkeeper = GoalkeeperApp(DATA_DIR / "goalkeeper", football)
 volleyball = VolleyballApp(DATA_DIR / "volleyball", football.video_folders, videos_read_only=football.videos_read_only)
 # Tennis works like badminton (a job per video, the same queue and corrections) in its own folder and routes
 # (/api/tennis/...).
-tennis = TennisStore(DATA_DIR / "tennis")
+tennis = TennisStore(DATA_DIR / "tennis", football.video_folders)
 # one analysis at a time on the graphics card, whatever the sport: each asks whether one of the others computes
 _computing = {
     "badminton": lambda: store.running is not None,

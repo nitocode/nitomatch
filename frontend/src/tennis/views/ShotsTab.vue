@@ -4,9 +4,10 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CourtPlan from '../components/CourtPlan.vue'
-import { KINDS, clock, type Hit, type Kind, type Match } from '../lib/api'
+import { KINDS, clock, type Hand, type Hit, type Kind, type Match, type Settings } from '../lib/api'
 
-const props = defineProps<{ match: Match }>()
+const props = defineProps<{ match: Match; settings: Settings | null }>()
+const emit = defineEmits<{ correct: [changes: Partial<Settings>] }>()
 const { t } = useI18n()
 const who = ref<0 | 1>(0)
 const kinds = ref<Set<Kind>>(new Set(KINDS))
@@ -16,6 +17,7 @@ const COLOURS: Record<Kind, string> = {
   return: '#ffb547',
   forehand: '#4fd8ff',
   backhand: '#b48cff',
+  groundstroke: '#8fa3b8',
   volley: '#5cf2a6',
   smash: '#ff5a5f',
   lob: '#ffffff',
@@ -48,6 +50,24 @@ const mix = computed(() => {
   }
   return { d, z, nd: Object.values(d).reduce((a, b) => a + b, 0), nz: Object.values(z).reduce((a, b) => a + b, 0) }
 })
+// the racket hand decides which side is a forehand: shown with where it comes from, and corrected here
+const side = computed(() => (['A', 'B'] as const)[who.value])
+const hand = computed(() => props.match.hands?.[side.value])
+const chosen = computed(() => props.settings?.hands?.[side.value] || '')
+const autoLabel = computed(() => {
+  const read = hand.value?.read
+  return read ? t('tennis.shots.handRead', { hand: t(`tennis.setup.${read}`) }) : t('tennis.shots.handUnread')
+})
+const doubt = computed(() => {
+  const h = hand.value
+  return !!h && h.how === 'given' && !!h.read && h.read !== h.hand
+})
+function setHand(v: string) {
+  const hands = { ...(props.settings?.hands || {}) }
+  if (v) hands[side.value] = v as Hand
+  else delete hands[side.value]
+  emit('correct', { hands })
+}
 const share = (v: number, n: number) => (n ? `${Math.round((100 * v) / n)} %` : '–')
 </script>
 
@@ -58,6 +78,18 @@ const share = (v: number, n: number) => (n ? `${Math.round((100 * v) / n)} %` : 
         <button v-for="s in [0, 1] as const" :key="s" class="btn sm" :class="{ active: who === s }" @click="who = s">
           {{ match.names[s] }}
         </button>
+      </div>
+      <div v-if="hand" class="stack tight">
+        <label class="row hand">
+          {{ t('tennis.shots.hand') }}
+          <select :value="chosen" @change="setHand(($event.target as HTMLSelectElement).value)">
+            <option value="">{{ autoLabel }}</option>
+            <option value="right">{{ t('tennis.setup.right') }}</option>
+            <option value="left">{{ t('tennis.setup.left') }}</option>
+          </select>
+        </label>
+        <small v-if="doubt" class="notice">{{ t('tennis.shots.handDoubt') }}</small>
+        <small v-else-if="hand.how === 'default'">{{ t('tennis.shots.handDefault') }}</small>
       </div>
       <div class="row">
         <button
@@ -139,6 +171,9 @@ const share = (v: number, n: number) => (n ? `${Math.round((100 * v) / n)} %` : 
   .grid {
     grid-template-columns: 1fr;
   }
+}
+.hand select {
+  width: auto;
 }
 .chip {
   display: inline-flex;

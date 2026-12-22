@@ -215,15 +215,19 @@ class Clue:
     p_a: float | None = None
     server: int | None = None
     fixed: int | None = None
+    swapped: bool | None = None  # the ends are exchanged against the first point seen (who.py)
+    swapped_sure: float = 0.9
 
 
 def _nll(p: float) -> float:
     return -math.log(min(max(p, 1e-4), 1 - 1e-4))
 
 
-def _seen(s: Score, clue: Clue) -> float:
-    """Cost of what was seen of the serve, given the score before the point."""
+def _seen(s: Score, clue: Clue, flipped0: bool = False) -> float:
+    """Cost of what was seen of the serve and of who stands where, given the score before the point."""
     c = 0.0
+    if clue.swapped is not None:
+        c += _nll(clue.swapped_sure if (s.flipped != flipped0) == clue.swapped else 1 - clue.swapped_sure)
     if clue.server_end is not None:
         c += _nll(clue.server_sure if s.end_of(s.server) == clue.server_end else 1 - clue.server_sure)
     if clue.server is not None:
@@ -270,6 +274,14 @@ def decode(
     inserted (its winner free). Several starting scores may be given (a video that starts during a match, ends
     not known): the best one wins. A beam keeps the `keep` likeliest scores within `margin` of the best."""
     starts = [Score()] if start is None else start if isinstance(start, list) else [start]
+    if len({st.flipped for st in starts}) == 2 and any(c.swapped is not None for c in clues):
+        # who stands where is told against the first point: each way of starting is decoded for itself
+        got = [
+            decode(clues, fmt, [st for st in starts if st.flipped == f], missed_cost, max_missed, keep, margin)
+            for f in (starts[0].flipped, not starts[0].flipped)
+        ]
+        return min(got, key=lambda d: d.cost)
+    flipped0 = starts[0].flipped
     beam: dict[tuple, tuple[float, Score]] = {}
     for st in starts:
         beam.setdefault(st.key(), (0.0, st))
@@ -296,7 +308,7 @@ def decode(
         for c, st, origin, m in before.values():
             if st.done:
                 continue
-            seen = _seen(st, clue)
+            seen = _seen(st, clue, flipped0)
             for w in (0, 1):
                 ev = _won(st, clue, w)
                 if ev is None:

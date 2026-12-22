@@ -12,6 +12,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "return": {"en": "Return", "fr": "Retour"},
     "forehand": {"en": "Forehand", "fr": "Coup droit"},
     "backhand": {"en": "Backhand", "fr": "Revers"},
+    "groundstroke": {"en": "Groundstroke", "fr": "Coup de fond"},
     "volley": {"en": "Volley", "fr": "Volée"},
     "smash": {"en": "Smash", "fr": "Smash"},
     "lob": {"en": "Lob", "fr": "Lob"},

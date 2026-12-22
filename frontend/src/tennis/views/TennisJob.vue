@@ -150,7 +150,7 @@ const videoVersion = computed(() => Math.round(job.value?.finished_at || 0))
         />
         <StatsTab v-else-if="tab === 'stats'" :match="match" />
         <CoachTab v-else-if="tab === 'coach'" :match="match" @correct="correct" />
-        <ShotsTab v-else-if="tab === 'shots'" :match="match" />
+        <ShotsTab v-else-if="tab === 'shots'" :match="match" :settings="job.settings" @correct="correct" />
         <ReplayTab v-else-if="tab === 'replay'" :id="id" :match="match" />
         <ExportTab
           v-else

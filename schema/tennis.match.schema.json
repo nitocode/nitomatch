@@ -37,7 +37,7 @@
       "required": ["value", "n"],
       "properties": { "value": { "type": ["number", "null"] }, "n": { "type": "integer" } }
     },
-    "kind": { "enum": ["serve", "return", "forehand", "backhand", "volley", "smash", "lob", "drop"] },
+    "kind": { "enum": ["serve", "return", "forehand", "backhand", "groundstroke", "volley", "smash", "lob", "drop"], "description": "groundstroke: a forehand or a backhand, the video does not tell which" },
     "flight": {
       "type": "object",
       "description": "The ball's flight after a hit, fitted in 3D to what the camera saw (gravity, air drag, bounce)",
@@ -51,6 +51,7 @@
         "bounce": { "type": ["array", "null"], "items": { "type": "number" }, "description": "First bounce [x, y]" },
         "bounce_t": { "type": ["number", "null"] },
         "bounce_seen": { "type": "boolean", "description": "The ball was seen around the bounce: a measured landing, not an extrapolated one" },
+        "lift": { "type": "number", "description": "The spin's effect on the flight: below 0 it dives (topspin), above 0 it floats (slice)" },
         "n_obs": { "type": "integer" },
         "rms_px": { "type": "number" },
         "ok": { "type": "boolean", "description": "The fit is good enough to be used" },
@@ -170,6 +171,20 @@
     "mode": { "enum": ["singles", "doubles"] },
     "names": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 },
     "level": { "enum": ["beginner", "club", "competitive", "pro"] },
+    "hands": {
+      "type": "object",
+      "description": "Each player's racket hand (A, B): given by the owner, read from all their shots, or right by default",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["hand", "how", "sure"],
+        "properties": {
+          "hand": { "enum": ["left", "right"] },
+          "how": { "enum": ["given", "read", "default"] },
+          "sure": { "type": "number", "description": "0 to 1: how far the shots agree" },
+          "read": { "enum": ["left", "right"], "description": "What the shots say, when they say something" }
+        }
+      }
+    },
     "points": {
       "type": "array",
       "items": {

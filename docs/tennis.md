@@ -1,6 +1,6 @@
 # Tennis analysis: technical notes
 
-A tennis match filmed with one fixed camera behind a baseline: the players and the ball followed, every point
+A tennis match filmed with one camera behind a baseline (fixed, or turning a little): the players and the ball followed, every point
 found with its serve, its shots and how it ended, the score kept by the rules (games, deuce or the deciding point,
 sets, tie-breaks, match tie-breaks, changes of ends), each shot named with its speed, where it bounced and how high
 it passed the net, the statistics of both players, what to work on, a plan of each point, and a video with the
@@ -21,27 +21,31 @@ In the app, under **Tennis** (`/tennis`):
 2. **Prepare.** On a picture of the video, click the four corners of the doubles court, the camera's end first
    (near left, near right, far right, far left), then **Snap to the lines**: the corners are moved onto the
    painted lines (each line of the court fitted on its pixels, the crossings giving the court; the net's tape is
-   kept out). Choose the part of the video to analyse, the players' names and hands, the level the advice
-   compares with, the match format (the FFT's formats 1 to 7) and the score when the video starts. Who plays from
+   kept out). Choose the part of the video to analyse, the players' names (their racket hands are read from the
+   video, or given), the level the advice compares with, the match format (the FFT's formats 1 to 7) and the score when the video starts. Who plays from
    the camera's end and who serves first can be left to the analysis: the score decoding tries both.
 3. **Analysis.** About two to four minutes per minute of 1080p video on a laptop graphics card (RTX 4060). Then
    the tabs: **Points** (the video and every point, with the score before it, the server, the winner and how,
    its shots; a click says who really won it or that it was not a point, and the score that follows is
    computed again in about a second), **Statistics**, **Advice**, **Shots** (where each player's shots bounced,
-   by kind; their direction and depth), **Diagram** (a point replayed from above and from the side) and
+   by kind; their direction and depth; the racket hand read, which can be corrected), **Diagram** (a point replayed from above and from the side) and
    **Video and export** (the HUD's look, drawing the video again, the video and match.json).
 
 ## The steps
 
 | Step | Code | What it does |
 |---|---|---|
-| Detection | `detect.py` | Every frame: the people (the shared pose detector, YOLO or RF-DETR as installed), with zoomed tiles that follow the far player (who is 40–60 px tall on an amateur video: a full-frame pass finds them on 0.5 % of the frames, the tiles on about 80 %), and the ball's heat maps (WASB, three frames at a time, on the court's window of the picture). Cached in `people.pkl` and `ball.npz`. |
-| Players | `players.py` | One player per end (two in doubles), picked on the court and followed; their feet in court metres. |
+| Steadying | `steady.py` | The court's corners are clicked on one picture, the reference. A camera that turns (television, a phone nudged on its stand) is measured on every frame by following the still scenery, and the frame is redrawn in the reference; a replay or a close-up is recognised and nothing is looked for in it. A camera that never moves costs nothing. The video drawn goes the other way, so the marks stay on the court. |
+| Detection | `detect.py` | Every frame: the people (the shared pose detector, YOLO or RF-DETR as installed), with zoomed tiles that follow everyone who may be the far player (40–60 px tall on an amateur video: a full-frame pass almost never finds them), and the ball's heat maps (WASB, three frames at a time, on the court's window of the picture). Cached in `people.pkl`, `ball.npz` and `steady.npz`. |
+| Players | `players.py` | One player per end (two in doubles): people are followed over short stretches, then the best chain of stretches is chosen over the whole video (where the player stands, how they move), so that a ball boy or the next court's player does not take the place. Their feet in court metres. |
+| Who is where | `who.py` | The outfits seen at each end, point after point, fall in two groups when the players changed ends; the score decoder uses it. Nothing is said when the colours do not tell. |
 | Camera | `camera.py`, `calibrate.py` | The camera's focal length and position from the court and the net's tape, so that a point of the picture at a known height can be placed in 3D. |
-| Ball | `ball.py`, `events.follow_ball` | Candidates still for seconds are dropped (balls lying about, a yellow sculpture); several tracks are linked through the rest with a reach that depends on the depth; pieces of tracks are chosen by how much ball they see inside the court's volume and how many hits they explain (the neighbouring court's ball is thrown away). |
-| Hits and points | `events.py` | A hit is a sharp turn of the ball within a player's 3D reach; hits alternate between the ends; the first one, from behind a baseline, is a serve. Each shot's flight is fitted in 3D (`flight.py`: gravity, air drag, the bounce, a Levenberg–Marquardt fit on all the flights at once) to tell where it bounced, in or out, and over the net or not. A fault on a first serve followed by a second serve makes one point. |
+| Ball | `ball.py` | Candidates still for seconds, or coming back around one spot for 20 s (balls lying about, a leaf, a mark of the court), are dropped; several tracks are linked through the rest with a reach that depends on the depth, and cut where they jump to another ball. |
+| Hits and bounces | `reading.py`, `sound.py` | Every sharp turn of a track may be a hit (within a player's 3D reach), a bounce or the net. The best chain of events over the video is searched (dynamic programming): the flight between two events must be one a ball can do and pass where the ball was seen, the hits alternate, a rally starts better with a serve. The **sound** of the strings then times the contacts to about 20 ms: how late the sound is differs from one video to the next and drifts, so it is measured from the hits read in the picture; when random moments meet sounds as well as the hits do (music, commentary), the sound is left aside. |
+| Points | `events.py`, `flight.py` | Each shot's flight fitted in 3D (gravity, drag, spin, the bounce; a Levenberg–Marquardt fit on all the flights at once): where it bounced, in or out, over the net or not. A fault on a first serve followed by a second serve makes one point. |
 | Score | `scoring.py` | The rules of tennis, and a beam search that reads the most likely sequence of winners from the clues of each point (which end won it, which end served and from which court), the owner's corrections kept; points the video missed can be put back. On the 118 points of a test match whose score is known, the rules give the right server on every point. |
-| Shots | `shots.py` | Serve, return, forehand or backhand (the side of the body against the racket hand, a two-handed backhand from the wrists), volley (met before the bounce), smash, lob (the flight climbs above 4.5 m), drop shot (slow, landing close to the net); direction and depth of the bounce. |
+| Racket hand | `racket.py`, `shots.py` | The racket is looked for on zooms of the hitter around each contact (YOLO or RF-DETR, as installed): which hand holds it. All of a player's shots vote (the hand on the racket, the arm up on a serve, the side of the two-handed shots), and the hand can be given or corrected by the owner. |
+| Shots | `shots.py` | Serve, return, forehand or backhand (the side of the body the ball is met on, from the racket, then the wrists, then the ball, against the racket hand; the player's own right and left, whether they face the camera or not), volley (met before the bounce), smash, lob (the flight climbs above 4.5 m), drop shot (slow, landing close to the net); direction and depth of the bounce. A side that cannot be told is called a groundstroke, not guessed. |
 | Statistics, advice | `stats.py`, `advice.py` | Serve, return, winners and errors, speeds, depth, direction, height over the net, position, distance run; each figure against the level's (`coaching.yaml`), when enough was measured. |
 | Video | `hud.py` | The scoreboard, the ball's trail, the bounces (green in, red out), the shot's name and speed over the hitter. |
 
@@ -64,27 +68,53 @@ paper, runs at 2 fps and was left out.
 
 ## What is measured and how well
 
-On a three-minute stretch of an amateur singles match (21 points, the score known), with the current version:
+Checked by eye against two videos (2026-12-22):
 
-- the far player is seen on about half of the frames, the near one on two thirds; the ball on 81 % of the
-  rally frames;
-- 15 to 18 of the 21 points are found; the end that served is right on about half of them;
-- **who won the point is rarely read from the video yet**: the ball near the camera is fast and small for the
-  detector, so the last shots are often missed and the score decoding has little to hold on to. The owner gives
-  the winners in the **Points** tab (one click each) and everything else follows.
+**An amateur singles match**, three minutes, 21 points whose score is known; the 30 shots of the first 82 seconds
+were read one by one:
 
-Next: the last shot of a point (the bounce out, the ball into the net), the near ball, doubles, and a typed
-score sequence as in badminton.
+| | |
+|---|---|
+| Points found | 19 of 21 (and 2 that are not points) |
+| End that served | 19 of 19 |
+| Shots found | 29 of 30, and 7 that are not shots, most of them after a rally's last ball |
+| Time of the contact | median 0.03 s off; 2 more than 0.1 s off |
+| Serves named | 10 of 10 |
+| Forehand or backhand | 16 of 19, none inverted: the other 3 are said unclear |
+| Racket hands | both right |
+| Who won the point, read from the last shot | 10 of 16; 11 of 19 once the score is decoded |
+
+**A broadcast rally** (Djokovic near the camera, right-handed, Nadal, left-handed): the 37 shots of the first
+50 seconds are read as one rally with its serve, and both hands are right.
+
+On a third video, cut and edited, both racket hands are right and so are the strokes looked at; the light
+changes the colours of the outfits too much there, so the change of ends is not read.
+
+What is still weak:
+
+- **who won the point**: it hangs on the last ball, often lost against the fence or read as one more shot. The owner
+  gives the winners in the **Points** tab (one click each) and everything else follows;
+- a ball that disappears next to a player counts as hit;
+- doubles: accepted, not tuned, and the racket hands are not read;
+- the figures come from two matches: another camera height or court may do better or worse.
 
 ## Files of a job
 
-In `data/tennis/<job>/`: `job.json`, the video (`input.*`), `trim_*.mp4` (the part analysed), `people.pkl` and
-`ball.npz` (detections), `tracks.npz` (players and ball per sample), `events.pkl` (the points read, so that a
-correction takes a second), `match.json`, `output.mp4`.
+In `data/tennis/<job>/`: `job.json`, the video (`input.*`), `trim_*.mp4` (the part analysed), `people.pkl`,
+`ball.npz` and `steady.npz` (detections, the camera's movement), `tracks.npz` (players and ball per sample),
+`events.pkl` (the points read, so that a correction takes a second or two), `match.json`, `output.mp4`.
 
 ## API
 
 Under `/api/tennis`: `GET/POST jobs`, `GET/DELETE jobs/<id>`, `thumbnail`, `frame?t=`, `POST court/snap`,
-`POST start` (the settings), `POST correct` (`point_overrides`, `names`, `score_start`, `format`, `near_at_start`,
-`level`, `hands`, `hud`), `POST render`, `POST cancel`, `video`, `source`, `analysed`, `match.json`,
-`tracks?t0=&t1=`, `POST hud/preview?t=`.
+`POST start` (the settings; `corners_t`: the time of the picture the corners were placed on, `hands`: only the
+players whose hand is given), `POST correct` (`point_overrides`, `names`, `score_start`, `format`,
+`near_at_start`, `level`, `hands`, `hud`), `POST render`, `POST cancel`, `video`, `source`, `analysed`, `match.json`,
+`tracks?t0=&t1=`, `POST hud/preview?t=`, `bundle` (the analysis without its videos, to open elsewhere).
+
+`POST import/local` (`{"bundle", "video", "name", "replace"}`) makes a job of a bundle, its video read where it
+is, in the data folder or a folder given with `NITOMATCH_VIDEOS`; `name` is the job's id, 8 to 64 hexadecimal
+digits. It is then corrected without a graphics card, nor the video. Run as a service, the app also puts on the
+painted lines the corners of a video lent by a link: `POST court/snap/lent` (`{"url", "t", "corners"}`).
+
+A server can hand tennis matches to the GPU worker ([worker.md](worker.md), "Tennis").

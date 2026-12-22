@@ -1,6 +1,9 @@
 """The tennis video with the analysis drawn over it: the scoreboard, the ball's trail, where each shot bounced (in or
 out) and the name and speed of each shot by the player who hit it.
 
+Everything read is placed in the picture the corners were clicked on; a camera that turns shows it elsewhere, frame
+after frame (`steady.Shake`).
+
 Options (job settings `hud`, every one optional):
     lang        "fr" | "en"
     accent      "#rrggbb", the scoreboard's colour
@@ -22,6 +25,7 @@ from nitobad.hud import TextRenderer
 
 from .court import Court, in_doubles, in_singles
 from .i18n import tr
+from .steady import Shake
 
 DEFAULTS = {
     "lang": "fr",
@@ -49,8 +53,11 @@ def options(hud: dict | None) -> dict:
 
 
 class Hud:
-    def __init__(self, match: dict, tracks: dict, opts: dict, width: int, height: int, fps: float):
+    def __init__(
+        self, match: dict, tracks: dict, opts: dict, width: int, height: int, fps: float, shake: Shake | None = None
+    ):
         self.m = match
+        self.shake = shake or Shake()
         self.o = options(opts)
         self.W, self.H, self.fps = width, height, fps
         self.text = TextRenderer()
@@ -129,22 +136,23 @@ class Hud:
         t = frame / self.fps
         i = frame // self.step
         u = self.u
-        if self.o["trail"] and i < len(self.ball):
+        same_view = self.shake.ok(i)  # not a replay nor a close-up between two points
+        if self.o["trail"] and i < len(self.ball) and same_view:
+            j0 = max(0, i - TRAIL)
+            ball = self.shake.to_frame(i, self.ball[j0 : i + 1])
             prev = None
-            for j in range(max(0, i - TRAIL), i + 1):
+            for j in range(j0, i + 1):
                 if not self.seen[j]:
                     prev = None
                     continue
-                p = (int(self.ball[j, 0]), int(self.ball[j, 1]))
+                p = (int(ball[j - j0, 0]), int(ball[j - j0, 1]))
                 a = (j - (i - TRAIL)) / TRAIL
                 if prev is not None:
                     cv2.line(img, prev, p, (60, 240, 230), max(1, int(3 * u * a)), cv2.LINE_AA)
                 prev = p
             if self.seen[i]:
-                cv2.circle(
-                    img, (int(self.ball[i, 0]), int(self.ball[i, 1])), int(7 * u), (60, 240, 230), 2, cv2.LINE_AA
-                )
-        if self.o["bounces"]:
+                cv2.circle(img, prev, int(7 * u), (60, 240, 230), 2, cv2.LINE_AA)
+        if self.o["bounces"] and same_view:
             for bt, x, y, good in self.marks:
                 if bt <= t <= bt + BOUNCE_S:
                     a = 1 - (t - bt) / BOUNCE_S
@@ -152,15 +160,17 @@ class Hud:
                     r = int(
                         (10 + 10 * (1 - a)) * u * self.court.scale_at(self.court.to_court(np.array([[x, y]]))[0]) / 40
                     )
+                    x, y = self.shake.to_frame(i, [[x, y]])[0]
                     cv2.ellipse(img, (int(x), int(y)), (max(6, r * 2), max(3, r)), 0, 0, 360, col, 2, cv2.LINE_AA)
-        if self.o["shots"]:
+        if self.o["shots"] and same_view:
             for st, slot, label in self.shots:
                 if st <= t <= st + SHOT_S and slot < self.bbox.shape[0]:
                     j = min(i, self.bbox.shape[1] - 1)
                     b = self.bbox[slot, j]
                     if not np.isfinite(b).all():
                         continue
-                    x, y = (b[0] + b[2]) / 2, b[1] - 10 * u
+                    x, y = self.shake.to_frame(i, [[(b[0] + b[2]) / 2, b[1]]])[0]
+                    y -= 10 * u
                     tw, th = self.text.size(label, int(26 * u))
                     x0, y0 = int(x - tw / 2 - 8 * u), int(y - th - 6 * u)
                     if x0 < 0 or y0 < 0 or x0 + tw + 16 * u > self.W:
@@ -178,6 +188,12 @@ def _tracks(folder: Path) -> dict:
         return {k: z[k] for k in z.files}
 
 
+def _shake(folder: Path) -> Shake:
+    from .detect import _read_shake
+
+    return _read_shake(folder) or Shake()
+
+
 def render(video: Path, folder: Path, match: dict, hud: dict | None, out: Path, progress=None) -> None:
     from nitobad.cancel import checkpoint
     from nitobad.video import VideoWriter
@@ -186,7 +202,7 @@ def render(video: Path, folder: Path, match: dict, hud: dict | None, out: Path, 
     W, H = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     fps = float(cap.get(cv2.CAP_PROP_FPS)) or float(match["video"]["fps"])
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
-    hud_ = Hud(match, _tracks(folder), hud or {}, W, H, fps)
+    hud_ = Hud(match, _tracks(folder), hud or {}, W, H, fps, _shake(folder))
     tmp = out.with_suffix(".part.mp4")
     writer = VideoWriter(tmp, W, H, fps, audio_from=video)
     try:
@@ -220,6 +236,6 @@ def preview(video: Path, folder: Path, match: dict, hud: dict | None, t: float) 
     frame = read_frame(video, t)
     H, W = frame.shape[:2]
     fps = float(match["video"]["fps"])
-    img = Hud(match, _tracks(folder), hud or {}, W, H, fps).draw(frame, int(round(t * fps)))
+    img = Hud(match, _tracks(folder), hud or {}, W, H, fps, _shake(folder)).draw(frame, int(round(t * fps)))
     ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 85])
     return buf.tobytes()

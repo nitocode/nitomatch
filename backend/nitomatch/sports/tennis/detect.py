@@ -9,8 +9,11 @@ them again.
 The analysis runs at no more than 30 frames a second: above 40 fps the video is read every other frame (`step` = 2)
 and every array of the analysis is indexed by these samples (sample i = video frame i * step).
 
-Caches in the match folder: `people.pkl` (detections of every sample, zoom merged in) and `ball.npz` (candidates),
-each with the key it was computed for (the court and the models): a new court redoes the zoom and the ball window.
+A camera that turns is steadied first (steady.py): every sample is redrawn in the picture the corners were clicked on.
+
+Caches in the match folder: `people.pkl` (detections of every sample, zoom merged in), `ball.npz` (candidates) and
+`steady.npz` (the camera's movement), each with the key it was computed for (the court and the models): a new court
+redoes the zoom and the ball window.
 """
 
 from __future__ import annotations
@@ -30,12 +33,15 @@ from nitobad.video import iter_frames, prefetch, probe
 
 from . import ball as ballmod
 from .court import LENGTH, NET_Y, WIDTH, Court
+from .steady import Shake, Steady, moves
 
 WASB_DIR = MODELS_DIR / "wasb-tennis"
 WASB_WEIGHTS = WASB_DIR / "wasb_tennis_best.pth.tar"
 PLAYER_H = 1.85  # metres: a standing player, for the crop's head room (a raised racket adds the rest)
 TILE_M = 8.0  # metres of far baseline a zoom tile covers
 SWEEP_S = 1.0  # seconds between two sweeps of the far half
+TILE_IMGSZ = 640  # a tile is a few hundred pixels wide: a player 80 px tall is read at about 200
+SPARE = 2  # people followed at the far end besides the players: an umpire on his chair may look likelier at first
 
 
 def step_of(fps: float) -> int:
@@ -89,16 +95,28 @@ def sweep_tiles(far: tuple[int, int, int, int], tw: int, th: int, width: int, he
     return out
 
 
-def _far_people(dets: list[Detection], pps: int) -> list[np.ndarray]:
-    """Picture centres of the likeliest far players (feet in the far half or behind it, inside the run-off)."""
-    cands = []
-    for d in dets:
-        x, y = d.court
-        if -4.0 <= x <= WIDTH + 4.0 and NET_Y + 0.3 <= y <= LENGTH + 8.0:
-            out = max(0.0, -x, x - WIDTH) + max(0.0, y - LENGTH)
-            cands.append((out, -d.conf, d))
-    cands.sort(key=lambda c: (c[0], c[1]))
-    return [np.array([(c[2].bbox[0] + c[2].bbox[2]) / 2, (c[2].bbox[1] + c[2].bbox[3]) / 2]) for c in cands[:pps]]
+def _far_people(samples: list[tuple[int, list[Detection]]], before: list[tuple], pps: int, keep: int) -> list[tuple]:
+    """Whom to zoom on next at the far end: (cost, sample last seen, picture centre, height) of the likeliest far
+    players of a batch, those seen in any of its samples (`samples`: sample index, people) and those followed before
+    who were not seen for less than `keep` samples. Feet in the far half or behind it, inside the run-off."""
+    found: list[tuple] = []
+    for i, dets in samples:
+        for d in dets:
+            x, y = d.court
+            if -4.0 <= x <= WIDTH + 4.0 and NET_Y + 0.3 <= y <= LENGTH + 8.0:
+                # a player waits metres behind the baseline, rarely metres outside the sidelines
+                out = 1.5 * max(0.0, -x, x - WIDTH) + 0.3 * max(0.0, y - LENGTH)
+                c = np.array([(d.bbox[0] + d.bbox[2]) / 2, (d.bbox[1] + d.bbox[3]) / 2])
+                found.append((out - d.conf, i, c, float(d.bbox[3] - d.bbox[1])))
+    last = max((i for i, _ in samples), default=0)
+    found += [t for t in before if last - t[1] < keep]
+    found.sort(key=lambda t: -t[1])  # the latest place of each person
+    kept: list[tuple] = []
+    for t in found:
+        if all(abs(t[2][0] - k[2][0]) > 0.7 * k[3] for k in kept):
+            kept.append(t)
+    kept.sort(key=lambda t: t[0])
+    return kept[: pps + SPARE]
 
 
 def _shift(d: Detection, x0: int, y0: int, court: Court) -> Detection:
@@ -117,10 +135,12 @@ def detect_video(
     progress=None,
     ball: bool = True,
     players_per_side: int = 1,
+    reference: np.ndarray | None = None,
 ) -> dict:
     """People and ball candidates of every sample, from the caches when they match. Returns
     {"fps", "step", "n" (samples), "width", "height", "people": [[Detection]], "ball": [(k, 3)] or None,
-    "window": ball window, "far": far crop box}."""
+    "window": ball window, "far": far crop box, "shake": the camera's movement}. `reference`: the picture the corners
+    were clicked on (None: the camera is taken as fixed)."""
     meta = probe(video)
     fps, W, H, n_frames = meta["fps"], meta["width"], meta["height"], meta["n_frames"]
     step = step_of(fps)
@@ -133,36 +153,42 @@ def detect_video(
         "n": n,
         "step": step,
         "far": far,
-        "tiles": list(tile_size(court, W, H)) + [players_per_side, SWEEP_S],
+        "tiles": ["v2", *tile_size(court, W, H)] + [players_per_side, SWEEP_S, SPARE, TILE_IMGSZ],
         "window": win.to_json(),
+        "steady": reference is not None,
     }
+    PEOPLE_KEY = ("corners", "pose", "n", "step", "far", "tiles", "steady")
+    BALL_KEY = ("n", "step", "window", "corners", "steady")
     people_cache, ball_cache = out_dir / "people.pkl", out_dir / "ball.npz"
     people = cands = None
     if people_cache.exists():
         with open(people_cache, "rb") as fh:
             data = pickle.load(fh)
-        if data.get("key") == {k: key[k] for k in ("corners", "pose", "n", "step", "far", "tiles")}:
+        if data.get("key") == {k: key[k] for k in PEOPLE_KEY}:
             people = data["people"]
     if ball and ball_cache.exists():
         z = np.load(ball_cache, allow_pickle=True)
-        if z["key"].item() == {k: key[k] for k in ("n", "step", "window")}:
+        if z["key"].item() == {k: key[k] for k in BALL_KEY}:
             cands = list(z["cands"])
     need_people, need_ball = people is None, ball and cands is None
-    if need_people or need_ball:
-        people_new, cands_new = _run(
-            video, court, n, step, fps, W, H, far, win, need_people, need_ball, progress, players_per_side
+    shake = _read_shake(out_dir, n)
+    if need_people or need_ball or shake is None:
+        steady = None
+        if reference is not None and reference.shape[:2] == (H, W) and moves(video, reference, court.image_corners):
+            steady = Steady(reference, court.image_corners)
+        people_new, cands_new, shake = _run(
+            video, court, n, step, fps, W, H, far, win, need_people, need_ball, progress, players_per_side, steady
         )
+        _write_shake(out_dir, shake, n)
         if need_people:
             people = people_new
             with open(people_cache, "wb") as fh:
-                pickle.dump(
-                    {"key": {k: key[k] for k in ("corners", "pose", "n", "step", "far", "tiles")}, "people": people}, fh
-                )
+                pickle.dump({"key": {k: key[k] for k in PEOPLE_KEY}, "people": people}, fh)
         if need_ball:
             cands = cands_new
             arr = np.empty(len(cands), dtype=object)
             arr[:] = cands
-            np.savez(ball_cache, key=np.array({k: key[k] for k in ("n", "step", "window")}, dtype=object), cands=arr)
+            np.savez(ball_cache, key=np.array({k: key[k] for k in BALL_KEY}, dtype=object), cands=arr)
     return {
         "fps": fps,
         "step": step,
@@ -173,10 +199,27 @@ def detect_video(
         "ball": cands if ball else None,
         "window": win,
         "far": far,
+        "shake": shake,
     }
 
 
-def _run(video, court, n, step, fps, W, H, far, win, need_people, need_ball, progress, pps=1):
+def _write_shake(out_dir: Path, shake: Shake, n: int) -> None:
+    H = shake.to_cur if shake.to_cur is not None else np.zeros((0, 3, 3))
+    np.savez_compressed(out_dir / "steady.npz", to_cur=H, n=n)
+
+
+def _read_shake(out_dir: Path, n: int | None = None) -> Shake | None:
+    """The camera's movement of a job (None: never measured, or for another number of samples)."""
+    path = out_dir / "steady.npz"
+    if not path.exists():
+        return None
+    with np.load(path) as z:
+        if n is not None and int(z["n"]) != n:
+            return None
+        return Shake(z["to_cur"] if len(z["to_cur"]) else None)
+
+
+def _run(video, court, n, step, fps, W, H, far, win, need_people, need_ball, progress, pps=1, steady=None):
     det = PoseDetector.shared() if need_people else None
     if need_ball and not WASB_WEIGHTS.exists():
         raise RuntimeError(
@@ -193,7 +236,8 @@ def _run(video, court, n, step, fps, W, H, far, win, need_people, need_ball, pro
 
     tw, th = tile_size(court, W, H)
     sweep_every = max(1, int(round(SWEEP_S * fps / step)))
-    targets: list[np.ndarray] = []
+    targets: list[tuple] = []
+    to_cur = np.full((n, 3, 3), np.nan) if steady is not None else None
 
     def flush_people():
         nonlocal targets
@@ -209,7 +253,7 @@ def _run(video, court, n, step, fps, W, H, far, win, need_people, need_ball, pro
             jobs = []  # (sample i, frame index in batch, tile)
             for b, i in enumerate(ids):
                 # a followed tile is centred a little above the body (the head and a raised racket)
-                tiles = [_tile_at(c[0], c[1] - 0.1 * th, tw, th, W, H) for c in targets]
+                tiles = [_tile_at(c[0], c[1] - 0.1 * th, tw, th, W, H) for _, _, c, _ in targets]
                 lost = len(targets) < pps
                 if i % sweep_every == 0 or (lost and i % 4 == 0):
                     tiles += sweep_tiles(far, tw, th, W, H)
@@ -218,7 +262,7 @@ def _run(video, court, n, step, fps, W, H, far, win, need_people, need_ball, pro
             crops = [batch[b][t[1] : t[3], t[0] : t[2]] for _, b, t in jobs]
             for start in range(0, len(crops), bs):
                 part = jobs[start : start + bs]
-                for (i, _b, (x0, y0, x1, y1)), dets in zip(part, det.detect(crops[start : start + bs])):
+                for (i, _b, (x0, y0, x1, y1)), dets in zip(part, det.detect(crops[start : start + bs], TILE_IMGSZ)):
                     for d in dets:
                         bx0, by0, bx1, by1 = d.bbox
                         # cut by the tile's edge (and not the picture's): seen whole in another tile, or by the
@@ -227,17 +271,8 @@ def _run(video, court, n, step, fps, W, H, far, win, need_people, need_ball, pro
                         if (bx0 <= 2 and x0 > 0) or (bx1 >= x1 - x0 - 2 and x1 < W) or (by1 >= y1 - y0 - 2 and y1 < H):
                             continue
                         zoom.setdefault(i, []).append(_shift(d, x0, y0, court))
-            # where to look in the next batch: the far players of the latest sample that shows them (lost when
-            # none of the batch does)
-            found_far: list[np.ndarray] = []
-            for i in reversed(ids):
-                found_far = _far_people(people[i] + zoom.get(i, []), pps)
-                if len(found_far) == pps:
-                    break
-            if len(found_far) == pps or not found_far:
-                targets = found_far
-            else:
-                targets = found_far + targets[len(found_far) : pps]
+            seen = [(i, people[i] + zoom.get(i, [])) for i in ids]
+            targets = _far_people(seen, targets, pps, 2 * sweep_every)
         batch.clear()
         ids.clear()
 
@@ -260,6 +295,13 @@ def _run(video, court, n, step, fps, W, H, far, win, need_people, need_ball, pro
             i = f // step
             if i >= n:
                 break
+            if steady is not None:
+                turn = steady.find(frame)
+                if turn is None:  # another view (a replay, a close-up): nothing to look for in it
+                    frame = np.zeros_like(frame)
+                else:
+                    to_cur[i] = turn
+                    frame = steady.warp(frame, turn)
             if need_people:
                 batch.append(frame)
                 ids.append(i)
@@ -295,4 +337,4 @@ def _run(video, court, n, step, fps, W, H, far, win, need_people, need_ball, pro
     print(f"[tennis] detection: {n} samples in {time.time() - t0:.1f}s ({len(zoom)} zoomed)")
     if progress:
         progress("detect", 1.0)
-    return people, cands
+    return people, cands, Shake(to_cur)
