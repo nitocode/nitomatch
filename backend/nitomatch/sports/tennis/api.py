@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 import cv2
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
@@ -130,6 +130,18 @@ def build_router(store: TennisStore) -> APIRouter:
     @r.get("/jobs")
     def list_jobs() -> list[dict]:
         return store.list()
+
+    @r.put("/jobs", status_code=201)
+    async def receive_job(request: Request, name: str = "video.mp4") -> dict:
+        """A video sent as the raw body of the request, written once and straight in its place (the form of POST is
+        first written whole in the temporary folder: twice its size on the disk)."""
+        name = Path(name).name
+        if Path(name).suffix.lower() not in VIDEO_EXT:
+            raise HTTPException(400, "unsupported file type")
+        try:
+            return await store.receive(name, request.stream(), int(request.headers.get("content-length") or 0))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
 
     @r.post("/jobs")
     def create_job(file: UploadFile = File(...)) -> dict:

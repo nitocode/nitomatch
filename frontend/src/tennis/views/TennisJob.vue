@@ -2,6 +2,7 @@
 // A tennis analysis: its progress while it runs, then its results in tabs (points and video, statistics,
 // advice, shots, replay, video and export). A correction (a point's winner, a point that is not one, the names, the
 // score) is computed again on the server in about a second; the HUD video is drawn again on demand.
+import RoomError from '../../components/RoomError.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -114,7 +115,8 @@ const videoVersion = computed(() => Math.round(job.value?.finished_at || 0))
         </div>
       </section>
       <section v-else-if="job.status === 'error'" class="panel">
-        <p class="error-box">{{ job.error }}</p>
+        <RoomError v-if="job.error_room" :room="job.error_room" style="margin-bottom: 12px" />
+        <p v-else class="error-box">{{ job.error }}</p>
         <button class="btn" @click="router.push({ name: 'tennis-setup', params: { id } })">
           {{ t('tennis.job.retry') }}
         </button>

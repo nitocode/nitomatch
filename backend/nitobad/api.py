@@ -32,7 +32,7 @@ from nitomatch.sports.tennis.jobs import TennisStore
 from nitomatch.sports.volleyball.api import build_router as volleyball_router
 from nitomatch.sports.volleyball.app import App as VolleyballApp
 
-from . import data_folder, exchange, hud_preview, replay, service
+from . import data_folder, exchange, hud_preview, replay, room, service
 from .config import DATA_DIR, DATA_SOURCE, ROOT_DIR, env_raw, settings
 from .export import match_document
 from .court_detect import snap_corners
@@ -51,7 +51,7 @@ async def _lifespan(_app: FastAPI):
     """When the server starts (not when the tests import this module)."""
     # The steps run as other processes keep this folder even if another one is chosen meanwhile
     os.environ[data_folder.VARIABLE] = str(DATA_DIR)
-    # A video sent by a form is first written whole in the temporary folder: keep it on the chosen disk,
+    # What a form sends (POST) is first written whole in the temporary folder: keep it on the chosen disk,
     # not on the system one, which may not have the room
     temporary = DATA_DIR / "tmp"
     temporary.mkdir(parents=True, exist_ok=True)
@@ -83,6 +83,11 @@ async def service_only(request: Request, call_next):
     ):
         return JSONResponse({"detail": "service token required"}, status_code=401)
     return await call_next(request)
+
+
+@app.exception_handler(room.NoRoom)
+async def no_room(_request: Request, exc: room.NoRoom) -> JSONResponse:
+    return JSONResponse({"detail": exc.told()}, status_code=507)
 
 
 # ---------------------------------------------------------------- other sports
@@ -316,6 +321,19 @@ def health() -> dict:
 @app.get("/api/jobs")
 def list_jobs() -> list[dict]:
     return store.list()
+
+
+@app.put("/api/jobs", status_code=201)
+async def receive_job(request: Request, name: str = "video.mp4") -> dict:
+    """A video sent as the raw body of the request, written once and straight in its place (the form of POST is
+    first written whole in the temporary folder: twice its size on the disk)."""
+    name = Path(name).name
+    if Path(name).suffix.lower() not in VIDEO_EXT:
+        raise HTTPException(400, "unsupported file type")
+    try:
+        return await store.receive(name, request.stream(), int(request.headers.get("content-length") or 0))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
 
 
 @app.post("/api/jobs")

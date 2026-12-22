@@ -9,6 +9,8 @@ import pickle
 from dataclasses import is_dataclass
 from pathlib import Path
 
+from nitobad.outputs import whole
+
 NAME = "events.pkl"
 # how numpy says its arrays and numbers (the module was renamed with numpy 2)
 NUMPY = {
@@ -42,8 +44,5 @@ def load(folder: Path) -> dict | None:
 
 
 def save(folder: Path, got: dict) -> None:
-    path = folder / NAME
-    tmp = path.with_suffix(".tmp")
-    with open(tmp, "wb") as fh:
+    with whole(folder / NAME) as new, open(new, "wb") as fh:
         pickle.dump(got, fh)
-    tmp.replace(path)

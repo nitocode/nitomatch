@@ -1,5 +1,8 @@
 // The tennis API (/api/tennis/...): its jobs (a video each), their preparation, their results (match.json).
 
+import { detailMessage, type NoRoom } from '../../lib/room'
+import { sendVideo } from '../../lib/send'
+
 export type Side = 'A' | 'B'
 export type Point = [number, number]
 export type JobStatus = 'uploaded' | 'queued' | 'processing' | 'done' | 'error' | 'cancelled'
@@ -75,6 +78,8 @@ export interface Job {
   stage: string | null
   progress: number
   error: string | null
+  /** set when the disk filled up during the analysis */
+  error_room?: NoRoom | null
   meta: { width: number; height: number; fps: number; duration_s: number }
   settings: Settings | null
   cancelled_settings?: Settings | null
@@ -240,7 +245,7 @@ async function json<T>(r: Response): Promise<T> {
     let msg = `${r.status}`
     try {
       const body = await r.json()
-      msg = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail ?? body)
+      msg = detailMessage(body.detail ?? body)
     } catch {
       /* not JSON */
     }
@@ -281,30 +286,7 @@ export const api = {
   analysedUrl: (id: string) => `${BASE}/jobs/${id}/analysed`,
   downloadUrl: (id: string) => `${BASE}/jobs/${id}/video?download=true`,
   matchUrl: (id: string) => `${BASE}/jobs/${id}/match.json?download=true`,
-  upload(file: File, onProgress: (f: number) => void): Promise<Job> {
-    return new Promise((resolve, reject) => {
-      const form = new FormData()
-      form.append('file', file)
-      const xhr = new XMLHttpRequest()
-      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)
-      xhr.onload = () => {
-        if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText))
-        else if (xhr.status >= 502 && xhr.status <= 504) reject(new Error(NO_ANSWER))
-        else {
-          let msg = `${xhr.status}`
-          try {
-            msg = JSON.parse(xhr.responseText).detail ?? msg
-          } catch {
-            /* ignore */
-          }
-          reject(new Error(msg))
-        }
-      }
-      xhr.onerror = () => reject(new Error(NO_ANSWER))
-      xhr.open('POST', `${BASE}/jobs`)
-      xhr.send(form)
-    })
-  },
+  upload: (file: File, onProgress: (f: number) => void) => sendVideo<Job>(`${BASE}/jobs`, file, onProgress, NO_ANSWER),
 }
 
 export const DEFAULT_HUD: HudOptions = {

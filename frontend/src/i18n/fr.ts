@@ -18,6 +18,12 @@ export default {
     analyses: 'Analyses',
     language: 'Langue',
   },
+  room: {
+    short: 'Pas assez de place sur le disque de {folder} : il faut environ {needed} Go, il en reste {free}.',
+    full: 'Le disque de {folder} est plein : il reste {free} Go.',
+    fix: 'Libère de la place, prends une vidéo ou une partie plus courte, ou choisis un dossier sur un autre disque dans Stockage.',
+    open: 'Ouvrir Stockage',
+  },
   storage: {
     title: 'Stockage',
     lead: 'Choisis le dossier où NitoMatch garde les vidéos que tu lui envoies et leurs analyses, par exemple sur un disque qui a plus de place.',

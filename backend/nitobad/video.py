@@ -12,7 +12,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import encoders
+from . import encoders, room
 from .config import settings
 
 
@@ -99,6 +99,20 @@ def prefetch(frames, depth: int = 8):
         th.join(timeout=5)
 
 
+def trim_name(start: float, end: float) -> str:
+    """The file, in the job's folder, of the part of the video analysed (pipeline.trimmed_video)."""
+    return f"trim_{start:.2f}_{end:.2f}.mp4"
+
+
+def drop_cuts(folder: Path) -> None:
+    """The whole video was analysed: the part an earlier run cut is not used any more, and it is gigabytes."""
+    for old in folder.glob("trim_*.mp4"):
+        try:
+            old.unlink(missing_ok=True)
+        except OSError:
+            pass  # playing in a browser: the next run deletes it
+
+
 @functools.lru_cache(maxsize=1)
 def ffmpeg_bin() -> str:
     exe = shutil.which("ffmpeg")
@@ -156,12 +170,18 @@ class VideoWriter:
             ]
         cmd += encoders.quality_args(enc, crf)
         cmd += ["-pix_fmt", "yuv420p", "-movflags", "+faststart", str(path)]
+        self.folder = Path(path).parent
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
         self.encoder = enc
         self.closed = False
 
     def write(self, frame: np.ndarray) -> None:
-        self.proc.stdin.write(np.ascontiguousarray(frame).data)  # the buffer itself: no copy of the frame
+        try:
+            self.proc.stdin.write(np.ascontiguousarray(frame).data)  # the buffer itself: no copy of the frame
+        except OSError as exc:  # ffmpeg stopped: a broken pipe does not say that the disk is full
+            if room.is_full(self.folder):
+                raise room.NoRoom(self.folder) from exc
+            raise
 
     def abort(self) -> None:
         """Stop now, without letting ffmpeg finish the file (the analysis was cancelled): what
@@ -181,8 +201,13 @@ class VideoWriter:
         if self.closed:
             return
         self.closed = True
-        self.proc.stdin.close()
+        try:
+            self.proc.stdin.close()
+        except OSError:
+            pass  # the last frames did not go through: its exit code tells
         err = self.proc.stderr.read().decode(errors="replace")
         code = self.proc.wait()
         if code != 0:
+            if room.is_full(self.folder):
+                raise room.NoRoom(self.folder)
             raise RuntimeError(f"ffmpeg failed ({code}): {err[-800:]}")

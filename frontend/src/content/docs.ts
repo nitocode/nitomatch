@@ -209,6 +209,9 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
           ],
         },
         {
+          p: 'Compte environ 15 Go pour 10 Go de vidéo en badminton ou en tennis (2.7K, 60 images par seconde), et jusqu’à 25 Go si tu n’en analyses qu’une longue partie. NitoMatch vérifie la place avant l’envoi et avant l’analyse.',
+        },
+        {
           note: 'Rien n’est déplacé : les analyses déjà faites restent dans l’ancien dossier, et reviennent si tu le choisis à nouveau. La page Stockage explique comment les emporter.',
         },
       ],
@@ -523,6 +526,9 @@ export const DOCS: Record<'fr' | 'en', Section[]> = {
             '**With the setup**: `.\\setup.ps1 -DataDir E:\\NitoMatch` or `./setup.sh --data-dir=/mnt/videos/nitomatch`.',
             '**With Docker**: write `NITOMATCH_DATA_DIR=/mnt/videos/nitomatch` in a file named `.env` next to `docker-compose.yml`, then run the command again.',
           ],
+        },
+        {
+          p: 'Plan for about 15 GB for 10 GB of badminton or tennis video (2.7K, 60 frames per second), and up to 25 GB if you analyse only a long part of it. NitoMatch checks the room before sending and before the analysis.',
         },
         {
           note: 'Nothing is moved: the analyses already made stay in the former folder, and come back if you choose it again. The Storage page explains how to take them along.',

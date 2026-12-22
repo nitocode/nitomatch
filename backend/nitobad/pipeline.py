@@ -16,10 +16,10 @@ import cv2
 import numpy as np
 
 from .analysis import Analysis, PlayerTrack, clean_trajectory, ground_contact
-from . import replay, steady
+from . import replay, room, steady
 from .camera import Camera, background_image
 from .cancel import Background, Cancelled, checkpoint, run_process
-from .outputs import StagedResult
+from .outputs import StagedResult, whole
 from .render_pool import RenderPool, fit_shared_memory, shared_memory_room, workers_for
 from .scoring import parse_scores
 from .coach import coach_report
@@ -51,7 +51,7 @@ from .tracker import (
     tracked_side,
     unclear_pick,
 )
-from .video import VideoWriter, ffmpeg_bin, iter_frames, prefetch, probe, read_frame
+from .video import VideoWriter, drop_cuts, ffmpeg_bin, iter_frames, prefetch, probe, read_frame, trim_name
 
 Progress = Callable[[str, float], None]
 # Share of the "detect" stage taken by putting the video of a moving camera back on one view
@@ -136,7 +136,7 @@ def detect_all(video: Path, cache: Path | None, progress: Progress = _noop) -> l
     progress("detect", 1.0)
     print(f"[nitobad] detection: {len(out)} frames in {time.time() - t0:.1f}s")
     if cache:
-        with open(cache, "wb") as fh:
+        with whole(cache) as new, open(new, "wb") as fh:
             pickle.dump(out, fh)
     return out
 
@@ -274,7 +274,7 @@ def zoom_detect(
         f"{sum(len(v) for v in out.values())} players seen on {len(out)} frames"
     )
     if cache:
-        with open(cache, "wb") as fh:
+        with whole(cache) as new, open(new, "wb") as fh:
             pickle.dump({"key": key, "dets": out}, fh)
     return out
 
@@ -503,7 +503,8 @@ def track_shuttle(video: Path, cache: Path | None, progress: Progress = _noop) -
             print(f"[nitobad] shuttle: GPU out of memory with batches of {batch}, trying smaller ones")
         free_gpu()  # outside the except block: the traceback no longer holds the tensors
     if cache:
-        np.save(cache, res)
+        with whole(cache) as new:
+            np.save(new, res)
     progress("shuttle", 1.0)
     return res
 
@@ -541,7 +542,7 @@ def trim_bounds(job: JobSettings, duration: float) -> tuple[float, float] | None
 
 def trimmed_video(video: Path, out_dir: Path, start: float, end: float, progress: Progress = _noop) -> Path:
     """Accurate cut of [start, end] (re-encoded at high quality, audio kept), cached."""
-    path = out_dir / f"trim_{start:.2f}_{end:.2f}.mp4"
+    path = out_dir / trim_name(start, end)
     if path.exists() and path.stat().st_size > 0:
         return path
     for old in out_dir.glob("trim_*.mp4"):
@@ -583,8 +584,11 @@ def trimmed_video(video: Path, out_dir: Path, start: float, end: float, progress
                 str(tmp),
             ]
         )
-    except BaseException:
+    except BaseException as exc:
+        full = room.is_full(out_dir) and not isinstance(exc, Cancelled)
         tmp.unlink(missing_ok=True)  # half a cut (cancelled, or ffmpeg failed)
+        if full:
+            raise room.NoRoom(out_dir) from exc
         raise
     tmp.replace(path)
     return path
@@ -875,4 +879,6 @@ def run(video: Path, out_dir: Path, job: JobSettings, progress: Progress = _noop
             render_video(video, analysis, staged.path("output.mp4"), HudOptions.from_dict(job.hud), progress)
             stats["timings"]["render_s"] = round(time.time() - t1, 1)
         staged.path("stats.json").write_text(json.dumps(stats), encoding="utf-8")
+    if render and not Path(video).name.startswith("trim_"):
+        drop_cuts(out_dir)
     return stats

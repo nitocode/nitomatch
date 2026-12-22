@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RoomError from '../components/RoomError.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
@@ -292,6 +293,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
             <pre class="error-box err">{{ job.error }}</pre>
           </details>
         </template>
+        <RoomError v-else-if="job.error_room" :room="job.error_room" class="err" />
         <pre v-else class="error-box err">{{ job.error }}</pre>
         <RouterLink :to="{ name: 'setup', params: { id } }" class="btn primary">{{ t('job.retry') }}</RouterLink>
       </section>

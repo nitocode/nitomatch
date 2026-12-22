@@ -10,9 +10,14 @@ Notable changes, newest first. The format follows
 
 - **Choose where the videos and analyses go.** A Storage page in the app (the disk icon) shows the
   folder in use and the room left, and takes another one, on any disk, from the next start; the setup
-  takes it too (`-DataDir`, `--data-dir`), and Docker Compose reads the same `.env` file. A badminton
-  or tennis video being sent no longer goes through the system disk's temporary folder. See
+  takes it too (`-DataDir`, `--data-dir`), and Docker Compose reads the same `.env` file. See
   `docs/install.md`.
+
+- **Large videos no longer fill the disk.** A badminton or tennis video being sent took twice its size,
+  partly on the system disk; it is now written once, in its place. The room is checked before a video is
+  sent and before an analysis starts, with the room needed and where to change folder. An upload or an
+  analysis that fails leaves nothing half written behind, and the copies left by earlier failures are
+  deleted when NitoMatch starts.
 
 - **Badminton: a camera that moves a little.** Before the analysis, the court is looked for on frames
   spread over the video. When it is not where it was clicked (a phone that slides, a tripod bumped

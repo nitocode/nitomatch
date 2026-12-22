@@ -7,6 +7,7 @@ to stop (see cancel.py) and the worker moves on to the next.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import shutil
 import threading
@@ -18,10 +19,16 @@ from pathlib import Path
 
 import cv2
 
+from . import room
 from .cancel import Cancelled, CancelToken, cancellable
 from .config import JOBS_DIR
 from .memory import free_gpu, is_out_of_memory, memory_report
-from .video import probe, read_frame
+from .video import probe, read_frame, trim_name
+
+# what is sent is written to the disk by pieces of this size
+PIECE = 4 * 1024 * 1024
+# a copy without a record that nothing has written to for this long was cut short (the server or the PC stopped)
+ABANDONED_S = 3600.0
 
 STAGE_WEIGHTS = {"detect": (0.0, 0.48), "shuttle": (0.48, 0.12), "track": (0.6, 0.12), "render": (0.72, 0.28)}
 # a run that does not draw the video (a correction of the results, from the caches)
@@ -63,9 +70,69 @@ def new_job(root: Path, filename: str, src_stream) -> dict:
     d.mkdir(parents=True)
     ext = Path(filename).suffix.lower() or ".mp4"
     video = d / f"input{ext}"
-    with open(video, "wb") as fh:
-        shutil.copyfileobj(src_stream, fh, length=4 * 1024 * 1024)
+    try:
+        with open(video, "wb") as fh:
+            shutil.copyfileobj(src_stream, fh, length=PIECE)
+    except BaseException as exc:
+        shutil.rmtree(d, ignore_errors=True)  # half a video (a full disk): gigabytes nobody would see
+        if room.is_no_room(exc):
+            raise room.NoRoom(root) from exc
+        raise
     return _register(root, d, filename, video, {"video": video.name})
+
+
+async def receive_job(root: Path, filename: str, pieces, size: int = 0) -> dict:
+    """The same from the raw body of a request (`pieces`), `size` bytes long (0: not said). It is written once,
+    straight where it stays, where a form is first written whole in the temporary folder. Refused before anything is
+    written when it cannot fit; an upload cut short leaves nothing behind."""
+    room.check(root, size)
+    job_id = uuid.uuid4().hex[:12]
+    d = root / job_id
+    d.mkdir(parents=True)
+    video = d / f"input{Path(filename).suffix.lower() or '.mp4'}"
+    got = 0
+    try:
+        with open(video, "wb") as fh:
+            waiting = bytearray()
+            async for piece in pieces:
+                got += len(piece)
+                waiting += piece
+                if len(waiting) >= PIECE:
+                    await asyncio.to_thread(fh.write, waiting)
+                    waiting = bytearray()
+            await asyncio.to_thread(fh.write, waiting)
+        if got < size:
+            raise ValueError("the upload stopped before the end: nothing was kept")
+        return await asyncio.to_thread(_register, root, d, filename, video, {"video": video.name})
+    except BaseException as exc:
+        shutil.rmtree(d, ignore_errors=True)
+        if room.is_no_room(exc):  # another program filled the disk meanwhile
+            raise room.NoRoom(root, size + room.MARGIN) from exc
+        raise
+
+
+def drop_abandoned(root: Path) -> int:
+    """Delete the copies of videos that never became jobs, which the interface does not show; the bytes given back.
+    Only folders of ours that hold nothing else than the copy (and its thumbnail), not one being written now (the
+    command line copies in this folder too)."""
+    freed = 0
+    for d in root.iterdir():
+        if len(d.name) != 12 or any(c not in "0123456789abcdef" for c in d.name) or not d.is_dir():
+            continue
+        try:
+            files = {f.name: f.stat() for f in d.iterdir()}
+        except OSError:
+            continue
+        copies = [name for name in files if name.startswith("input.")]
+        if len(copies) != 1 or set(files) - {copies[0], "thumb.jpg"}:
+            continue
+        if time.time() - max(s.st_mtime for s in files.values()) < ABANDONED_S:
+            continue
+        shutil.rmtree(d, ignore_errors=True)
+        if not d.exists():
+            freed += sum(s.st_size for s in files.values())
+            print(f"[nitobad] {d}: copy of a video cut short, deleted")
+    return freed
 
 
 def new_remote_job(root: Path, filename: str, url: str) -> dict:
@@ -149,6 +216,7 @@ class JobStore:
         """Jobs interrupted when the server stopped go back to the queue, the one that was
         being analysed first. Not those the user was getting rid of: a cancel or a delete
         the pipeline had no time to obey is carried out now."""
+        drop_abandoned(self.root)
         resumed = []
         for job in self.list():
             if job.get("deleting"):
@@ -200,6 +268,24 @@ class JobStore:
     def create(self, filename: str, src_stream) -> dict:
         return new_job(self.root, filename, src_stream)
 
+    async def receive(self, filename: str, pieces, size: int = 0) -> dict:
+        return await receive_job(self.root, filename, pieces, size)
+
+    def check_room(self, job: dict, settings: dict) -> None:
+        """Refuse (room.NoRoom) an analysis whose videos would not fit on the disk."""
+        meta, trim = job.get("meta") or {}, settings.get("trim")
+        if not all(meta.get(k) for k in ("width", "height", "fps", "duration_s")):
+            return
+        whole = float(meta["duration_s"])
+        start = max(0.0, float(trim[0] or 0.0)) if trim else 0.0
+        end = min(whole, float(trim[1])) if trim and len(trim) > 1 and trim[1] else whole
+        cut = trim_name(start, end) if end - start < whole - 0.05 else None
+        folder = self.dir(job["id"])
+        source = folder / job["video"] if job.get("video") else None
+        size = source.stat().st_size if source is not None and source.is_file() else None
+        made = cut is not None and (folder / cut).exists()
+        room.check(self.root, room.analysis_bytes(meta, size, max(0.0, end - start), cut is not None, made))
+
     def delete(self, job_id: str) -> bool:
         """Delete a job and its files. The job being analysed is cancelled first, and deleted
         by the worker once the pipeline has let go of its files: False is returned then, and
@@ -236,6 +322,8 @@ class JobStore:
             if not render and job["status"] != "done":
                 raise RuntimeError("the analysis is not finished: nothing to correct yet")
             self.engine.validate(settings)  # validate early
+            if render:  # a correction only writes the results
+                self.check_room(job, settings)
             # A finished result stays on disk until the new one is complete (see outputs.py).
             # The settings that made it are kept: they come back with it if this run is cancelled.
             shown = job["settings"] if job["status"] == "done" else None
@@ -253,6 +341,7 @@ class JobStore:
                 progress=0.0,
                 error=None,
                 error_memory=None,
+                error_room=None,
                 queued_at=time.time(),
                 cancelling=False,
                 cancelled_at=None,
@@ -411,7 +500,14 @@ class JobStore:
             traceback.print_exc()
             # the app explains out-of-memory errors (and what to free) instead of the raw message
             memory = memory_report() if is_out_of_memory(exc) else None
-            end = dict(status="error", error=str(exc), error_memory=memory)
+            # and a full disk; what the run was writing is already deleted, so the room told is what is left now
+            full = room.NoRoom(self.root) if room.is_no_room(exc) else None
+            end = dict(
+                status="error",
+                error=str(full or exc),
+                error_memory=memory,
+                error_room=full.told() if full else None,
+            )
             shown = self.get(job_id).get("result_settings")
             if not render and shown is not None:
                 # a correction that fails: the result it was correcting is whole, and stays shown

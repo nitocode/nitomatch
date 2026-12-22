@@ -28,6 +28,7 @@ import numpy as np
 from nitobad.cancel import checkpoint
 from nitobad.config import MODELS_DIR, settings
 from nitobad.detect import Detection, PoseDetector
+from nitobad.outputs import whole
 from nitobad.tracker import merge_detections
 from nitobad.video import iter_frames, prefetch, probe
 
@@ -167,9 +168,9 @@ def detect_video(
         if data.get("key") == {k: key[k] for k in PEOPLE_KEY}:
             people = data["people"]
     if ball and ball_cache.exists():
-        z = np.load(ball_cache, allow_pickle=True)
-        if z["key"].item() == {k: key[k] for k in BALL_KEY}:
-            cands = list(z["cands"])
+        with np.load(ball_cache, allow_pickle=True) as z:  # left open, Windows would not let it be replaced
+            if z["key"].item() == {k: key[k] for k in BALL_KEY}:
+                cands = list(z["cands"])
     need_people, need_ball = people is None, ball and cands is None
     shake = _read_shake(out_dir, n)
     if need_people or need_ball or shake is None:
@@ -182,13 +183,14 @@ def detect_video(
         _write_shake(out_dir, shake, n)
         if need_people:
             people = people_new
-            with open(people_cache, "wb") as fh:
+            with whole(people_cache) as new, open(new, "wb") as fh:
                 pickle.dump({"key": {k: key[k] for k in PEOPLE_KEY}, "people": people}, fh)
         if need_ball:
             cands = cands_new
             arr = np.empty(len(cands), dtype=object)
             arr[:] = cands
-            np.savez(ball_cache, key=np.array({k: key[k] for k in BALL_KEY}, dtype=object), cands=arr)
+            with whole(ball_cache) as new:
+                np.savez(new, key=np.array({k: key[k] for k in BALL_KEY}, dtype=object), cands=arr)
     return {
         "fps": fps,
         "step": step,
@@ -205,7 +207,8 @@ def detect_video(
 
 def _write_shake(out_dir: Path, shake: Shake, n: int) -> None:
     H = shake.to_cur if shake.to_cur is not None else np.zeros((0, 3, 3))
-    np.savez_compressed(out_dir / "steady.npz", to_cur=H, n=n)
+    with whole(out_dir / "steady.npz") as new:
+        np.savez_compressed(new, to_cur=H, n=n)
 
 
 def _read_shake(out_dir: Path, n: int | None = None) -> Shake | None:

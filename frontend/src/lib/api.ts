@@ -1,4 +1,6 @@
 import type { ReplayScene } from './replay'
+import { detailMessage, type NoRoom } from './room'
+import { sendVideo } from './send'
 
 export type JobStatus = 'uploaded' | 'queued' | 'processing' | 'done' | 'error' | 'cancelled'
 export type Mode = 'singles' | 'doubles'
@@ -140,6 +142,8 @@ export interface Job {
   error: string | null
   /** set when the analysis ran out of memory: what to free (see backend memory.py) */
   error_memory?: MemoryReport | null
+  /** set when the disk filled up during the analysis (see backend room.py) */
+  error_room?: NoRoom | null
   meta: { fps: number; n_frames: number; width: number; height: number; duration_s: number }
   settings: JobSettings | null
   has_output: boolean
@@ -471,7 +475,7 @@ async function json<T>(res: Response): Promise<T> {
     let msg = `${res.status} ${res.statusText}`
     try {
       const body = await res.json()
-      if (body?.detail) msg = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+      if (body?.detail) msg = detailMessage(body.detail)
     } catch {
       /* not json */
     }
@@ -571,32 +575,7 @@ export const api = {
   videoUrl: (id: string, v?: number) => `/api/jobs/${id}/video${v ? `?v=${v}` : ''}`,
   downloadUrl: (id: string) => `/api/jobs/${id}/video?download=true`,
 
-  /** Upload with progress (fetch has no upload progress events). */
-  upload(file: File, onProgress: (frac: number) => void): Promise<Job> {
-    return new Promise((resolve, reject) => {
-      const xhr = new XMLHttpRequest()
-      const form = new FormData()
-      form.append('file', file)
-      xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total)
-      xhr.onload = () => {
-        if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText))
-        // what the interface's own server answers when it cannot reach the API
-        else if (xhr.status >= 502 && xhr.status <= 504) reject(new Error(NO_ANSWER))
-        else {
-          let msg = `${xhr.status}`
-          try {
-            msg = JSON.parse(xhr.responseText).detail ?? msg
-          } catch {
-            /* ignore */
-          }
-          reject(new Error(msg))
-        }
-      }
-      xhr.onerror = () => reject(new Error(NO_ANSWER))
-      xhr.open('POST', '/api/jobs')
-      xhr.send(form)
-    })
-  },
+  upload: (file: File, onProgress: (frac: number) => void) => sendVideo<Job>('/api/jobs', file, onProgress, NO_ANSWER),
 }
 
 export function fmtDuration(s: number): string {

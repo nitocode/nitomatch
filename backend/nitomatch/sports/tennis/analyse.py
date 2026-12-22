@@ -22,7 +22,8 @@ from typing import Callable
 import numpy as np
 
 from nitobad.cancel import checkpoint
-from nitobad.video import probe, read_frame
+from nitobad.outputs import whole
+from nitobad.video import drop_cuts, probe, read_frame
 
 from . import advice, cache, events, racket, shots, sound, stats, who
 from .camera import Camera, background_image
@@ -198,7 +199,8 @@ def read_video(
         )
 
     track, rallies, points = events.read(pl, court, FlightFitter(cam, sps), cands, sps, sound.onsets(video), rackets)
-    np.savez_compressed(out_dir / "tracks.npz", **pl.arrays(), **track.to_arrays(), sps=sps, step=det["step"])
+    with whole(out_dir / "tracks.npz") as new:
+        np.savez_compressed(new, **pl.arrays(), **track.to_arrays(), sps=sps, step=det["step"])
     progress("track", 0.78)
     checkpoint()
     got = {"key": _events_key(job), "meta": meta, "court": court, "cam": cam, "players": pl, "sps": sps, "step": det["step"],
@@ -267,6 +269,8 @@ def run(video: Path, out_dir: Path, settings: dict, progress: Progress = _noop, 
         draw(Path(video), out_dir, match, job.hud, out_dir / "output.mp4", progress)
         match["timings"]["render_s"] = round(time.time() - t, 1)
         (out_dir / "match.json").write_text(json.dumps(match, ensure_ascii=False), encoding="utf-8")
+        if not Path(video).name.startswith("trim_"):
+            drop_cuts(out_dir)
     return match
 
 

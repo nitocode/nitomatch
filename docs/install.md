@@ -102,9 +102,8 @@ folder. They can be large: choose another folder, for example on a disk with mor
   `NITOMATCH_DATA_DIR=E:/NitoMatch`. It is the only setting NitoMatch reads there; an
   environment variable of the same name wins over it.
 
-A video being sent is written in this folder too, not in the system's temporary folder: a
-badminton or tennis video needs twice its size there until it has arrived. The model
-weights stay in the project (`NITOMATCH_MODELS_DIR` moves them), and
+A video being sent is written once, straight in this folder, not in the system's temporary
+folder. The model weights stay in the project (`NITOMATCH_MODELS_DIR` moves them), and
 `analyse.ps1` / `analyse.sh` write next to the video, or in this folder with `--library`.
 
 **Nothing is moved** when you change folder: the analyses you have stay in the former one
@@ -112,6 +111,28 @@ and come back if you choose it again. To take badminton and tennis along, close 
 and copy the `jobs` and `tennis` folders into the new one. Football, goalkeeper and
 volleyball matches remember the full path of their video: export them, then import them
 after the change.
+
+### How much room
+
+NitoMatch keeps a copy of each video you send, and adds the video with the HUD. When you
+analyse only a part of a badminton or tennis video, that part is also written apart. For
+**10 GB of video** (2.7K at 60 frames per second, about 13 minutes at 100 Mb/s):
+
+| | Room |
+|---|---|
+| The copy of the video | 10 GB |
+| The video with the HUD (badminton, tennis) | about 5 GB |
+| The part analysed, when it is not the whole video | up to 9 GB |
+| Detections and statistics | well under 1 GB |
+| **To plan for** | **about 15 GB, up to 25 GB when a long part is chosen, plus 1 GB kept free** |
+
+These come from one minute of tennis enlarged to 2.7K, with added noise; the room taken by
+your videos depends on their picture and their bitrate. A video compressed a lot (from the
+web, or already edited) is smaller to begin with, and what is made from it can be larger
+than it is. Football draws its top view live and adds much less.
+
+NitoMatch checks the room before a video is sent and before an analysis starts, and says how
+much is needed. If the disk fills up on the way, what was being written is deleted.
 
 If the disk is not plugged in, the server says so in its window and stops, instead of
 starting an empty library.
@@ -305,6 +326,8 @@ are offered without being copied. Filming and the rest: [football.md](football.m
 | The header badge says CPU | PyTorch does not see your graphics card: update its driver, run `setup` again (see [Graphics cards](#graphics-cards)). |
 | "ffmpeg not found" | Install ffmpeg, reopen the terminal (PATH). |
 | "The data folder … cannot be opened" in the server window | The disk you chose for the analyses is not plugged in, or the folder was renamed: see [Where the videos and analyses go](#where-the-videos-and-analyses-go). |
+| "Not enough room on the disk", or `No space left on device` with an older version | Free some space, take a shorter part, or choose a folder on another disk: see [How much room](#how-much-room). Older versions left a hidden copy of the video behind; it is deleted when NitoMatch starts. |
+| The processor works hard and the graphics card little | Expected at times, above all in 2.7K or 4K: the processor decodes the video, and cuts the part to analyse. The header must show your graphics card, not CPU; a 1080p video is much lighter. |
 | No shuttle tracking | TrackNetV3 weights missing: `python scripts/download_models.py`. |
 | Port 8000 / 5173 in use | Close the other app or change the port in `start.ps1` / `start.sh`. |
 | "Server offline" in the header, or a video that cannot be sent | The analysis server is not answering. It takes a few seconds to start, and the page notices by itself when it is ready. If it stays offline, look at the server window (the one with "uvicorn"): it shows the error. Run `setup` again if the install was interrupted. |

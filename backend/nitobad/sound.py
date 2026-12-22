@@ -18,6 +18,7 @@ from scipy.ndimage import median_filter
 from scipy.signal import butter, find_peaks, sosfilt
 
 from .cancel import checkpoint
+from .outputs import whole
 from .video import ffmpeg_bin
 
 RATE = 22050  # Hz
@@ -70,7 +71,8 @@ def sharp_sounds(video: str | Path, cache: Path | None = None) -> tuple[np.ndarr
         peaks, _ = find_peaks(over, height=LOUD_DB, distance=int(APART_S * RATE / HOP))
         times, db = peaks * HOP / RATE, over[peaks]
     if cache is not None:
-        np.savez_compressed(cache, times=times, db=db)
+        with whole(cache) as new:
+            np.savez_compressed(new, times=times, db=db)
     return times, db
 
 

@@ -26,6 +26,7 @@ import numpy as np
 from .cancel import checkpoint
 from .court import COURT_LENGTH, COURT_WIDTH
 from .detect import L_ANK, L_SHO, R_ANK, R_SHO
+from .outputs import whole
 
 THUMB = (160, 90)  # the picture is compared at this size (grey levels)
 BLUR = 6.0  # ... after taking out what is wider than this (px): lines and edges remain
@@ -84,7 +85,8 @@ def scan(video: str | Path, background: np.ndarray, cache: Path | None = None) -
         cap.release()
     out = np.array(sim, np.float32), np.array(diff, np.float32)
     if cache:
-        np.savez_compressed(cache, sim=out[0], diff=out[1], version=SCAN_VERSION)
+        with whole(cache) as new:
+            np.savez_compressed(new, sim=out[0], diff=out[1], version=SCAN_VERSION)
     return out
 
 

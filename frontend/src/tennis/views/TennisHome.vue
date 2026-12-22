@@ -12,6 +12,7 @@ const { t } = useI18n()
 const router = useRouter()
 const jobs = ref<Job[] | null>(null)
 const error = ref('')
+const sendError = ref('') // kept apart: a refresh of the list does not clear it
 const sending = ref<number | null>(null)
 const input = ref<HTMLInputElement | null>(null)
 let timer: number | undefined
@@ -32,12 +33,12 @@ async function send(ev: Event) {
   const file = (ev.target as HTMLInputElement).files?.[0]
   if (!file) return
   sending.value = 0
-  error.value = ''
+  sendError.value = ''
   try {
     const job = await api.upload(file, (f) => (sending.value = f))
     router.push({ name: 'tennis-setup', params: { id: job.id } })
   } catch (e) {
-    error.value = (e as Error).message
+    sendError.value = (e as Error).message
   } finally {
     sending.value = null
     if (input.value) input.value.value = ''
@@ -93,6 +94,7 @@ const FILM = ['high', 'behind', 'whole', 'fixed', 'fps']
 
     <section class="recent">
       <h2>{{ t('tennis.home.analyses') }}</h2>
+      <p v-if="sendError" class="error-box">{{ sendError }}</p>
       <p v-if="error" class="error-box">{{ error }}</p>
       <p v-else-if="!jobs" class="muted">{{ t('tennis.loading') }}</p>
       <div v-else-if="!jobs.length" class="panel empty">
