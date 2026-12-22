@@ -21,13 +21,17 @@ from .court import ALLEY, LENGTH, NET_Y, WIDTH, Court, in_doubles, in_singles, s
 from .flight import Flight, FlightFitter
 from .reading import BOUNCE, HIT, REACH_X, REACH_Z, Chain, _at_depth, read_ball
 from .shots import Gesture, gesture
-from .touch import Signs
+from .stopped import LATEST_S
+from .touch import LATEST_S as NEXT_TOUCH_S
+from .touch import Signs, Touch
 
 SECOND_SERVE_S = 30.0  # a fault and the second serve
 BEFORE_SERVE_S = 1.2  # the server's arms move before the serve: no shot of the rally before
 BEFORE_CUT_S = 1.5  # nobody cuts a film right on the last shot
 # how likely the last player seen to touch the ball won the point
 MISSED = 0.2  # the ball is not seen again
+TO_NET_S = 0.2  # a ball takes longer than this to the net
+STOPPED = 0.07  # the ball stays at the foot of the net
 FAR_OUT = 0.4  # a bounce read behind the far baseline: a ball still in the air there looks just the same
 NET_READ = 0.45
 RAN, RAN_SAYS = (0.3, 1.0, 1.6, 2.2), (-0.5, 0.0, 1.2, 1.8)  # how fast the other player ran after it, in log-odds
@@ -90,6 +94,7 @@ class Rally:
     fault: bool = False  # a serve alone that missed: the point goes on with a second serve
     net: bool = False  # the last shot was stopped by the net
     twice: bool = False  # the last shot bounced twice
+    stopped: bool = False  # the ball was seen to stay at the foot of the net after the last shot (stopped.py)
     trust: float = 0.0  # how well the chain explains the ball (reading.py)
 
     @property
@@ -268,17 +273,58 @@ def play_on(rallies: list[Rally], signs: Signs) -> None:
             continue
         if h.landed is not None and _landed_in(r, len(r.hits) - 1) is False:
             h.landed = None  # what looked like a bounce out was the opponent's racket
-        for t in got:
-            pos = signs.players.pos[t.slot, t.f].astype(float)
-            p = np.r_[pos[:2], 1.0]
-            if t.ball is not None:
-                q = _at_depth(signs.cam, t.ball, float(pos[1]) + (0.4 if t.end == 0 else -0.4))
-                if q is not None and abs(q[0] - pos[0]) < REACH_X and 0.0 < q[2] < REACH_Z:
-                    p = q
-            img = np.asarray(t.ball, float) if t.ball is not None else signs.cam.project(p[None])[0]
-            r.hits.append(Hit(t.f, t.slot, t.end, pos[:2].copy(), img, t.score, p=p, touch=True))
-        r.net = r.twice = False
-        r.f_end = got[-1].f
+        _add(r, got, signs)
+
+
+def _add(r: Rally, touches: list[Touch], signs: Signs) -> None:
+    for t in touches:
+        pos = signs.players.pos[t.slot, t.f].astype(float)
+        p = np.r_[pos[:2], 1.0]
+        if t.ball is not None:
+            q = _at_depth(signs.cam, t.ball, float(pos[1]) + (0.4 if t.end == 0 else -0.4))
+            if q is not None and abs(q[0] - pos[0]) < REACH_X and 0.0 < q[2] < REACH_Z:
+                p = q
+        img = np.asarray(t.ball, float) if t.ball is not None else signs.cam.project(p[None])[0]
+        r.hits.append(Hit(t.f, t.slot, t.end, pos[:2].copy(), img, t.score, p=p, touch=True))
+    r.net = r.twice = False
+    r.f_end = touches[-1].f
+
+
+def _missed_after(r: Rally, until: int, signs: Signs) -> Touch | None:
+    """The shot into the net nobody read: the ball comes to stay at the net's foot, too late after the last shot to be
+    that one, or on the other player's side."""
+    h, sps = r.hits[-1], signs.sps
+    if _landed_in(r, len(r.hits) - 1) is False:
+        return None  # out already: a ball sent back out of politeness
+    at = signs.net.after(h.f, 1 - h.end, NEXT_TOUCH_S + LATEST_S)
+    if at is None or at >= until or any(h.f < f <= at for f in signs.cuts):
+        return None
+    return signs.last_before(h.f, 1 - h.end, at - int(TO_NET_S * sps))
+
+
+def stop_at_net(rallies: list[Rally], signs: Signs) -> None:
+    """A ball that stays at the foot of the net ends its rally there: what looks like a shot afterwards is not one."""
+    if signs.net is None:
+        return
+    for k, r in enumerate(rallies):
+        until = rallies[k + 1].f0 if k + 1 < len(rallies) else len(signs.cands)
+        if not _stopped(r, signs):
+            t = _missed_after(r, until, signs)
+            if t is not None:
+                _add(r, [t], signs)
+                _stopped(r, signs)
+
+
+def _stopped(r: Rally, signs: Signs) -> bool:
+    for i, h in enumerate(r.hits):
+        at = signs.net.after(h.f, h.end)
+        if at is None or (i + 1 < len(r.hits) and r.hits[i + 1].f <= at) or any(h.f < f <= at for f in signs.cuts):
+            continue
+        r.hits, r.f_end = r.hits[: i + 1], at
+        r.net, r.twice, r.stopped = True, False, True
+        h.landed = None  # it never landed on the other side
+        return True
+    return False
 
 
 def _obs(track_xy, seen, f0, f1):
@@ -312,6 +358,19 @@ def _p_in(r: Rally, i: int, court: Court, cam) -> float:
     return float(np.clip(inside(x, x0, x1, sx) * inside(y, y0, y1, sy), 0.0, 1.0))
 
 
+def _meets_net(xy: np.ndarray, seen: np.ndarray, f0: int, at: int, sps: float) -> int:
+    """When a ball seen at the foot of the net at sample `at` met the net: it slows down at once."""
+    fs = np.arange(f0 + 1, min(len(seen), at + int(0.4 * sps)))
+    fs = fs[seen[fs]]
+    if len(fs) < 5:
+        return at
+    v = np.hypot(*np.diff(xy[fs], axis=0).T) / np.diff(fs)
+    for i in range(3, len(v)):
+        if fs[i] >= at and v[i] < 0.7 * float(np.median(v[i - 3 : i])):
+            return int(fs[i])
+    return at
+
+
 def fit_flights(rallies: list[Rally], fitter: FlightFitter, court: Court, xy: np.ndarray, seen: np.ndarray) -> None:
     """The 3D flight of every shot, from the racket to its bounce when it was seen (the ball on the ground is a sure
     point), else to the next racket, else as far as the ball is followed."""
@@ -320,7 +379,14 @@ def fit_flights(rallies: list[Rally], fitter: FlightFitter, court: Court, xy: np
         for a, h in enumerate(r.hits):
             nxt = r.hits[a + 1] if a + 1 < len(r.hits) else None
             start = (h.p[:2], float(h.p[2]), 0.6, 0.35)
-            if h.landed is not None:
+            stopped = r.stopped and nxt is None
+            if stopped:
+                f1 = _meets_net(xy, seen, h.f, r.f_end, fitter.fps)
+                q = _at_depth(fitter.cam, xy[f1], NET_Y) if seen[f1] else None
+                x = float(np.clip(q[0], 0.0, WIDTH)) if q is not None else (h.p[0] + WIDTH / 2) / 2
+                target = np.array([x, NET_Y])
+                end = (target, 0.55, 0.4, 0.25)
+            elif h.landed is not None:
                 fb, gx, gy = h.landed
                 f1 = min(n - 1, int(round(fb)))
                 sig = ground_sigma(court, fitter.cam, gx, gy)[1]
@@ -337,7 +403,12 @@ def fit_flights(rallies: list[Rally], fitter: FlightFitter, court: Court, xy: np
             if f1 - h.f >= 3 and len(fs) >= 3:
                 h.flight = fitter.fit(h.f, f1, fs, uv, start, end, target)
             fl = h.flight
-            if fl is not None and h.landed is not None:
+            if fl is not None and stopped:  # it goes no farther than the net
+                fl.path = fl.path[: f1 - h.f + 1]
+                fl.bounce, fl.bounce_f, fl.bounce_seen, fl.speed_bounce = None, -1.0, False, 0.0
+                fl.net_z = fl.net_x = None
+                fl.apex = float(fl.path[:, 2].max())
+            elif fl is not None and h.landed is not None:
                 fl.bounce_seen = True
                 if fl.bounce is None or np.hypot(fl.bounce[0] - h.landed[1], fl.bounce[1] - h.landed[2]) > 1.5:
                     fl.bounce, fl.bounce_f = (h.landed[1], h.landed[2]), h.landed[0]
@@ -355,7 +426,9 @@ def judge(r: Rally, court: Court, cam, signs: Signs | None = None) -> None:
     fl = h.flight
     good = _landed_in(r, i)
     # how likely the hitter won, from the ball alone
-    if r.net and not h.touch:
+    if r.stopped:
+        r.outcome, won = "net", STOPPED
+    elif r.net and not h.touch:
         # a low ball at the far side of the net looks the same from behind the court
         r.outcome, won = "net", NET_READ
     elif good is not None:
@@ -382,7 +455,7 @@ def judge(r: Rally, court: Court, cam, signs: Signs | None = None) -> None:
         return
     r.fault = bool(i == 0 and h.serve and r.outcome in ("out", "net"))
     odds = _odds(float(np.clip(won, 0.05, 0.95)))
-    if signs is not None and i > 0:
+    if signs is not None and i > 0 and not r.stopped:
         ran = signs.ran(h.f, h.end)
         if ran is not None:
             odds += float(np.interp(ran, RAN, RAN_SAYS))
@@ -455,6 +528,7 @@ def read(players, court: Court, fitter: FlightFitter, cands: list[np.ndarray], s
     for r in rallies:
         stop_at_faults(r)
     play_on(rallies, signs)
+    stop_at_net(rallies, signs)
     fit_flights(rallies, fitter, court, track.xy, track.seen)
     if rackets is not None:
         rackets([h for r in rallies for h in r.hits])

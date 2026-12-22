@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .sound import Sound
+from .stopped import NetFoot
 from .swing import Swings
 
 SOONEST_S, LATEST_S = 0.35, 3.0  # seconds from a shot to the opponent's
@@ -52,6 +53,7 @@ class Signs:
     cam: object
     sps: float
     cuts: np.ndarray = field(default_factory=lambda: np.zeros(0, int))  # samples where the film was cut (players.cuts)
+    net: NetFoot | None = None  # the balls that stay at the foot of the net
 
     def _near(self, slot: int, f: int) -> tuple[float, np.ndarray | None]:
         best: tuple[float, np.ndarray | None] = (9.0, None)
@@ -109,6 +111,11 @@ class Signs:
                     out.append(Touch(a + m, slot, end, float(v[i]), got[m][1]))
                     last = j
         return out
+
+    def last_before(self, f: int, end: int, until: int) -> Touch | None:
+        """The likeliest touch by `end` between a shot at sample f and `until`, when there was one for sure."""
+        a = f + int(SOONEST_S * self.sps)
+        return max(self._peaks(end, a, until), key=lambda t: t.score, default=None) if until > a else None
 
     def follow(self, f: int, end: int, until: int) -> list[Touch]:
         """The touches after a shot by `end` at sample f, the two ends in turn: the likeliest series, empty when the

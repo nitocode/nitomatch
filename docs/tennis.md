@@ -43,6 +43,7 @@ In the app, under **Tennis** (`/tennis`):
 | Ball | `ball.py` | Candidates still for seconds, or coming back around one spot for 20 s (balls lying about, a leaf, a mark of the court), are dropped; several tracks are linked through the rest with a reach that depends on the depth, and cut where they jump to another ball. |
 | Hits and bounces | `reading.py`, `sound.py` | Every sharp turn of a track may be a hit (within a player's 3D reach), a bounce or the net. The best chain of events over the video is searched (dynamic programming): the flight between two events must be one a ball can do and pass where the ball was seen, the hits alternate, a rally starts better with a serve. The **sound** of the strings then times the contacts to about 20 ms: how late the sound is differs from one video to the next and drifts, so it is measured from the hits read in the picture: the one delay under which they meet the most sudden sounds, which must stand out clearly from every other. Half the hits may be read wrong and it is still found; with music or a commentary that covers the strings, nothing stands out and the sound is left aside. |
 | Last shots | `swing.py`, `touch.py` | Most points end on a ball played and missed, and that last shot is the one the ball's path tells least: next to a far player, a racket's contact looks like a bounce behind the baseline. So after the last shot the path shows, three other signs are followed, the two ends in turn: the hands of a player who hits are three times as fast as usual (learnt from the surest shots of the video), the strings are heard, the ball is next to the body. Whoever touched the ball last and is not seen putting it back in play most often lost the point. What the players do next is weighed with it: nobody runs after a ball that is out, and a shot from the net is often the last. A ball read "in the net" from behind the court counts for little: a low ball beyond it looks the same. |
+| Balls in the net | `stopped.py` | A ball the net stops falls at its foot, on the side it came from, bounces low and stays there a second or more, which no ball in play does (a drop shot rises higher, or is on the other side). The shot before it was the last, whatever the players do next: arms up in joy look like a swing. When that ball cannot come from the last shot read (it is there too late, or on the other player's side), the shot just before it is looked for among the unsure ones. |
 | Cuts | `players.py` (`cuts`) | Many match videos are cut between the points: the players of both ends jump at the same moment. No rally goes on over a cut. |
 | Points | `events.py`, `flight.py` | Each shot's flight fitted in 3D (gravity, drag, spin, the bounce; a Levenberg–Marquardt fit on all the flights at once): where it bounced, in or out, over the net or not. A fault on a first serve followed by a second serve makes one point. |
 | Score | `scoring.py` | The rules of tennis, and a beam search that reads the most likely sequence of winners from the clues of each point (which end won it, which end served and from which court), the owner's corrections kept; points the video missed can be put back. On the 118 points of a test match whose score is known, the rules give the right server on every point. |
@@ -106,12 +107,13 @@ point where a serve is read. "Before" and "now" start from the same score.
 On the second match the camera is so close that the near player is often out of the picture.
 
 **A broadcast rally** (Djokovic near the camera, right-handed, Nadal, left-handed): the whole exchange,
-72 seconds and 54 shots, is read as one rally with its serve, and both hands are right. Its very last shot, a ball in
-the net, is missed, so its winner is wrong.
+73 seconds and 55 shots, is read as one rally with its serve, and both hands are right. Its very last shot, Nadal's backhand into
+the net, was missed at first, so its winner was wrong; the ball that stays at the foot of the net tells it now. On the
+amateur stretches above, every ball seen to stay there gives the right winner too.
 
-Read again with RF-DETR, the broadcast rally gives the same two hands and 48 of its 54 shots the same. Two shots of the
-far player are timed 0.4 s later, one of them called a forehand instead of a backhand; four others are told by one
-family and left unclear by the other.
+Read again with RF-DETR, the broadcast rally gives the same two hands, the same winner and most of its shots the same
+(48 of the first 54). Two shots of the far player are timed 0.4 s later, one of them called a forehand instead of a
+backhand; four others are told by one family and left unclear by the other.
 
 On a third video, cut and edited, both racket hands are right and so are the strokes looked at; the light
 changes the colours of the outfits too much there, so the change of ends is not read.
@@ -123,7 +125,8 @@ What is still weak:
   winner with one click and everything else follows;
 - both amateur films are cut between the points: a film left running between them was not checked;
 - a ball that disappears next to a player counts as hit. Looking for the ball on its way back after a touch finds a few
-  more last shots, but as many false ones (71 winners right instead of 76 over the stretches above): left out;
+  more last shots, but as many false ones (71 winners right instead of 76 over the stretches above): left out, except
+  for a ball seen to end in the net;
 - doubles: accepted, not tuned, and the racket hands are not read;
 - the figures come from two matches: another camera height or court may do better or worse.
 

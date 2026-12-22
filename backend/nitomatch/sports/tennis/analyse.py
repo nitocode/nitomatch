@@ -34,7 +34,7 @@ from .scoring import Clue, Format, Score, decode, settle, starts_for
 
 Progress = Callable[[str, float], None]
 MISSED_SURE = 0.75  # an unseen end is called an error from this sure on
-VERSION = 3  # of the events cache
+VERSION = 4  # of the events cache
 FORMAT_VERSION = "1.0"  # of match.json (schema/tennis.match.schema.json): a minor change only adds fields
 SIDES = ("A", "B")
 

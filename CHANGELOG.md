@@ -44,8 +44,8 @@ Notable changes, newest first. The format follows
   looked for in the hitter's hands) and can be corrected; a forehand or a backhand that cannot be told is said so.
   The sound of the strings times the contacts, and a camera that turns a little is followed. Who won a point is
   read from who touched the ball last: the swing, the sound and the ball near the player tell the shots its path
-  loses, and no rally goes on over a cut of the film. Results follow
-  `schema/tennis.match.schema.json`.
+  loses, a ball that stays at the foot of the net ends the point, and no rally goes on over a cut of the film.
+  Results follow `schema/tennis.match.schema.json`.
 - **A sport menu in the header.** Inside the app, the sport of the page is a button that opens the list of
   every sport (the tags no longer fit with six sports), and each sport's upload screen shows all the sports
   at the top, the current one highlighted.

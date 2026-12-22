@@ -27,6 +27,7 @@ from . import ball as ballmod
 from .court import LENGTH, NET_Y, WIDTH, Court
 from .players import cuts
 from .sound import Sound, delay_of
+from .stopped import NetFoot
 from .swing import Swings
 from .touch import Signs
 
@@ -576,6 +577,7 @@ def _time_hits(chains: list[Chain], sound: Sound, cam, sps: float) -> None:
 def read_ball(cands: list[np.ndarray], players, court: Court, cam, sps: float, rise: np.ndarray | None = None):
     """From the ball's candidates to the rallies: (chains, the ball's track, what tells the touches the path does not).
     `rise`: the video's sound (sound.onsets)."""
+    net = NetFoot(cands, cam, sps)  # before the balls that stay put are left out
     cands = ballmod.drop_haunted(ballmod.drop_static(cands, sps), sps, 18.0 * cam.height / 1080.0)
     diag = float(np.hypot(cam.width, cam.height))
     rows = ballmod.row_reach(court, int(cam.height), sps)
@@ -607,7 +609,7 @@ def read_ball(cands: list[np.ndarray], players, court: Court, cam, sps: float, r
         _time_hits(chains, sound, cam, sps)
     swings = Swings(players, sps)
     swings.learn([(e.slot, e.f) for c in chains if c.score >= SURE for e in c.events if e.kind == HIT])
-    signs = Signs(players, swings, sound, cands, cam, sps, cuts(players, sps))
+    signs = Signs(players, swings, sound, cands, cam, sps, cuts(players, sps), net)
     return chains, _track_of(chains, path, len(cands), sps), signs
 
 
