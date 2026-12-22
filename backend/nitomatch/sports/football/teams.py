@@ -54,6 +54,7 @@ from pathlib import Path
 import numpy as np
 
 from .formats import FULL, PITCHES
+from .frames import GRID_S
 
 SAMPLE_S = 0.5  # one torso crop every this many seconds of a track
 TORSO = (0.15, 0.50, 0.25, 0.75)  # top, bottom (share of the box height), left, right (share of its width)
@@ -107,6 +108,15 @@ FRONT_SHARE = 0.25  # ...and a box the bottom of the picture cuts this share of 
 #                     the time on the 4K test match, when no player hardly moving was cut more than 15 %)
 KEEPER_STAYS = 0.16  # in a colour of no team, within this share of the length of a goal line (its penalty area)
 #                      most of the time: that goal's keeper, when the match file says no goalkeeper colour
+KEEPING_MARGIN = 1.5  # in a team's colour, in its goal area (formats.keeping_m), this much larger (the goalkeeper
+#                       of the 4K test match stood 3.6 to 7.7 m out while play came near)...
+KEEPING_SHARE = 0.8  # ...this share of the time at least...
+KEEPING_MIN_S = 3.0  # ...for this long at least, and the deepest piece there at that time: that goal's keeper,
+#                      whose dark shirt read as a team's (4K test match: both goalkeepers in black, one taken for
+#                      navy, the other's orange shorts for orange; a corner crowds the goal area, one at a time)
+KEEPING_FRONT_M = 0.5  # ...standing in front of the goal line: the public behind it is put on the line itself
+#                        (4K test match: people sitting on the wall behind a goal, at 0.05 m, boxes 40 px high
+#                        where the goalkeeper's were 140)
 FIELDS = [
     "track_id",
     "first_frame",
@@ -285,41 +295,44 @@ class TrackColour:
     hists: list = field(default_factory=list)  # the colours of each crop (colour_hist)
 
 
-def plan_samples(rows: dict[int, np.ndarray], frames: dict[int, list], keep: set[int]) -> dict[int, list]:
+def plan_samples(
+    rows: dict[int, np.ndarray], frames: dict[int, list], keep: set[int], on: set[int] | None = None
+) -> dict[int, list]:
     """Which crops to take: frame -> [(track_id, box)], every SAMPLE_S seconds of each kept track, the torso not
-    hidden. rows = track_id -> array (frame, time, x1, y1, x2, y2); frames = frame -> every person box."""
+    hidden. rows = track_id -> array (frame, time, x1, y1, x2, y2); frames = frame -> every person box. `on`: the
+    frames to take them from (frames.shared), the same for every track; None: any frame. A track the grid gives no crop
+    (shorter than its step, or hidden on each of its frames there) takes them from its own frames, as without it."""
     plan = defaultdict(list)
     for tid in keep:
-        last = -1e9
-        for frame, time, *box in rows[tid]:
-            if time - last < SAMPLE_S:
-                continue
-            others = [b for b in frames[int(frame)] if tuple(b) != tuple(box)]
-            if hidden_share(box, others) > HIDDEN_SHARE:
-                continue
-            plan[int(frame)].append((tid, box))
-            last = time
+        taken = _samples(rows[tid], frames, on) if on is not None else []
+        for frame, box in taken or _samples(rows[tid], frames, None):
+            plan[frame].append((tid, box))
     return plan
+
+
+def _samples(rows: np.ndarray, frames: dict[int, list], on: set[int] | None) -> list:
+    out, last = [], -1e9
+    soon = SAMPLE_S - (GRID_S / 2 if on is not None else 0.0)  # on the grid, a frame or so short of SAMPLE_S is fine
+    for frame, time, *box in rows:
+        if time - last < soon or (on is not None and int(frame) not in on):
+            continue
+        others = [b for b in frames[int(frame)] if tuple(b) != tuple(box)]
+        if hidden_share(box, others) > HIDDEN_SHARE:
+            continue
+        out.append((int(frame), box))
+        last = time
+    return out
 
 
 def read_colours(video: Path, plan: dict[int, list], crops_every: int = 20) -> dict[int, TrackColour]:
     """Reads the video once and measures the torso colour of each planned crop (keeps one image every
-    `crops_every` crops, for the sheet)."""
+    `crops_every` crops, for the sheet). Only the planned frames become pictures (frames.py)."""
     import cv2
 
+    from .frames import frames
+
     colours = defaultdict(TrackColour)
-    capture = cv2.VideoCapture(str(video))
-    last = max(plan, default=-1)
-    frame_no = -1
-    while frame_no < last:
-        frame_no += 1
-        if frame_no not in plan:
-            if not capture.grab():
-                break
-            continue
-        ok, image = capture.read()
-        if not ok:
-            break
+    for frame_no, image in frames(video, plan):
         for tid, box in plan[frame_no]:
             pixels, hsv = torso_pixels(image, box, turf_colour(image, box))
             if len(pixels) < 4:
@@ -333,7 +346,6 @@ def read_colours(video: Path, plan: dict[int, list], crops_every: int = 20) -> d
             colour.samples.append(np.median(pixels, axis=0))
             colour.frames.append(frame_no)
             colour.hists.append(colour_hist(hsv))
-    capture.release()
     return dict(colours)
 
 
@@ -1231,6 +1243,53 @@ def keepers_by_end(
     return moved
 
 
+def keepers_in_goal(
+    pieces: list[Piece],
+    place_of,
+    length_m: float,
+    width_m: float,
+    keeping_m: tuple[float, float],
+    first: str,
+    second: str,
+) -> int:
+    """Goalkeepers whose shirt read as a team's: a piece of a team's colour that stays in a goal area (`keeping_m`:
+    depth from the goal line, width around the goal; KEEPING_MARGIN larger, inside the pitch) KEEPING_SHARE of its
+    time (KEEPING_FRONT_M in front of the line at least) and KEEPING_MIN_S long at least, and the deepest of those
+    there at that time (a corner crowds the goal area:
+    one goalkeeper at a time, the goalkeepers already found first). Named like `keepers_by_end`: `first`'s
+    goalkeeper at the low x end, `second`'s at the other (`fuse.goalkeepers_by_goal` tells their teams). `place_of(p)`
+    = its (time, x, y) on the pitch, frame by frame. Returns how many pieces changed."""
+    depth, wide = keeping_m[0] * KEEPING_MARGIN, keeping_m[1] * KEEPING_MARGIN / 2
+    found = []  # (depth, piece, end)
+    for p in pieces:
+        if p.role not in ("player", "goalkeeper"):
+            continue
+        where = place_of(p)
+        ok = np.isfinite(where[:, 1:]).all(axis=1)
+        if ok.sum() < 2:
+            continue
+        t, x, y = where[ok].T
+        end = 0 if np.median(x) < length_m / 2 else 1
+        deep = x if end == 0 else length_m - x
+        inside = (deep >= KEEPING_FRONT_M) & (deep <= depth) & (np.abs(y - width_m / 2) <= wide)
+        if p.role == "goalkeeper":
+            found.append((-1.0, p, end))  # already one: kept, and first
+        elif inside.mean() >= KEEPING_SHARE and t[-1] - t[0] >= KEEPING_MIN_S:
+            found.append((float(np.median(deep[inside])), p, end))
+    taken: list[tuple[Piece, int]] = []
+    moved = 0
+    for _, p, end in sorted(found, key=lambda f: f[0]):
+        if any(e == end and p.first_frame <= q.last_frame and q.first_frame <= p.last_frame for q, e in taken):
+            continue  # somebody deeper keeps that goal then
+        taken.append((p, end))
+        if p.role == "goalkeeper":
+            continue
+        team = first if end == 0 else second
+        p.team, p.role, p.group = team, "goalkeeper", f"{team}-goalkeeper"
+        moved += 1
+    return moved
+
+
 PLAY = "play.json"  # next to teams.csv: the time of play it was made for
 
 
@@ -1282,6 +1341,7 @@ def run(
     import cv2
 
     from .drift import follow
+    from .frames import shared
     from .ground import EDGE_PX, place
     from .formats import of as game_of
     from .stats import DEFINITIONS, on_pitch
@@ -1290,7 +1350,7 @@ def run(
     rows, frames = load_people(tracks_csv)
     rows = during(rows, play)
     around = (game or game_of(None, calibration.goal_width_m)).pitch  # the kind of pitch: who stands around it
-    keep, sideline, along = set(), set(), {}
+    keep, sideline, along, across, clock = set(), set(), {}, {}, {}
     front, beside = set(), set()  # a camera that follows play: who stands in front of it, who stands by a long side
     follows = bool(getattr(getattr(calibration, "drift", None), "follows", False))
     for tid, r in rows.items():
@@ -1300,6 +1360,8 @@ def run(
             continue
         keep.add(tid)
         along[tid] = metres[:, 0]
+        across[tid] = metres[:, 1]
+        clock[tid] = r[:, 1]
         if on_sideline(
             metres[inside],
             r[inside, 1],
@@ -1316,13 +1378,14 @@ def run(
                 beside.add(tid)
     cache = tracks_csv.with_name(CACHE)
     before = load_colours(cache, tracks_csv, keep - sideline)
+    on = shared(rows, calibration, around)  # the frames every crop is taken from, when they are the same for all
     if before is None:
-        colours = read_colours(video, plan_samples(rows, frames, keep - sideline))
+        colours = read_colours(video, plan_samples(rows, frames, keep - sideline, on))
         save_colours(cache, colours, keep - sideline)
     elif before[1]:
         colours, missing = before
         log(f"colours measured before ({cache.name}): {len(missing)} more tracks to read in the video")
-        colours.update(read_colours(video, plan_samples(rows, frames, missing)))
+        colours.update(read_colours(video, plan_samples(rows, frames, missing, on)))
         save_colours(cache, colours, keep - sideline)
     else:
         colours = before[0]
@@ -1427,6 +1490,16 @@ def run(
         by_end = keepers_by_end(
             pieces, along_of, calibration.length_m, teams[0].id, teams[1].id, KEEPER_STAYS * calibration.length_m
         )
+        if around.keeping_m:  # ...or in a dark shirt read as a team's: who stays in a goal area
+
+            def place_of(p: Piece) -> np.ndarray:
+                """(time, x, y) of a piece on the pitch, frame by frame."""
+                mine = (rows[p.track_id][:, 0] >= p.first_frame) & (rows[p.track_id][:, 0] <= p.last_frame)
+                return np.c_[clock[p.track_id][mine], along[p.track_id][mine], across[p.track_id][mine]]
+
+            by_end += keepers_in_goal(
+                pieces, place_of, calibration.length_m, calibration.width_m, around.keeping_m, teams[0].id, teams[1].id
+            )
     out_csv = out_csv or tracks_csv.with_name("teams.csv")
     write(out_csv, pieces)
     # the time of play it was made for: when the match file gives another one, the step is to do again

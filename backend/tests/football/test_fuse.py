@@ -657,3 +657,35 @@ def test_pieces_left_out_of_a_team_are_somebody_of_that_team(tmp_path):
     mate[:10] = (20.5, 30.0)  # a player of A stands there for the first second
     found = unknown_paths([view], tmp_path, times, {"A", "B"}, [SimpleNamespace(id="A4", team="A")], {"A4": mate})
     assert (~np.isnan(found["?A.1"][1][:, 0])).sum() == 20
+
+
+def test_a_goalkeeper_found_in_goal_gets_the_team_of_that_goal_soon():
+    """Eleven-a-side, a camera that follows play: the goalkeeper teams.py found in the low x goal is filmed 5 s.
+    B defends that goal: he is B's, whatever end named him. On a small pitch one needs a minute in goal."""
+    from types import SimpleNamespace
+
+    from nitomatch.sports.football import formats
+    from nitomatch.sports.football.fuse import Fused, goalkeepers_by_goal
+
+    rng = np.random.default_rng(7)
+    T = 1200
+
+    def stay(x, y, spread=3.0):
+        return np.c_[x + rng.normal(0, spread, T), y + rng.normal(0, spread, T)]
+
+    where = {f"A{k}": stay(70 + 4 * k, 10 + 8 * k) for k in range(1, 6)}
+    where.update({f"B{k}": stay(20 + 4 * k, 10 + 8 * k) for k in range(1, 6)})
+    keeper = np.full((T, 2), np.nan)
+    keeper[300:350] = (2.0, 34.0)
+    where["A-goalkeeper1"] = keeper
+
+    def fused():
+        out = [Fused(pid, pid[0], "player", {"cam1": None}) for pid in where if pid != "A-goalkeeper1"]
+        return out + [Fused("A-goalkeeper1", "A", "goalkeeper", {"cam1": None})]
+
+    ball = np.full((T, 2), np.nan)
+    ball[::9] = (52.5, 34.0)
+    eleven = formats.of(SimpleNamespace(players_per_side=11, pitch=None, has_referee=False))
+    assert eleven.play.keeper_reach
+    assert goalkeepers_by_goal(fused(), where, ball, 105.0, 68.0, game=eleven) == [("A-goalkeeper1", "A", "B")]
+    assert goalkeepers_by_goal(fused(), where, ball, 105.0, 68.0) == []

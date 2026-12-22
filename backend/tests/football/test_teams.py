@@ -17,6 +17,7 @@ from nitomatch.sports.football.teams import (
     hidden_share,
     in_front,
     keepers_by_end,
+    keepers_in_goal,
     lab_of,
     main_team,
     on_sideline,
@@ -396,6 +397,45 @@ def test_more_referees_at_once_than_there_are_go_to_the_team_they_look_like():
     assert referees_at_once(pieces, pal, {"A", "B"}, at_most=1) == 1
     assert [(p.team, p.role, p.group) for p in pieces] == [
         ("other", "referee", "referee"),
+        ("B", "player", "B"),
+        ("other", "referee", "referee"),
+    ]
+
+
+def test_a_goalkeeper_whose_shirt_reads_as_a_team_s_is_found_in_his_goal_area():
+    """4K test match: both goalkeepers in black, one taken for navy, the other's orange shorts for orange. Who stays
+    in a goal area is that end's goalkeeper; not the public put on the goal line, nor a defender there at a corner
+    while the goalkeeper stands deeper."""
+
+    def piece(track, team, role="player", first=0, last=100):
+        return Piece(track, first, last, team, role, 1.0, None, 10, team if role == "player" else role)
+
+    t = np.arange(0, 10, 0.5)
+
+    def stand(x, y, until=10.0):
+        n = int((t < until).sum())
+        return np.c_[t[:n], np.full(n, x), np.full(n, y)]
+
+    pieces = [
+        piece(1, "B"),  # in front of the low x goal, read as B's: named by the end, fuse tells his team
+        piece(2, "B"),  # in front of the other goal
+        piece(3, "A"),  # the public on the wall behind that goal: put on the line itself
+        piece(4, "B"),  # a defender in that goal area at a corner, at the same time as 2, less deep
+        piece(5, "A"),  # an outfield player
+        piece(6, "B", first=200, last=230),  # in a goal area for one second only
+        piece(7, "other", "referee"),
+    ]
+    where = {
+        **{1: stand(2.0, 34.0), 2: stand(103.0, 33.0), 3: stand(105.0, 36.0), 4: stand(99.0, 30.0)},
+        **{5: stand(40.0, 20.0), 6: stand(4.0, 30.0, 1.5), 7: stand(3.0, 34.0)},
+    }
+    assert keepers_in_goal(pieces, lambda p: where[p.track_id], 105.0, 68.0, (5.5, 18.32), "A", "B") == 2
+    assert [(p.team, p.role, p.group) for p in pieces] == [
+        ("A", "goalkeeper", "A-goalkeeper"),
+        ("B", "goalkeeper", "B-goalkeeper"),
+        ("A", "player", "A"),
+        ("B", "player", "B"),
+        ("A", "player", "A"),
         ("B", "player", "B"),
         ("other", "referee", "referee"),
     ]

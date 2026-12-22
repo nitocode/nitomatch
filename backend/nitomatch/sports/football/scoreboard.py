@@ -393,9 +393,10 @@ def read(video: Path, log=None) -> Scoreboard:
     length = frames / fps if frames > 0 else 0.0
     clock, looked = None, set()
     for start in (60.0, 0.0, 300.0, length / 2, length / 4):  # past a possible advert first
-        if not (start == 0 or start + 30 < length) or round(start) in looked:
+        # ...not again over what an earlier look saw (a quarter of a 4-minute video: 62 s, after 60 s)
+        if not (start == 0 or start + 30 < length) or any(abs(start - s) < PROBE_S for s in looked):
             continue
-        looked.add(round(start))
+        looked.add(start)
         # a short look first: most videos have no clock, and every second of them is decoded to know it
         if find_clock(video, start, min(PROBE_S, length - start) if length else PROBE_S) is None:
             continue

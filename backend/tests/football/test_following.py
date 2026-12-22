@@ -4,14 +4,19 @@ and two teams in colours of about the same hue. Synthetic cameras at one place, 
 amounts."""
 
 import json
+import os
+import time
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from nitomatch.sports.football import pitch as marks
+from nitomatch.sports.football.ball import directions, still
 from nitomatch.sports.football.calibrate import level
 from nitomatch.sports.football.drift import FILE, Drift, apply, follow, measure_following, normalised
+from nitomatch.sports.football.fuse import load_balls
 from nitomatch.sports.football.lens import CameraModel, KnownPoint, LinePoints, fit_sights, look_at
 from nitomatch.sports.football.pitch import Calibration
 from nitomatch.sports.football.teams import HIST_SIZE, Shown, close_hues, lab_of, on_sideline, palette, same_hue
@@ -68,6 +73,59 @@ def test_the_marks_of_a_full_size_pitch_follow_the_laws_of_the_game():
     assert marks.lines(LENGTH, WIDTH, GOAL, full=True)["right goal area line"] == ("x", pytest.approx(99.5))
     assert "left penalty spot" not in marks.landmarks(30.0, 18.0, 3.0)  # a small pitch has none of them
     assert marks.full_size(7.32) and not marks.full_size(6.0) and not marks.full_size(None)
+
+
+def test_a_spot_of_a_camera_that_follows_play_is_a_direction_not_a_place_in_its_picture():
+    """Three minutes of a camera that turns from one goal to the other and back, twice. The ball stays near the middle
+    of its picture, as somebody filming keeps it, and rolls over a penalty spot now and then; the penalty spots are
+    "seen" as weak balls. By places in the picture, the ball is what does not move; by directions, the spots are."""
+    times = np.arange(0.0, 180.0, 0.1)
+    # it never comes back to quite the same place, as somebody filming does not
+    views = [looking((52.0 + (45.0 - t / 12) * np.sin(2 * np.pi * t / 90.0), 32.0 + t / 30), 1.6) for t in times]
+    maps = normalised(np.array([onto(view, views[0]) for view in views]))
+    drift = Drift(times, np.zeros((len(times), 3)), maps=maps, size=(1920, 1080))
+    calibration = Calibration("cam1", LENGTH, WIDTH, views[0], goal_width_m=GOAL)
+    spots = np.array([[11.0, 34.0], [94.0, 34.0]])
+
+    rows, ball = [], []
+    for k, (t, view) in enumerate(zip(times, views)):
+        shown = view.to_image(spots)
+        shown = shown[in_picture(shown)]
+        over = len(shown) and k % 100 < 5  # for half a second every ten, the ball is on the spot in the picture
+        at = shown[0] if over else np.array([960.0 + 8 * np.sin(k), 540.0 + 8 * np.cos(k)])
+        rows.append([k, t, 0.7, *(at - 7), *(at + 7)])
+        ball.append(True)
+        for spot in shown if k % 5 == 0 else ():
+            rows.append([k, t, 0.15, *(spot - 5), *(spot + 5)])
+            ball.append(False)
+    boxes, ball = np.array(rows), np.array(ball)
+
+    assert still(boxes)[ball].mean() > 0.5
+    fixed = still(boxes, directions(boxes, replace(calibration, drift=drift)))
+    assert fixed[~ball].mean() > 0.9 and not fixed[ball].any()
+    # a camera that does not follow play: by places in the picture, as ever
+    turned = Drift(np.zeros(1), np.zeros((1, 3)))
+    assert directions(boxes, None) is None and directions(boxes, calibration) is None
+    assert directions(boxes, replace(calibration, drift=turned)) is None
+
+
+def test_the_ball_file_of_a_camera_that_follows_play_is_made_again_when_its_movement_is(tmp_path):
+    first, later = VIEWS[0], VIEWS[1]
+    lines = ["frame,time,kind,conf,x1,y1,x2,y2"]
+    lines += [f"{k},{k / 50:.3f},ball,0.6,{900 + k},500,{914 + k},514" for k in range(50)]
+    (tmp_path / "detections.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    drift = Drift(
+        np.array([0.0, 1.0]), np.zeros((2, 3)), maps=normalised([np.eye(3), onto(later, first)]), size=(1920, 1080)
+    )
+    drift.save(tmp_path / FILE)
+    calibration = Calibration("cam1", LENGTH, WIDTH, first, goal_width_m=GOAL)
+    assert len(load_balls(tmp_path, calibration, 0.0))
+    ball, now = tmp_path / "ball.csv", time.time() + 100
+    for made, again in ((now, False), (now - 50, True)):
+        ball.write_text("frame,time,conf,x1,y1,x2,y2\n", encoding="utf-8")  # emptied: found again only if made again
+        os.utime(ball, (made, made))
+        os.utime(tmp_path / FILE, (now - 20, now - 20))
+        assert bool(len(load_balls(tmp_path, calibration, 0.0))) is again
 
 
 def test_a_frame_goes_back_to_the_first_one_through_its_map():

@@ -155,6 +155,83 @@
           "y_to_m": { "type": ["number", "null"] }
         }
       }
+    },
+    "team_reading": {
+      "type": ["object", "null"],
+      "description": "Since 0.11: each team as a whole; null when not read (no actions, or not two teams). Every map of a team is turned so that the team attacks towards +x. A map: one row per cell along y, one value per cell along x, cells of definitions.cell_m metres, null where nothing was seen",
+      "required": ["definitions", "seen", "periods", "teams"],
+      "properties": {
+        "definitions": { "type": "object", "description": "cell_m, step_s, control_min_players, map_min_s, periods_s, periods_max" },
+        "oriented": { "type": "string" },
+        "players_per_side": { "type": ["integer", "null"] },
+        "seen": {
+          "type": "object",
+          "properties": {
+            "duration_s": { "type": "number" },
+            "pitch_share": { "type": ["number", "null"], "description": "Average share of the pitch the cameras showed; null when they could not be placed" },
+            "view": { "type": ["array", "null"], "description": "Share of the time each cell was shown, on the plan itself (a map, not turned)" },
+            "ball_known_share": { "type": "number" },
+            "held_share": { "type": "number", "description": "Share of the time a team is known to have the ball" }
+          }
+        },
+        "periods": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["start_s", "end_s", "held_s"],
+            "properties": {
+              "start_s": { "type": "number" },
+              "end_s": { "type": "number" },
+              "held_s": { "type": "object", "additionalProperties": { "type": "number" }, "description": "Seconds each team had the ball" }
+            }
+          }
+        },
+        "teams": {
+          "type": "object",
+          "description": "By teams[].id",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "players_seen": { "type": "number", "description": "Players of the team seen at a time, on average" },
+              "seen_share": { "type": "number", "description": "Share of the time at least one of them was seen" },
+              "held_s": { "type": "number" },
+              "heatmap": { "type": ["object", "null"], "description": "all, with_ball, without_ball: maps of where its outfield players were (shares of the time, sum 1)" },
+              "view": { "type": ["object", "null"], "description": "all, with_ball, without_ball: maps of the share of the time each place was shown" },
+              "control": {
+                "type": "object",
+                "description": "Every place shown goes to the team of the nearest player seen, at the moments each team has control_min_players seen or more",
+                "properties": {
+                  "seen_s": { "type": "number" },
+                  "share": { "type": ["number", "null"] },
+                  "with_ball": { "type": ["number", "null"] },
+                  "without_ball": { "type": ["number", "null"] },
+                  "thirds": { "type": "array", "items": { "type": ["number", "null"] }, "description": "Own third, middle third, other third" },
+                  "map_with_ball": { "type": ["array", "null"] },
+                  "map_without_ball": { "type": ["array", "null"] }
+                }
+              },
+              "possession_zones_s": { "type": "array", "items": { "type": "array", "items": { "type": "number" } }, "description": "Seconds with the ball in each zone: 3 lanes (rows, its left to its right) x 3 thirds (its own to the other)" }
+            }
+          }
+        },
+        "players": {
+          "type": "object",
+          "description": "By players[].id: each player with a team, on his team's map",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["team", "seen_s", "place", "heatmap", "ball"],
+            "properties": {
+              "team": { "type": "string" },
+              "goalkeeper": { "type": "boolean" },
+              "seen_s": { "type": "object", "description": "all, with_ball, without_ball: seconds seen on the pitch" },
+              "place": { "type": "object", "description": "all, with_ball, without_ball: average place [x, y], or null" },
+              "heatmap": { "type": "object", "description": "all, with_ball, without_ball: maps of definitions.player_cell_m metres a cell, or null" },
+              "off_pitch_share": { "type": ["number", "null"], "description": "Share of his positions beyond a line by more than definitions.off_pitch_m" },
+              "ball": { "type": "array", "items": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }, "description": "His moments with the ball: [start_s, end_s]" }
+            }
+          }
+        }
+      }
     }
   }
 }

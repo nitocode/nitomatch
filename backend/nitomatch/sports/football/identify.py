@@ -33,6 +33,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .frames import GRID_S
+
 MIN_PIECE_S = 0.5  # shorter pieces are left out
 PATH_S = 0.5  # the way of a piece is kept every this many seconds
 END_S = 0.4  # a piece's start / end position: median over its first / last this many seconds
@@ -802,24 +804,16 @@ def read_looks(video: Path, plan: dict[int, list], empty: np.ndarray | None = No
     """Reads the video once, in order; plan = frame -> [(key, box)]; returns key -> look. Jumps over long stretches
     with nothing to read (a second run reads only the few new looks). `empty` = the pitch with nobody on it
     (empty_pitch), to cut the players out of what is behind them; `calibration` following a camera that moved:
-    the empty pitch is then looked at where it moved to, around each box."""
+    the empty pitch is then looked at where it moved to, around each box. Only the planned frames become pictures
+    (frames.py)."""
     import cv2
 
+    from .frames import frames, size
+
     looks = {}
-    capture = cv2.VideoCapture(str(video))
-    fps = capture.get(cv2.CAP_PROP_FPS) or 25.0
+    fps = size(video)[2] or 25.0
     drift = getattr(calibration, "drift", None) if calibration is not None else None
-    at = 0  # the frame the next read gives
-    for frame_no in sorted(plan):
-        if frame_no - at > SEEK_FRAMES:
-            capture.set(cv2.CAP_PROP_POS_FRAMES, frame_no)
-            at = frame_no
-        while at < frame_no and capture.grab():
-            at += 1
-        ok, image = capture.read()
-        at += 1
-        if not ok:
-            break
+    for frame_no, image in frames(video, plan, seek=SEEK_FRAMES):
         somebody = None
         if empty is not None and empty.shape == image.shape:
             # only around the boxes: comparing the whole image on every frame tripled the reading time
@@ -838,7 +832,6 @@ def read_looks(video: Path, plan: dict[int, list], empty: np.ndarray | None = No
                 somebody[part] = cv2.absdiff(image[part], back).max(axis=2) > FG_DIFF
         for key, box in plan[frame_no]:
             looks[key] = look(image, box, somebody)
-    capture.release()
     return looks
 
 
@@ -887,25 +880,36 @@ def load_looks(path: Path, tracks_csv: Path) -> dict:
         return {}
 
 
-def clear_views(rows: np.ndarray, frames: dict, width: int, height: int) -> np.ndarray:
+def clear_views(rows: np.ndarray, frames: dict, width: int, height: int, on: set[int] | None = None) -> np.ndarray:
     """The clear views of a track, one every SAMPLE_S seconds at most from its start (the same whatever pieces
-    `teams` cuts it into, so that looks read once serve again): tall enough, seen whole."""
-    out, last = [], -1e9
-    for row in rows:
-        if (
-            row[1] - last >= SAMPLE_S
-            and row[5] - row[3] >= MIN_BOX_PX
-            and whole(row[2:6], frames[int(row[0])], width, height)
-        ):
-            out.append(row)
-            last = row[1]
-    return np.array(out, float).reshape(-1, 6)
+    `teams` cuts it into, so that looks read once serve again): tall enough, seen whole. `on`: the frames to take
+    them from (frames.shared), the same for every track; None: any frame. A track with no clear view on the grid
+    (shorter than its step, or hidden there) takes them from its own frames, as without it."""
+
+    def taken(on):
+        out, last = [], -1e9
+        soon = SAMPLE_S - (GRID_S / 2 if on is not None else 0.0)  # on the grid, a frame or so short is fine
+        for row in rows:
+            if (
+                row[1] - last >= soon
+                and (on is None or int(row[0]) in on)
+                and row[5] - row[3] >= MIN_BOX_PX
+                and whole(row[2:6], frames[int(row[0])], width, height)
+            ):
+                out.append(row)
+                last = row[1]
+        return np.array(out, float).reshape(-1, 6)
+
+    views = taken(on)
+    return views if len(views) or on is None else taken(None)
 
 
-def load_pieces(tracks_csv: Path, teams_csv: Path, calibration, video: Path | None = None, log=None) -> list[Piece]:
+def load_pieces(
+    tracks_csv: Path, teams_csv: Path, calibration, video: Path | None = None, log=None, on: set[int] | None = None
+) -> list[Piece]:
     """The pieces of teams.csv that can be someone's (a team colour, a goalkeeper, a colour of its own), with where
     they start and end on the pitch and how they look (read from the video when given; looks already read are
-    taken from looks.npz)."""
+    taken from looks.npz). `on`: the frames the looks are taken from (frames.shared); None: any frame."""
     from .ground import place
     from .lens import heights
     from .stats import on_pitch
@@ -935,7 +939,7 @@ def load_pieces(tracks_csv: Path, teams_csv: Path, calibration, video: Path | No
                 continue
             # the clear views of this piece, at most MAX_LOOKS spread over it
             if tid not in grid:
-                grid[tid] = clear_views(r, frames, model.width, model.height)
+                grid[tid] = clear_views(r, frames, model.width, model.height, on)
             clear = grid[tid][np.isin(grid[tid][:, 0], part[:, 0])]
             if len(clear) > MAX_LOOKS:
                 clear = clear[np.linspace(0, len(clear) - 1, MAX_LOOKS).astype(int)]
@@ -1143,9 +1147,12 @@ def identify_match(
     refusals: dict | None = None,
     tags: dict | None = None,
     held=None,
+    length_m: float | None = None,
 ) -> tuple[list[Player], list[Piece]]:
     """The players of the match and the pieces left out: `identify` finds what each player looks like (the pieces
-    it is sure of), then every piece is given again, all at once, to the player it fits (lineup.py). A team the
+    it is sure of), then every piece is given again, all at once, to the player it fits (lineup.py). `length_m`:
+    the pitch's, for where a goalkeeper can stand (formats.py: on a full-size pitch, within a third of the length
+    of a goal line; None: anywhere). A team the
     first pass found short of players gets the missing ones, with no look yet: as many as the match file says, or,
     once the owner named the players found (`held`, cards.py), the ones he named and as many others as he left
     without a name."""
@@ -1169,7 +1176,18 @@ def identify_match(
                 have.append(Player(f"{team.id}{n}", team.id, team.id, "player"))
                 players.append(have[-1])
     kept = [p for p in pieces if id(p) not in outsiders]
-    found, left = lineup(kept, players, named, refused, forced)
+    from .formats import of
+
+    reach = of(config).play.keeper_reach
+    found, left = lineup(
+        kept,
+        players,
+        named,
+        refused,
+        forced,
+        length_m=length_m,
+        keeper_reach_m=reach * length_m if reach and length_m else None,
+    )
     for player in found:  # "A#7" was a name only to join the pieces: the player has a number, and no name yet
         player.name, player.number = shirt_number(player.name, config)
     return found, left + [p for p in pieces if id(p) in outsiders]
@@ -1291,18 +1309,25 @@ def run(tracks_csv: Path, calibration, config, camera: str, video: Path | None =
     from .naming import read_names, read_tags
 
     calibration = follow(calibration, tracks_csv.parent)  # the camera may have turned since it was calibrated
-    pieces = load_pieces(tracks_csv, teams_csv, calibration, video, log=log)
+    from .formats import of
+    from .frames import shared
     from .numbers import run as read_numbers
     from .teams import load_people
+
+    rows, frames = load_people(tracks_csv)
+    on = shared(rows, calibration, of(config, calibration.goal_width_m).pitch)
+    pieces = load_pieces(tracks_csv, teams_csv, calibration, video, log=log, on=on)
 
     numbers = read_numbers(
         tracks_csv,
         video,
         [p for p in pieces if p.team in {t.id for t in config.teams}],
-        *load_people(tracks_csv),
+        rows,
+        frames,
         calibration.model.width,
         calibration.model.height,
         log=log,
+        on=on,
     )
     names = read_names(tracks_csv.with_name("names.yaml"), [t.id for t in config.teams])
     refusals = read_names(tracks_csv.with_name("names.yaml"), [t.id for t in config.teams], refused=True)
@@ -1311,7 +1336,7 @@ def run(tracks_csv: Path, calibration, config, camera: str, video: Path | None =
 
     # the players found as the owner named them (cards.json of the match, one folder up): they stay as he saw them
     held = cards.held(pieces, cards.read(tracks_csv.parent.parent), camera)
-    players, left_out = identify_match(pieces, config, names, refusals, tags, held)
+    players, left_out = identify_match(pieces, config, names, refusals, tags, held, calibration.length_m)
     players = [p for p in players if p.pieces]  # a player of the match file this camera never saw: not written
     out = write(tracks_csv.with_name("players.json"), camera, players, left_out)
     return {

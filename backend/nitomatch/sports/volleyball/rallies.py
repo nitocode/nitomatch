@@ -52,6 +52,9 @@ SERVE_BACK_M = 9.0  # ...and no further behind it than this
 SERVE_FLIGHT_M = 5.0  # ...and flies at least this far towards the net
 QUIET_S = 1.6  # nothing was played this long before a serve
 NEXT_SERVE_S = 45.0  # the serve that follows a rally comes within this
+SERVING_LOOK_S = (1.2, 2.0, 3.0)  # a serve nobody is seen hitting: the people on each half are counted this long
+# before the first touch (the server stands behind the end line: the serving team has one player fewer inside)
+SERVING_SIDE_M = 0.3  # ...a player this far outside a sideline still counted on the court
 UNDERWAY_S = 3.0  # a video that starts or jumps on a rally: its first touch comes within this
 ORPHAN_S = 1.5  # ...or a ball already in the air within this
 PLAY_MIN_S = 2.0  # the ball seen in play this long is a rally, even when no touch of it is read
@@ -438,6 +441,31 @@ def _is_serve(contact: Contact, flight: Flight | None, court) -> bool:
     return bool(max(travelled, reach) >= SERVE_FLIGHT_M and flight.speed >= 6.0)
 
 
+def _serving_from_players(play: Play, t: float, otherwise: int) -> int:
+    """The team that serves a ball whose touch is not seen: at each of SERVING_LOOK_S before the first touch, the
+    half of the court with fewer people inside it is the serving one (its server stands behind the end line), and
+    the team of that half is the one most of them belong to. The halves that most times say so serve; when they do
+    not agree, or nobody is seen, `otherwise`."""
+    people, court = play.people, play.calibration.court
+    votes = []
+    for back in SERVING_LOOK_S:
+        here = np.flatnonzero((people.row == int(round((t - back) * play.fps))) & np.isfinite(people.floor).all(axis=1))
+        x, y = people.floor[here, 0], people.floor[here, 1]
+        inside = (x >= -SERVING_SIDE_M) & (x <= court.width + SERVING_SIDE_M) & (y >= 0.0) & (y <= court.length)
+        count, team = [], []
+        for side in (A, B):
+            on = inside & ((y < court.net_y) if side == A else (y >= court.net_y))
+            known = people.team[here[on]] if people.team is not None else np.zeros(0, int)
+            known = known[known >= 0]
+            count.append(int(on.sum()))
+            team.append(int(np.bincount(known).argmax()) if len(known) else side)
+        if count[A] != count[B]:
+            votes.append(team[A] if count[A] < count[B] else team[B])
+    if votes.count(A) == votes.count(B):
+        return otherwise
+    return A if votes.count(A) > votes.count(B) else B
+
+
 def in_play(play: Play) -> np.ndarray:
     """For each frame read, whether the ball is seen moving as a ball in play does (not held, not rolling)."""
     track, fps = play.track, play.fps
@@ -567,7 +595,9 @@ def assemble(play: Play) -> list[Rally]:
         view = first.view if first is not None else int(play.track.view[piece[0]])
         rally = Rally(float(begin), cs[chunk[-1]].t if chunk else t1, view, served=served, serve_seen=seen)
         if served and first is not None:
-            rally.serving = _team(first, court) if seen else 1 - _team(first, court)
+            rally.serving = (
+                _team(first, court) if seen else _serving_from_players(play, first.t, 1 - _team(first, court))
+            )
         rally.contacts = [cs[k] for k in chunk]
         rally.flights = [play.flights.get(k) for k in chunk]
         rally.until = until

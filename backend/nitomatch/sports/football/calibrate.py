@@ -650,8 +650,9 @@ def fit_following(clicks: Clicks, size: PitchSize, motion, start: tuple | None =
     """The camera of a camera that follows play as it was on the first frame of its video, from marks and lines
     clicked on any frames (each click with its second, `at_s`): `motion` (drift.py) turns every click into a line
     of sight from the camera as it was on the first frame, and the camera is fitted on those (lens.fit_sights),
-    without lens terms (a zoom seen from far bends little, and a picture redrawn from another must keep its
-    straight lines). `start`: a camera of the first frame already near, and its pitch size (lens.fit_sights)."""
+    without lens terms (a picture redrawn from another must keep its straight lines: a lens that bends them is
+    told by the movement itself, `motion.bend`, settle.py). `start`: a camera of the first frame already near, and
+    its pitch size (lens.fit_sights)."""
     centre = np.array([[1.0, 0.0, -clicks.width / 2], [0.0, 1.0, -clicks.height / 2], [0.0, 0.0, 1.0]])
     half = float(np.hypot(clicks.width, clicks.height) / 2)
 
@@ -659,7 +660,7 @@ def fit_following(clicks: Clicks, size: PitchSize, motion, start: tuple | None =
         """The clicks of one moment as lines of sight in the first frame: (x, y, z), x and y still to be divided
         by the focal length (the first frame's, in half diagonals)."""
         at = clicks.at_s if at is None else at
-        pixels = np.array(pixels, float).reshape(-1, 2)
+        pixels = motion.straight(np.array(pixels, float).reshape(-1, 2))  # the maps take them without the lens's bend
         seen = np.c_[pixels, np.ones(len(pixels))] @ (centre @ motion.map_at([at])[0]).T
         return np.c_[seen[:, :2] / half, seen[:, 2]]
 

@@ -248,7 +248,10 @@ def test_events_then_stats(tmp_path):
         ]
     )
     document = json.loads((run / "match.json").read_text(encoding="utf-8"))
-    assert document["version"] == "0.8" and document["match"]["date"] == "2026-11-23"
+    assert document["version"] == "0.11" and document["match"]["date"] == "2026-11-23"
+    reading = document["team_reading"]  # each team as a whole, what the camera showed
+    assert set(reading["teams"]) == {"A", "B"} and 0 < reading["seen"]["pitch_share"] <= 1
+    assert reading["teams"]["A"]["heatmap"]["all"] is not None and reading["periods"]
     assert [t["name"] for t in document["teams"]] == ["Blancs", "Autres"]
     a3 = next(p for p in document["players"] if p["id"] == "A3")
     assert a3["stats"]["goals"] == 1 and a3["stats"]["passes"] == 1 and a3["stats"]["touches"] >= 2

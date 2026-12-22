@@ -247,3 +247,32 @@ def test_the_same_box_going_on_in_the_image_is_the_same_player_wherever_the_pitc
     half.boxes = np.array([[700, 210, 720, 254], [600, 200, 640, 300]], float)  # born elsewhere in the image: not him
     found, left = lineup([old, half, leo], [player("A1", old, name="Sam"), player("A2", leo, name="Leo")])
     assert tracks(found) == [[1], [2]] and [p.track_id for p in left] == [3]
+
+
+def test_on_a_full_pitch_the_goalkeeper_takes_no_outfield_piece():
+    """4K test match: the goalkeeper, hardly filmed by a camera that follows play, was the one player of his team
+    left free, and took the substitutes, the public and field players. On a full-size pitch he only takes what
+    teams.py found keeping goal, whatever it looks like; on a small pitch his team's pieces may still be him."""
+
+    def keeper_piece():
+        p = walked(2, 0, 10, [(0, 2, 34), (10, 3, 33)], TOM)
+        p.group = "A-goalkeeper"
+        return p
+
+    def pieces_and_players():
+        pieces = [
+            walked(1, 0, 10, [(0, 40, 20), (10, 45, 25)], SAM),
+            keeper_piece(),
+            walked(3, 12, 20, [(12, 46, 25), (20, 50, 30)], SAM),
+            walked(4, 40, 50, [(40, 30, 40), (50, 33, 42)], TOM),  # in that colour, out of goal: not found keeping it
+            walked(5, 40, 50, [(40, 50, 25), (50, 52, 26)], SAM),
+        ]
+        keeper = Player("A-goalkeeper1", "A-goalkeeper", "A", "goalkeeper", [pieces[1]])
+        return pieces, [player("A1", pieces[0]), keeper]
+
+    pieces, players = pieces_and_players()
+    found, left = lineup(pieces, players, length_m=105.0, keeper_reach_m=35.0)
+    assert tracks(found) == [[1, 3, 5], [2]] and [p.track_id for p in left] == [4]
+    pieces, players = pieces_and_players()
+    found, left = lineup(pieces, players)  # five-a-side: no such rule
+    assert tracks(found) == [[1, 3, 5], [2, 4]] and not left
