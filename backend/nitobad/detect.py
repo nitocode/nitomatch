@@ -173,7 +173,9 @@ class PoseDetector:
                 cls._instance = cls()
             return cls._instance
 
-    def _found(self, frames: list[np.ndarray], imgsz: int | None = None) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    def _found(
+        self, frames: list[np.ndarray], imgsz: int | None = None
+    ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
         """For each frame: the people's boxes (n, 4), scores (n,) and keypoints (n, 17, 3)."""
         if self.rfdetr:
             from .detectors import PERSON

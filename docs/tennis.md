@@ -87,6 +87,9 @@ were read one by one:
 **A broadcast rally** (Djokovic near the camera, right-handed, Nadal, left-handed): the 37 shots of the first
 50 seconds are read as one rally with its serve, and both hands are right.
 
+Read again with **RF-DETR**'s detectors instead of YOLO's, the broadcast rally gives the same two hands and 36 of its 38
+shots the same. The two others are backhands: RF-DETR reads the one YOLO left unclear, and takes the other for a forehand.
+
 On a third video, cut and edited, both racket hands are right and so are the strokes looked at; the light
 changes the colours of the outfits too much there, so the change of ends is not read.
 
