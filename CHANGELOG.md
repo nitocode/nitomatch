@@ -337,6 +337,27 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- **Football: a match filmed wide in 4K by a camera that follows play is analysed 1.8 times
+  faster.** On the 4-minute eleven-a-side test (3840 x 2160, 60 fps, HDR) the whole analysis took
+  79 minutes on a laptop RTX 4060 and now takes 44. Most of the time went into reading frames:
+  OpenCV turns every frame into a picture, in one thread, 38 ms for such a 4K frame. The steps now
+  read through PyAV (`frames.py`: FFmpeg in several threads, the same pixels as OpenCV; OpenCV
+  still reads where PyAV is missing) and make pictures only of the frames they use. On a full-size
+  pitch filmed by a camera that follows play, `teams`, `identify` and the shirt numbers look at the
+  players on one grid of frames shared by every track, one every 0.25 s (a track too short for it on
+  its own frames, as before; teams 336 → 132 s, identities 1032 → 351 s). Everywhere else each track
+  keeps its own frames: on an indoor five-a-side match with two fixed cameras, the grid lost 3 of the
+  31 actions read right and saved little. The clock shown on screen is read on small grey pictures, each
+  place of the video looked at once (221 → 51 s). The camera's movement is measured while the
+  graphics card finds the players (`detect --movement`, which the app runs for a camera that
+  follows play, at a lower priority so that the detection keeps its pace), on grey pictures half
+  the video's width made by FFmpeg: `drift` then takes 34 s instead of 20 minutes. Against the 49
+  pictures read by eye, the same tracks give the same ball (28 of 39) and the same team with the
+  ball (14 of 17); the players of each team on the map are within one of the eye's count on 3
+  pictures fewer (84 and 78 % against 90 and 84 %, 0.1 player a picture apart on average); the
+  automatic marks are as close to the eye's (17 px, 16 before). New requirement: `av` (PyAV,
+  BSD-3-Clause; its wheels carry FFmpeg's libraries, built LGPL).
+
 - **Volleyball vA puts fewer balls in the wrong place indoors.** InpaintNet, taught on a badminton
   shuttle, filled gaps of up to 0.6 s in TrackNet's ball: on 12 indoor venues it put about as many balls
   in the wrong place as in the right one. On an indoor court it now fills gaps of 0.2 s at most, and
@@ -403,6 +424,11 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- The automatic marks search of a football camera that follows play, when the detector looked at
+  1 frame out of 2 (`detect --stride 2`), sampled frames without people boxes: the people were not
+  set apart from the lines there. It now takes the people of the nearest detected frame (2 frames
+  away at most): on the wide 4K test, 16 px from the marks read by eye, as with every frame.
+
 - **Football goalkeepers of a camera that follows play are the goalkeepers.** On the wide 4K view of
   an eleven-a-side match, both goalkeepers wear black: the colours put one in each team (the orange
   shorts of one, the dark shirt of the other) and only two short pieces of one of them were found in
@@ -416,6 +442,15 @@ Notable changes, newest first. The format follows
   the goal he keeps after 3 s in it. Same clip: 14 and 50 s, places 4 and 7 m from their goal line,
   never off the pitch; the same possession (47 / 53 %), one pass fewer for each team (the pieces the
   goalkeepers no longer take are counted for their team, without a player). Five-a-side is unchanged.
+
+- **A camera that follows play no longer throws the ball away.** What is seen as a ball at one place of
+  the picture all match long is not the ball (a mark, a lamp) and is left out; but a camera that follows
+  the ball keeps it near the middle of its picture, and one ball in six that the detector was sure of
+  went with the marks. For such a camera a place is now a direction seen from it, whatever way it is
+  turned, and a box the detector is sure of stays even where the others are weak (the ball rolling over a
+  penalty spot). On the wide 4K view of an eleven-a-side match, against the pictures read by eye: the
+  ball on 34 of 39 (28 before), something else taken for it on 1 (4 before), the right team with the ball
+  on 15 of 17 (14 before). Matches filmed by fixed cameras are read exactly as before.
 
 - **RF-DETR finds the players far away on a full-size football pitch.** RF-DETR resizes every picture
   to its square input without keeping its shape: a 16:9 picture is squeezed to 56 % of its width, and

@@ -54,6 +54,7 @@ from pathlib import Path
 import numpy as np
 
 from .formats import FULL, PITCHES
+from .frames import GRID_S
 
 SAMPLE_S = 0.5  # one torso crop every this many seconds of a track
 TORSO = (0.15, 0.50, 0.25, 0.75)  # top, bottom (share of the box height), left, right (share of its width)
@@ -294,41 +295,44 @@ class TrackColour:
     hists: list = field(default_factory=list)  # the colours of each crop (colour_hist)
 
 
-def plan_samples(rows: dict[int, np.ndarray], frames: dict[int, list], keep: set[int]) -> dict[int, list]:
+def plan_samples(
+    rows: dict[int, np.ndarray], frames: dict[int, list], keep: set[int], on: set[int] | None = None
+) -> dict[int, list]:
     """Which crops to take: frame -> [(track_id, box)], every SAMPLE_S seconds of each kept track, the torso not
-    hidden. rows = track_id -> array (frame, time, x1, y1, x2, y2); frames = frame -> every person box."""
+    hidden. rows = track_id -> array (frame, time, x1, y1, x2, y2); frames = frame -> every person box. `on`: the
+    frames to take them from (frames.shared), the same for every track; None: any frame. A track the grid gives no crop
+    (shorter than its step, or hidden on each of its frames there) takes them from its own frames, as without it."""
     plan = defaultdict(list)
     for tid in keep:
-        last = -1e9
-        for frame, time, *box in rows[tid]:
-            if time - last < SAMPLE_S:
-                continue
-            others = [b for b in frames[int(frame)] if tuple(b) != tuple(box)]
-            if hidden_share(box, others) > HIDDEN_SHARE:
-                continue
-            plan[int(frame)].append((tid, box))
-            last = time
+        taken = _samples(rows[tid], frames, on) if on is not None else []
+        for frame, box in taken or _samples(rows[tid], frames, None):
+            plan[frame].append((tid, box))
     return plan
+
+
+def _samples(rows: np.ndarray, frames: dict[int, list], on: set[int] | None) -> list:
+    out, last = [], -1e9
+    soon = SAMPLE_S - (GRID_S / 2 if on is not None else 0.0)  # on the grid, a frame or so short of SAMPLE_S is fine
+    for frame, time, *box in rows:
+        if time - last < soon or (on is not None and int(frame) not in on):
+            continue
+        others = [b for b in frames[int(frame)] if tuple(b) != tuple(box)]
+        if hidden_share(box, others) > HIDDEN_SHARE:
+            continue
+        out.append((int(frame), box))
+        last = time
+    return out
 
 
 def read_colours(video: Path, plan: dict[int, list], crops_every: int = 20) -> dict[int, TrackColour]:
     """Reads the video once and measures the torso colour of each planned crop (keeps one image every
-    `crops_every` crops, for the sheet)."""
+    `crops_every` crops, for the sheet). Only the planned frames become pictures (frames.py)."""
     import cv2
 
+    from .frames import frames
+
     colours = defaultdict(TrackColour)
-    capture = cv2.VideoCapture(str(video))
-    last = max(plan, default=-1)
-    frame_no = -1
-    while frame_no < last:
-        frame_no += 1
-        if frame_no not in plan:
-            if not capture.grab():
-                break
-            continue
-        ok, image = capture.read()
-        if not ok:
-            break
+    for frame_no, image in frames(video, plan):
         for tid, box in plan[frame_no]:
             pixels, hsv = torso_pixels(image, box, turf_colour(image, box))
             if len(pixels) < 4:
@@ -342,7 +346,6 @@ def read_colours(video: Path, plan: dict[int, list], crops_every: int = 20) -> d
             colour.samples.append(np.median(pixels, axis=0))
             colour.frames.append(frame_no)
             colour.hists.append(colour_hist(hsv))
-    capture.release()
     return dict(colours)
 
 
@@ -1338,6 +1341,7 @@ def run(
     import cv2
 
     from .drift import follow
+    from .frames import shared
     from .ground import EDGE_PX, place
     from .formats import of as game_of
     from .stats import DEFINITIONS, on_pitch
@@ -1374,13 +1378,14 @@ def run(
                 beside.add(tid)
     cache = tracks_csv.with_name(CACHE)
     before = load_colours(cache, tracks_csv, keep - sideline)
+    on = shared(rows, calibration, around)  # the frames every crop is taken from, when they are the same for all
     if before is None:
-        colours = read_colours(video, plan_samples(rows, frames, keep - sideline))
+        colours = read_colours(video, plan_samples(rows, frames, keep - sideline, on))
         save_colours(cache, colours, keep - sideline)
     elif before[1]:
         colours, missing = before
         log(f"colours measured before ({cache.name}): {len(missing)} more tracks to read in the video")
-        colours.update(read_colours(video, plan_samples(rows, frames, missing)))
+        colours.update(read_colours(video, plan_samples(rows, frames, missing, on)))
         save_colours(cache, colours, keep - sideline)
     else:
         colours = before[0]

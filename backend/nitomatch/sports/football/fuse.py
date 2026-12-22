@@ -858,15 +858,17 @@ def load_balls(folder: Path, calibration, offset_s: float) -> np.ndarray:
     Without ball.csv, the ball boxes of tracks.csv, on the ground (five columns)."""
     from . import ball as following
     from .ball import blur_px, fly, follow_file, lift, read
-    from .drift import follow
+    from .drift import FILE, follow
     from .stats import on_pitch
 
     calibration = follow(calibration, folder)  # the camera may have turned since it was calibrated
     path, detections = folder / "ball.csv", folder / "detections.csv"
-    # made again when the detections are newer, or the way to follow the ball is (ball.py): 3 s for a match
-    newer = max(detections.stat().st_mtime, Path(following.__file__).stat().st_mtime) if detections.exists() else 0
+    # made again when the detections are newer, or the camera's movement, or the way to follow the ball (ball.py):
+    # 3 s for a match
+    made_from = [p for p in (detections, folder / FILE, Path(following.__file__)) if p.exists()]
+    newer = max(p.stat().st_mtime for p in made_from)
     if detections.exists() and (not path.exists() or path.stat().st_mtime < newer):
-        follow_file(detections, path)
+        follow_file(detections, path, calibration)
     if path.exists():
         found = read(path)
         if not len(found):

@@ -827,10 +827,19 @@ class App:
                     folder / "tracks.csv",
                     [Path(c.file)],
                     [],
-                    lambda c=c, folder=folder, frames=frames, length=length: Step(
+                    lambda c=c, folder=folder, frames=frames, length=length, follows=follows: Step(
                         f"Detect ({c.id})",
-                        # the match file says the pitch: on a full-size one the detector works in tiles
-                        self.cli("detect", c.file, "-o", folder / "tracks.csv", "--match", fiche),
+                        # the match file says the pitch: on a full-size one the detector works in tiles. A camera
+                        # that follows play has its movement measured at the same time, for the next step
+                        self.cli(
+                            "detect",
+                            c.file,
+                            "-o",
+                            folder / "tracks.csv",
+                            "--match",
+                            fiche,
+                            *(["--movement"] if follows else []),
+                        ),
                         "detect",
                         c.id,
                         length,
