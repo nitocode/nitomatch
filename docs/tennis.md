@@ -101,7 +101,8 @@ every point. The engine does not read it; it only served to check, with YOLO:
 | Second match, 2 minutes, a few points looked at | 6 of 10 | 3 of 5 | 6 of 6 |
 | Second match, 3 minutes never looked at before | 10 of 11 | 5 of 10 | 6 of 10 |
 
-The serving end is right on every point where a serve is read. "Before" and "now" start from the same score.
+With RF-DETR, that last stretch gives 7 of 10, against 7 of 11 before: no gain there. The serving end is right on every
+point where a serve is read. "Before" and "now" start from the same score.
 On the second match the camera is so close that the near player is often out of the picture.
 
 **A broadcast rally** (Djokovic near the camera, right-handed, Nadal, left-handed): the whole exchange,
@@ -117,11 +118,12 @@ changes the colours of the outfits too much there, so the change of ends is not 
 
 What is still weak:
 
-- **who won the point**: about four in five are right. A shot that is missed after the last one read, or a winner
+- **who won the point**: three to four in five are right. A shot that is missed after the last one read, or a winner
   nobody runs for, turns it round. The doubtful ones are marked in the **Points** tab, where the owner gives the
   winner with one click and everything else follows;
 - both amateur films are cut between the points: a film left running between them was not checked;
-- a ball that disappears next to a player counts as hit;
+- a ball that disappears next to a player counts as hit. Looking for the ball on its way back after a touch finds a few
+  more last shots, but as many false ones (71 winners right instead of 76 over the stretches above): left out;
 - doubles: accepted, not tuned, and the racket hands are not read;
 - the figures come from two matches: another camera height or court may do better or worse.
 
