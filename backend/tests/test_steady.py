@@ -1,5 +1,7 @@
 """A camera that moves a little: the movement measured on the floor of the court, and taken off."""
 
+import shutil
+
 import cv2
 import numpy as np
 import pytest
@@ -125,6 +127,7 @@ def test_a_still_camera_is_left_alone(tmp_path):
     assert steady.kept(tmp_path, CORNERS, 1.0, None) == (False, None)  # another reference frame: measured again
 
 
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
 def test_a_moving_camera_gives_a_still_video(tmp_path):
     img = hall()
     path = [camera(14 * np.sin(f / 9), 6 * np.sin(f / 13), angle=0.5 * np.sin(f / 11)) for f in range(75)]
@@ -152,6 +155,7 @@ def test_a_moving_camera_gives_a_still_video(tmp_path):
     assert known and again.token == got.token and np.allclose(again.view.to_view, got.view.to_view)
 
 
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
 def test_a_still_video_that_is_gone_is_made_again_the_same(tmp_path):
     """An analysis brought from another computer comes without its still video; a correction, which
     does not look for movements, must not fall back on the video as it was filmed."""
