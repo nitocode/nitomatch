@@ -35,7 +35,7 @@ COPY backend/nitomatch backend/nitomatch
 COPY knowledge knowledge
 COPY scripts/download_models.py scripts/download_models.py
 
-# The shuttle weights and the tennis ball's, then the detector family's weights: the pose model (badminton, goalkeeper,
+# The shuttle weights, the tennis ball's and the table tennis ball's, then the detector family's weights: the pose model (badminton, goalkeeper,
 # shirt numbers), the player and ball detector of a graphics card's profile (football,
 # hardware.py) and volleyball's two, the way the engine fetches them itself
 # (nitobad/detectors/__main__.py).
@@ -43,10 +43,11 @@ COPY scripts/download_models.py scripts/download_models.py
 RUN python scripts/download_models.py \
     && cd backend \
     && python -m nitobad.detectors \
-    && python -c "import nitomatch.sports.football.worker, nitomatch.sports.football.goalkeeper.worker, nitomatch.sports.tennis.worker, nitomatch.sports.volleyball.worker" \
+    && python -c "import nitomatch.sports.football.worker, nitomatch.sports.football.goalkeeper.worker, nitomatch.sports.table_tennis.worker, nitomatch.sports.tennis.worker, nitomatch.sports.volleyball.worker" \
     && test -s /workspace/models/tracknetv3/TrackNet_best.pt \
     && test -s /workspace/models/tracknetv3/InpaintNet_best.pt \
-    && test -s /workspace/models/wasb-tennis/wasb_tennis_best.pth.tar
+    && test -s /workspace/models/wasb-tennis/wasb_tennis_best.pth.tar \
+    && test -s /workspace/models/wasb-table-tennis/model.pt
 
 RUN mkdir -p /workspace/data && chown -R 42420:42420 /workspace
 USER 42420

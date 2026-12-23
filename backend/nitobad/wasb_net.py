@@ -1,8 +1,8 @@
-"""The ball detector: WASB's HRNet (Tarashima et al., "Widely Applicable Strong Baseline for Sports Ball Detection
-and Tracking", BMVC 2023), as published in https://github.com/nttcom/WASB-SBDT under the MIT licence, itself built on
-Microsoft's HRNet (MIT): the network is copied from WASB-SBDT's src/models/hrnet.py with its tennis configuration
-(configs/model/wasb.yaml), so that its tennis weights load as they are. Three frames in (9 channels, 288 x 512,
-ImageNet normalisation), one heat map out per frame (logits).
+"""The ball detector of tennis and table tennis: WASB's HRNet (Tarashima et al., "Widely Applicable Strong Baseline for
+Sports Ball Detection and Tracking", BMVC 2023), as published in https://github.com/nttcom/WASB-SBDT under the MIT
+licence, itself built on Microsoft's HRNet (MIT): the network is copied from WASB-SBDT's src/models/hrnet.py with its
+tennis configuration (configs/model/wasb.yaml), so that its tennis weights, and those KieDani/UpliftingTableTennis
+trained on table tennis, load as they are. Three frames in (9 channels, ImageNet normalisation), three heat maps out.
 
 Copyright (c) Microsoft, (c) 2023 NTT Communications Corporation; MIT licence, see THIRD_PARTY_NOTICES.md.
 """

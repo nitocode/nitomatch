@@ -1,0 +1,95 @@
+"""A rally made of known strokes, filmed by a known camera: the strokes, the bounces and the winner read back from the
+ball's candidates."""
+
+import numpy as np
+import pytest
+from table_tennis_rally import FPS, STROKES, camera, film, read
+
+from nitomatch.sports.table_tennis import shots
+from nitomatch.sports.table_tennis.reading import BOUNCE, HIT, SERVE, SERVED, Event, Eye
+from nitomatch.sports.table_tennis.table import LENGTH, WIDTH, on_table, zone
+
+
+@pytest.fixture(scope="module")
+def cam():
+    return camera()
+
+
+def test_the_strokes_and_the_bounces_of_a_rally_are_read_back(cam):
+    cands, players, times = film(cam, after=(0.95, LENGTH + 1.6, 0.25))
+    got = read(cam, cands, players)
+    assert len(got) == 1
+    r = got[0]
+    kinds = [e.kind for e in r.events][:11]
+    assert kinds == [SERVE, SERVED, BOUNCE, HIT, BOUNCE, HIT, BOUNCE, HIT, BOUNCE, HIT, BOUNCE]
+    for e, (t, _) in zip(r.events, times):
+        assert e.f / FPS == pytest.approx(t, abs=0.05)
+    places = [q for _, targets, _ in STROKES for q in targets]
+    for e, q in zip([e for e in r.events if e.kind in (SERVED, BOUNCE)], places):
+        assert np.hypot(*(e.p[:2] - q)) < 0.12
+    assert (r.server, r.winner) == (0, 0)  # end 0 struck the last good ball
+
+
+def test_a_faster_flight_gives_a_faster_stroke(cam):
+    slow = [(a, q, [0.2, 0.55] if len(T) > 1 else [T[0] * 1.35]) for a, q, T in STROKES]
+    speeds = []
+    for strokes in (STROKES, slow):
+        cands, players, _ = film(cam, strokes, after=(0.95, LENGTH + 1.6, 0.25))
+        r = read(cam, cands, players)[0]
+        speeds.append(np.mean([shots.speed_kmh(e) for e in r.events if e.kind == HIT and shots.speed_kmh(e)]))
+    assert 20 < speeds[1] < speeds[0] < 60
+
+
+def test_a_speed_nobody_can_reach_is_not_given():
+    """A serve bounces on the server's half first: no one hits it like a smash."""
+    kmh = {
+        kind: [
+            shots.speed_kmh(Event(0, kind, 0, np.zeros(3), np.zeros(2), fit=0.9, speed=v / 3.6)) for v in (45, 100, 130)
+        ]
+        for kind in (SERVE, HIT)
+    }
+    assert kmh == {SERVE: [45.0, None, None], HIT: [45.0, 100.0, None]}
+
+
+def test_nobody_hits_the_ball_the_table_did_not_send_them(cam):
+    """The ball rolled along the floor, or carried by hand: no rally."""
+    cands, players, _ = film(cam)
+    for f in range(len(cands)):
+        xy = cam.project(np.array([[2.4 + 0.004 * f, 0.02 * f, -0.7]]))[0]
+        cands[f] = np.array([[xy[0], xy[1], 0.8]], np.float32)
+    assert read(cam, cands, players) == []
+
+
+def test_zones_are_seen_by_the_player_who_receives():
+    assert zone(0.1, 0.1) == ("long", "left") and zone(0.1, LENGTH - 0.1) == ("long", "right")
+    assert zone(WIDTH / 2, LENGTH / 2 + 0.2) == ("short", "middle")
+    assert on_table(WIDTH + 0.01, 1.0) and not on_table(WIDTH + 0.05, 1.0)
+
+
+def posture(cam, end, hand, drawn_back, out, at=(0.7, -0.6)):
+    """The 17 joints of a player, seen by the camera: the racket's shoulder so far behind the other one, the forearm
+    pointing so far outwards (metres)."""
+    s = 1.0 if end == 0 else -1.0  # everything is written as the player sees it: right, forward, up
+    m = 1.0 if hand == "right" else -1.0
+    y = at[1] if end == 0 else LENGTH - at[1]
+    body = np.zeros((17, 3))
+    r, o = (1, 0) if hand == "right" else (0, 1)
+    body[5 + r], body[5 + o] = [0.17 * m, -drawn_back / 2, 0.6], [-0.17 * m, drawn_back / 2, 0.6]
+    body[7 + r] = body[5 + r] + [0.08 * m, 0.1, -0.25]
+    body[9 + r] = body[7 + r] + [out * m, 0.18, 0.05]
+    body[7 + o], body[9 + o] = body[5 + o] + [0, 0.05, -0.25], body[5 + o] + [0, 0.25, -0.3]
+    seen = cam.project(np.array([at[0], y, 0]) + body * [s, s, 1])
+    return np.c_[seen, np.ones(17)].astype(np.float32), np.array([at[0], y])
+
+
+@pytest.mark.parametrize("hand", ["right", "left"])
+@pytest.mark.parametrize("end", [0, 1])
+def test_the_body_tells_a_forehand_from_a_backhand(cam, end, hand):
+    eye = Eye(cam)
+    for side, drawn_back, out in (("forehand", 0.15, 0.12), ("backhand", -0.08, -0.08)):
+        kp, pos = posture(cam, end, hand, drawn_back, out)
+        poses = np.repeat(kp[None], 50, axis=0)
+        # the ball is seen in the same place for both: it does not tell
+        e = Event(25, HIT, end, np.r_[pos, 0.3], kp[9, :2])
+        assert shots.side_of(e, poses, pos, hand, eye, FPS) == side
+    assert shots.side_of(e, np.full((50, 17, 3), np.nan), pos, hand, eye, FPS) is None

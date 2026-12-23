@@ -21,7 +21,7 @@ a command line can be read by the other users of the machine.
 | `--workdir` | where a video is kept while it is analysed (default: the temporary folder) |
 | `--poll` | seconds between two questions when there is no work (default 10) |
 | `--once` | stop after one analysis, or at once when there is none |
-| `--sports` | the sports to take, e.g. `badminton` (default: `badminton,football,goalkeeper,tennis,volleyball`; or `NITOMATCH_WORKER_SPORTS`) |
+| `--sports` | the sports to take, e.g. `badminton` (default: `badminton,football,goalkeeper,table_tennis,tennis,volleyball`; or `NITOMATCH_WORKER_SPORTS`) |
 
 What to know before leaving it running:
 
@@ -198,6 +198,20 @@ analysis's bundle: the settings, the results, the points read and the players' p
 The app (`POST /api/tennis/import/local`) opens it, and takes corrections (names, hands, score, points)
 in about a second, without a graphics card. The summary holds the `players` (`name`, `hand`,
 `points_won`, `aces`, `winners`), the count of `points`, the `longest_rally` in shots and the `score`.
+
+## Table tennis
+
+A table tennis match ([table-tennis.md](table-tennis.md)) is one video and the settings of the app.
+
+| Field | What |
+|---|---|
+| `sport` | `"table_tennis"`: only given to a worker that claims it |
+| `video` | `{"url", "name", "size"}`: the match's one video |
+| `settings` | `corners` (needed: the table's four corners in the picture at `corners_t` seconds, in any order); optional: `names`, `hands` (`{"A": "left"}`; a player left out is read from the video), `end_at_start` (who plays from end 0, the nearest to the camera or on the left of the picture), `games_to_win` (1 to 4), `points` (11 or 21), `score_start`, `level`, `trim`, `point_overrides`, `hud`, and the match's `name` |
+
+Its stages, its files and the way the app opens it (`POST /api/table-tennis/import/local`) are tennis's. The
+summary holds the `players` (`name`, `hand`, `points_won`, `serve_won`, `receive_won`), the count of `points`, the `longest_rally` in
+strokes and the `score`.
 
 ## Volleyball
 

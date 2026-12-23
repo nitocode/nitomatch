@@ -127,6 +127,26 @@ const pages: RouteRecordRaw[] = [
     component: SITE ? localOnly : () => import('./tennis/views/TennisJob.vue'),
     meta: { app: true, sport: 'tennis' },
   },
+  // table tennis: its analyses, the preparation of one (the part of the video, the table, the players, the score), then
+  // its results and their tabs (the match, the statistics, the placement, the advice, the 3D replay, the export)
+  {
+    path: '/table-tennis',
+    name: 'table-tennis-home',
+    component: SITE ? localOnly : () => import('./table-tennis/views/TableTennisHome.vue'),
+    meta: { app: true, sport: 'table_tennis' },
+  },
+  {
+    path: '/table-tennis/jobs/:id/setup',
+    name: 'table-tennis-setup',
+    component: SITE ? localOnly : () => import('./table-tennis/views/TableTennisSetup.vue'),
+    meta: { app: true, sport: 'table_tennis' },
+  },
+  {
+    path: '/table-tennis/jobs/:id/:tab?',
+    name: 'table-tennis-job',
+    component: SITE ? localOnly : () => import('./table-tennis/views/TableTennisJob.vue'),
+    meta: { app: true, sport: 'table_tennis' },
+  },
   // where the videos sent and the analyses are kept on this computer (every sport)
   {
     path: '/storage',

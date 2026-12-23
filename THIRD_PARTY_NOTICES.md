@@ -17,7 +17,8 @@ install or image with RF-DETR holds no Ultralytics code or weights.
 | ByteTrack (method and code, ported in `backend/nitomatch/sports/football/bytetrack.py`) | football: tracking | MIT | https://github.com/ifzhang/ByteTrack |
 | TrackNetV3 + InpaintNet (architecture adapted in `backend/nitobad/shuttle.py`, checkpoints) | shuttle tracking | MIT | https://github.com/qaz812345/TrackNetV3 |
 | TrackNetV3 fine-tuned on beach volleyball (`tracknet_best.pt`, downloaded only with `--beach-volleyball`)¹ | volleyball vA: ball | MIT | https://huggingface.co/deadfast/beach-volley-vision-models |
-| WASB-SBDT (HRNet ball detector, network copied in `backend/nitomatch/sports/tennis/wasb_net.py`, `wasb_tennis_best.pth.tar` tennis weights) | tennis: ball | MIT | https://github.com/nttcom/WASB-SBDT |
+| WASB-SBDT (HRNet ball detector, network copied in `backend/nitobad/wasb_net.py`, `wasb_tennis_best.pth.tar` tennis weights) | tennis: ball; the network of table tennis's | MIT | https://github.com/nttcom/WASB-SBDT |
+| UpliftingTableTennis (`wasb/model.pt`, the WASB network trained on table tennis by Kienzle et al., University of Augsburg) | table tennis: ball | GPL-3.0 | https://github.com/KieDani/UpliftingTableTennis |
 | HRNet (the network inside WASB-SBDT) | (part of WASB-SBDT) | MIT | https://github.com/HRNet/deep-high-resolution-net.pytorch |
 
 ¹ Fine-tuned from TrackNetV3 on 12 hand-annotated beach volleyball rally clips. The model card
@@ -124,6 +125,7 @@ The HRNet code it carries (and `wasb_net.py` with it) is "Copyright (c) Microsof
 
 - Tarashima et al., *Widely Applicable Strong Baseline for Sports Ball Detection and
   Tracking* (BMVC 2023).
+- Kienzle et al., *Uplifting Table Tennis* (WACV 2026), whose table tennis ball weights are used.
 - Zhang et al., *ByteTrack: Multi-Object Tracking by Associating Every Detection Box*
   (ECCV 2022).
 - Robinson et al., *RF-DETR: Neural Architecture Search for Real-Time Detection Transformers*

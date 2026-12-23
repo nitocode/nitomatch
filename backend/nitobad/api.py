@@ -27,6 +27,8 @@ from nitomatch.sports.football.api import build_router as football_router
 from nitomatch.sports.football.app import App as FootballApp
 from nitomatch.sports.football.goalkeeper.api import build_router as goalkeeper_router
 from nitomatch.sports.football.goalkeeper.app import App as GoalkeeperApp
+from nitomatch.sports.table_tennis.api import build_router as table_tennis_router
+from nitomatch.sports.table_tennis.jobs import TableTennisStore
 from nitomatch.sports.tennis.api import build_router as tennis_router
 from nitomatch.sports.tennis.jobs import TennisStore
 from nitomatch.sports.volleyball.api import build_router as volleyball_router
@@ -108,10 +110,13 @@ volleyball = VolleyballApp(DATA_DIR / "volleyball", football.video_folders, vide
 # Tennis works like badminton (a job per video, the same queue and corrections) in its own folder and routes
 # (/api/tennis/...).
 tennis = TennisStore(DATA_DIR / "tennis", football.video_folders)
+# and so does table tennis (/api/table-tennis/...)
+table_tennis = TableTennisStore(DATA_DIR / "table_tennis", football.video_folders)
 # one analysis at a time on the graphics card, whatever the sport: each asks whether one of the others computes
 _computing = {
     "badminton": lambda: store.running is not None,
     "tennis": lambda: tennis.running is not None,
+    "table_tennis": lambda: table_tennis.running is not None,
     "football": lambda: football.computing(),
     "goalkeeper": lambda: goalkeeper.computing(),
     "volleyball": lambda: volleyball.computing(),
@@ -127,10 +132,12 @@ goalkeeper.busy = _others("goalkeeper")
 volleyball.busy = _others("volleyball")
 store.hold = _others("badminton")
 tennis.hold = _others("tennis")
+table_tennis.hold = _others("table_tennis")
 app.include_router(football_router(football))
 app.include_router(goalkeeper_router(goalkeeper))
 app.include_router(volleyball_router(volleyball))
 app.include_router(tennis_router(tennis))
+app.include_router(table_tennis_router(table_tennis))
 app.include_router(storage_router(DATA_DIR, DATA_SOURCE, service=bool(SERVICE_TOKEN)))
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}

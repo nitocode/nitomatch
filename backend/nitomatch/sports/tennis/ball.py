@@ -1,4 +1,4 @@
-"""The ball in the picture: candidates from WASB's heat maps (wasb_net.py), then one track through them.
+"""The ball in the picture: candidates from WASB's heat maps (nitobad/wasb_net.py), then one track through them.
 
 Detection: frames go in by threes, cut to the part of the picture where the ball can be (the court and the air
 above it, `Window`) and scaled to the network's 288 x 512; each heat map's blobs above a threshold are candidates
@@ -67,7 +67,7 @@ class BallDetector:
 
         from nitobad.device import current
 
-        from .wasb_net import build
+        from nitobad.wasb_net import build
 
         chosen = current()
         self.device = device or chosen.spec

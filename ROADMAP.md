@@ -53,7 +53,8 @@ The local app stays free and complete.
 
 ## 💭 4. More sports
 
-Padel, tennis, table tennis, squash, then volleyball, in the order users ask for them.
+Tennis, table tennis and volleyball have a first version; padel and squash come next, in the order users ask
+for them.
 Each sport reuses the shared core and brings its ball, court and rules
 ([docs/architecture.md](docs/architecture.md)).
 

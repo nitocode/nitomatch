@@ -1,0 +1,290 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nitocode/nitomatch/schema/table_tennis.match.schema.json",
+  "title": "NitoMatch match stats: table tennis",
+  "description": "One file per table tennis video (match.json). Times are seconds of the analysed part of the video (video.offset_s gives where it starts in the file sent), lengths metres, speeds km/h leaving the racket. The table's frame: x across (0 on the left sideline of a player at end 0 facing the net, 1.525 on the right one), y along (0 at end 0's end line, 2.74 at end 1's, the net at 1.37), z up from the playing surface (the floor is at -0.76). Sides: 0 is player A, 1 is player B; ends: 0 the nearest to the camera, or the left one when filmed from the side. Places in the picture ('at', table.corners) are fractions of its width and height, in the picture the corners were placed on. Ratios come with what they are out of (num / n) and are null when nothing was measured.",
+  "type": "object",
+  "required": ["format", "sport", "version", "video", "table", "scoring", "names", "points", "score", "stats", "advice"],
+  "$defs": {
+    "pair": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+    "place": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "ratio": {
+      "type": "object",
+      "required": ["value", "num", "n"],
+      "properties": {"value": {"type": ["number", "null"]}, "num": {"type": "integer"}, "n": {"type": "integer"}}
+    },
+    "mean": {"type": "object", "required": ["value", "n"], "properties": {"value": {"type": ["number", "null"]}, "n": {"type": "integer"}}},
+    "score": {
+      "type": "object",
+      "required": ["games", "points", "server", "done", "history", "ends", "text"],
+      "properties": {
+        "games": {"$ref": "#/$defs/pair"},
+        "points": {"$ref": "#/$defs/pair", "description": "Of the current game"},
+        "server": {"enum": [0, 1]},
+        "done": {"type": "boolean"},
+        "history": {"type": "array", "items": {"$ref": "#/$defs/pair"}, "description": "Points of each finished game"},
+        "ends": {"$ref": "#/$defs/pair", "description": "The end each side plays from: [end of A, end of B]"},
+        "text": {"type": "string", "description": "e.g. '11-7 9-11 4-2'"}
+      }
+    },
+    "landing": {
+      "type": "object",
+      "required": ["x", "y", "t", "depth", "lane"],
+      "properties": {
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "t": {"type": "number"},
+        "depth": {"enum": ["short", "half_long", "long"], "description": "From the net: short under 0.50 m, half-long under 0.95 m, long beyond"},
+        "lane": {"enum": ["left", "middle", "right"], "description": "As the player who receives sees it"},
+        "at": {"$ref": "#/$defs/place"}
+      }
+    },
+    "hit": {
+      "type": "object",
+      "required": ["n", "t", "side", "end", "kind", "seen"],
+      "properties": {
+        "n": {"type": "integer", "description": "The stroke's number in the rally, the serve being 1"},
+        "t": {"type": "number"},
+        "side": {"enum": [0, 1]},
+        "end": {"enum": [0, 1]},
+        "kind": {
+          "enum": ["serve", "push", "flick", "topspin", "drive", "block", "smash", "chop", "lob", "stroke"],
+          "description": "stroke: played, but the video does not tell how"
+        },
+        "stroke": {"enum": ["forehand", "backhand", null]},
+        "speed_kmh": {"type": ["number", "null"]},
+        "net_clearance_m": {"type": ["number", "null"], "description": "Height over the net's top where the ball crossed it"},
+        "landing": {"anyOf": [{"$ref": "#/$defs/landing"}, {"type": "null"}], "description": "Where it bounced on the other half (a serve: its second bounce)"},
+        "pos": {"anyOf": [{"$ref": "#/$defs/place"}, {"type": "null"}], "description": "The hitter's feet, table metres"},
+        "at": {"$ref": "#/$defs/place"},
+        "seen": {"type": "boolean", "description": "false: nobody saw it, the laws of the game put it there"}
+      }
+    },
+    "step": {
+      "type": "object",
+      "required": ["t", "kind", "end", "p"],
+      "properties": {
+        "t": {"type": "number"},
+        "kind": {"enum": ["serve", "bounce", "hit"]},
+        "end": {"enum": [0, 1]},
+        "p": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "[x, y, z]"},
+        "pull": {
+          "type": ["number", "null"],
+          "description": "Vertical acceleration of the flight that leaves this event (m/s2, negative): z(t) between two events is their straight line minus pull * T^2 * u * (1 - u) / 2, u the fraction of the way"
+        },
+        "seen": {"type": "boolean"}
+      }
+    },
+    "point": {
+      "type": "object",
+      "required": ["id", "t0", "t1", "server", "winner", "score_before", "score_after", "strokes", "hits"],
+      "properties": {
+        "id": {"type": "integer"},
+        "t0": {"type": "number"},
+        "t1": {"type": "number"},
+        "server": {"enum": [0, 1]},
+        "server_end": {"enum": [0, 1]},
+        "winner": {"enum": [0, 1]},
+        "winner_end": {"enum": [0, 1]},
+        "how": {
+          "enum": ["winner", "net", "out", "missed", "serve_fault", null],
+          "description": "winner: the last ball was not touched; else what the loser's last ball did"
+        },
+        "sure": {"type": "number", "minimum": 0, "maximum": 1, "description": "Of the winner"},
+        "corrected": {"type": "boolean"},
+        "missed_before": {"type": "integer", "description": "Points played before this one that the video does not show"},
+        "score_before": {"$ref": "#/$defs/score"},
+        "score_after": {"$ref": "#/$defs/score"},
+        "slots": {"type": "object", "description": "The tracked player of each side during this point"},
+        "strokes": {"type": "integer"},
+        "hits": {"type": "array", "items": {"$ref": "#/$defs/hit"}},
+        "path": {"type": "array", "items": {"$ref": "#/$defs/step"}, "description": "The ball in space, event by event"}
+      }
+    },
+    "phase": {
+      "type": "object",
+      "required": ["won", "lost", "scoring", "usage"],
+      "properties": {
+        "won": {"type": "integer"},
+        "lost": {"type": "integer"},
+        "scoring": {"$ref": "#/$defs/ratio", "description": "Of the phase's points, those won"},
+        "usage": {"$ref": "#/$defs/ratio", "description": "Of all the points, those this phase settled"}
+      }
+    },
+    "cell": {"type": "object", "required": ["n", "won"], "properties": {"n": {"type": "integer"}, "won": {"type": "integer"}}},
+    "grid": {
+      "type": "object",
+      "properties": {
+        "short": {"type": "object", "properties": {"left": {"$ref": "#/$defs/cell"}, "middle": {"$ref": "#/$defs/cell"}, "right": {"$ref": "#/$defs/cell"}}},
+        "half_long": {"type": "object", "properties": {"left": {"$ref": "#/$defs/cell"}, "middle": {"$ref": "#/$defs/cell"}, "right": {"$ref": "#/$defs/cell"}}},
+        "long": {"type": "object", "properties": {"left": {"$ref": "#/$defs/cell"}, "middle": {"$ref": "#/$defs/cell"}, "right": {"$ref": "#/$defs/cell"}}}
+      }
+    },
+    "stroke": {
+      "type": "object",
+      "properties": {"n": {"type": "integer"}, "errors": {"type": "integer"}, "winners": {"type": "integer"}, "error_rate": {"$ref": "#/$defs/ratio"}}
+    },
+    "player": {
+      "type": "object",
+      "required": ["points_won", "points", "serve_won", "receive_won", "phases"],
+      "properties": {
+        "points_won": {"type": "integer"},
+        "points": {"type": "integer"},
+        "serve_won": {"$ref": "#/$defs/ratio"},
+        "receive_won": {"$ref": "#/$defs/ratio"},
+        "serve_faults": {"$ref": "#/$defs/ratio"},
+        "serve_direct": {"$ref": "#/$defs/ratio", "description": "Points won with the serve alone: it was not returned"},
+        "receive_errors": {"$ref": "#/$defs/ratio", "description": "Serves not returned"},
+        "phases": {
+          "type": "object",
+          "properties": {"serve_attack": {"$ref": "#/$defs/phase"}, "receive_attack": {"$ref": "#/$defs/phase"}, "rally": {"$ref": "#/$defs/phase"}},
+          "description": "The three-phase method, by the player's own last stroke: serve-attack (1 and 3), receive-attack (2 and 4), rally (5 and more)"
+        },
+        "third_ball": {"type": "object", "properties": {"won": {"type": "integer"}, "lost": {"type": "integer"}}},
+        "lengths": {
+          "type": "object",
+          "properties": {"1-2": {"$ref": "#/$defs/ratio"}, "3-4": {"$ref": "#/$defs/ratio"}, "5-7": {"$ref": "#/$defs/ratio"}, "8+": {"$ref": "#/$defs/ratio"}}
+        },
+        "moments": {
+          "type": "object",
+          "properties": {"start": {"$ref": "#/$defs/ratio"}, "middle": {"$ref": "#/$defs/ratio"}, "end": {"$ref": "#/$defs/ratio"}},
+          "description": "Of a game: before 5 points, 5 to 8, from 9 on"
+        },
+        "tight": {"$ref": "#/$defs/ratio", "description": "Points played from 8-8 on"},
+        "best_run": {"type": "integer"},
+        "worst_run": {"type": "integer"},
+        "ends": {
+          "type": "object",
+          "properties": {
+            "winners": {"type": "integer"},
+            "net": {"type": "integer"},
+            "out": {"type": "integer"},
+            "missed": {"type": "integer"},
+            "serve_fault": {"type": "integer"}
+          }
+        },
+        "errors": {"type": "integer"},
+        "strokes": {"type": "object", "properties": {"forehand": {"$ref": "#/$defs/stroke"}, "backhand": {"$ref": "#/$defs/stroke"}}},
+        "kinds": {
+          "type": "object",
+          "propertyNames": {"enum": ["serve", "push", "flick", "topspin", "drive", "block", "smash", "chop", "lob", "stroke"]},
+          "additionalProperties": {"type": "integer"}
+        },
+        "speed": {
+          "type": "object",
+          "propertyNames": {"enum": ["serve", "push", "flick", "topspin", "drive", "block", "smash", "chop", "lob", "stroke"]},
+          "additionalProperties": {"type": "object", "properties": {"value": {"type": ["number", "null"]}, "n": {"type": "integer"}, "max": {"type": "number"}}}
+        },
+        "serve_grid": {"$ref": "#/$defs/grid"},
+        "serve_long": {"$ref": "#/$defs/ratio"},
+        "serve_same": {
+          "allOf": [{"$ref": "#/$defs/ratio"}, {"type": "object", "properties": {"zone": {"type": ["array", "null"], "items": {"type": "string"}}}}],
+          "description": "Serves to the favourite zone"
+        },
+        "long_serves_attacked": {"$ref": "#/$defs/ratio"},
+        "rally_grid": {"$ref": "#/$defs/grid"},
+        "rally_long": {"$ref": "#/$defs/ratio"},
+        "rally_middle": {"$ref": "#/$defs/ratio"},
+        "net_clearance": {"$ref": "#/$defs/mean"},
+        "behind_table": {"$ref": "#/$defs/mean", "description": "Metres behind the end line"},
+        "run_per_point": {"$ref": "#/$defs/mean"}
+      }
+    },
+    "text": {
+      "type": "object",
+      "required": ["finding", "advice", "drill"],
+      "properties": {"finding": {"type": "string"}, "advice": {"type": "string"}, "drill": {"type": "string"}}
+    },
+    "advice": {
+      "type": "object",
+      "required": ["id", "kind", "en", "fr"],
+      "properties": {
+        "id": {"type": "string"},
+        "kind": {"enum": ["work", "strength"]},
+        "phase": {"type": "string"},
+        "weight": {"type": "number"},
+        "en": {"$ref": "#/$defs/text"},
+        "fr": {"$ref": "#/$defs/text"}
+      }
+    }
+  },
+  "properties": {
+    "format": {"const": "nitomatch.match"},
+    "sport": {"const": "table_tennis"},
+    "version": {"type": "string", "pattern": "^1\\."},
+    "generator": {"type": "object"},
+    "video": {
+      "type": "object",
+      "required": ["fps", "duration_s"],
+      "properties": {
+        "fps": {"type": "number"},
+        "width": {"type": "integer"},
+        "height": {"type": "integer"},
+        "duration_s": {"type": "number"},
+        "trim": {"type": ["array", "null"]},
+        "offset_s": {"type": "number"},
+        "source": {"type": ["string", "null"]}
+      }
+    },
+    "table": {
+      "type": "object",
+      "required": ["corners"],
+      "properties": {"corners": {"type": "array", "items": {"$ref": "#/$defs/place"}, "minItems": 4, "maxItems": 4}}
+    },
+    "camera": {
+      "type": "object",
+      "description": "The camera found from the table and the net",
+      "properties": {"position": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3}}
+    },
+    "scoring": {"type": "object", "required": ["games_to_win", "points"], "properties": {"games_to_win": {"enum": [1, 2, 3, 4]}, "points": {"enum": [11, 21]}}},
+    "names": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2},
+    "level": {"enum": ["beginner", "club", "regional", "national"]},
+    "hands": {
+      "type": "object",
+      "properties": {
+        "A": {
+          "type": "object",
+          "required": ["hand", "how"],
+          "properties": {"hand": {"enum": ["left", "right"]}, "how": {"enum": ["given", "read", "default"]}, "sure": {"type": "number"}}
+        },
+        "B": {
+          "type": "object",
+          "required": ["hand", "how"],
+          "properties": {"hand": {"enum": ["left", "right"]}, "how": {"enum": ["given", "read", "default"]}, "sure": {"type": "number"}}
+        }
+      }
+    },
+    "points": {"type": "array", "items": {"$ref": "#/$defs/point"}},
+    "score": {"$ref": "#/$defs/score", "description": "At the end of the part analysed"},
+    "stats": {
+      "type": "object",
+      "required": ["0", "1", "match"],
+      "properties": {
+        "0": {"$ref": "#/$defs/player"},
+        "1": {"$ref": "#/$defs/player"},
+        "match": {
+          "type": "object",
+          "properties": {
+            "points": {"type": "integer"},
+            "rally_mean": {"type": ["number", "null"]},
+            "rally_median": {"type": ["number", "null"]},
+            "rally_max": {"type": ["integer", "null"]},
+            "seconds_mean": {"type": ["number", "null"]},
+            "play_share": {"type": ["number", "null"]},
+            "lengths": {
+              "type": "object",
+              "properties": {"1-2": {"type": "integer"}, "3-4": {"type": "integer"}, "5-7": {"type": "integer"}, "8+": {"type": "integer"}}
+            },
+            "within_four": {"$ref": "#/$defs/ratio"}
+          }
+        }
+      }
+    },
+    "advice": {
+      "type": "object",
+      "properties": {"0": {"type": "array", "items": {"$ref": "#/$defs/advice"}}, "1": {"type": "array", "items": {"$ref": "#/$defs/advice"}}}
+    },
+    "settings": {"type": "object"},
+    "timings": {"type": "object"}
+  }
+}

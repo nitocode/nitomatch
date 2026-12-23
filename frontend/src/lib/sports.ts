@@ -1,6 +1,6 @@
 /**
- * Sports NitoMatch knows about. Badminton, five-a-side football (with its goalkeeper) and volleyball
- * have an analysis engine today; the others are listed (greyed out) so the site shows where the
+ * Sports NitoMatch knows about. Badminton, five-a-side football (with its goalkeeper), volleyball,
+ * tennis and table tennis have an analysis engine today; the others are listed (greyed out) so the site shows where the
  * project is going. Volleyball comes in two versions shown as two sports: vB (`volleyball`, ours) and
  * vA (`volleyball_va`, bokc's tracker and ball model), with the same screens.
  * Adding a sport means adding its engine on the backend and its screens here: see
@@ -59,9 +59,9 @@ export const SPORTS: Sport[] = [
   { id: 'volleyball', status: 'available', route: '/volleyball', formats: '6v6 · 4v4 · 2v2', object: 'ball' },
   { id: 'volleyball_va', status: 'available', route: '/volleyball-va', formats: '6v6 · 2v2', object: 'ball' },
   { id: 'tennis', status: 'available', route: '/tennis', formats: '1v1 · 2v2', object: 'ball' },
+  { id: 'table_tennis', status: 'available', route: '/table-tennis', formats: '1v1', object: 'ball' },
   { id: 'padel', status: 'planned', formats: '2v2', object: 'ball' },
   { id: 'squash', status: 'planned', formats: '1v1', object: 'ball' },
-  { id: 'table_tennis', status: 'planned', formats: '1v1 · 2v2', object: 'ball' },
 ]
 
 /** the sport a page shows when its route cannot say it (a volleyball match: vA or vB, as the match says) */

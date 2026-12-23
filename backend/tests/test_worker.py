@@ -470,7 +470,7 @@ def test_once_without_work_asks_and_stops(fake, monkeypatch, tmp_path):
         (
             "claim/",
             {
-                "sports": ["badminton", "football", "goalkeeper", "tennis", "volleyball"],
+                "sports": ["badminton", "football", "goalkeeper", "table_tennis", "tennis", "volleyball"],
                 "kinds": ["analysis", "motion"],
                 "version": "nitomatch worker, Test GPU",
             },

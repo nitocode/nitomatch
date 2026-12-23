@@ -13,6 +13,9 @@
   courts when it is there.
 - WASB-SBDT's tennis ball model (MIT, Tarashima et al. 2023, from the official link of
   https://github.com/nttcom/WASB-SBDT, checked against its SHA-256) -> backend/models/wasb-tennis/.
+- The same network taught on table tennis (GPL-3.0, Kienzle et al., University of Augsburg, from the official
+  link of https://github.com/KieDani/UpliftingTableTennis, checked against its SHA-256): the one file needed
+  is read out of their archive -> backend/models/wasb-table-tennis/.
 
 Standard library only. Run with any Python 3.10+:  python scripts/download_models.py
 """
@@ -99,6 +102,75 @@ def tennis() -> bool:
     return True
 
 
+TABLE_TENNIS_URL = "https://mediastore.rz.uni-augsburg.de/get/TL7oQRStHG/"
+TABLE_TENNIS_ENTRY = "weights/inference_balldetection/wasb/model.pt"
+TABLE_TENNIS_SHA256 = "73bfe091d22dcca40f2ab19671370bb0f4236b451041dcbe72e8feefdb8539a0"
+
+
+class _Remote(io.RawIOBase):
+    """A file on a server that serves parts of it: reading one entry of a 1.2 GB archive takes 7 MB."""
+
+    def __init__(self, url: str):
+        with urllib.request.urlopen(self._ask(url, method="HEAD"), timeout=60) as r:
+            self.url, self.size = r.geturl(), int(r.headers["Content-Length"])
+        self.at = 0
+
+    @staticmethod
+    def _ask(url: str, method: str = "GET", **headers: str) -> urllib.request.Request:
+        return urllib.request.Request(url, headers={"User-Agent": "nitomatch-setup", **headers}, method=method)
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def tell(self) -> int:
+        return self.at
+
+    def seek(self, offset: int, whence: int = 0) -> int:
+        self.at = offset + (0, self.at, self.size)[whence]
+        return self.at
+
+    def readinto(self, buffer) -> int:
+        n = min(len(buffer), self.size - self.at)
+        if n <= 0:
+            return 0
+        part = self._ask(self.url, Range=f"bytes={self.at}-{self.at + n - 1}")
+        with urllib.request.urlopen(part, timeout=120) as r:
+            if r.status != 206:
+                raise OSError("the server does not serve parts of the archive")
+            data = r.read()
+        buffer[: len(data)] = data
+        self.at += len(data)
+        return len(data)
+
+
+def table_tennis() -> bool:
+    dest = MODELS / "wasb-table-tennis" / "model.pt"
+    if dest.exists():
+        print(f"WASB table tennis: already in {dest.parent}")
+        return True
+    print("WASB table tennis: downloading the ball model (~6 MB)...", flush=True)
+    try:
+        with zipfile.ZipFile(io.BufferedReader(_Remote(TABLE_TENNIS_URL), 1 << 20)) as z:
+            data = z.read(TABLE_TENNIS_ENTRY)
+        if hashlib.sha256(data).hexdigest() != TABLE_TENNIS_SHA256:
+            raise ValueError("the file is not the expected one (SHA-256 differs)")
+    except Exception as e:  # network, changed file
+        print(
+            f"WASB table tennis: download failed ({e}).\n"
+            f"  Get weights.zip from the link of https://github.com/KieDani/UpliftingTableTennis and put its\n"
+            f"  {TABLE_TENNIS_ENTRY} in {dest.parent}. Without it table tennis cannot be analysed.",
+            file=sys.stderr,
+        )
+        return False
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(data)
+    print(f"WASB table tennis: ok ({dest.parent})")
+    return True
+
+
 def _checked(name: str, url: str, sha256: str, dest: Path, size: str) -> bool:
     """One checkpoint from a fixed revision, kept only when its SHA-256 is the expected one."""
     if dest.exists():
@@ -137,6 +209,7 @@ def indoor_volleyball() -> bool:
 if __name__ == "__main__":
     ok = tracknet()
     ok = tennis() and ok
+    ok = table_tennis() and ok
     if "--beach-volleyball" in sys.argv:
         ok = beach_volleyball() and ok
     if "--indoor-volleyball" in sys.argv:

@@ -1,0 +1,155 @@
+# Table tennis analysis: technical notes
+
+A table tennis match (singles) filmed with one camera, behind the table or on its side: the ball followed, every
+bounce placed on the table, every stroke with its side, its kind and its speed, the points and the score kept by the
+rules (games of 11 or 21, two points ahead, service every two points, changes of ends), the statistics coaches use,
+where the balls land, what to work on, a 3D replay of any rally, and a video with the score, the ball and the bounces
+drawn over it. Everything runs on your own computer.
+
+It lives in `backend/nitomatch/sports/table_tennis` and imports no other sport's code (it uses NitoMatch's shared core:
+the pose detector, the video reader and writer, the job queue of `nitobad/jobs.py`, the ball network of
+`nitobad/wasb_net.py`). The coaching benchmarks and texts are in
+[`knowledge/table_tennis/coaching.yaml`](../knowledge/table_tennis/coaching.yaml); the results follow
+[`schema/table_tennis.match.schema.json`](../schema/table_tennis.match.schema.json).
+
+## The journey of a match
+
+In the app, under **Table tennis** (`/table-tennis`):
+
+1. **Send a video.** A camera on a stand, a little high (1.80 m or more, so that the top of the table is seen on both
+   sides of the net), behind one player and a little to the side, or on the side of the table. Both players in the
+   picture, 50-60 frames a second if possible: at 30, a fast ball is a smear and crosses the table in five pictures.
+2. **Prepare.** On a picture of the video, click the four corners of the table, in any order: they are put on its white
+   border, and the two ends are named on the picture ("Side 1", "Side 2"). Choose the part of the video to analyse, the
+   names (the racket hands are read from the video, or given), who plays on side 1, the level the advice compares with,
+   the format, and the score when the video starts.
+3. **Analysis**, then the tabs:
+   - **Match**: the video and, beside it, the rally as it is played (both players with their strokes and their fastest
+     ball, the table that fills with the bounces, the last stroke), then the course of the score game by game, and
+     every point; a click says who really won it or that it was not a point, and everything that follows is computed
+     again in a few seconds. The final score of a game can be given too;
+   - **Statistics**: serve and receive, the three phases, length of the rallies, start / middle / end of the games,
+     how the points ended, forehand and backhand, kinds of strokes and their speeds;
+   - **Placement**: where each player's serves and rally balls land, with the points won behind each zone;
+   - **Advice**: what to work on first, with what was measured, what to do and a drill, and the strengths;
+   - **3D replay**: any rally in space, from the hall, from above, from the camera or from a player's eyes, slowed
+     down as wanted;
+   - **Video and export**: the look of the drawing, the video and match.json.
+
+## The steps
+
+| Step | Code | What it does |
+|---|---|---|
+| Table and camera | `snap.py`, `camera.py`, `table.py` | The corners are put on the outer edge of the white lines. The table is small in the picture, so its corners alone say little of the focal length: the net's tape, 15.25 cm above the surface, settles it, and tells which pair of sides are the end lines. |
+| Steadying | `steady.py` | A camera that turns or zooms is measured on every frame by following the still scenery, and what is found is put back in the picture the corners were clicked on. A replay, a title or a close-up is recognised, and nothing is looked for in it. |
+| Detection | `detect.py` | The video at 720 lines, the size the ball's network was trained for. A match is mostly waiting: the ball is looked for four times a second, and every frame is read where it moves around the table. It is then followed outwards from the places it was seen at, in windows as small as 256 x 192, and only looked for everywhere when it is lost. The people and their postures, ten times a second (YOLO or RF-DETR, as installed). Cached in `people.pkl` and `ball.npz`. |
+| Second look | `streaks.py` | The network misses many smashes: a pale streak ten times longer than a ball. Over the table nothing else is small and quick, so what is there in one picture and in neither of its neighbours, brighter than the table, thin and alone, is added to the candidates. An arm or a racket makes a larger patch. |
+| Players | `players.py` | One player per end: the chain of people worth the most over the whole video (close to the table, behind its end line, not sitting still), so that the umpire, the coach or the next table's player does not take the place. |
+| Ball | `ball.py`, `events.py` | Candidates that never move are dropped; the best track through the others is found by dynamic programming, with leaps no longer than a ball can do across, along or above the table. In a hall the next table's ball is as bright as ours: a first pass learns where in the picture balls bounce beside our table, and the second one trusts them less there. |
+| Breaks | `arcs.py` | Between two contacts the ball flies along a smooth curve. The path is cut where a chain of short parabolas explains it best. |
+| Strokes and bounces | `reading.py` | What each break is cannot be told alone. The chain of events that explains the path best under the laws of the game is searched: a serve bounces on the server's half, then on the other one; then a stroke and a bounce in turn; and between two events the ball must fly as a ball does (gravity, the air, the spin) through the pixels where it was seen. It is the flights that give the third dimension: a bounce lies on the table, a stroke within the player's reach. |
+| Points | `events.py`, `ending.py` | Whoever hit the last ball that bounced on the other half won the rally, whatever came next. But that last ball is the hardest to see, so six endings are played out from the last bounce read (left alone; given back in the net, out, or good; or that bounce was none: the ball was in the net or out) and compared with the ball seen. Their gap gives how sure the winner is. |
+| Score | `scoring.py`, `who.py` | The rules, and a search of the most likely sequence of winners from what each rally says: who won it, which end served, which outfit stands at which end. A point the video does not show can be put back, a let or a rally of the warm-up left out; the owner's corrections are kept. |
+| Strokes | `shots.py` | The side, from the body rather than from the ball, which is seen beside a player when it is in front of them: a forehand is prepared with the racket's shoulder drawn back and hit with the forearm pointing outwards, a backhand with that shoulder ahead and the forearm across the body. The racket hand is read from all the strokes. Then the kind, from the flight: speed, how hard the ball dives, where and how soon after its bounce it was hit. A stroke whose flight was not seen well stays a "stroke". |
+| Statistics, advice | `stats.py`, `advice.py` | Below. |
+| Video | `hud.py` | Below. |
+
+## What the figures mean
+
+A point is read the way coaches read it, by the number of its last stroke (1 is the serve):
+
+- **serve and attack** (strokes 1 and 3), **receive and attack** (2 and 4), **rally** (5 and more): the three-phase
+  method (Wu Huanqun, 1988). For each phase, the share of its points that were won, and its weight in the match: the
+  share of all the points it settled;
+- **length**: 1 to 4 strokes, 5 to 8, 9 and more. Among elite players about two points in three end within four or five
+  strokes, which is why serve, receive and third ball come first in the advice;
+- **placement**: the half of the table in nine zones, short, half-long (whose second bounce would fall near the end
+  line) and long, by left, middle and right of the player who receives. For each zone, how many balls and the share of
+  points won. "The same serve" is the share of the serves that fall in the zone used most: a serve that can be guessed;
+- **height over the net**, **distance from the table**, **metres run per point**;
+- **start, middle and end of the games**, and the points played from 9-9 or when a game can end.
+
+Every figure comes with the number it is out of. A rule of the advice says nothing on too few points: half the points
+won on ten serves tells nothing. No study gives these figures for club players: the limits by level are ours, working
+values that anyone can edit in `coaching.yaml`.
+
+The **spin** is not read: one camera at 30 or 60 pictures a second does not show it. What is known of it is how the
+ball dives or floats, which gives the kind of the stroke. **Speeds** are those of the ball as it leaves the racket,
+from its fitted flight; they come from two bounces or strokes a few tenths of a second apart, so expect a few km/h
+either way.
+
+## The video
+
+Drawn over the picture: the score, each player in their colour, with the games and who serves; the rally as it is
+played (number, strokes, seconds, fastest ball); the ball's trail in the colour of the player who hit it last; a ring
+lying on the table at each bounce; a small table that fills with the rally's bounces; and, when the point ends, who won
+it, how and in how many strokes. Each part can be turned off, the colours and the corner chosen.
+
+## The ball's network
+
+WASB, a network that reads three pictures at once, with the weights that Kienzle et al. (University of Augsburg)
+trained on 1080p table tennis matches ([KieDani/UpliftingTableTennis](https://github.com/KieDani/UpliftingTableTennis),
+GPL-3.0). Three things learnt on the way:
+
+- only the middle one of its three heat maps was trained: the first and the last say nothing, so each frame needs its
+  own pass;
+- its three pictures must be about a twenty-fifth of a second apart: closer, a ball tossed for a serve hardly moves and
+  is missed;
+- the ball must be about six pixels wide: a video of 1080 or 2160 lines is brought down to 720.
+
+## What was measured
+
+Three videos were read by eye, point by point, and compared with what the analysis finds by itself. First the rallies,
+as they are read in the picture:
+
+| Video | Points with a rally | Winner right | Server right | Score read | True score |
+|---|---|---|---|---|---|
+| A hall, a phone behind the table, 10 min | 58 of 60 | 46 of 56 | 50 of 51 | 9-11 6-11 10-12 | 9-11 7-11 10-12 |
+| A televised match, seen from the side, 21 min | 52 of 62 | 42 of 52 | 48 of 48 | 11-7 8-11 13-11 | 11-7 11-9 13-11 |
+| One televised rally of 26 strokes | 1 of 1 | 1 of 1 | 1 of 1 | right | |
+
+Then the match as it is shown, once the rules of the score have chosen the points among these rallies:
+
+| Video | Points shown | Real points found | ... with the right winner |
+|---|---|---|---|
+| The hall, 60 points | 58 | 52 | 43 |
+| The televised match, 62 points | 58 | 53 | 43 |
+
+So seven real points in ten are there with the right winner (with the RF-DETR detector of people, 41 and 39 winners
+instead of 43 and 43: two in three). The settings were chosen on these videos: another one may
+do better or worse. What to expect:
+
+- **about four winners in five are right**, among the points found. Who won is decided by the last ball, the fastest and the worst seen of
+  the rally: did it touch the table's edge, the net's tape, or nothing? The page marks the points it is less sure of;
+  a click corrects one;
+- **the score follows the winners**, so one or two mistakes can turn a close game over. Giving the real score of a game
+  (below the video, `game_scores`) puts it right in a few seconds: the points that lead there are looked for. It is the
+  score that is mended; which point was read wrong may still be guessed badly;
+- **who serves is read well**, and so are the games' limits it settles;
+- **what the video does not show is not found**: an edited match leaves points out. A point the score needs is put
+  back, and shown as missed;
+- **30 frames a second is little**: a smash crosses the table in four or five pictures, as a streak. Its bounce is
+  then often guessed from its flight;
+- **forehand or backhand is right about nine times in ten**: 71 of 76 strokes labelled by eye on the three videos, and
+  67 of 75 when the rule is settled on two videos and judged on the third;
+- kinds of strokes and speeds have no truth to be compared with yet: they are estimates.
+
+
+## Files of a job
+
+In `data/table_tennis/<job>/`: `job.json`, the video (`input.*`), `trim_*.mp4` (the part analysed), `people.pkl`,
+`ball.npz` (detections, the camera's movement), `tracks.npz` (the players and the ball in time),
+`events.pkl` (the rallies read, so that a correction takes a second or two), `match.json`, `output.mp4`.
+
+## API
+
+Under `/api/table-tennis`: `GET/POST jobs`, `PUT jobs?name=` (the video as the body of the request), `GET/DELETE jobs/<id>`, `thumbnail`, `frame?t=`, `POST table/snap`,
+`POST start` (the settings; `corners_t`: the time of the picture the corners were placed on, `hands`: only the players
+whose hand is given), `POST correct` (`point_overrides`, `names`, `score_start`, `games_to_win`, `points`,
+`end_at_start`, `level`, `hands`, `hud`, and `game_scores`: how the video's first games ended, `[[11, 7], [9, 11]]`),
+`POST render`, `POST cancel`, `video`, `source`, `analysed`, `match.json`,
+`tracks?t0=&t1=&every=`, `POST hud/preview?t=`, `bundle` (the analysis without its videos, to open elsewhere).
+
+`POST import/local` (`{"bundle", "video", "name", "replace"}`) makes a job of a bundle, its video read where it is, in
+the data folder or a folder given with `NITOMATCH_VIDEOS`. Run as a service, the app also puts on the table's edges the
+corners of a video lent by a link: `POST table/snap/lent` (`{"url", "t", "corners"}`).

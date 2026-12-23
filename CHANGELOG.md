@@ -43,6 +43,19 @@ Notable changes, newest first. The format follows
 - **Badminton: the score is worked out in a fraction of a second** instead of up to a few minutes,
   and no longer gives up on a final score typed in the setup because the clues make it unlikely.
 
+- **Table tennis.** A new sport at `/table-tennis`, singles, one camera behind the table or on its side (a
+  television camera that turns is followed): send a video, click the table's four corners in any order (put on
+  its edges, the two ends named on the picture), who plays, the format and the starting score. The analysis reads
+  the ball, every bounce and every stroke (side, kind, speed, height over the net), the points and the score, the
+  statistics of the three-phase method, the placement of serves and rally balls, and advice by level
+  (`knowledge/table_tennis/coaching.yaml`). The match is watched with a live panel beside the video, any rally is
+  replayed in 3D, and the video is drawn with the score, the ball's trail and the bounces. On the matches checked
+  by eye about four winners in five are right: a click corrects a point, and the final score of a game can be
+  given, which the analysis then follows. The ball is found by
+  the network WASB with the table tennis weights of the University of Augsburg (GPL-3.0,
+  `scripts/download_models.py` fetches them). See `docs/table-tennis.md`. Results follow
+  `schema/table_tennis.match.schema.json`.
+
 - **Tennis.** A new sport at `/tennis`, with the badminton workflow: send a video, mark the court's four corners
   (snapped onto the painted lines), choose the part to analyse, the players, the format (FFT formats 1–7) and the
   starting score; the analysis finds the points, keeps the score by the rules (deuce or deciding point,
