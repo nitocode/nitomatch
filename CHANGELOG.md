@@ -388,6 +388,8 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- **The project's website moves to open.nitomatch.com**, and the hosted service to
+  nitomatch.com: the worker's examples use `--server https://nitomatch.com`.
 - **Football: a match filmed wide in 4K by a camera that follows play is analysed 1.8 times
   faster.** On the 4-minute eleven-a-side test (3840 x 2160, 60 fps, HDR) the whole analysis took
   79 minutes on a laptop RTX 4060 and now takes 44. Most of the time went into reading frames:

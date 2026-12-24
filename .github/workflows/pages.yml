@@ -36,7 +36,7 @@ jobs:
         working-directory: frontend
         env:
           # served at the root of a custom domain (repository variable SITE_DOMAIN, e.g.
-          # nitomatch.com), else under /<repo>/ on github.io
+          # open.nitomatch.com), else under /<repo>/ on github.io
           SITE_BASE: ${{ vars.SITE_DOMAIN && '/' || format('/{0}/', github.event.repository.name) }}
       - uses: actions/upload-pages-artifact@v5
         with:

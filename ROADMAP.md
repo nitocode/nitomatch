@@ -26,7 +26,7 @@ discussion to weigh in. Status: ✅ done · 🔧 in progress · 🔜 next · �
 ## 🔧 1. Open-source launch
 
 - Public repository, AGPL-3.0, trademark policy, contribution and code guidelines.
-- Website on **nitomatch.com**.
+- Website on **open.nitomatch.com** (the hosted service is at nitomatch.com).
 - First tagged release, a beta (`v0.1.0-beta`, NitoMatch Beta) with a changelog.
 
 ## 🔜 2. A sturdier engine, ready for more sports
