@@ -475,6 +475,13 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **Volleyball: fewer rallies read in dead time.** A ball passed back after the point, bounced by the
+  server or rolling was taken for a rally. A rally is now kept only when its ball is seen going over the
+  net: above the tape between the posts on the picture, or, from a camera that looks along the net,
+  from one side of it to the other. On six indoor venues (194 points read on the scoreboard), the
+  rallies with no point fall from 129 to 64, for 135 points found instead of 153. Warm-up is not told
+  apart: its balls do go over the net.
+
 - **Badminton: only the people playing are followed.** A player who walked out past a spectator could
   leave their name on them for the rest of the match: it now goes back to the player as soon as they
   are in the lines again, and what the spectator did meanwhile is forgotten. A player lost for

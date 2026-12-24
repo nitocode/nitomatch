@@ -55,6 +55,12 @@ NEXT_SERVE_S = 45.0  # the serve that follows a rally comes within this
 SERVING_LOOK_S = (1.2, 2.0, 3.0)  # a serve nobody is seen hitting: the people on each half are counted this long
 # before the first touch (the server stands behind the end line: the serving team has one player fewer inside)
 SERVING_SIDE_M = 0.3  # ...a player this far outside a sideline still counted on the court
+OVER_NET_M = 0.3  # a rally's ball goes this far above the tape on the picture, between the posts, at least once:
+# a ball of dead time (passed back after the point, bounced by the server, rolled) stays low (2026-12-23, 4 indoor
+# 20-minute windows: 57 of 88 rallies read in dead time never went up there, 13 of 99 rallies of a point)
+ALONG_NET = 2.0  # a camera looks along the net when the tape is narrower on the picture than this many net heights:
+# there the ball goes from one side of the net's line to the other instead
+SIDE_HELD = 3  # frames the ball stays on a side of the net's line for that side to count
 UNDERWAY_S = 3.0  # a video that starts or jumps on a rally: its first touch comes within this
 ORPHAN_S = 1.5  # ...or a ball already in the air within this
 PLAY_MIN_S = 2.0  # the ball seen in play this long is a rally, even when no touch of it is read
@@ -776,11 +782,45 @@ def explain(rally: Rally, court) -> None:
         rally.reason, rally.by = "ball_down", -1
 
 
+def over_net(play: Play, rally: Rally) -> bool:
+    """Whether the ball of a rally is seen going over the net: above the tape on the picture between the posts, or,
+    from a camera that looks along the net, from one side of its line to the other. True when the view is not
+    calibrated (nothing to tell)."""
+    view, court, track, fps = int(rally.view), play.calibration.court, play.track, play.fps
+    if not play.calibration.has(view):
+        return True
+    xs = np.linspace(0.0, court.width, 41)
+    tape = play.calibration.image(view, np.c_[xs, np.full_like(xs, court.net_y), np.full_like(xs, court.net_height)])
+    foot = play.calibration.image(view, np.c_[xs, np.full_like(xs, court.net_y), np.zeros_like(xs)])
+    net_px = float(np.nanmedian(np.abs(foot[:, 1] - tape[:, 1])))
+    if not np.isfinite(tape).all() or not net_px > 0:
+        return True
+    rows = np.arange(int(round(rally.start * fps)), min(len(track.xy), int(round(rally.end * fps)) + 1))
+    rows = rows[(track.view[rows] == view) & np.isfinite(track.xy[rows, 0])]
+    bx, by = track.xy[rows, 0], track.xy[rows, 1]
+    span = float(np.ptp(tape[:, 0]))
+    if span < ALONG_NET * net_px:
+        line = np.polyfit(np.r_[tape[:, 1], foot[:, 1]], np.r_[tape[:, 0], foot[:, 0]], 1)
+        side = np.sign(bx - np.polyval(line, by))
+        held, last = 0, 0.0
+        for k in range(len(side)):
+            held = held + 1 if k and side[k] == side[k - 1] else 1
+            if held == SIDE_HELD and side[k] != 0:
+                if last and side[k] != last:
+                    return True
+                last = side[k]
+        return False
+    order = np.argsort(tape[:, 0])
+    between = (bx >= tape[:, 0].min()) & (bx <= tape[:, 0].max())
+    above_m = (np.interp(bx, tape[order, 0], tape[order, 1]) - by) / (net_px / court.net_height)
+    return bool((between & (above_m > OVER_NET_M)).any())
+
+
 def read(found: dict, calibration: Calibration, people: People, roster: Roster, track: Path) -> list[Rally]:
     """The rallies of a video, in order."""
     court = calibration.court
     play = Play(found, calibration, people, track)
-    out = assemble(play)
+    out = [rally for rally in assemble(play) if over_net(play, rally)]
     for rally in out:
         thin(rally, court)
         name_touches(rally, court)
