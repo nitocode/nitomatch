@@ -1,6 +1,6 @@
 """What each stroke was: forehand or backhand, and its kind (push, flick, topspin, block...).
 
-One camera at 30 or 60 pictures a second does not show the racket's angle nor the ball's spin. What it shows is enough
+One camera at 30 or 60 pictures a second does not show the racket's angle nor the ball turning. What it shows is enough
 for the words coaches use: how fast the ball leaves, how hard it is pulled down (a topspin dives, a cut ball floats),
 where it was hit (over the table or metres behind it, low or high), how fast it had come and how soon after its bounce
 it was hit. The kinds are read from these, and a stroke whose flight was not seen well keeps the plain name `stroke`.
@@ -10,13 +10,18 @@ from __future__ import annotations
 
 import numpy as np
 
-from .reading import SERVE, Event
+from .reading import BOUNCE, HIT, SERVE, Event
 from .table import LENGTH
 
 KINDS = ("serve", "push", "flick", "topspin", "drive", "block", "smash", "chop", "lob", "stroke")
 SEEN = 0.35  # a flight that fits less well than this tells nothing
 MOST_KMH = 116.0  # the fastest stroke ever measured; beyond, the flight was misread
 MOST_SERVE_KMH = 70.0  # it bounces on the server's half first: hit harder, it would clear the table
+# Lifted or cut, from how hard the ball is pulled down (m/s2; 9.8 without any spin): settled on 95 strokes labelled by
+# eye, then checked on 53 others: of 46 lifted or cut, 42 right and 4 left untold; but 6 of the 7 that looked hit flat
+# are told lifted (docs/table-tennis.md)
+DIVES, FLOATS = -11.0, -9.5
+CUT_KMH = 30.0  # a ball that floats faster than this was hit flat, or its flight was misread
 SHOULDERS, ELBOWS, WRISTS, HIPS = (5, 6), (7, 8), (9, 10), (11, 12)
 
 
@@ -25,6 +30,18 @@ def speed_kmh(e: Event, serve: bool = False) -> float | None:
     v = e.speed * 3.6
     most = MOST_SERVE_KMH if serve or e.kind == SERVE else MOST_KMH
     return round(v, 1) if e.fit >= SEEN and not e.hidden and 5.0 < v <= most else None
+
+
+def spin(events: list[Event], i: int) -> str | None:
+    """Whether the stroke `events[i]` lifted the ball ("topspin") or cut it ("backspin"), None when its flight does not
+    tell. Never how much: neither the pictures nor the bounce that follows bear out a figure. Nor a serve's: its first
+    flight, down to the server's own half, is too short."""
+    e, nxt = events[i], events[i + 1] if i + 1 < len(events) else None
+    if e.kind != HIT or nxt is None or nxt.kind != BOUNCE or e.hidden or nxt.hidden or e.fit < SEEN or e.speed < 2.0:
+        return None
+    if e.fall <= DIVES:
+        return "topspin"
+    return "backspin" if e.fall >= FLOATS and e.speed * 3.6 < CUT_KMH else None
 
 
 def height(a: Event, b: Event | None, fps: float) -> float | None:
@@ -65,11 +82,11 @@ def kind(events: list[Event], i: int, fps: float) -> str:
         return "flick"
     if wait is not None and wait < 0.16 and behind < 1.0 and v < 55 and (fast_in or 0) > 38:
         return "block"
-    if v < 30 and e.fall > -13.5 and T > 0.2:
+    if v < 30 and e.fall > DIVES and T > 0.2:  # a push cuts the ball: one that dives is something else
         return "push"
     if e.fall <= -13.5 and v >= 30:
         return "topspin"
-    return "drive" if v >= 34 else "push" if e.fall > -11 else "stroke"
+    return "drive" if v >= 34 else "push" if e.fall > DIVES else "stroke"
 
 
 # ------------------------------------------------------------- forehand / backhand

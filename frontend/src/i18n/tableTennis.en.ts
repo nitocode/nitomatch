@@ -118,6 +118,7 @@ export default {
     stroke: 'Unread stroke',
   },
   strokes: { forehand: 'Forehand', backhand: 'Backhand' },
+  spins: { topspin: 'topspin', backspin: 'backspin' },
   strokesShort: { forehand: 'FH', backhand: 'BH' },
   how: {
     winner: 'winner',
@@ -230,6 +231,9 @@ export default {
     },
     shots: 'The strokes',
     shot: 'Stroke',
+    spin: { topspin: 'Balls with topspin', backspin: 'Balls with backspin' },
+    spinHelp:
+      'Spin read from the flight of the ball, serves left out, when it shows enough. A ball hit flat may be counted as topspin.',
     mean: 'avg',
     max: 'max',
     errorRate: '{stroke} errors',

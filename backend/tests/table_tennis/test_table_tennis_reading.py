@@ -51,6 +51,41 @@ def test_a_speed_nobody_can_reach_is_not_given():
     assert kmh == {SERVE: [45.0, None, None], HIT: [45.0, 100.0, None]}
 
 
+def test_a_ball_that_dives_was_lifted_and_one_that_floats_was_cut(cam):
+    """The same rally, its slow strokes cut and its quick ones lifted. The serve's spin is never told."""
+    start, places = [s[0] for s in STROKES], [s[1] for s in STROKES]
+    times = [STROKES[0][2], [0.55], [0.36], [0.6], [0.36]]
+    pulls = [-9.81, -5.5, -21.0, -6.0, -19.0]
+    cands, players, _ = film(cam, list(zip(start, places, times)), after=(0.95, LENGTH + 1.6, 0.25), pulls=pulls)
+    r = read(cam, cands, players)[0]
+    told = [shots.spin(r.events, i) for i, e in enumerate(r.events) if e.kind in (SERVE, HIT)]
+    assert told == [None, "backspin", "topspin", "backspin", "topspin"]
+
+
+def test_a_spin_the_flight_does_not_tell_is_not_given():
+    def told(fall, kmh, fit=0.9, nxt=BOUNCE, hidden=False, kind=HIT):
+        e = Event(0, kind, 0, np.zeros(3), np.zeros(2), fit=fit, speed=kmh / 3.6, fall=fall)
+        return shots.spin([e, Event(20, nxt, 1, np.zeros(3), np.zeros(2), hidden=hidden)], 0)
+
+    assert (told(-20, 60), told(-7, 20)) == ("topspin", "backspin")
+    assert told(-10.2, 20) is None  # it falls as a ball without spin
+    assert told(-7, 45) is None  # too fast for a cut ball: hit flat, or misread
+    assert told(-20, 60, fit=0.2) is None and told(-20, 60, hidden=True) is None  # not seen well
+    assert told(-20, 60, nxt=HIT) is None and told(-20, 60, kind=SERVE) is None
+    assert shots.spin([Event(0, HIT, 0, np.zeros(3), np.zeros(2), fit=0.9, speed=9.0, fall=-20)], 0) is None
+
+
+def test_a_ball_that_dives_was_not_pushed():
+    """The name of a stroke and its spin never contradict each other."""
+
+    def named(fall):
+        e = Event(0, HIT, 0, np.array([0.7, -0.4, 0.25]), np.zeros(2), fit=0.9, speed=24 / 3.6, fall=fall)
+        both = [e, Event(20, BOUNCE, 1, np.array([0.7, 2.2, 0.02]), np.zeros(2))]
+        return shots.kind(both, 0, FPS), shots.spin(both, 0)
+
+    assert named(-7.0) == ("push", "backspin") and named(-12.5) == ("stroke", "topspin")
+
+
 def test_nobody_hits_the_ball_the_table_did_not_send_them(cam):
     """The ball rolled along the floor, or carried by hand: no rally."""
     cands, players, _ = film(cam)

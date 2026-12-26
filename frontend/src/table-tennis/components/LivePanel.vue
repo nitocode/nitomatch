@@ -98,6 +98,7 @@ const placeName = computed(() => {
         <i class="key" :class="`s${live.last.side}`"></i>
         <b>{{ t(`tt.kinds.${live.last.kind}`) }}</b>
         <template v-if="live.last.stroke"> · {{ t(`tt.strokes.${live.last.stroke}`) }}</template>
+        <template v-if="live.last.spin"> · {{ t(`tt.spins.${live.last.spin}`) }}</template>
       </template>
       <span v-else class="muted">{{ t('tt.live.between') }}</span>
     </p>

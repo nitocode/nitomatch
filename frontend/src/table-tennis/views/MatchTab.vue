@@ -272,7 +272,11 @@ const scoreOf = (p: MatchPoint) => `${p.score_before.points[0]} – ${p.score_be
               type="button"
               class="shot"
               :class="[`s${h.side}`, { guessed: !h.seen, now: i === current && struck === h.n }]"
-              :title="[t(`tt.kinds.${h.kind}`), h.stroke && t(`tt.strokes.${h.stroke}`)].filter(Boolean).join(' · ')"
+              :title="
+                [t(`tt.kinds.${h.kind}`), h.stroke && t(`tt.strokes.${h.stroke}`), h.spin && t(`tt.spins.${h.spin}`)]
+                  .filter(Boolean)
+                  .join(' · ')
+              "
               @click="seek(h.t - 0.5)"
             >
               {{ t(`tt.kinds.${h.kind}`) }}

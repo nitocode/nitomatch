@@ -216,6 +216,8 @@ class Hud:
         if not h.get("speed_kmh") or t - h["t"] > SPEED_S or self.last_ball is None:
             return
         text = f"{round(h['speed_kmh'])} km/h"
+        if h.get("spin"):
+            text += f" · {tr('spin_' + h['spin'], self.lang)}"
         size = self.px(25)
         w, th = self.text.size(text, size)
         x, y = self.last_ball + np.array([self.px(26), -self.px(40)])

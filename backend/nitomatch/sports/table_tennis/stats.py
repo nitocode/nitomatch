@@ -111,6 +111,7 @@ def _side(played: list[dict], side: int, players, fps: float) -> dict:
     ends = {name: 0 for name in ("winners", *ERRORS)}
     strokes = {name: {"n": 0, "errors": 0, "winners": 0} for name in STROKES}
     kinds: dict[str, int] = {}
+    spins = {"topspin": 0, "backspin": 0}
     speeds: dict[str, list[float]] = {}
     serve_grid, rally_grid = _grid(), _grid()
     clear, behind, run = [], [], []
@@ -156,6 +157,8 @@ def _side(played: list[dict], side: int, players, fps: float) -> dict:
             if h.get("pos"):
                 y = h["pos"][1]
                 behind.append(-y if h["end"] == 0 else y - LENGTH)
+            if h.get("spin") in spins:
+                spins[h["spin"]] += 1
             s = strokes.get(h.get("stroke") or "")
             if s is not None:
                 s["n"] += 1
@@ -197,6 +200,7 @@ def _side(played: list[dict], side: int, players, fps: float) -> dict:
         "errors": sum(ends[e] for e in ("net", "out", "serve_fault")),
         "strokes": {k: {**v, "error_rate": ratio(v["errors"], v["n"])} for k, v in strokes.items()},
         "kinds": kinds,
+        "spins": spins,
         "speed": {k: {**_mean(v, 1), "max": round(max(v), 1)} for k, v in speeds.items()},
         "serve_grid": serve_grid,
         "serve_long": ratio(sum(1 for d, _ in cells if d == "long"), len(cells)),
