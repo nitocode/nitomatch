@@ -47,9 +47,10 @@ const width = (v: number | null, most?: number) => `${Math.min(100, Math.max(0, 
   display: grid;
   gap: 12px;
 }
+/* The figures keep the room they need: on a phone the name of the measure wraps, and never runs over them. */
 .line {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   align-items: baseline;
   gap: 4px 10px;
 }
@@ -74,6 +75,7 @@ const width = (v: number | null, most?: number) => `${Math.min(100, Math.max(0, 
 }
 .label {
   text-align: center;
+  text-wrap: balance;
   font-size: 14px;
 }
 .label small {
