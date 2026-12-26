@@ -20,6 +20,8 @@ TEXTS: dict[str, dict[str, str]] = {
     "stroke": {"en": "Stroke", "fr": "Coup"},
     "forehand": {"en": "Forehand", "fr": "Coup droit"},
     "backhand": {"en": "Backhand", "fr": "Revers"},
+    "spin_topspin": {"en": "topspin", "fr": "lifté"},
+    "spin_backspin": {"en": "backspin", "fr": "coupé"},
     "net": {"en": "In the net", "fr": "Filet"},
     "out": {"en": "Off the table", "fr": "Dehors"},
     "missed": {"en": "Not returned", "fr": "Non remise"},

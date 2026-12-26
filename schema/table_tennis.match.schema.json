@@ -52,6 +52,10 @@
           "description": "stroke: played, but the video does not tell how"
         },
         "stroke": {"enum": ["forehand", "backhand", null]},
+        "spin": {
+          "enum": ["topspin", "backspin", null],
+          "description": "Whether the ball was lifted or cut, from the way it dives or floats. null: its flight does not tell, or it is a serve"
+        },
         "speed_kmh": {"type": ["number", "null"]},
         "net_clearance_m": {"type": ["number", "null"], "description": "Height over the net's top where the ball crossed it"},
         "landing": {"anyOf": [{"$ref": "#/$defs/landing"}, {"type": "null"}], "description": "Where it bounced on the other half (a serve: its second bounce)"},
@@ -169,6 +173,11 @@
           "type": "object",
           "propertyNames": {"enum": ["serve", "push", "flick", "topspin", "drive", "block", "smash", "chop", "lob", "stroke"]},
           "additionalProperties": {"type": "integer"}
+        },
+        "spins": {
+          "type": "object",
+          "description": "Among the strokes whose spin was read: how many lifted the ball, how many cut it",
+          "properties": {"topspin": {"type": "integer"}, "backspin": {"type": "integer"}}
         },
         "speed": {
           "type": "object",

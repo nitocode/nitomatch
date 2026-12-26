@@ -106,6 +106,8 @@ export interface Landing {
   at: Point
 }
 
+export type Spin = 'topspin' | 'backspin'
+
 export interface Hit {
   /** its number in the rally: 1 is the serve */
   n: number
@@ -114,6 +116,8 @@ export interface Hit {
   end: number
   kind: Kind
   stroke: 'forehand' | 'backhand' | null
+  /** the ball lifted or cut; null: its flight does not tell, or a serve; missing: analysed before it was read */
+  spin?: Spin | null
   speed_kmh: number | null
   net_clearance_m: number | null
   landing: Landing | null
@@ -185,6 +189,8 @@ export interface PlayerStats {
   errors: number
   strokes: Record<'forehand' | 'backhand', { n: number; errors: number; winners: number; error_rate: Ratio }>
   kinds: Partial<Record<Kind, number>>
+  /** among the strokes whose spin was read; missing: analysed before it was */
+  spins?: Record<Spin, number>
   speed: Partial<Record<Kind, { value: number; n: number; max: number }>>
   serve_grid: Grid
   serve_long: Ratio

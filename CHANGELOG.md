@@ -8,6 +8,13 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Table tennis: lifted or cut.** Each stroke but the serve now says whether the ball was lifted (topspin) or cut
+  (backspin), read from the way it dives or floats, and nothing when its flight does not tell. It is shown beside
+  the video, in the 3D replay, on the placement plan, in the statistics and on the exported video
+  (`hits[].spin` and `stats[].spins` in `match.json`). A ball hit flat may be told lifted. No number of turns
+  per second. A slow stroke whose ball dives is no longer called a push: a push cuts the ball. See
+  `docs/table-tennis.md`.
+
 - **Choose where the videos and analyses go.** A Storage page in the app (the disk icon) shows the
   folder in use and the room left, and takes another one, on any disk, from the next start; the setup
   takes it too (`-DataDir`, `--data-dir`), and Docker Compose reads the same `.env` file. See

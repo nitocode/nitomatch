@@ -95,6 +95,17 @@ const shots = computed<Line[]>(() => [
   mean(t('tt.stats.clearance'), (p) => p.net_clearance, 'm'),
   mean(t('tt.stats.run'), (p) => p.run_per_point, 'm', 1),
 ])
+const SPINS = ['topspin', 'backspin'] as const
+const spins = computed<Line[]>(() =>
+  s.value.every((p) => p.spins)
+    ? SPINS.map((k) =>
+        share(t(`tt.stats.spin.${k}`), ({ spins: x }) => {
+          const n = x!.topspin + x!.backspin
+          return { value: n ? x![k] / n : null, num: x![k], n }
+        }),
+      )
+    : [],
+)
 const kinds = computed(() => KINDS.filter((k) => s.value.some((p) => p.kinds[k])))
 const speed = (p: PlayerStats, k: (typeof KINDS)[number]) => {
   const v = p.speed[k]
@@ -164,7 +175,8 @@ const FIGURES = computed(() => [
       </section>
       <section class="panel">
         <h2>{{ t('tt.stats.shots') }}</h2>
-        <Versus :lines="shots" :names="names" />
+        <Versus :lines="[...shots, ...spins]" :names="names" />
+        <small v-if="spins.length">{{ t('tt.stats.spinHelp') }}</small>
         <div class="table-wrap">
           <table>
             <thead>

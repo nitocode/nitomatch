@@ -119,6 +119,7 @@ export default {
   },
   strokes: { forehand: 'Coup droit', backhand: 'Revers' },
   strokesShort: { forehand: 'CD', backhand: 'RV' },
+  spins: { topspin: 'lifté', backspin: 'coupé' },
   how: {
     winner: 'balle gagnante',
     // {name}: who lost the point
@@ -230,6 +231,9 @@ export default {
     },
     shots: 'Les frappes',
     shot: 'Coup',
+    spin: { topspin: 'Balles liftées', backspin: 'Balles coupées' },
+    spinHelp:
+      'Effet lu dans la trajectoire de la balle, services non compris, quand elle le montre assez. Une frappe à plat peut être comptée comme liftée.',
     mean: 'moy.',
     max: 'max',
     errorRate: 'Fautes en {stroke}',

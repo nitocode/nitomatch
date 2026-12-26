@@ -27,15 +27,15 @@ def camera():
     return Camera.from_focal(Table(np.array(BEHIND)), *SIZE, 1500.0)
 
 
-def fly(a, b, T, n):
-    """n places on the way from a to b in T seconds, slowed by the air, under gravity."""
+def fly(a, b, T, n, pull=-9.81):
+    """n places on the way from a to b in T seconds, slowed by the air, under gravity and what its spin adds to it."""
     a, b = np.asarray(a, float), np.asarray(b, float)
     dt = T / 200
 
     def go(v):
         p, out = a.copy(), [a.copy()]
         for _ in range(200):
-            v = v + dt * (np.array([0, 0, -9.81]) - DRAG_K * np.linalg.norm(v) * v)
+            v = v + dt * (np.array([0, 0, pull]) - DRAG_K * np.linalg.norm(v) * v)
             p = p + dt * v
             out.append(p.copy())
         return np.array(out)
@@ -47,9 +47,9 @@ def fly(a, b, T, n):
     return path[np.linspace(0, 200, n).astype(int)]
 
 
-def film(cam, strokes=STROKES, after=None):
+def film(cam, strokes=STROKES, after=None, pulls=None):
     """(candidates per frame, the players, the times of the events). `after`: the ball's places once the last stroke's
-    bounce is over."""
+    bounce is over. `pulls`: how hard each stroke makes the ball fall, m/s2 (without: no spin)."""
     path, times, t = {}, [], T0
     toss = np.array(strokes[0][0])
     for i in range(1, 12):
@@ -63,7 +63,7 @@ def film(cam, strokes=STROKES, after=None):
         for j, (q, T) in enumerate(legs):
             f0, f1 = t * FPS, (t + T) * FPS
             fs = np.arange(int(np.ceil(f0)), int(np.floor(f1)) + 1)
-            whole = fly(p, q, T, 401)
+            whole = fly(p, q, T, 401, pulls[k] if pulls and j == 0 else -9.81)
             for f in fs:
                 path[int(f)] = whole[int(round((f - f0) / (f1 - f0) * 400))]
             p, t = q, t + T

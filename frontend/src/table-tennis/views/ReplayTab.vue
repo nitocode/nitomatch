@@ -139,6 +139,7 @@ const label = (i: number) => {
   return `${clock(p.t0)} · ${p.score_before.games.join('-')} · ${p.score_before.points.join(' – ')} · ${t('tt.points.strokes', { n: p.strokes }, p.strokes)}`
 }
 const part = (s: number) => `${(100 * (s - span.value[0])) / Math.max(0.01, span.value[1] - span.value[0])}%`
+const spun = computed(() => point.value?.hits.some((h) => h.spin !== undefined))
 const behind = (h: { end: number; pos: [number, number] | null }) =>
   h.pos ? Math.max(0, h.end === 0 ? -h.pos[1] : h.pos[1] - LENGTH) : null
 </script>
@@ -196,6 +197,7 @@ const behind = (h: { end: number; pos: [number, number] | null }) =>
             <i class="key" :class="`s${live.last.side}`"></i>
             <b>{{ live.last.n }}. {{ t(`tt.kinds.${live.last.kind}`) }}</b>
             <template v-if="live.last.speed_kmh != null"> · {{ Math.round(live.last.speed_kmh) }} km/h</template>
+            <template v-if="live.last.spin"> · {{ t(`tt.spins.${live.last.spin}`) }}</template>
           </div>
         </div>
       </div>
@@ -255,6 +257,7 @@ const behind = (h: { end: number; pos: [number, number] | null }) =>
               <small v-if="!h.seen"> {{ t('tt.replay.guessed') }}</small>
             </td>
             <td class="num">{{ h.speed_kmh != null ? `${Math.round(h.speed_kmh)} km/h` : '–' }}</td>
+            <td v-if="spun">{{ h.spin ? t(`tt.spins.${h.spin}`) : '–' }}</td>
             <td>
               {{
                 h.landing

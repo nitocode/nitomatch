@@ -73,10 +73,25 @@ Every figure comes with the number it is out of. A rule of the advice says nothi
 won on ten serves tells nothing. No study gives these figures for club players: the limits by level are ours, working
 values that anyone can edit in `coaching.yaml`.
 
-The **spin** is not read: one camera at 30 or 60 pictures a second does not show it. What is known of it is how the
-ball dives or floats, which gives the kind of the stroke. **Speeds** are those of the ball as it leaves the racket,
-from its fitted flight; they come from two bounces or strokes a few tenths of a second apart, so expect a few km/h
-either way.
+The **spin** is given as a direction only: lifted (topspin) or cut (backspin), from how hard the ball dives or floats
+between the racket and its bounce (`shots.spin`). Nothing is said when the flight does not tell, nor for serves, whose
+first flight is too short. It was compared with strokes labelled by eye from the player's movement, without seeing
+what the analysis said:
+
+| Strokes labelled | Lifted or cut by eye | Told right | Told the other way | Left untold |
+|---|---|---|---|---|
+| 95, on which the limits were settled (three videos) | 93 | 80 | 2 | 11 |
+| 53 others, drawn afterwards (two videos) | 46 | 42 | 0 | 4 |
+
+A ball **hit flat** is the weak point: of the 7 seen flat among the 53, 6 are told lifted. The eye is not a sure
+judge there either, so flat is not a word the analysis uses. The eye could not tell at all for 44 of the 192 strokes
+drawn.
+
+**Turns per second** are not given: a camera at 30 or 60 pictures a second does not see the ball turn, and the figure
+its flight suggests is several times below what is measured in professional rallies.
+
+**Speeds** are those of the ball as it leaves the racket, from its fitted flight; they come from two bounces or
+strokes a few tenths of a second apart, so expect a few km/h either way.
 
 ## The video
 

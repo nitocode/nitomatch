@@ -145,8 +145,8 @@ const same = (p: PlayerStats) =>
                 @keydown.enter="picked = s"
               >
                 <title>
-                  {{ t(`tt.kinds.${s.h.kind}`)
-                  }}{{ s.h.speed_kmh != null ? ` · ${Math.round(s.h.speed_kmh)} km/h` : '' }} ·
+                  {{ t(`tt.kinds.${s.h.kind}`) }}{{ s.h.speed_kmh != null ? ` · ${Math.round(s.h.speed_kmh)} km/h` : ''
+                  }}{{ s.h.spin ? ` · ${t(`tt.spins.${s.h.spin}`)}` : '' }} ·
                   {{ zoneName(s.h.landing.depth, s.h.landing.lane) }} ·
                   {{ t(s.won ? 'tt.placement.won' : 'tt.placement.lost') }}
                 </title>
@@ -158,6 +158,7 @@ const same = (p: PlayerStats) =>
         <p v-if="picked && picked.h.side === side" class="picked row">
           <b>{{ t(`tt.kinds.${picked.h.kind}`) }}</b>
           <span v-if="picked.h.speed_kmh != null">{{ Math.round(picked.h.speed_kmh) }} km/h</span>
+          <span v-if="picked.h.spin">{{ t(`tt.spins.${picked.h.spin}`) }}</span>
           <span>{{ zoneName(picked.h.landing.depth, picked.h.landing.lane) }}</span>
           <span class="muted">{{ picked.p.score_before.points.join(' – ') }}</span>
           <button type="button" class="btn sm" @click="emit('watch', picked.h.t)">{{ t('tt.placement.see') }}</button>
