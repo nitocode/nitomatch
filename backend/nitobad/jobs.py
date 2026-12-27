@@ -29,6 +29,8 @@ from .video import probe, read_frame, trim_name
 PIECE = 4 * 1024 * 1024
 # a copy without a record that nothing has written to for this long was cut short (the server or the PC stopped)
 ABANDONED_S = 3600.0
+# Windows refuses to replace a file somebody is reading: the record is tried again for this long
+HELD_S, HELD_STEP_S = 5.0, 0.02
 
 STAGE_WEIGHTS = {"detect": (0.0, 0.48), "shuttle": (0.48, 0.12), "track": (0.6, 0.12), "render": (0.72, 0.28)}
 # a run that does not draw the video (a correction of the results, from the caches)
@@ -59,7 +61,15 @@ def write_job(root: Path, job: dict) -> None:
     path = root / job["id"] / "job.json"
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(job, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(path)
+    until = time.monotonic() + HELD_S
+    while True:
+        try:
+            tmp.replace(path)
+            return
+        except PermissionError:
+            if time.monotonic() > until:
+                raise
+            time.sleep(HELD_STEP_S)
 
 
 def new_job(root: Path, filename: str, src_stream) -> dict:

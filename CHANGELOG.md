@@ -488,6 +488,9 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **Windows: an analysis no longer stops because its page is open.** The page reads a video's record while the
+  analysis writes its progress there, which Windows may refuse: it is now tried again.
+
 - **Volleyball: fewer rallies read in dead time.** A ball passed back after the point, bounced by the
   server or rolling was taken for a rally. A rally is now kept only when its ball is seen going over the
   net: above the tape between the posts on the picture, or, from a camera that looks along the net,
