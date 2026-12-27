@@ -237,7 +237,7 @@ JUMPS = {
     (SERVE, BOUNCE): (False, 0.2, 1.3, SERVED, True),
 }
 # the longest an event usually waits for the next one (seconds): longer is possible (a lob), less and less likely
-USUAL = {(BOUNCE, HIT): 0.6, (HIT, BOUNCE): 0.85, (HIT, HIT): 1.2, (BOUNCE, BOUNCE): 1.15}
+USUAL = {(SERVE, SERVED): 0.2, (BOUNCE, HIT): 0.6, (HIT, BOUNCE): 0.85, (HIT, HIT): 1.2, (BOUNCE, BOUNCE): 1.15}
 SLOW = 5.0  # the price of each second more
 
 
@@ -467,6 +467,9 @@ def _search(nodes: list[Node], brks, tr: Track, f0: int, seen, tol_px, eye: Eye,
     while k >= 0:
         chain, first = _chain(k, nodes, brks, float(open_at[k] - best[k]) + closing(k), back, info)
         chain.events[-1].tail = tails.get(k)
+        if len(chain.events) > 1:  # a slow serve chooses between two readings: it does not make a rally doubtful
+            a, b = chain.events[:2]
+            chain.score += _late(a.kind, b.kind, (b.f - a.f) / fps) if a.kind == SERVE and not b.hidden else 0.0
         out.append(chain)
         k = int(past[first])
     return out[::-1]

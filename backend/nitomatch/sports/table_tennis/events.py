@@ -19,6 +19,7 @@ from .reading import BOUNCE, HIT, SERVE, SERVED, Chain, Event, Eye
 from .table import BALL_R, LENGTH, NET_Y, WIDTH
 
 JOIN_S = 0.25  # stretches of video read this close are one
+FOLLOWED = 3  # strokes seen after one that nobody saw, for the rally to have gone on
 GLUE_S = 1.6  # two chains this close are one rally, unless the second one starts with a serve
 NEXT_S = 0.6  # what is seen this long before a serve is about the next point
 ALONE, READ = 0.5, 0.2  # what the judge of the endings is worth, and the last bounce read, in log odds
@@ -219,6 +220,8 @@ def rallies(stretches: list[Stretch], zone, ball, players, cam, fps: float, reac
                 got[-1].score += c.score
             else:
                 got.append(Rally(list(c.events), c.score, stretch=k))
+        for r in got:
+            r.events = _until_dead(r.events)
         for r, after in zip(got, [*got[1:], None]):
             until = s.f1 / fps if after is None else after.f0 / fps - NEXT_S
             finish(r, max(until, r.f1 / fps + 0.3), ball, s, zone, players, eye, cam, fps)
@@ -228,6 +231,14 @@ def rallies(stretches: list[Stretch], zone, ball, players, cam, fps: float, reac
 
 def _same(r: Rally, c: Chain, fps: float) -> bool:
     return c.f0 - r.f1 <= GLUE_S * fps and c.events[0].kind not in (SERVE, SERVED)
+
+
+def _until_dead(ev: list[Event]) -> list[Event]:
+    """The events up to a stroke nobody saw that hardly any follows: the ball was dead, and is given back."""
+    for i in range(len(ev) - 1, 1, -1):
+        if ev[i].kind == HIT and ev[i].hidden and sum(e.kind == HIT and not e.hidden for e in ev[i:]) < FOLLOWED:
+            ev = ev[:i]
+    return ev
 
 
 def _bridge(a: Event, b: Event) -> list[Event]:

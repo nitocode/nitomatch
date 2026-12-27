@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from table_tennis_rally import FPS, STROKES, camera, film, read
 
-from nitomatch.sports.table_tennis import shots
+from nitomatch.sports.table_tennis import events, shots
 from nitomatch.sports.table_tennis.reading import BOUNCE, HIT, SERVE, SERVED, Event, Eye
 from nitomatch.sports.table_tennis.table import LENGTH, WIDTH, on_table, zone
 
@@ -86,6 +86,36 @@ def test_a_ball_that_dives_was_not_pushed():
     assert named(-7.0) == ("push", "backspin") and named(-12.5) == ("stroke", "topspin")
 
 
+def test_the_hand_climbs_through_a_topspin_and_stays_level_in_a_push(cam):
+    pos = np.array([0.7, -0.6])
+    e = Event(25, HIT, 0, np.r_[pos, 0.2], np.zeros(2), fit=0.0)
+    seen = []
+    for rise in (0.05, 0.55):
+        poses = np.zeros((50, 17, 3))
+        for f in range(50):
+            body = np.zeros((17, 3)) + [*pos, 0.15]
+            body[10] += [0.1, 0.3, rise * np.clip((f - 18) / 14, 0, 1)]
+            poses[f] = np.c_[cam.project(body), np.ones(17)]
+        seen.append(shots.climb(e, poses, pos, "right", Eye(cam), FPS))
+        assert seen[-1] == pytest.approx(rise, abs=0.08)
+    assert shots.climb(e, np.full((50, 17, 3), np.nan), pos, "right", Eye(cam), FPS) is None
+    # the last stroke of a rally has no flight after it: the hand alone names it
+    came = Event(8, HIT, 1, np.array([0.7, 2.9, 0.2]), np.zeros(2), fit=0.9, speed=6.0, fall=-8.0)
+    rally = [came, Event(20, BOUNCE, 0, np.array([0.7, 0.4, 0.02]), np.zeros(2)), e]
+    assert [shots.kind(rally, 2, FPS, c) for c in (*seen, None)] == ["push", "topspin", "stroke"]
+
+
+def test_a_ball_given_back_after_the_point_is_no_stroke():
+    def event(f, kind, end, hidden=False):
+        return Event(f, kind, end, np.zeros(3), np.zeros(2), hidden=hidden)
+
+    point = [event(0, SERVE, 0), event(4, SERVED, 0), event(12, BOUNCE, 1), event(18, HIT, 1), event(30, BOUNCE, 0)]
+    given_back = [event(42, HIT, 0, hidden=True), event(52, BOUNCE, 1), event(60, HIT, 1), event(72, BOUNCE, 0)]
+    assert events._until_dead(point + given_back) == point
+    on = [event(80, HIT, 0), event(90, BOUNCE, 1), event(98, HIT, 1)]
+    assert events._until_dead(point + given_back + on) == point + given_back + on
+
+
 def test_nobody_hits_the_ball_the_table_did_not_send_them(cam):
     """The ball rolled along the floor, or carried by hand: no rally."""
     cands, players, _ = film(cam)
@@ -128,3 +158,13 @@ def test_the_body_tells_a_forehand_from_a_backhand(cam, end, hand):
         e = Event(25, HIT, end, np.r_[pos, 0.3], kp[9, :2])
         assert shots.side_of(e, poses, pos, hand, eye, FPS) == side
     assert shots.side_of(e, np.full((50, 17, 3), np.nan), pos, hand, eye, FPS) is None
+
+
+@pytest.mark.parametrize("end", [0, 1])
+def test_a_forehand_that_has_crossed_the_body_at_the_contact_is_one_still(cam, end):
+    before, pos = posture(cam, end, "right", 0.05, 0.12)
+    after, _ = posture(cam, end, "right", -0.05, -0.12)
+    e = Event(25, HIT, end, np.r_[pos, 0.3], after[9, :2])
+    poses = np.repeat(before[None], 50, axis=0)
+    poses[25:] = after
+    assert shots.side_of(e, poses, pos, "right", Eye(cam), FPS) == "forehand"

@@ -53,7 +53,7 @@ In the app, under **Table tennis** (`/table-tennis`):
 | Between points | `ready.py` | The ball knocked back to the server goes over the net like a serve. A rally of one or two strokes is left out when the two players stand straighter than they do in the long rallies of the same video; one of which little was seen counts only when they are ready to play. |
 | Points | `events.py`, `ending.py` | Whoever hit the last ball that bounced on the other half won the rally, whatever came next. But that last ball is the hardest to see, so six endings are played out from the last bounce read (left alone; given back in the net, out, or good; or that bounce was none: the ball was in the net or out) and compared with the ball seen. Their gap gives how sure the winner is. |
 | Score | `scoring.py`, `who.py` | The rules, and a search of the most likely sequence of winners from what each rally says: who won it, which end served, which outfit stands at which end. A point the video does not show can be put back, a let or a rally of the warm-up left out; the owner's corrections are kept. |
-| Strokes | `shots.py` | The side, from the body rather than from the ball, which is seen beside a player when it is in front of them: a forehand is prepared with the racket's shoulder drawn back and hit with the forearm pointing outwards, a backhand with that shoulder ahead and the forearm across the body. The racket hand is read from all the strokes. Then the kind, from the flight: speed, how hard the ball dives, where and how soon after its bounce it was hit. A stroke whose flight was not seen well stays a "stroke". |
+| Strokes | `shots.py` | The side, from the body rather than from the ball, which is seen beside a player when it is in front of them: a forehand is prepared with the racket's shoulder drawn back and swung with the forearm pointing outwards, a backhand with that shoulder ahead and the forearm across the body. They are looked at during the quarter of a second before the contact: at the contact itself a fast forehand has already crossed the body. The racket hand is read from all the strokes. Then the kind, from the hand and the flight: the hand climbs through a topspin or a flick and stays level in a push or a block; the speed, how hard the ball dives, where and how soon after its bounce it was hit tell the rest. A stroke of which neither was seen well stays a "stroke". |
 | Statistics, advice | `stats.py`, `advice.py` | Below. |
 | Video | `hud.py` | Below. |
 
@@ -170,9 +170,17 @@ do better or worse. What to expect:
   back, and shown as missed;
 - **30 frames a second is little**: a smash crosses the table in four or five pictures, as a streak. Its bounce is
   then often guessed from its flight;
-- **forehand or backhand is right about nine times in ten**: 71 of 76 strokes labelled by eye on the three videos, and
-  67 of 75 when the rule is settled on two videos and judged on the third;
-- kinds of strokes and speeds have no truth to be compared with yet: they are estimates.
+- **nine strokes in ten are found**, always given to the right player, in the rallies the app finds: see below;
+- **forehand or backhand is nearly always right** when the picture shows it: 83 of 85 strokes on the four videos the rule
+  was settled on, 30 of 30 on a match kept aside (28 of 30 before);
+- **the kind is right more than four times in five**, serves left out: 86 of 102, and 30 of 35 on the match kept aside
+  (52 and 21 before). A stroke counts as right when the kind is one of those a person watching it would accept. A flick
+  is mostly called a topspin or a push, and drives and blocks are often mixed up;
+- speeds have no truth to be compared with yet: they are estimates.
+
+These come from 204 strokes of 40 whole rallies, labelled by eye by one person on five videos, four at 30 frames a
+second and one at 60. The rallies were drawn among those the app finds, so a rally missed whole does not show here. Of
+31 strokes, mostly short balls reached for over the table, the side could not be told, and they are left out.
 
 
 ## Files of a job
