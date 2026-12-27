@@ -24,6 +24,7 @@ import numpy as np
 
 from nitobad.cancel import checkpoint
 from nitobad.config import MODELS_DIR
+from nitobad.video import Capture
 
 from .scoring import Shown
 
@@ -264,7 +265,7 @@ def settle(p: np.ndarray, step_s: float = STEP_S) -> np.ndarray:
 
 def find(video: Path) -> Board | None:
     """The board of a video, None when there is none. Looked for all through it, more and more closely."""
-    cap = cv2.VideoCapture(str(video))
+    cap = Capture(video)
     fps, n = cap.get(cv2.CAP_PROP_FPS) or 30.0, int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     step = max(LOOK_S, n / fps / 240)  # a long video is looked at no more than a short one
     frames = np.arange(0.5 * step * fps, n, step * fps).astype(int)
@@ -289,7 +290,7 @@ def find(video: Path) -> Board | None:
 
 def read(video: Path, board: Board) -> np.ndarray:
     """(n, 5): the seconds, then the left number, how sure, the right number, how sure."""
-    cap = cv2.VideoCapture(str(video))
+    cap = Capture(video)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     step, f, times, out = max(1, round(STEP_S * fps)), 0, [], []
     try:

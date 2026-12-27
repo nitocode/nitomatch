@@ -69,6 +69,8 @@ def test_capture_reads_like_opencv(film):
     cap = Capture(film("3/4"))
     assert cap.isOpened()
     assert cap.grab()
+    ok, frame = cap.retrieve()
+    assert ok and frame.shape == (H, 240, 3)
     ok, frame = cap.read()
     assert ok and frame.shape == (H, 240, 3)
     while ok:

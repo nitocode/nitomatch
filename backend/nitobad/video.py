@@ -56,6 +56,9 @@ class Capture:
     def grab(self) -> bool:
         return self._cap.grab()
 
+    def retrieve(self) -> tuple[bool, np.ndarray | None]:
+        return self._square(*self._cap.retrieve())
+
     def get(self, prop: int) -> float:
         return float(self._shown) if prop == cv2.CAP_PROP_FRAME_WIDTH else self._cap.get(prop)
 
