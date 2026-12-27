@@ -90,5 +90,12 @@ def test_a_rally_hardly_seen_counts_when_its_players_are_ready(cam):
     assert not _kept(cam, ready_to_play, score=doubt, long=LONG[: ready.MANY - 1])
 
 
+def test_a_single_stroke_hardly_seen_may_be_the_server_bouncing_the_ball(cam):
+    ready_to_play = ([*PLAY, SHORT], [*PLAY, SHORT])
+    doubt = ready.ALONE_SCORE - 0.1
+    assert not _kept(cam, ready_to_play, short=1, score=doubt)
+    assert _kept(cam, ready_to_play, short=2, score=doubt)
+
+
 def test_no_rally_at_all(cam):
     assert ready.played([], _players(cam, ([], [])), cam, FPS) == []

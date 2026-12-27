@@ -34,7 +34,7 @@ REACH = (-0.9, -0.55, -0.25, 0.0, 0.25, 0.55, 0.9)  # metres along the ray, arou
 REACH_M = 1.45  # metres sideways between a player's body and the ball they hit
 LOW_Z, HIGH_Z = -0.6, 1.7  # of a stroke, over the table's surface
 FASTEST = 36.0  # m/s
-EDGE_PX = 3.5  # how far outside the table's picture a bounce may be read, more when the ball is a smear
+EDGE_PX = 5.0  # how far outside the table's picture a bounce may be read, more when the ball is a smear
 OVER_M = 1.25  # how far over the table, from the end line, a player may hit a short ball
 HOLE_S = 0.5
 SERVE, SERVED, BOUNCE, HIT = 0, 1, 2, 3  # a serve's stroke, its first bounce, any other bounce, any other stroke
@@ -44,10 +44,10 @@ TOSS_S = 0.5  # before a serve, the ball is looked at this long
 TOSSED = 0.8  # what a toss seen is worth to a serve
 WORTH = 2.1  # of a flight that fits perfectly
 WORST = -1.1  # ... and of one that does not: a hand or a shoe may have been taken for the ball
-SKIP = 0.4  # a clear break left unexplained
+SKIP = 0.1  # a clear break left unexplained: the path has some that are nothing
 HIDDEN = 1.5  # an event nobody saw, between two that were
 HIDDEN_SERVED = 0.9  # ... the first bounce of a serve, often lost against the server
-KEEP_SCORE = 1.6  # what a chain must be worth (ready.py asks more of a rally whose players are not seen ready)
+KEEP_SCORE = 0.4  # what a chain must be worth (ready.py asks more of a rally whose players are not seen ready)
 TAIL_S = 0.3  # after the last bounce of a point, the ball is looked at this long
 KEPT, KEPT_UP = 0.8, 0.85  # what the table leaves of a ball's speed, along it and upwards
 
@@ -324,7 +324,7 @@ def read(tr: Track, players, cam, fps: float, reach: float, f0: int = 0) -> list
     if len(nodes) < 2:
         return []
     seen = np.flatnonzero(tr.seen)
-    noise = 1.6 * arcmod.noise(tr, seen) if len(seen) else np.zeros(0)
+    noise = 2.4 * arcmod.noise(tr, seen) if len(seen) else np.zeros(0)
     return [c for c in _search(nodes, brks, tr, f0, seen, noise, eye, fps) if c.score >= KEEP_SCORE]
 
 

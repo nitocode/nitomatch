@@ -23,6 +23,7 @@ MANY = 20  # ... and to know it so well that a rally hardly seen counts: most of
 USUAL = 0.95  # quantile of the long rallies' stances
 MARGIN = 0.035  # of a stature: that much straighter than it, nobody is playing
 SURE_SCORE = 2.2  # what a rally must be worth to count when its players say nothing
+ALONE_SCORE = 1.6  # ... and one of a single stroke when they are ready: a server bounces the ball before serving
 BEFORE_S, AFTER_S = 0.2, 0.8  # around a rally's first stroke, the moment its players are looked at
 
 
@@ -57,9 +58,10 @@ def played(rallies: list, players, cam, fps: float) -> list:
     at = np.array([stance(size, r.f0, fps) for r in rallies])
     long = np.array([len(r.strokes) >= LONG for r in rallies], bool)
     sure = np.array([r.score >= SURE_SCORE for r in rallies], bool)
+    fair = np.array([len(r.strokes) > 1 or r.score >= ALONE_SCORE for r in rallies], bool)
     known = at[long & sure & np.isfinite(at)]
     if len(known) < ENOUGH:
         return [r for r, ok in zip(rallies, sure) if ok]
     limit = np.quantile(known, USUAL) + MARGIN
-    keep = np.where(sure, long | ~(at > limit), (at <= limit) & (len(known) >= MANY))
+    keep = np.where(sure, long | ~(at > limit), fair & (at <= limit) & (len(known) >= MANY))
     return [r for r, ok in zip(rallies, keep) if ok]

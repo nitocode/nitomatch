@@ -506,6 +506,9 @@ Notable changes, newest first. The format follows
   stand straighter than in the long rallies of the same video. The other way round, a rally of which
   little was seen now counts when they are ready.
 
+- **Table tennis: more of the rallies are read when the ball is seen imprecisely.** A ball placed a pixel
+  or two aside looked like a stroke or a bounce that nothing explained, and the whole rally was given up.
+
 - **Volleyball: fewer rallies read in dead time.** A ball passed back after the point, bounced by the
   server or rolling was taken for a rally. A rally is now kept only when its ball is seen going over the
   net: above the tape between the posts on the picture, or, from a camera that looks along the net,

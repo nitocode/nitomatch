@@ -57,7 +57,7 @@ def noise(tr: Track, fs: np.ndarray) -> np.ndarray:
     if len(fs) > 1:
         d = np.hypot(*np.diff(xy, axis=0).T) / np.maximum(np.diff(fs), 1)
         speed = np.minimum(np.r_[d[0], d], np.r_[d, d[-1]])
-    return 0.7 + 0.8 * (1.0 - np.clip(tr.score[fs], 0, 1)) + 0.045 * speed
+    return 1.4 + 1.6 * (1.0 - np.clip(tr.score[fs], 0, 1)) + 0.09 * speed
 
 
 def stretches(tr: Track, max_gap: int, leap: float) -> list[np.ndarray]:
