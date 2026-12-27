@@ -1,7 +1,8 @@
 """One reading of the video for everything the graphics card has to find: the ball and the people with their poses.
 
-The video is brought to 720 lines (`WORK_H`), the size the ball's network was trained for: every pixel of the analysis
-is one of this "work" picture, in the view the table's corners were clicked on (steady.py).
+The video is brought to the size the ball's network was trained for: 720 lines, more when the table is far from the
+camera (`work_scale`). Every pixel of the analysis is one of this "work" picture, in the view the table's corners were
+clicked on (steady.py).
 
 A match is mostly waiting: towels, balls picked up, titles, replays. The ball is first looked for four times a second;
 where it is seen moving around the table, every frame is read, from a little before to a little after (a serve starts
@@ -38,7 +39,8 @@ from .steady import STILL_PX, Shake, Steady, shift
 from .streaks import Streaks, merge
 from .table import LENGTH, WIDTH
 
-WORK_H = 720
+FEWEST_LINES, MOST_LINES = 720, 1080  # of the work picture; more would not fit in memory at 60 frames a second
+BALL_PX = 6.0  # the ball's width in the pictures the network learnt from
 SCAN_S = 0.24  # between two looks for the ball
 MOVES_S = 0.75  # the ball moves if two looks this close saw it in two places
 BLOCK_S = 1.0  # read together
@@ -55,8 +57,11 @@ PEOPLE_IMGSZ = 960  # the players are the largest people of the picture: half th
 VERSION = 5
 
 
-def work_scale(height: int) -> float:
-    return min(1.0, WORK_H / height)
+def work_scale(height: int, ball_px: float = BALL_PX) -> float:
+    """What a video of this height is reduced by. `ball_px`: how wide the ball is at the table's far end, once at
+    `FEWEST_LINES`: a smaller ball than the network learnt from is missed there, just where the points are decided."""
+    lines = np.clip(FEWEST_LINES * BALL_PX / max(ball_px, 1e-6), FEWEST_LINES, MOST_LINES)
+    return min(1.0, round(float(lines)) / height)
 
 
 def people_step(fps: float) -> int:
@@ -152,7 +157,7 @@ class _Reading:
     # ---------------------------------------------------------- reading
     def go(self, video: Path, progress) -> None:
         t0 = time.time()
-        k = min(1.0, WORK_H / probe(video)["height"])
+        k = self.H / probe(video)["height"]
 
         def small():
             for frame in iter_frames(video):

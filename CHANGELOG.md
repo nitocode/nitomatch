@@ -498,6 +498,9 @@ Notable changes, newest first. The format follows
   as the ball, which was then lost just where it bounces, and most rallies with it. What passes over such a
   table is now brought out before the ball is looked for. Other tables are read as before. See
   `docs/table-tennis.md`.
+- **Table tennis: the ball of a table filmed from afar.** Every video was reduced to 720 lines, where the ball of a
+  distant table is smaller than its network can see. The size now follows the table: up to 1080 lines when the video
+  has them. Such a match takes longer to analyse; the others are read as before.
 
 - **Volleyball: fewer rallies read in dead time.** A ball passed back after the point, bounced by the
   server or rolling was taken for a rally. A rally is now kept only when its ball is seen going over the

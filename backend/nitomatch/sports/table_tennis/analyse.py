@@ -33,7 +33,7 @@ from .detect import detect_video, work_scale
 from .players import follow
 from .reading import BOUNCE, HIT, SERVE, SERVED, Eye
 from .scoring import Clue, Format, Score, decode, started
-from .table import NET_H, Table, zone
+from .table import BALL_R, LENGTH, NET_H, WIDTH, Table, zone
 
 Progress = Callable[[str, float], None]
 VERSION = 2  # of the events cache
@@ -117,7 +117,19 @@ def _kept(out_dir: Path, job: TableTennisSettings) -> dict | None:
 def at_work_size(source, job: TableTennisSettings) -> tuple[np.ndarray, np.ndarray, Table, Camera]:
     """(the picture the corners were clicked on, at the size of the analysis; its corners; the table; the camera)."""
     ref = read_frame(source, job.corners_t or 0.0)
-    k = work_scale(ref.shape[0])
+    usual = work_scale(ref.shape[0])
+    got = _at_scale(ref, usual, job)
+    k = work_scale(ref.shape[0], smallest_ball(got[-1]))
+    return got if k == usual else _at_scale(ref, k, job)
+
+
+def smallest_ball(cam: Camera) -> float:
+    """The ball's width (pixels) at the end of the table where it looks the smallest."""
+    ends = np.array([[WIDTH / 2, y, 0.0] for y in (0.0, LENGTH)])
+    return 2 * BALL_R * min(Eye(cam).scale(p) for p in ends)
+
+
+def _at_scale(ref: np.ndarray, k: float, job: TableTennisSettings) -> tuple[np.ndarray, np.ndarray, Table, Camera]:
     if k < 1:
         ref = cv2.resize(ref, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
     h, w = ref.shape[:2]
