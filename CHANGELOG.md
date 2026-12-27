@@ -490,6 +490,10 @@ Notable changes, newest first. The format follows
 
 - **Windows: an analysis no longer stops because its page is open.** The page reads a video's record while the
   analysis writes its progress there, which Windows may refuse: it is now tried again.
+- **Videos whose pixels are not square** (a 4:3 picture stored as 1920x1080, as some converters write them)
+  are read with the proportions a player shows, in badminton, tennis and table tennis. The court or the
+  table was seen a third too wide: the camera found was wrong, and the video with the drawings came out
+  stretched. Such a match set up before has to be added again.
 
 - **Volleyball: fewer rallies read in dead time.** A ball passed back after the point, bounced by the
   server or rolling was taken for a rally. A rally is now kept only when its ball is seen going over the

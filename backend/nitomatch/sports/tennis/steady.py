@@ -19,6 +19,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from nitobad.video import Capture
+
 WORK_W = 960  # the pictures are compared at this width
 STILL_PX = 2.0  # a camera moving less than this (pixels of a 1080p picture) is fixed
 MIN_INLIERS = 30
@@ -140,7 +142,7 @@ def shift(H: np.ndarray, w: int, h: int) -> float:
 def moves(video: Path, reference: np.ndarray, corners=None, n: int = 24) -> bool:
     """Whether the camera of a video turns, from pictures spread over it."""
     st = Steady(reference, corners)
-    cap = cv2.VideoCapture(str(video))
+    cap = Capture(video)
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
     seen, moved = 0, 0
     for f in np.linspace(0, max(0, total - 2), n).astype(int):

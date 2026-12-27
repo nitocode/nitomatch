@@ -21,6 +21,7 @@ import cv2
 import numpy as np
 
 from .court import COURT_CORNERS, COURT_WIDTH, NET_Y, Court
+from .video import Capture
 
 NET_POST_H = 1.55  # m, net height at the posts (on the doubles sidelines)
 NET_CENTER_H = 1.524  # m, net height at the centre of the court
@@ -229,7 +230,7 @@ class Camera:
 
 def background_image(video, n: int = 25) -> np.ndarray:
     """Median of frames spread over the video: players and shuttle vanish."""
-    cap = cv2.VideoCapture(str(video))
+    cap = Capture(video)
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
     frames = []
     for i in np.linspace(0, max(0, total - 2), n).astype(int):

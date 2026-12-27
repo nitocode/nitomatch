@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 
 from nitobad.cancel import checkpoint
+from nitobad.video import Capture
 
 MODELS = {"yolo": "yolo11m.pt", "rfdetr": "rfdetr-large"}
 RACKET = 38  # COCO's tennis racket, in YOLO's numbering
@@ -110,7 +111,7 @@ def look(video: Path, hits: list, players, shake, sps: float, step: int, finder=
     if not want:
         return
     finder = finder or Finder()
-    cap = cv2.VideoCapture(str(video))
+    cap = Capture(video)
     cur, zooms, about = -1, [], []
     seen, places = [], []  # every zoom's boxes, and where they are in the (steadied) picture
 

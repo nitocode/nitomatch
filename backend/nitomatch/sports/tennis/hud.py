@@ -196,9 +196,9 @@ def _shake(folder: Path) -> Shake:
 
 def render(video: Path, folder: Path, match: dict, hud: dict | None, out: Path, progress=None) -> None:
     from nitobad.cancel import checkpoint
-    from nitobad.video import VideoWriter
+    from nitobad.video import Capture, VideoWriter
 
-    cap = cv2.VideoCapture(str(video))
+    cap = Capture(video)
     W, H = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     fps = float(cap.get(cv2.CAP_PROP_FPS)) or float(match["video"]["fps"])
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1

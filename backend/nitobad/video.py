@@ -1,4 +1,7 @@
-"""Video reading (OpenCV) and writing (ffmpeg pipe, keeps the source audio)."""
+"""Video reading (OpenCV) and writing (ffmpeg pipe, keeps the source audio).
+
+Frames are always given with square pixels, as players and browsers show them (`Capture`): open a video with
+it, not with OpenCV."""
 
 from __future__ import annotations
 
@@ -16,8 +19,58 @@ from . import encoders, room
 from .config import settings
 
 
+def shown_width(width: int, sar_num: float, sar_den: float) -> int:
+    """How wide a picture is shown when its pixels are sar_num:sar_den, its height kept. Even, as encoders want it;
+    unchanged for square pixels, or when the file does not say (0). Converters round the sides of a picture they shrink
+    and write what is left as a shape (1520:1521): that is square too."""
+    if sar_num <= 0 or sar_den <= 0 or abs(sar_num / sar_den - 1) < 0.01:
+        return width
+    return max(2, 2 * round(width * sar_num / sar_den / 2))
+
+
+class Capture:
+    """`cv2.VideoCapture`, with square pixels.
+
+    Some videos are stored squeezed or stretched, with the shape of their pixels written beside: a 4:3 picture kept as
+    1920x1080 is to be shown 1440 wide. OpenCV gives the pixels as they are stored. A camera's geometry supposes square
+    ones (one focal length), the networks learnt round balls, and the browser, which does apply the shape, would not
+    show the proportions the analysis works with."""
+
+    def __init__(self, path: str | Path):
+        self._cap = cv2.VideoCapture(str(path))
+        self._stored = int(self._cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        sar = self._cap.get(cv2.CAP_PROP_SAR_NUM), self._cap.get(cv2.CAP_PROP_SAR_DEN)
+        if self._cap.get(cv2.CAP_PROP_ORIENTATION_META) % 180:  # OpenCV turns the picture: its pixels turn too
+            sar = sar[::-1]
+        self._shown = shown_width(self._stored, *sar)
+
+    def _square(self, ok: bool, frame: np.ndarray | None) -> tuple[bool, np.ndarray | None]:
+        if not ok or self._shown == self._stored:
+            return ok, frame
+        way = cv2.INTER_AREA if self._shown < self._stored else cv2.INTER_LINEAR
+        return ok, cv2.resize(frame, (self._shown, frame.shape[0]), interpolation=way)
+
+    def read(self) -> tuple[bool, np.ndarray | None]:
+        return self._square(*self._cap.read())
+
+    def grab(self) -> bool:
+        return self._cap.grab()
+
+    def get(self, prop: int) -> float:
+        return float(self._shown) if prop == cv2.CAP_PROP_FRAME_WIDTH else self._cap.get(prop)
+
+    def set(self, prop: int, value: float) -> bool:
+        return self._cap.set(prop, value)
+
+    def isOpened(self) -> bool:  # OpenCV's name
+        return self._cap.isOpened()
+
+    def release(self) -> None:
+        self._cap.release()
+
+
 def probe(path: str | Path) -> dict:
-    cap = cv2.VideoCapture(str(path))
+    cap = Capture(path)
     if not cap.isOpened():
         raise ValueError(f"cannot open video: {path}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
@@ -31,7 +84,7 @@ def probe(path: str | Path) -> dict:
 
 
 def read_frame(path: str | Path, t: float) -> np.ndarray:
-    cap = cv2.VideoCapture(str(path))
+    cap = Capture(path)
     cap.set(cv2.CAP_PROP_POS_MSEC, max(0.0, t) * 1000)
     ok, frame = cap.read()
     if not ok:
@@ -44,7 +97,7 @@ def read_frame(path: str | Path, t: float) -> np.ndarray:
 
 
 def iter_frames(path: str | Path):
-    cap = cv2.VideoCapture(str(path))
+    cap = Capture(path)
     try:
         while True:
             ok, frame = cap.read()
