@@ -49,6 +49,64 @@ def test_no_board_is_made_up():
     assert board.place(np.arange(40) * 10.0, [board.seen(picture(s)) for s in noise]) is None
 
 
+def site(x, y, numbers, tall=20.0):
+    """What is read at one place, picture after picture."""
+    return [(x, y, tall, n, 0.95, 0) for n in numbers]
+
+
+def looks_of(*sites):
+    return [np.array(q, np.float32) for q in zip(*sites)]
+
+
+# a match in three games, read every third point: the points of each player, and the games each has won
+GAMES = [(11, 6), (8, 11), (11, 9)]
+BANNER = [
+    (sum(a > b for a, b in GAMES[:g]), sum(b > a for a, b in GAMES[:g]), n * a // (a + b), n * b // (a + b))
+    for g, (a, b) in enumerate([*GAMES, (4, 2)])
+    for n in range(0, a + b, 3)
+]
+
+
+def test_a_banner_with_a_row_for_each_player():
+    """The games won, then the points: the score is one above the other, not side by side."""
+    games_a, games_b, a, b = zip(*BANNER)
+    times = np.arange(len(BANNER)) * 40.0
+    rows = [site(480, 950, games_a), site(550, 950, a), site(480, 1000, games_b), site(550, 1000, b)]
+    got = board.place(times, looks_of(*rows))
+    assert got is not None and got.left == (550, 950) and got.right == (550, 1000)
+    # with one row only, its games and its points are not a score
+    assert board.place(times, looks_of(*rows[:2])) is None
+    assert board.place(times, looks_of(*rows[2:])) is None
+    # nor are they the other way round
+    assert board.place(times, looks_of(site(480, 950, a), site(550, 950, games_a))) is None
+
+
+def test_two_boards_that_do_not_agree_are_no_board():
+    a, b = [r[2] for r in BANNER], [r[3] for r in BANNER]
+    times = np.arange(len(BANNER)) * 40.0
+    first, second = [site(200, 100, a), site(260, 100, b)], [site(900, 500, b), site(960, 500, a)]
+    assert board.place(times, looks_of(*first)) is not None
+    assert board.place(times, looks_of(*first, *second)) is None
+
+
+@needs_weights
+def test_a_banner_is_read():
+    def banner(row):
+        im = np.full((300, 480), 40, np.uint8)
+        for k, (games, points) in enumerate(((row[0], row[2]), (row[1], row[3]))):
+            y = 220 + 44 * k
+            cv2.putText(im, "PLAYER", (40, y), cv2.FONT_HERSHEY_SIMPLEX, 0.7, 235, 2, cv2.LINE_AA)
+            cv2.putText(im, str(games), (200, y), cv2.FONT_HERSHEY_SIMPLEX, 0.8, 235, 2, cv2.LINE_AA)
+            cv2.putText(im, str(points), (260, y), cv2.FONT_HERSHEY_SIMPLEX, 0.8, 235, 2, cv2.LINE_AA)
+        return im
+
+    got = board.place(np.arange(len(BANNER)) * 40.0, [board.seen(banner(r)) for r in BANNER])
+    assert got is not None and abs(got.left[0] - got.right[0]) < 15 and 30 < got.right[1] - got.left[1] < 60
+    read = board.settle(np.stack([board.look(banner(r), got) for r in BANNER for _ in range(4)]))[::4]
+    right = [(int(a), int(b)) == r[2:] for (a, _, b, _), r in zip(read, BANNER)]
+    assert sum(right) >= len(BANNER) - 2
+
+
 def test_without_its_weights_no_board_is_looked_for(monkeypatch, tmp_path):
     monkeypatch.setattr(board, "WEIGHTS", tmp_path / "board.npz")
     assert board.looks(tmp_path / "no video.mp4") is None  # not even opened

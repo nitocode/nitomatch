@@ -1,12 +1,14 @@
 """The umpire's board: the score itself, when it is in the picture.
 
-Two numbers side by side that go up as a table tennis score does: that is all that is asked of a board, so a flip
-board, a lit one or a banner drawn on the video will do. Nothing is to be clicked.
+Two numbers side by side, or one above the other, that go up as a table tennis score does: that is all that is asked of
+a board, so a flip board, a lit one or a banner drawn on the video will do. Nothing is to be clicked.
 
 - **finding it** (`find`): on some pictures of the whole video, whatever stands out light on dark or dark on light and
   has the shape of a number is read by a small network taught on drawn numbers (`board_train.py`). Two places side by
-  side, of the same size, whose numbers change through the video and follow one another as a score does (`likeness`),
-  are the board. Shirts, clocks and posters do not do that;
+  side, or one above the other, of the same size, whose numbers change through the video and follow one another as a
+  score does (`likeness`), are the board. Shirts, clocks and posters do not do that. A television's banner has a row
+  for each player, with the games won before the points: one player's games and points are not a score (`games_won`).
+  When two pairs of places look as good as one another, none is taken;
 - **reading it** (`read`): twice a second, around these two places (the umpire moves the board a little).
 
 What is read is a clue, not the truth: a player may hide the board, the umpire turns the page late, turns the wrong one
@@ -150,11 +152,13 @@ AWAY = 1.2  # heights of a number: the board moves less than this
 FEWEST = 8  # pictures where both numbers are read, to believe it is a board
 LIKE = 0.8  # share of them that follow one another as a score does
 POINT_S = 5.0  # no two points closer than this
+RIVAL = 0.9  # another pair of places that does this much as well: nobody can tell which one is the score
 
 
 @dataclass
 class Board:
-    """Where the two numbers are: the middle of each and their height, pixels of the video."""
+    """Where the two numbers are: the middle of each and their height, pixels of the video. On a banner with a row for
+    each player, `left` is the upper one."""
 
     left: tuple[float, float]
     right: tuple[float, float]
@@ -186,6 +190,20 @@ def likeness(t: np.ndarray, left: np.ndarray, right: np.ndarray) -> float:
     return float(good) if good >= LIKE * len(moves) else 0.0
 
 
+def games_won(games: np.ndarray, points: np.ndarray) -> bool:
+    """Whether the first number counts the games: it goes up when the other one starts again."""
+    up, again = np.diff(games) > 0, np.diff(points) < 0
+    return bool(up.any() and (up & again).sum() >= 0.5 * up.sum())
+
+
+def _paired(a: tuple, b: tuple) -> bool:
+    """Whether two places may be the two numbers of a board: side by side, or one above the other."""
+    tall, right, down = (a[2] + b[2]) / 2, b[0] - a[0], b[1] - a[1]
+    beside = 1.2 * tall < right < 14 * tall and abs(down) < 1.2 * tall
+    above = 1.2 * tall < down < 4 * tall and abs(right) < 0.8 * tall
+    return (beside or above) and a[2] / 1.35 < b[2] < a[2] * 1.35 and a[4] == b[4]
+
+
 def place(times: np.ndarray, looks: list[np.ndarray]) -> Board | None:
     """The board, from the numbers seen (`seen`) on pictures of the whole video."""
     rows = [np.c_[np.full(len(q), i), q] for i, q in enumerate(looks) if len(q)]
@@ -209,18 +227,24 @@ def place(times: np.ndarray, looks: list[np.ndarray]) -> Board | None:
             continue
         said = {int(r[0]): int(r[4]) for r in q[np.argsort(q[:, 5])]}  # the surest of each picture
         sites.append((float(x), float(y), float(tall), said, bool(np.median(q[:, 6]) > 0.5)))
-    best, found = 0.0, None
+    pairs = []
     for a in sites:
         for b in sites:
-            tall = (a[2] + b[2]) / 2
-            if not (1.2 * tall < b[0] - a[0] < 14 * tall and abs(b[1] - a[1]) < 1.2 * tall):
-                continue
-            if not a[2] / 1.35 < b[2] < a[2] * 1.35 or a[4] != b[4]:
+            if not _paired(a, b):
                 continue
             both = sorted(set(a[3]) & set(b[3]))
-            like = likeness(times[both], np.array([a[3][i] for i in both]), np.array([b[3][i] for i in both]))
-            if like > best:
-                best, found = like, Board(a[:2], b[:2], tall, a[4])
+            left_n, right_n = np.array([a[3][i] for i in both]), np.array([b[3][i] for i in both])
+            like = likeness(times[both], left_n, right_n)
+            if like > 0 and not games_won(left_n, right_n) and not games_won(right_n, left_n):
+                pairs.append((like, Board(a[:2], b[:2], (a[2] + b[2]) / 2, a[4])))
+    if not pairs:
+        return None
+    pairs.sort(key=lambda p: -p[0])
+    best, found = pairs[0]
+    for like, other in pairs[1:]:
+        away = max(np.hypot(*np.subtract(p, q)) for p, q in ((found.left, other.left), (found.right, other.right)))
+        if like >= RIVAL * best and away > AWAY * found.tall:
+            return None
     return found
 
 

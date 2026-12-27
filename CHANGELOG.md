@@ -11,7 +11,8 @@ Notable changes, newest first. The format follows
 - **Table tennis: the umpire's board is read.** When a score board is in the picture, it is found by itself, read all
   along the match, and helps to tell who won each point: 190 winners of 197 right on three matches instead of 161,
   59 of 62 instead of 54 on the one kept aside to check. It is weighed with the rallies, the serves and the rules, so
-  an umpire who is late or wrong for a point does not carry the score away. Without a board nothing changes. A match
+  an umpire who is late or wrong for a point does not carry the score away. A television's banner with a row for each
+  player is read too, by its points and not by its games. Without a board nothing changes. A match
   already analysed reads its board when it is analysed again. See `docs/table-tennis.md`.
 
 - **Table tennis: a HUD of your own.** A new step before the analysis, as in badminton: five ready-made
