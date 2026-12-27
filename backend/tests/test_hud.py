@@ -1,8 +1,4 @@
-"""HUD logic that needs no picture: what the smash radar shows, and when; what separates two texts."""
-
-import numpy as np
-import pytest
-from PIL import ImageFont
+"""HUD logic that needs no picture: what the smash radar shows, and when; the font."""
 
 from nitobad.events import Hit
 from nitobad.hud import SMASH_RADAR_S, TextRenderer, radar_smash
@@ -27,23 +23,7 @@ def test_radar_shows_the_last_smash_for_at_least_a_second():
     assert radar_smash([], 100, FPS) is None
 
 
-class NoDot:
-    """A font without "·", as DIN Alternate on a Mac: it gives the same square as for any character it does not have."""
-
-    def __init__(self, font):
-        self.font = font
-
-    def __getattr__(self, name):
-        return getattr(self.font, name)
-
-    def getmask(self, text, *args, **kw):
-        return self.font.getmask(text.replace("·", "\uffff"), *args, **kw)
-
-
-@pytest.mark.parametrize("wrap, drawn", [(lambda f: f, "FAULT · OUT"), (NoDot, "FAULT - OUT")])
-def test_the_separator_is_a_dash_only_when_the_font_has_no_dot(monkeypatch, wrap, drawn):
-    font = ImageFont.load_default(size=40)
-    monkeypatch.setattr(TextRenderer, "font", lambda self, size, weight: wrap(font))
-    said = TextRenderer().sprite("FAULT · OUT", 40, "semi")
-    monkeypatch.setattr(TextRenderer, "separator", "·")  # what follows is drawn as it is written
-    assert np.array_equal(said, TextRenderer().sprite(drawn, 40, "semi"))
+def test_the_font_of_this_system_has_what_the_texts_need():
+    font = TextRenderer().font(40, "semi")
+    unknown = bytes(font.getmask("\uffff"))  # drawn as an empty square, without an error
+    assert [c for c in "·-:/%°éÉàçôœ" if bytes(font.getmask(c)) == unknown] == []

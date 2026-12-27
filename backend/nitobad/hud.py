@@ -10,7 +10,6 @@ from __future__ import annotations
 import math
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from functools import cached_property
 from pathlib import Path
 
 import cv2
@@ -88,7 +87,7 @@ FONT_CANDIDATES = [
     env_raw("FONT") or "",
     "C:/Windows/Fonts/bahnschrift.ttf",
     "C:/Windows/Fonts/segoeuib.ttf",
-    "/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf",
+    "/System/Library/Fonts/Supplemental/Arial Narrow Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 ]
 
@@ -119,13 +118,6 @@ class TextRenderer:
             self.fonts[key] = f
         return self.fonts[key]
 
-    @cached_property
-    def separator(self) -> str:
-        """The "·" between two texts, or a dash when the font has none (DIN Alternate, on a Mac): Pillow would draw the
-        empty square of a character it does not know."""
-        f = self.font(40, "semi")
-        return "-" if bytes(f.getmask("·")) == bytes(f.getmask("\uffff")) else "·"
-
     def sprite(self, text: str, size: int, weight: str) -> np.ndarray:
         key = (text, size, weight)
         hit = self.cache.get(key)
@@ -133,7 +125,6 @@ class TextRenderer:
             self.cache.move_to_end(key)
             return hit
         f = self.font(size, weight)
-        text = text.replace("·", self.separator)
         x0, y0, x1, y1 = f.getbbox(text)
         asc, desc = f.getmetrics()
         w = max(1, x1 - min(0, x0) + 2)

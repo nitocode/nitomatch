@@ -488,8 +488,8 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
-- **macOS: no more empty squares on the video.** The font used on a Mac has no "·", which separates what is written on
-  the badminton and table tennis videos. A "-" takes its place there; nothing changes on the other systems.
+- **macOS: no more empty squares on the video.** The font used on a Mac had no "·", which separates what is written on
+  the badminton and table tennis videos. Another one, of nearly the same width, takes its place.
 
 - **Volleyball: fewer rallies read in dead time.** A ball passed back after the point, bounced by the
   server or rolling was taken for a rally. A rally is now kept only when its ball is seen going over the
