@@ -14,7 +14,7 @@ import numpy as np
 
 from . import arcs as arcmod
 from . import ball as ballmod
-from . import ending, reading
+from . import ending, reading, ready
 from .reading import BOUNCE, HIT, SERVE, SERVED, Chain, Event, Eye
 from .table import BALL_R, LENGTH, NET_Y, WIDTH
 
@@ -223,7 +223,7 @@ def rallies(stretches: list[Stretch], zone, ball, players, cam, fps: float, reac
             until = s.f1 / fps if after is None else after.f0 / fps - NEXT_S
             finish(r, max(until, r.f1 / fps + 0.3), ball, s, zone, players, eye, cam, fps)
         out += got
-    return out
+    return ready.played(out, players, cam, fps)
 
 
 def _same(r: Rally, c: Chain, fps: float) -> bool:

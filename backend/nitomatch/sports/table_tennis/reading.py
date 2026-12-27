@@ -47,7 +47,7 @@ WORST = -1.1  # ... and of one that does not: a hand or a shoe may have been tak
 SKIP = 0.4  # a clear break left unexplained
 HIDDEN = 1.5  # an event nobody saw, between two that were
 HIDDEN_SERVED = 0.9  # ... the first bounce of a serve, often lost against the server
-KEEP_SCORE = 2.2  # what a chain must be worth
+KEEP_SCORE = 1.6  # what a chain must be worth (ready.py asks more of a rally whose players are not seen ready)
 TAIL_S = 0.3  # after the last bounce of a point, the ball is looked at this long
 KEPT, KEPT_UP = 0.8, 0.85  # what the table leaves of a ball's speed, along it and upwards
 

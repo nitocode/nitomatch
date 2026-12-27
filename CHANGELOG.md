@@ -501,6 +501,10 @@ Notable changes, newest first. The format follows
 - **Table tennis: the ball of a table filmed from afar.** Every video was reduced to 720 lines, where the ball of a
   distant table is smaller than its network can see. The size now follows the table: up to 1080 lines when the video
   has them. Such a match takes longer to analyse; the others are read as before.
+- **Table tennis: the ball given back between two points is no longer a rally.** It goes over the net
+  like a serve, but nobody is ready to play: a rally of one or two strokes is left out when the players
+  stand straighter than in the long rallies of the same video. The other way round, a rally of which
+  little was seen now counts when they are ready.
 
 - **Volleyball: fewer rallies read in dead time.** A ball passed back after the point, bounced by the
   server or rolling was taken for a rally. A rally is now kept only when its ball is seen going over the
