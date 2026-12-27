@@ -94,7 +94,7 @@ def detect_video(video: Path, cam, corners, reference: np.ndarray, out_dir: Path
     meta = probe(video)
     n, fps = meta["n_frames"], meta["fps"]
     H, W = reference.shape[:2]
-    key = {"v": VERSION, "corners": np.round(corners, 1).tolist(), "n": n, "size": [W, H]}
+    key = {"v": VERSION, "view": Steady.VERSION, "corners": np.round(corners, 1).tolist(), "n": n, "size": [W, H]}
     people_key = {**key, "pose": [settings.pose_model, PEOPLE_IMGSZ], "step": people_step(fps)}
     ball_cache, people_cache = out_dir / "ball.npz", out_dir / "people.pkl"
     if ball_cache.exists() and people_cache.exists():

@@ -676,6 +676,11 @@ Notable changes, newest first. The format follows
   offline") on an install made with OpenTelemetry 1.46.0, a library FastAPI uses: FastAPI is
   updated to 0.165.2, which works with it.
 
+- **Table tennis: a television camera that moves between two games no longer loses the table.** When the camera
+  zoomed or changed its place after the picture the corners were set on, nothing more was read: on a match in three
+  games, the last two were lost. The table is now found again by its white border, and the match is followed from there.
+  Close-ups and replays are still left out.
+
 ## [0.1.0-beta] - 2026-12-02
 
 First public version of NitoMatch (badminton), as a beta: NitoMatch Beta.
