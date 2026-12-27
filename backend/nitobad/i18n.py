@@ -43,10 +43,10 @@ HUD_STRINGS = {
         "searching": "RECHERCHE",
         "point": "POINT",
         "winner": "COUP GAGNANT",
-        "out": "FAUTE · OUT",
-        "net": "FAUTE · FILET",
+        "out": "FAUTE - OUT",
+        "net": "FAUTE - FILET",
         "undetermined": "POINT (ESTIMÉ)",
-        "serve": "POINT · SERVICE SUIVANT",
+        "serve": "POINT - SERVICE SUIVANT",
         "missed": "POINT",
         "in": "IN",
         "out_short": "OUT",
@@ -86,10 +86,10 @@ HUD_STRINGS = {
         "searching": "SEARCHING",
         "point": "POINT",
         "winner": "WINNER",
-        "out": "FAULT · OUT",
-        "net": "FAULT · NET",
+        "out": "FAULT - OUT",
+        "net": "FAULT - NET",
         "undetermined": "POINT (ESTIMATED)",
-        "serve": "POINT · NEXT SERVE",
+        "serve": "POINT - NEXT SERVE",
         "missed": "POINT",
         "in": "IN",
         "out_short": "OUT",
@@ -130,4 +130,4 @@ def shot_details(hit, lang: str) -> str:
         parts.append(q.get("jump", {}).get(lang, "{cm} cm").format(cm=round(hit.jump_m * 100)))
     elif hit.contact != "overhead":
         parts.append(q.get("height", {}).get(hit.height, {}).get(lang))
-    return " · ".join(p.upper() for p in parts if p)
+    return " - ".join(p.upper() for p in parts if p)

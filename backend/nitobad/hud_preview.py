@@ -247,7 +247,7 @@ def build(
     hud_txt = {}
     for lang in ("fr", "en"):
         head = kb["points"]["outcome"]["winner"]["hud"][lang].format(shot=shot_label("smash", lang), player=hitter.name)
-        hud_txt[lang] = f"{head}  ·  {kb['points']['causes']['open_court']['hud'][lang]}"
+        hud_txt[lang] = f"{head}  -  {kb['points']['causes']['open_court']['hud'][lang]}"
     a.coach = {"points": [{"rally": 0, "hud": hud_txt}]}
     return a, frame, i
 

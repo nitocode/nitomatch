@@ -351,7 +351,7 @@ class Hud:
         if self.o["length"]:
             bits.append(tr("strokes" if p["strokes"] != 1 else "one_stroke", self.lang, n=p["strokes"]))
             bits.append(self.number(p["t1"] - p["t0"]) + " s")
-        tail = "  ·  ".join(bits)
+        tail = "  -  ".join(bits)
         room = self.W - 2 * self.dot(28) - self.px(72)
         s1, s2 = self.fit(head, self.px(44), room), self.fit(tail, self.px(26), room, "semi")
         w = max(self.text.size(head, s1)[0], self.text.size(tail, s2, "semi")[0] if tail else 0) + self.px(72)
@@ -407,7 +407,7 @@ class Hud:
             bits.append(f"{round(h['speed_kmh'])} km/h")
         if o["spin"] and h.get("spin") and NAMED.get(kind) != h["spin"]:
             bits.append(tr("spin_" + h["spin"], self.lang))
-        return " · ".join(bits)
+        return " - ".join(bits)
 
     def _shot(self, img: np.ndarray, t: float, h: dict) -> None:
         text = self._label(h)

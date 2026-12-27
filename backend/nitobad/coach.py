@@ -551,7 +551,7 @@ class Coach(Tactics):
             hud = self.say(node["hud"], **hparams)
             hud_cause = next((c for c in causes if "hud" in c and c["against"] == L), None)
             if hud_cause is not None:
-                hud = {lang: f"{hud[lang]}  ·  {hud_cause['hud'][lang]}" for lang in LANGS}
+                hud = {lang: f"{hud[lang]}  -  {hud_cause['hud'][lang]}" for lang in LANGS}
         return {
             "rally": r.index,
             "key": str(r.start),

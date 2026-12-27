@@ -10,7 +10,6 @@ from __future__ import annotations
 import math
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from itertools import groupby
 from pathlib import Path
 
 import cv2
@@ -91,23 +90,6 @@ FONT_CANDIDATES = [
     "/System/Library/Fonts/Supplemental/DIN Alternate Bold.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 ]
-# asked in turn for a character the font above does not have: it would be drawn as an empty square (macOS's DIN has no
-# "·", which separates everything we write; few fonts have the characters of a Chinese name)
-FALLBACK_FONTS = [
-    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
-    "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-    "C:/Windows/Fonts/segoeuib.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-]
-NO_CHARACTER = "\uffff"  # never one: what a font draws for it is what it draws for all those it does not have
-
-
-def has_char(font, char: str) -> bool:
-    if char.isspace():
-        return True
-    no = font.getmask(NO_CHARACTER)
-    got = font.getmask(char)
-    return got.size != no.size or bytes(got) != bytes(no)
 
 
 # ---------------------------------------------------------------------- text
@@ -116,7 +98,6 @@ class TextRenderer:
         self.path = next((p for p in FONT_CANDIDATES if p and Path(p).exists()), None)
         self.fonts: dict[tuple[int, str], ImageFont.FreeTypeFont] = {}
         self.cache: OrderedDict = OrderedDict()
-        self.instead: dict[str, str | None] = {}  # {character: the font file that draws it, None: ours}
 
     def font(self, size: int, weight: str) -> ImageFont.ImageFont:
         key = (size, weight)
@@ -137,25 +118,6 @@ class TextRenderer:
             self.fonts[key] = f
         return self.fonts[key]
 
-    def _instead(self, char: str) -> str | None:
-        """The file of the font to draw this character with, None for the usual one: it has it, or nobody does."""
-        if char not in self.instead:
-            found = None
-            if not has_char(self.font(40, "bold"), char):
-                there = (p for p in FALLBACK_FONTS if p != self.path and Path(p).exists())
-                found = next((p for p in there if has_char(ImageFont.truetype(p, 40), char)), None)
-            self.instead[char] = found
-        return self.instead[char]
-
-    def _runs(self, text: str, size: int, weight: str) -> list[tuple[str, ImageFont.ImageFont]]:
-        """The text cut where the font changes."""
-        out = []
-        for path, chars in groupby(text, key=self._instead):
-            if path and (size, path) not in self.fonts:
-                self.fonts[size, path] = ImageFont.truetype(path, size)
-            out.append(("".join(chars), self.fonts[size, path] if path else self.font(size, weight)))
-        return out
-
     def sprite(self, text: str, size: int, weight: str) -> np.ndarray:
         key = (text, size, weight)
         hit = self.cache.get(key)
@@ -163,22 +125,15 @@ class TextRenderer:
             self.cache.move_to_end(key)
             return hit
         f = self.font(size, weight)
-        runs = self._runs(text, size, weight)
+        x0, y0, x1, y1 = f.getbbox(text)
         asc, desc = f.getmetrics()
+        w = max(1, x1 - min(0, x0) + 2)
         # Fixed headroom so capital accents (É, À) are not clipped and the
         # baseline stays at the same place whatever the string.
         pad = int(np.ceil(size * 0.22))
         h = asc + desc + pad
-        if all(font is f for _, font in runs):
-            x0, y0, x1, y1 = f.getbbox(text)
-            im = Image.new("L", (max(1, x1 - min(0, x0) + 2), h), 0)
-            ImageDraw.Draw(im).text((-min(0, x0) + 1, pad), text, font=f, fill=255)
-        else:
-            x = 1.0
-            im = Image.new("L", (int(np.ceil(sum(font.getlength(part) for part, font in runs))) + 2, h), 0)
-            for part, font in runs:  # all on the baseline of the usual font
-                ImageDraw.Draw(im).text((x, pad + asc), part, font=font, fill=255, anchor="ls")
-                x += font.getlength(part)
+        im = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(im).text((-min(0, x0) + 1, pad), text, font=f, fill=255)
         arr = np.asarray(im, dtype=np.float32)[pad // 2 :] / 255.0
         self.cache[key] = arr
         if len(self.cache) > 3000:
@@ -1023,7 +978,7 @@ class HudRenderer:
             col = a.players[0 if side == 0 else -1].color
             label = a.team_names[side]
             if a.formations is not None and self.o.show_formation:
-                label += "  ·  " + t[Analysis.FORMATION_KEYS[a.formations[side, i]]]
+                label += "  -  " + t[Analysis.FORMATION_KEYS[a.formations[side, i]]]
             if half == 0:
                 T.draw(img, label, x0 + S(16), fy, S(14), self.readable(col), "semi", "lb")
             else:
@@ -1285,9 +1240,9 @@ class HudRenderer:
         if p3 is not None and self._pos3d(i - 1) is not None and self._pos3d(i + 1) is not None:
             v = float(np.linalg.norm(self._pos3d(i + 1) - self._pos3d(i - 1))) * a.fps / 2 * 3.6
             label = (
-                f"{self.t['lock_on']}  {v:.0f} {self.t['speed_unit']}  ·  {p3[2]:.1f} m"
+                f"{self.t['lock_on']}  {v:.0f} {self.t['speed_unit']}  -  {p3[2]:.1f} m"
                 if speed
-                else f"{self.t['lock_on']}  ·  {p3[2]:.1f} m"
+                else f"{self.t['lock_on']}  -  {p3[2]:.1f} m"
             )
         elif hi >= 0 and r_now is not None and speed:
             h = self.hits[hi]
@@ -1494,7 +1449,7 @@ class HudRenderer:
             sa, sb = r.score_after
             hud = why.get(r.index) if self.o.show_reason else None
             sub = hud.get(self.o.lang, "") if hud else self.t.get(r.reason, self.t["point"])
-            sub = f"{sub}   ·   {sa} - {sb}"
+            sub = f"{sub}   -   {sa}-{sb}"
             w = int(min(self.W * 0.9, max(S(560), T.size(sub, S(18), "semi")[0] + S(56))))
             h = S(104)
             x, y = (self.W - w) // 2, int(self.H * 0.14)
@@ -1503,6 +1458,6 @@ class HudRenderer:
                 blend_round_rect(img, x, y, w, S(8), S(8), col, alpha, top_only=True)
             else:
                 cv2.rectangle(img, (x, y), (x + w, y + S(4)), col, -1)
-            title = f"{self.t['point']} · {a.team_names[r.winner_side]}"
+            title = f"{self.t['point']} - {a.team_names[r.winner_side]}"
             T.draw(img, title, self.W / 2, y + S(12), S(36), col, "bold", "mt", opacity=alpha)
             T.draw(img, sub, self.W / 2, y + h - S(12), S(18), self.WHITE, "semi", "mb", opacity=alpha)
