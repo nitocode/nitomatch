@@ -36,7 +36,7 @@ from .scoring import Clue, Format, Score, decode, started
 from .table import BALL_R, LENGTH, NET_H, WIDTH, Table, zone
 
 Progress = Callable[[str, float], None]
-VERSION = 3  # of the events cache
+VERSION = 4  # of the events cache
 FORMAT_VERSION = "1.0"  # of match.json: a minor change only adds fields
 SIDES = ("A", "B")
 STEP_NAMES = {SERVE: "serve", SERVED: "bounce", BOUNCE: "bounce", HIT: "hit"}

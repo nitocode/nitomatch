@@ -509,6 +509,9 @@ Notable changes, newest first. The format follows
 - **Table tennis: more of the rallies are read when the ball is seen imprecisely.** A ball placed a pixel
   or two aside looked like a stroke or a bounce that nothing explained, and the whole rally was given up.
 
+- **Table tennis: a stroke played right after the bounce no longer hides the rally.** At 30 frames a
+  second two or three pictures separate them, too few for the bounce to be found.
+
 - **Volleyball: fewer rallies read in dead time.** A ball passed back after the point, bounced by the
   server or rolling was taken for a rally. A rally is now kept only when its ball is seen going over the
   net: above the tape between the posts on the picture, or, from a camera that looks along the net,

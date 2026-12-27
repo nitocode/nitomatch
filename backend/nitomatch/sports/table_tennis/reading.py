@@ -136,7 +136,7 @@ def with_holes(brks: list[arcmod.Break], fps: float, reach: float) -> list[arcmo
             ts = np.linspace(0, gap, 13)
             pa, pb = a.xy + a.vb * ts[:, None], b.xy + b.va * (ts - gap)[:, None]
             k = int(np.argmin(np.hypot(*(pa - pb).T)))
-            out.append(arcmod.Break(a.f + float(ts[k]), (pa[k] + pb[k]) / 2, a.vb, b.va, -1, float(gap) / 2))
+            out.append(arcmod.Break(a.f + float(ts[k]), (pa[k] + pb[k]) / 2, a.vb, b.va, arcmod.MAYBE, float(gap) / 2))
     return sorted(out, key=lambda b: b.f)
 
 
@@ -313,7 +313,7 @@ def _height_at(y: float, a: np.ndarray, b: np.ndarray, T: float, v0: np.ndarray,
 
 def read(tr: Track, players, cam, fps: float, reach: float, f0: int = 0) -> list[Chain]:
     """The rallies in a stretch of the video. `tr`: the ball's track, its sample i being frame f0 + i."""
-    brks, _ = arcmod.breaks(tr, fps, 1.4 * reach)
+    brks, _ = arcmod.breaks(tr, fps, 1.4 * reach, fine=True)
     if len(brks) < 2:
         return []
     for b in brks:
@@ -364,7 +364,7 @@ def _search(nodes: list[Node], brks, tr: Track, f0: int, seen, tol_px, eye: Eye,
     by: dict[tuple[int, int, int], list[int]] = {}
     for k, nd in enumerate(nodes):
         by.setdefault((nd.brk, nd.kind, nd.end), []).append(k)
-    clear = np.array([clearness(b) if b.piece >= 0 else 0.0 for b in brks])
+    clear = np.array([clearness(b) if b.piece != arcmod.MAYBE else 0.0 for b in brks])
     before = np.r_[0.0, np.cumsum(clear)]
     P = np.array([nd.p for nd in nodes])
     cost = np.array([nd.cost for nd in nodes])
