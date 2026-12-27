@@ -9,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router'
 import RoomError from '../../components/RoomError.vue'
 import '../table-tennis.css'
 import { api, type Job, type Match, type Settings } from '../lib/api'
+import type { HudOptions } from '../lib/hud'
 import CoachTab from './CoachTab.vue'
 import ExportTab from './ExportTab.vue'
 import MatchTab from './MatchTab.vue'
@@ -56,9 +57,9 @@ async function correct(changes: Partial<Settings>) {
     alert((e as Error).message)
   }
 }
-async function redraw() {
+async function redraw(hud: HudOptions) {
   try {
-    job.value = await api.redraw(id.value)
+    job.value = await api.redraw(id.value, hud)
     refresh()
   } catch (e) {
     alert((e as Error).message)
@@ -180,7 +181,7 @@ const tracks = (t0: number, t1: number, every: number) => api.tracks(id.value, M
         <PlacementTab v-else-if="tab === 'placement'" :match="match" @watch="watchAt" />
         <CoachTab v-else-if="tab === 'coach'" :match="match" :editable="!running" @correct="correct" />
         <ReplayTab v-else-if="tab === 'replay'" :match="match" :point="point" :tracks="tracks" />
-        <ExportTab v-else :id="id" :job="job" :match="match" @correct="correct" @redraw="redraw" />
+        <ExportTab v-else :id="id" :job="job" :match="match" :busy="running" @correct="correct" @redraw="redraw" />
       </template>
     </template>
     <p v-else-if="!error" class="muted">{{ t('tt.loading') }}</p>

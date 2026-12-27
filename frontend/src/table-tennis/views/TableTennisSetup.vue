@@ -1,14 +1,18 @@
 <script setup lang="ts">
-// Preparing a table tennis analysis: the part of the video to analyse, the table's four corners on a picture (put on
-// its edges by the server, which also says which end is which), who plays, the format and the score at the start.
+// Preparing a table tennis analysis, in two steps: the part of the video to analyse, the table's four corners on a
+// picture (put on its edges by the server, which also says which end is which), who plays, the format and the score at
+// the start; then the HUD of the video, seen on it. The analysis can be started from either.
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import '../table-tennis.css'
+import HudDesigner from '../components/HudDesigner.vue'
+import HudPreview from '../components/HudPreview.vue'
 import MatchFields from '../components/MatchFields.vue'
 import TableCorners from '../components/TableCorners.vue'
-import { api, clock, DEFAULT_HUD, type Job, type Point } from '../lib/api'
+import { api, clock, hudStore, type Job, type Point } from '../lib/api'
 import { toForm, toSaid } from '../lib/form'
+import { withDefaults, type HudOptions, type Scene } from '../lib/hud'
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -29,6 +33,15 @@ const form = ref(toForm(null))
 const trim = reactive({ on: false, start: 0, end: 0 })
 const duration = computed(() => job.value?.meta?.duration_s || 0)
 const frameUrl = computed(() => (job.value ? api.frameUrl(id.value, time.value) : ''))
+const siteLang = () => (locale.value === 'en' ? 'en' : 'fr')
+const hud = ref(withDefaults(null, siteLang()))
+watch(siteLang, (lang, before) => {
+  if (hud.value.lang === before) hud.value = { ...hud.value, lang }
+})
+const scene = ref<Scene>('rally')
+/** the picture the HUD is shown on: the one the corners were placed on, until another is chosen */
+const lookAt = ref<number | null>(null)
+const hudT = computed(() => lookAt.value ?? cornersT.value ?? time.value)
 
 onMounted(async () => {
   try {
@@ -41,6 +54,7 @@ onMounted(async () => {
     cornersT.value = s.corners_t ?? null
     if (cornersT.value !== null) time.value = cornersT.value
     form.value = toForm(s)
+    hud.value = withDefaults(s.hud, hud.value.lang)
     if (s.trim) Object.assign(trim, { on: true, start: s.trim[0], end: s.trim[1] })
     void snap(true)
   } catch (e) {
@@ -56,6 +70,7 @@ watch(
 
 function moved() {
   cornersT.value = time.value
+  lookAt.value = null
   snapNote.value = ''
 }
 function clear() {
@@ -95,6 +110,20 @@ const ends = computed(() => {
 })
 
 const ready = computed(() => corners.value.length === 4 && !busy.value && !snapping.value)
+
+// the step is in the address: the browser's back button returns to the table, not to the home page
+const STEPS = ['match', 'hud'] as const
+type Step = (typeof STEPS)[number]
+const step = computed<Step>(() => (route.query.step === 'hud' && corners.value.length === 4 ? 'hud' : 'match'))
+const go = (to: Step) => router.push({ query: to === 'hud' ? { step: 'hud' } : {} })
+/** what the preview of the HUD depends on besides the HUD */
+const about = computed(() => {
+  const { names, games_to_win, points } = toSaid(form.value)
+  return { corners: corners.value, t: hudT.value, names, games_to_win, points }
+})
+const draw = (look: HudOptions, moment: Scene, signal: AbortSignal) =>
+  api.hudSample(id.value, { ...about.value, hud: look, scene: moment }, signal)
+
 async function start() {
   if (!job.value) return
   busy.value = true
@@ -106,7 +135,7 @@ async function start() {
       corners_t: cornersT.value,
       trim: trim.on ? [trim.start, trim.end] : null,
       point_overrides: {},
-      hud: { ...DEFAULT_HUD, ...(job.value.settings?.hud || {}), lang: locale.value === 'en' ? 'en' : 'fr' },
+      hud: hud.value,
     })
     router.push({ name: 'table-tennis-job', params: { id: id.value } })
   } catch (e) {
@@ -122,7 +151,56 @@ async function start() {
     <RouterLink :to="{ name: 'table-tennis-home' }" class="muted small">← {{ t('tt.back') }}</RouterLink>
     <h1>{{ t('tt.setup.title') }}</h1>
     <p v-if="error" class="error-box">{{ error }}</p>
-    <div v-if="job" class="layout">
+    <ol v-if="job" class="stepper">
+      <li v-for="(s, k) in STEPS" :key="s">
+        <button
+          :class="{ on: step === s, done: s === 'match' && step === 'hud' }"
+          :disabled="s === 'hud' && !ready"
+          :aria-current="step === s ? 'step' : undefined"
+          @click="go(s)"
+        >
+          <span class="num">{{ s === 'match' && step === 'hud' ? '✓' : k + 1 }}</span>
+          {{ t(`tt.setup.steps.${s}`) }}
+        </button>
+      </li>
+    </ol>
+    <section v-if="job && step === 'hud'" class="panel">
+      <small>{{ t('tt.hud.intro') }}</small>
+      <div class="studio">
+        <div class="stack">
+          <HudPreview
+            v-model:scene="scene"
+            :hud="hud"
+            :about="about"
+            :draw="draw"
+            :width="job.meta.width"
+            :height="job.meta.height"
+            :note="t('tt.hud.previewNote')"
+          />
+          <label class="row moment">
+            <span class="mono">{{ t('tt.setup.frame', { t: clock(hudT) }) }}</span>
+            <input
+              type="range"
+              min="0"
+              :max="duration"
+              step="0.1"
+              :value="hudT"
+              @change="lookAt = Number(($event.target as HTMLInputElement).value)"
+            />
+          </label>
+        </div>
+        <div class="stack big">
+          <HudDesigner v-model="hud" v-model:scene="scene" :names="form.names" :store="hudStore" />
+          <div class="row ahead">
+            <button class="btn" @click="go('match')">{{ t('tt.setup.back') }}</button>
+            <button class="btn primary" :disabled="!ready" @click="start">
+              {{ busy ? t('tt.setup.starting') : t('tt.setup.start') }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div v-else-if="job" class="layout">
       <section class="panel">
         <header>
           <div class="stack tight">
@@ -173,9 +251,12 @@ async function start() {
           </div>
         </fieldset>
         <MatchFields v-model="form" />
-        <button class="btn primary" :disabled="!ready" @click="start">
-          {{ busy ? t('tt.setup.starting') : t('tt.setup.start') }}
-        </button>
+        <div class="row ahead">
+          <button class="btn" :disabled="!ready" @click="start">
+            {{ busy ? t('tt.setup.starting') : t('tt.setup.start') }}
+          </button>
+          <button class="btn primary" :disabled="!ready" @click="go('hud')">{{ t('tt.setup.toHud') }} →</button>
+        </div>
         <small v-if="corners.length !== 4">{{ t('tt.setup.needCorners') }}</small>
       </section>
     </div>
@@ -196,6 +277,60 @@ async function start() {
 }
 .moment input {
   flex: 1;
+}
+.ahead .btn {
+  flex: 1 1 auto;
+}
+.stepper {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.stepper button {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.stepper button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.stepper .num {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 1px solid currentColor;
+  font-size: 13px;
+}
+.stepper .on {
+  color: var(--text);
+  border-color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.stepper .on .num {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #04121c;
+}
+.stepper .done {
+  color: var(--accent-2);
 }
 .mono {
   font-variant-numeric: tabular-nums;

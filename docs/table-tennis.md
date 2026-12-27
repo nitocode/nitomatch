@@ -23,7 +23,9 @@ In the app, under **Table tennis** (`/table-tennis`):
    border, and the two ends are named on the picture ("Side 1", "Side 2"). Choose the part of the video to analyse, the
    names (the racket hands are read from the video, or given), who plays on side 1, the level the advice compares with,
    the format, and the score when the video starts.
-3. **Analysis**, then the tabs:
+3. **HUD**, if you want another one than the one given: see [The video](#the-video). The analysis can be launched
+   without opening this step.
+4. **Analysis**, then the tabs:
    - **Match**: the video and, beside it, the rally as it is played (both players with their strokes and their fastest
      ball, the table that fills with the bounces, the last stroke), then the course of the score game by game, and
      every point; a click says who really won it or that it was not a point, and everything that follows is computed
@@ -98,7 +100,23 @@ strokes a few tenths of a second apart, so expect a few km/h either way.
 Drawn over the picture: the score, each player in their colour, with the games and who serves; the rally as it is
 played (number, strokes, seconds, fastest ball); the ball's trail in the colour of the player who hit it last; a ring
 lying on the table at each bounce; a small table that fills with the rally's bounces; and, when the point ends, who won
-it, how and in how many strokes. Each part can be turned off, the colours and the corner chosen.
+it, how and in how many strokes.
+
+This HUD is set in a step of its own before the analysis, and again in the Export tab, which draws the video another
+time without analysing it again:
+
+- **Ready-made ones** (Full, Score only, Clean, TV, Coaching) say what is shown and in which style; colours, places,
+  club and language stay as they are. One of your own is saved under a name for the next matches
+  (`data/table_tennis/hud_templates.json`).
+- **Style**: three themes (TV, e-sport, minimal), a palette or the colours of your choice (accent, panels, text, each
+  player, the ball's trail), how opaque the panels are, their size.
+- **Elements**: each panel and each thing written in it has its switch, and the score, the rally strip, the small table
+  and the logo their place. Two panels put in the same corner are piled.
+- **Club**: a name and a logo.
+
+The preview is the real drawing (`hud_sample.py` calls the drawer of the video), on a picture of the video with a
+made-up rally before the analysis, on a real point after it. The settings are in `hud.DEFAULTS`; those saved before
+they were split (`summary`) are still read.
 
 ## The ball's network
 
@@ -162,9 +180,14 @@ Under `/api/table-tennis`: `GET/POST jobs`, `PUT jobs?name=` (the video as the b
 `POST start` (the settings; `corners_t`: the time of the picture the corners were placed on, `hands`: only the players
 whose hand is given), `POST correct` (`point_overrides`, `names`, `score_start`, `games_to_win`, `points`,
 `end_at_start`, `level`, `hands`, `hud`, and `game_scores`: how the video's first games ended, `[[11, 7], [9, 11]]`),
-`POST render`, `POST cancel`, `video`, `source`, `analysed`, `match.json`,
-`tracks?t0=&t1=&every=`, `POST hud/preview?t=`, `bundle` (the analysis without its videos, to open elsewhere).
+`POST render` (the video drawn again; `{"hud"}` to change its look), `POST cancel`, `video`, `source`, `analysed`, `match.json`,
+`tracks?t0=&t1=&every=`, `POST hud/preview?t=` (the HUD on a real picture of the analysed match),
+`POST hud/sample` (`{"corners", "t", "hud", "names", "games_to_win", "points", "scene"}`: before the analysis, with a
+made-up rally, or the end of a point with `"scene": "point"`), `bundle` (the analysis without its videos, to open elsewhere).
 
 `POST import/local` (`{"bundle", "video", "name", "replace"}`) makes a job of a bundle, its video read where it is, in
 the data folder or a folder given with `NITOMATCH_VIDEOS`. Run as a service, the app also puts on the table's edges the
-corners of a video lent by a link: `POST table/snap/lent` (`{"url", "t", "corners"}`).
+corners of a video lent by a link: `POST table/snap/lent` (`{"url", "t", "corners"}`), and draws the HUD on it:
+`POST hud/sample/lent` (`hud/sample`'s body with `url`).
+
+`GET/POST hud/templates` and `DELETE hud/templates/<name>`, beside the jobs: the HUDs saved by name.

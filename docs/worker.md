@@ -207,7 +207,7 @@ A table tennis match ([table-tennis.md](table-tennis.md)) is one video and the s
 |---|---|
 | `sport` | `"table_tennis"`: only given to a worker that claims it |
 | `video` | `{"url", "name", "size"}`: the match's one video |
-| `settings` | `corners` (needed: the table's four corners in the picture at `corners_t` seconds, in any order); optional: `names`, `hands` (`{"A": "left"}`; a player left out is read from the video), `end_at_start` (who plays from end 0, the nearest to the camera or on the left of the picture), `games_to_win` (1 to 4), `points` (11 or 21), `score_start`, `level`, `trim`, `point_overrides`, `hud`, and the match's `name` |
+| `settings` | `corners` (needed: the table's four corners in the picture at `corners_t` seconds, in any order); optional: `names`, `hands` (`{"A": "left"}`; a player left out is read from the video), `end_at_start` (who plays from end 0, the nearest to the camera or on the left of the picture), `games_to_win` (1 to 4), `points` (11 or 21), `score_start`, `level`, `trim`, `point_overrides`, `hud` (the HUD's settings, [table-tennis.md](table-tennis.md#the-video)), and the match's `name` |
 
 Its stages, its files and the way the app opens it (`POST /api/table-tennis/import/local`) are tennis's. The
 summary holds the `players` (`name`, `hand`, `points_won`, `serve_won`, `receive_won`), the count of `points`, the `longest_rally` in

@@ -8,6 +8,12 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Table tennis: a HUD of your own.** A new step before the analysis, as in badminton: five ready-made
+  HUDs, your own saved by name, three styles, the colours, the size, a switch for each thing shown, the
+  place of each panel, a club name and a logo, with a live preview on your video. The Export tab has the
+  same settings and draws the video again without a new analysis. By default the HUD shows what it did
+  before, but for a thin line of colour at the top of its panels. See `docs/table-tennis.md`.
+
 - **Table tennis: lifted or cut.** Each stroke but the serve now says whether the ball was lifted (topspin) or cut
   (backspin), read from the way it dives or floats, and nothing when its flight does not tell. It is shown beside
   the video, in the 3D replay, on the placement plan, in the statistics and on the exported video

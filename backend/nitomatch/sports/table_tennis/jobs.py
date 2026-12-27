@@ -43,6 +43,14 @@ class TableTennisStore(JobStore):
             raise LookupError(f"no such file: {path}")
         return full
 
+    def redraw(self, job_id: str, hud: dict | None = None) -> dict:
+        """The video of a finished match drawn again, with this HUD from now on when one is given."""
+        with self.lock:
+            job = self.get(job_id)
+            if hud is None or job["status"] != "done" or not job.get("settings"):
+                return super().redraw(job_id)
+            return self.enqueue(job_id, {**job["settings"], "hud": hud}, redraw=True)
+
     def correct(self, job_id: str, changes: dict) -> dict:
         with self.lock:
             job = self.get(job_id)

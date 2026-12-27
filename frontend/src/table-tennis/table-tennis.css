@@ -70,6 +70,31 @@
   /* two at most, one when there is no room */
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(240px, calc(50% - 6px))), 1fr));
 }
+/* a picture and what is set on it, side by side when there is room */
+.tt .studio {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) 350px;
+  align-items: start;
+}
+/* the picture stays in sight while what is under it, or beside it, is set */
+.tt .studio > :first-child {
+  position: sticky;
+  top: 66px;
+  z-index: 1;
+}
+@media (max-width: 1100px) {
+  .tt .studio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* what is set goes under it: a plain ground, up to the bar of the site */
+  .tt .studio > :first-child {
+    background: #0c1620;
+    box-shadow: 0 -12px 0 #0c1620;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+}
 .tt .panel {
   display: grid;
   gap: 12px;

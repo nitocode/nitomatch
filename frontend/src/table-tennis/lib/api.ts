@@ -1,8 +1,12 @@
 // The table tennis API (/api/table-tennis/...): its jobs (a video each), their preparation, their results
 // (match.json, schema/table_tennis.match.schema.json).
 
+import { api as core } from '../../lib/api'
 import { detailMessage, type NoRoom } from '../../lib/room'
 import { sendVideo } from '../../lib/send'
+import type { HudOptions, HudStore, HudTemplate, Scene } from './hud'
+
+export { COLORS } from './hud'
 
 export type Side = 'A' | 'B'
 export type Point = [number, number]
@@ -22,17 +26,6 @@ export interface ReadHand {
   hand: Hand
   how: 'given' | 'read' | 'default'
   sure: number
-}
-
-export interface HudOptions {
-  lang: 'fr' | 'en'
-  colors: [string, string]
-  scoreboard: boolean
-  corner: 'TL' | 'TR' | 'BL' | 'BR'
-  trail: boolean
-  bounces: boolean
-  shots: boolean
-  summary: boolean
 }
 
 export interface ScoreStart {
@@ -284,8 +277,16 @@ async function json<T>(r: Response): Promise<T> {
   return r.json() as Promise<T>
 }
 
-const post = (url: string, body: unknown) =>
-  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const post = (url: string, body: unknown, signal?: AbortSignal) =>
+  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal })
+const picture = async (r: Response) => (r.ok ? r.blob() : json<Blob>(r))
+
+/** what the HUD is drawn on before the analysis: the picture at `t`, its table, and what the scoreboard says */
+export interface HudSample extends Pick<Settings, 'corners' | 'names' | 'games_to_win' | 'points'> {
+  t: number
+  hud: HudOptions
+  scene: Scene
+}
 
 export const api = {
   jobs: () => fetch(`${BASE}/jobs`).then((r) => json<Job[]>(r)),
@@ -297,17 +298,26 @@ export const api = {
   start: (id: string, settings: Settings) => post(`${BASE}/jobs/${id}/start`, settings).then((r) => json<Job>(r)),
   correct: (id: string, changes: Partial<Settings>) =>
     post(`${BASE}/jobs/${id}/correct`, changes).then((r) => json<Job>(r)),
-  redraw: (id: string) => post(`${BASE}/jobs/${id}/render`, {}).then((r) => json<Job>(r)),
+  /** the video of an analysed match drawn again, with this HUD from now on */
+  redraw: (id: string, hud: HudOptions) => post(`${BASE}/jobs/${id}/render`, { hud }).then((r) => json<Job>(r)),
   match: (id: string) => fetch(`${BASE}/jobs/${id}/match.json`).then((r) => json<Match>(r)),
   tracks: (id: string, t0: number, t1: number, every = 1) =>
     fetch(`${BASE}/jobs/${id}/tracks?t0=${t0.toFixed(2)}&t1=${t1.toFixed(2)}&every=${every}`).then((r) =>
       json<Tracks>(r),
     ),
-  hudPreview: async (id: string, hud: HudOptions, t: number) => {
-    const r = await post(`${BASE}/jobs/${id}/hud/preview?t=${t.toFixed(2)}`, hud)
-    if (!r.ok) throw new Error(`${r.status}`)
-    return URL.createObjectURL(await r.blob())
-  },
+  /** the HUD on a picture of an analysed match */
+  hudPreview: (id: string, hud: HudOptions, t: number, signal?: AbortSignal) =>
+    post(`${BASE}/jobs/${id}/hud/preview?t=${t.toFixed(2)}`, hud, signal).then(picture),
+  /** the same before the analysis, on a made-up rally */
+  hudSample: (id: string, asked: HudSample, signal?: AbortSignal) =>
+    post(`${BASE}/jobs/${id}/hud/sample`, asked, signal).then(picture),
+  templates: () => fetch(`${BASE}/hud/templates`).then((r) => json<HudTemplate[]>(r)),
+  saveTemplate: (name: string, hud: HudOptions) =>
+    post(`${BASE}/hud/templates`, { name, hud }).then((r) => json<HudTemplate[]>(r)),
+  deleteTemplate: (name: string) =>
+    fetch(`${BASE}/hud/templates/${encodeURIComponent(name)}`, { method: 'DELETE' }).then((r) =>
+      json<HudTemplate[]>(r),
+    ),
   frameUrl: (id: string, t: number) => `${BASE}/jobs/${id}/frame?t=${t.toFixed(2)}`,
   thumbUrl: (id: string) => `${BASE}/jobs/${id}/thumbnail`,
   videoUrl: (id: string, v?: number) => `${BASE}/jobs/${id}/video${v ? `?v=${v}` : ''}`,
@@ -317,18 +327,12 @@ export const api = {
   upload: (file: File, onProgress: (f: number) => void) => sendVideo<Job>(`${BASE}/jobs`, file, onProgress, NO_ANSWER),
 }
 
-/** player A, player B: the colours of the interface, and of the video unless others are chosen */
-export const COLORS: [string, string] = ['#4fd8ff', '#ffb547']
-
-export const DEFAULT_HUD: HudOptions = {
-  lang: 'fr',
-  colors: COLORS,
-  scoreboard: true,
-  corner: 'TL',
-  trail: true,
-  bounces: true,
-  shots: true,
-  summary: true,
+/** what the HUD designer keeps on this computer: the HUDs saved by name, the logos */
+export const hudStore: HudStore = {
+  templates: api.templates,
+  save: api.saveTemplate,
+  remove: api.deleteTemplate,
+  logo: { send: async (file) => (await core.uploadLogo(file)).id, url: core.assetUrl },
 }
 
 export function clock(s: number): string {

@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 import cv2
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from starlette.background import BackgroundTask
 
 from nitobad import service
@@ -19,6 +19,7 @@ from nitobad.video import read_frame
 
 from . import bundle as bundles
 from .jobs import TableTennisStore
+from .looks import Looks
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
 Side = Literal["A", "B"]
@@ -46,17 +47,77 @@ class ScoreStart(BaseModel):
     server: Side | None = None
 
 
+Colour = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
+Corner = Literal["TL", "TR", "BL", "BR"]
+
+
 class Hud(BaseModel):
+    """What is drawn on the video, and how: hud.DEFAULTS says what each one is."""
+
     lang: Literal["fr", "en"] = "fr"
-    colors: list[Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]] | None = Field(
-        default=None, min_length=2, max_length=2
-    )
+    theme: Literal["broadcast", "esport", "minimal"] = "broadcast"
+    accent: Colour = "#4fd8ff"
+    panel: Colour = "#0e1822"
+    text: Colour = "#f5f5f5"
+    opacity: float = Field(default=0.8, ge=0.2, le=1.0)
+    scale: float = Field(default=1.0, ge=0.6, le=1.6)
+    colors: list[Colour] | None = Field(default=None, min_length=2, max_length=2)
+    ball_color: Colour | Literal[""] = ""
     scoreboard: bool = True
-    corner: Literal["TL", "TR", "BL", "BR"] = "TL"
+    games: bool = True
+    server: bool = True
+    corner: Corner = "TL"
+    strip: bool = True
+    rally_no: bool = True
+    strokes: bool = True
+    seconds: bool = True
+    fastest: bool = True
+    strip_pos: Literal["top", "bottom"] = "top"
     trail: bool = True
     bounces: bool = True
     shots: bool = True
-    summary: bool = True
+    speed: bool = True
+    spin: bool = True
+    kind: bool = False
+    landings: bool = True
+    landings_pos: Corner = "BR"
+    ending: bool = True
+    how: bool = True
+    length: bool = True
+    club_name: str = Field(default="", max_length=40)
+    logo: str = Field(default="", pattern=r"^[0-9a-f]{0,32}$")
+    logo_pos: Corner = "TR"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _older(cls, given):
+        """`summary`: one switch for three panels, before each had its own."""
+        if isinstance(given, dict) and given.get("summary") is False:
+            return {"strip": False, "landings": False, "ending": False, **given}
+        return given
+
+
+class SampleRequest(Corners):
+    """The overlay on a picture of a video not analysed yet: the one at `t`, its table's corners placed there."""
+
+    hud: Hud = Hud()
+    names: list[Annotated[str, Field(max_length=80)]] = Field(default=["", ""], max_length=2)
+    games_to_win: int = Field(default=3, ge=1, le=4)
+    points: Literal[11, 21] = 11
+    scene: Literal["rally", "point"] = "rally"
+
+
+class LentSample(SampleRequest):
+    url: str = Field(min_length=10, max_length=4096)  # the video, lent through a link
+
+
+class RenderRequest(BaseModel):
+    hud: Hud | None = None  # the one kept with the match when none is given
+
+
+class Look(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    hud: Hud
 
 
 class Override(BaseModel):
@@ -112,8 +173,17 @@ def _snapped(img, corners: list[list[float]]) -> dict:
     return snap(img, corners)
 
 
+def _sampled(video, req: SampleRequest) -> Response:
+    from .hud_sample import sample
+
+    given = req.hud.model_dump()
+    picture = sample(video, req.corners, req.t, given, req.names, req.scene, req.games_to_win, req.points)
+    return Response(picture, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
 def build_router(store: TableTennisStore) -> APIRouter:
     r = APIRouter(prefix="/api/table-tennis")
+    looks = Looks(store.root / "hud_templates.json")
 
     def job_of(job_id: str) -> dict:
         try:
@@ -214,10 +284,10 @@ def build_router(store: TableTennisStore) -> APIRouter:
             raise HTTPException(409 if isinstance(exc, RuntimeError) else 400, str(exc))
 
     @r.post("/jobs/{job_id}/render")
-    def render(job_id: str) -> dict:
+    def render(job_id: str, req: RenderRequest | None = None) -> dict:
         job_of(job_id)
         try:
-            return store.redraw(job_id)
+            return store.redraw(job_id, req.hud.model_dump() if req and req.hud else None)
         except RuntimeError as exc:
             raise HTTPException(409, str(exc))
 
@@ -321,6 +391,42 @@ def build_router(store: TableTennisStore) -> APIRouter:
             raise HTTPException(409, str(exc))
         except (KeyError, TypeError, ValueError) as exc:
             raise HTTPException(400, str(exc))
+
+    @r.post("/jobs/{job_id}/hud/sample")
+    def hud_sample(job_id: str, req: SampleRequest):
+        """The overlay as the video will have it, before the analysis: a made-up rally on a picture of the video."""
+        job_of(job_id)
+        try:
+            return _sampled(store.video_path(job_id), req)
+        except ValueError as exc:  # corners that make no table
+            raise HTTPException(400, str(exc))
+
+    @r.post("/hud/sample/lent")
+    def lent_hud_sample(req: LentSample):
+        """The same on a video lent through a link (as `/table/snap/lent`): for the app run as a service."""
+        if not service.token():
+            raise HTTPException(404, "not found")
+        if not service.link_ok(req.url):
+            raise HTTPException(400, "not a web link")
+        try:
+            return _sampled(req.url, req)
+        except Exception as exc:
+            raise HTTPException(409, f"the picture could not be drawn: {exc}")
+
+    @r.get("/hud/templates")
+    def templates() -> list[dict]:
+        return looks.all()
+
+    @r.post("/hud/templates")
+    def save_template(req: Look) -> list[dict]:
+        """An overlay saved by name (a club's colours and logo), to use on other videos."""
+        if not req.name.strip():
+            raise HTTPException(400, "empty name")
+        return looks.save(req.name.strip(), req.hud.model_dump())
+
+    @r.delete("/hud/templates/{name}")
+    def delete_template(name: str) -> list[dict]:
+        return looks.delete(name)
 
     @r.post("/jobs/{job_id}/hud/preview")
     def hud_preview(job_id: str, req: Hud, t: float = 0.0):
