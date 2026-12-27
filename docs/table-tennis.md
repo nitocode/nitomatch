@@ -52,7 +52,8 @@ In the app, under **Table tennis** (`/table-tennis`):
 | Strokes and bounces | `reading.py` | What each break is cannot be told alone. The chain of events that explains the path best under the laws of the game is searched: a serve bounces on the server's half, then on the other one; then a stroke and a bounce in turn; and between two events the ball must fly as a ball does (gravity, the air, the spin) through the pixels where it was seen. It is the flights that give the third dimension: a bounce lies on the table, a stroke within the player's reach. |
 | Between points | `ready.py` | The ball knocked back to the server goes over the net like a serve. A rally of one or two strokes is left out when the two players stand straighter than they do in the long rallies of the same video; one of which little was seen counts only when they are ready to play. |
 | Points | `events.py`, `ending.py` | Whoever hit the last ball that bounced on the other half won the rally, whatever came next. But that last ball is the hardest to see, so six endings are played out from the last bounce read (left alone; given back in the net, out, or good; or that bounce was none: the ball was in the net or out) and compared with the ball seen. Their gap gives how sure the winner is. |
-| Score | `scoring.py`, `who.py` | The rules, and a search of the most likely sequence of winners from what each rally says: who won it, which end served, which outfit stands at which end. A point the video does not show can be put back, a let or a rally of the warm-up left out; the owner's corrections are kept. |
+| The umpire's board | `board.py` | When it is in the picture (a flip board, a lit one, a banner), it is found without a click: two numbers side by side that go up as a score does. They are read twice a second by a small network taught only on numbers drawn in the kind of fonts boards use, heavy and narrow, or in seven segments (`board_train.py`; without its weights no board is looked for). It is a clue, not the truth: a player hides it, the umpire is late, or gives a point to the wrong player and mends it later. |
+| Score | `scoring.py`, `who.py` | The rules, and a search of the most likely sequence of winners from what each rally says: who won it, which end served, which outfit stands at which end. A point the video does not show can be put back where the pause was long enough for it, a let or a rally of the warm-up left out; the owner's corrections are kept. |
 | Strokes | `shots.py` | The side, from the body rather than from the ball, which is seen beside a player when it is in front of them: a forehand is prepared with the racket's shoulder drawn back and swung with the forearm pointing outwards, a backhand with that shoulder ahead and the forearm across the body. They are looked at during the quarter of a second before the contact: at the contact itself a fast forehand has already crossed the body. The racket hand is read from all the strokes. Then the kind, from the hand and the flight: the hand climbs through a topspin or a flick and stays level in a push or a block; the speed, how hard the ball dives, where and how soon after its bounce it was hit tell the rest. A stroke of which neither was seen well stays a "stroke". |
 | Statistics, advice | `stats.py`, `advice.py` | Below. |
 | Video | `hud.py` | Below. |
@@ -154,6 +155,23 @@ Then the match as it is shown, once the rules of the score have chosen the point
 |---|---|---|---|
 | The hall, 60 points | 58 | 52 | 43 |
 | The televised match, 62 points | 58 | 53 | 43 |
+
+Three matches of one evening in a club were compared later with the board their umpire kept in the picture, read by eye:
+it tells who won every point. The third match was kept aside to check, nothing was chosen on it:
+
+| Match | Points with a rally | Winner right, the rally alone | ... with the score | ... and the umpire's board |
+|---|---|---|---|---|
+| Match 1 | 77 of 80 | 62 | 59 | 74 |
+| Match 2 | 58 of 61 | 52 | 53 | 57 |
+| Match 3, kept aside | 62 of 70 | 52 | 51 | 59 |
+
+So 96 winners in a hundred with the board (190 of 197), 83 without (163). The truth being read on that same board, the
+first figure also checks the board against itself; the second one does not. The eleven games have the right score both
+ways (6 of 11 before): the search supposes that a video stops when its match is over. The three videos show the same
+model of board, its numbers nine pixels tall: another one has only been tried on drawings. Their pixels are not square,
+and these figures are read with the true proportions: with the numbers stretched as they are stored, 186 winners and 10
+games are right. Looking for the board and reading it takes a few minutes of processor for a match of twenty-five
+minutes.
 
 So seven real points in ten are there with the right winner (with the RF-DETR detector of people, 41 and 39 winners
 instead of 43 and 43: two in three). The settings were chosen on these videos: another one may

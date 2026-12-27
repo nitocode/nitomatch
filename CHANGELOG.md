@@ -8,6 +8,12 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Table tennis: the umpire's board is read.** When a score board is in the picture, it is found by itself, read all
+  along the match, and helps to tell who won each point: 190 winners of 197 right on three matches instead of 161,
+  59 of 62 instead of 54 on the one kept aside to check. It is weighed with the rallies, the serves and the rules, so
+  an umpire who is late or wrong for a point does not carry the score away. Without a board nothing changes. A match
+  already analysed reads its board when it is analysed again. See `docs/table-tennis.md`.
+
 - **Table tennis: a HUD of your own.** A new step before the analysis, as in badminton: five ready-made
   HUDs, your own saved by name, three styles, the colours, the size, a switch for each thing shown, the
   place of each panel, a club name and a logo, with a live preview on your video. The Export tab has the
@@ -507,6 +513,10 @@ Notable changes, newest first. The format follows
   `docs/table-tennis.md`.
 - **Table tennis: fewer serves read during the toss, and fewer strokes after the point.** The toss was sometimes taken
   for the serve, a quarter of a second early, and the ball given back once the point was over for more strokes.
+- **Table tennis: a point the video missed is put back where there was time for it.** The score's search now looks at
+  the seconds between two points: a missing one needs a long pause, and of two serves in a hurry the short rally is
+  the let. It also supposes that a video stops when its match is over. On three matches compared with the umpire's
+  board, the 11 games have the right score instead of 6. See `docs/table-tennis.md`.
 - **Table tennis: the ball given back between two points is no longer a rally.** It goes over the net
   like a serve, but nobody is ready to play: a rally of one or two strokes is left out when the players
   stand straighter than in the long rallies of the same video. The other way round, a rally of which

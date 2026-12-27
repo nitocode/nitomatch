@@ -27,7 +27,7 @@ from nitobad.cancel import checkpoint
 from nitobad.outputs import whole
 from nitobad.video import drop_cuts, probe, read_frame
 
-from . import advice, cache, events, shots, stats, who
+from . import advice, board, cache, events, shots, stats, who
 from .camera import Camera, orient
 from .detect import detect_video, work_scale
 from .players import follow
@@ -37,6 +37,7 @@ from .table import BALL_R, LENGTH, NET_H, WIDTH, Table, zone
 
 Progress = Callable[[str, float], None]
 VERSION = 5  # of the events cache
+BOARD_SURE = 0.95  # of who won a point, when the umpire's board says so too
 FORMAT_VERSION = "1.0"  # of match.json: a minor change only adds fields
 SIDES = ("A", "B")
 STEP_NAMES = {SERVE: "serve", SERVED: "bounce", BOUNCE: "bounce", HIT: "hit"}
@@ -143,6 +144,9 @@ def read_video(video: Path, out_dir: Path, job: TableTennisSettings, progress: P
     got = _kept(out_dir, job)
     if got is not None:
         progress("detect", 1.0)
+        if "board" not in got and board.WEIGHTS.exists():  # not looked for the first time
+            got["board"] = board.looks(video)
+            cache.save(out_dir, got)
         return got
     meta = probe(video)
     ref, _, table, cam = at_work_size(source or video, job)
@@ -171,7 +175,8 @@ def read_video(video: Path, out_dir: Path, job: TableTennisSettings, progress: P
     progress("track", 0.8)
     checkpoint()
     got = {"key": _events_key(job), "meta": meta, "table": table, "cam": cam, "players": pl, "fps": seen.fps,
-           "size": [seen.width, seen.height], "rallies": got_rallies}  # fmt: skip
+           "size": [seen.width, seen.height], "rallies": got_rallies,
+           **({"board": board.looks(video)} if board.WEIGHTS.exists() else {})}  # fmt: skip
     cache.save(out_dir, got)
     return got
 
@@ -237,16 +242,16 @@ def run(video: Path, out_dir: Path, settings: dict, progress: Progress = _noop, 
 
 
 # ------------------------------------------------------------- match.json
-def clue_of(r: events.Rally, before: events.Rally | None, fps: float) -> Clue:
+def clue_of(r: events.Rally, fps: float) -> Clue:
     """What a rally says to the score."""
     seen = sum(1 for e in r.events if not e.hidden)
     point = 0.97 if seen >= 5 else 0.9 if seen >= 3 else 0.6
+    if len(r.strokes) <= 2:
+        point = min(point, 0.85)  # a let, a serve played again, the ball given back: one in seven
     if r.server is None:
         point -= 0.25
-    if before is not None and (r.f0 - before.f1) / fps < 2.5:
-        point = min(point, 0.55)  # nobody serves again so soon: the ball given back, a replay
     p = None if r.winner is None else (r.sure if r.winner == 0 else 1 - r.sure)
-    return Clue(p_end0=p, server_end=r.server, server_sure=r.server_sure, point=point)
+    return Clue(p_end0=p, server_end=r.server, server_sure=r.server_sure, point=point, span=(r.f0 / fps, r.f1 / fps))
 
 
 def _hands(kept, dec, pl, job: TableTennisSettings) -> dict:
@@ -356,25 +361,26 @@ def build(got: dict, job: TableTennisSettings) -> dict:
     pl, fps, meta, table, size = got["players"], got["fps"], got["meta"], got["table"], got["size"]
     fmt, eye = job.fmt(), Eye(got["cam"])
     clues, kept = [], []
-    before = None
     for r in got["rallies"]:
         ov = _override(job.point_overrides, r.f0 / fps)
         if ov.get("ignore"):
             continue
-        c = clue_of(r, before, fps)
+        c = clue_of(r, fps)
         if ov.get("winner") in SIDES:
             c.fixed = SIDES.index(ov["winner"])
-        before = r
         clues.append(c)
         kept.append((r, ov))
     for c, s in zip(clues, who.swapped(pl, [(int(r.f0), int(r.f1)) for r, _ in kept])):
         if s is not None:
             c.swapped, c.swapped_sure = s
-    dec = decode(clues, fmt, job.start(), known=job.known())
+    shown = board.shown(got.get("board"), [c.span for c in clues if c.span])
+    dec = decode(clues, fmt, job.start(), known=job.known(), board=shown)
     hands = _hands(kept, dec, pl, job)
     points = []
     pending = 0
-    for (r, ov), c, w, miss, bef, aft in zip(kept, clues, dec.winners, dec.missed, dec.before, dec.after):
+    for (r, ov), c, w, miss, bef, aft, told in zip(
+        kept, clues, dec.winners, dec.missed, dec.before, dec.after, dec.told
+    ):
         pending += miss
         if w < 0:  # a rally that is not a point: a let, the ball given back
             continue
@@ -393,7 +399,7 @@ def build(got: dict, job: TableTennisSettings) -> dict:
                 "winner": w,
                 "winner_end": end,
                 "how": r.how if agrees and not (ov.get("winner") and r.winner is None) else None,
-                "sure": 1.0 if ov.get("winner") else _r(r.sure if agrees else 0.5),
+                "sure": 1.0 if ov.get("winner") else _r(max(r.sure if agrees else 0.5, BOARD_SURE if told else 0.0)),
                 "corrected": bool(ov),
                 "missed_before": pending,
                 "score_before": bef.to_json(),

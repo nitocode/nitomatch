@@ -96,3 +96,42 @@ def test_the_final_score_given_by_the_owner_leads_the_way():
 def test_a_game_ends_two_points_ahead():
     assert all(BEST_OF_FIVE.ends_at(*s) for s in ((11, 0), (9, 11), (12, 14)))
     assert not any(BEST_OF_FIVE.ends_at(*s) for s in ((11, 10), (13, 10), (9, 7), (-1, 11)))
+
+
+def timed(given, pauses, rally=3.0):
+    """The same clues, `pauses` seconds after one another."""
+    t = 0.0
+    for c, pause in zip(given, [0.0, *pauses]):
+        c.span = (t + pause, t + pause + rally)
+        t = c.span[1]
+    return given
+
+
+def test_a_point_that_was_not_seen_is_put_back_where_there_was_time_for_it():
+    """The serves only say that a point is missing around there; the long pause says where."""
+    start = started(BEST_OF_FIVE, (0, 0), (0, 0), 0, 0)
+    seen, _ = clues([0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 1], start[0])
+    for gone in (4, 5):  # the first, then the second of the same two serves
+        left = [Clue(**vars(c)) for i, c in enumerate(seen) if i != gone]
+        pauses = [23.0 if i == gone else 10.0 for i in range(1, len(left))]
+        got = decode(timed(left, pauses), BEST_OF_FIVE, start)
+        assert [i for i, m in enumerate(got.missed) if m] == [gone]
+
+
+def test_of_two_serves_in_a_hurry_the_short_rally_is_the_let():
+    start = started(BEST_OF_FIVE, (0, 0), (0, 0), 0, 0)
+    winners = [0, 1, 0, 0, 1, 0, 1, 0, 0, 1]
+    seen, _ = clues(winners, start[0])
+    let = Clue(p_end0=0.2, server_end=seen[4].server_end, server_sure=0.95, point=0.85)
+    pauses = [10.0] * 10
+    pauses[4] = 2.5  # the same player serves again at once
+    got = decode(timed([*seen[:4], let, *seen[4:]], pauses), BEST_OF_FIVE, start)
+    assert got.winners == [*winners[:4], -1, *winners[4:]] and not any(got.missed)
+
+
+def test_a_long_break_alone_puts_no_point_back():
+    start = started(BEST_OF_FIVE, (0, 0), (0, 0), 0, 0)
+    winners = [0, 1, 0, 0, 1, 0, 1, 0, 0, 1]
+    seen, _ = clues(winners, start[0])
+    got = decode(timed(seen, [10.0] * 5 + [70.0] + [10.0] * 3), BEST_OF_FIVE, start)
+    assert got.winners == winners and not any(got.missed)
