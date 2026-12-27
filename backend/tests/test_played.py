@@ -108,14 +108,14 @@ def test_every_name_shown_has_a_label_in_both_languages():
 
 def test_hud_line_says_how_the_shot_was_played():
     lift = hit(10, "lift", contact="low", stroke="backhand", course="straight", height="low")
-    assert shot_details(lift, "en") == "BACKHAND - STRAIGHT - LOW CONTACT"
-    assert shot_details(lift, "fr") == "REVERS - DROIT - CONTACT BAS"
+    assert shot_details(lift, "en") == "BACKHAND · STRAIGHT · LOW CONTACT"
+    assert shot_details(lift, "fr") == "REVERS · DROIT · CONTACT BAS"
     # an overhead stroke: no contact height; a smash shows the jump
     drop = hit(10, "drop", contact="overhead", stroke="around_head", course="cross", height="high")
-    assert shot_details(drop, "en") == "AROUND THE HEAD - CROSS"
+    assert shot_details(drop, "en") == "AROUND THE HEAD · CROSS"
     smash = hit(10, "smash", contact="overhead", stroke="forehand", course="straight", height="high", jump_m=0.52)
-    assert shot_details(smash, "en") == "FOREHAND - STRAIGHT - 52 CM JUMP"
-    assert shot_details(smash, "fr") == "COUP DROIT - DROIT - SAUT 52 CM"
+    assert shot_details(smash, "en") == "FOREHAND · STRAIGHT · 52 CM JUMP"
+    assert shot_details(smash, "fr") == "COUP DROIT · DROIT · SAUT 52 CM"
     # nothing known: nothing shown
     assert shot_details(hit(10, "drive", contact="body"), "en") == ""
 

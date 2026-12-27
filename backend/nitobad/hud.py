@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 from collections import OrderedDict
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 import cv2
@@ -118,6 +119,13 @@ class TextRenderer:
             self.fonts[key] = f
         return self.fonts[key]
 
+    @cached_property
+    def separator(self) -> str:
+        """The "·" between two texts, or a dash when the font has none (DIN Alternate, on a Mac): Pillow would draw the
+        empty square of a character it does not know."""
+        f = self.font(40, "semi")
+        return "-" if bytes(f.getmask("·")) == bytes(f.getmask("\uffff")) else "·"
+
     def sprite(self, text: str, size: int, weight: str) -> np.ndarray:
         key = (text, size, weight)
         hit = self.cache.get(key)
@@ -125,6 +133,7 @@ class TextRenderer:
             self.cache.move_to_end(key)
             return hit
         f = self.font(size, weight)
+        text = text.replace("·", self.separator)
         x0, y0, x1, y1 = f.getbbox(text)
         asc, desc = f.getmetrics()
         w = max(1, x1 - min(0, x0) + 2)
@@ -978,7 +987,7 @@ class HudRenderer:
             col = a.players[0 if side == 0 else -1].color
             label = a.team_names[side]
             if a.formations is not None and self.o.show_formation:
-                label += "  -  " + t[Analysis.FORMATION_KEYS[a.formations[side, i]]]
+                label += "  ·  " + t[Analysis.FORMATION_KEYS[a.formations[side, i]]]
             if half == 0:
                 T.draw(img, label, x0 + S(16), fy, S(14), self.readable(col), "semi", "lb")
             else:
@@ -1240,9 +1249,9 @@ class HudRenderer:
         if p3 is not None and self._pos3d(i - 1) is not None and self._pos3d(i + 1) is not None:
             v = float(np.linalg.norm(self._pos3d(i + 1) - self._pos3d(i - 1))) * a.fps / 2 * 3.6
             label = (
-                f"{self.t['lock_on']}  {v:.0f} {self.t['speed_unit']}  -  {p3[2]:.1f} m"
+                f"{self.t['lock_on']}  {v:.0f} {self.t['speed_unit']}  ·  {p3[2]:.1f} m"
                 if speed
-                else f"{self.t['lock_on']}  -  {p3[2]:.1f} m"
+                else f"{self.t['lock_on']}  ·  {p3[2]:.1f} m"
             )
         elif hi >= 0 and r_now is not None and speed:
             h = self.hits[hi]
@@ -1449,7 +1458,7 @@ class HudRenderer:
             sa, sb = r.score_after
             hud = why.get(r.index) if self.o.show_reason else None
             sub = hud.get(self.o.lang, "") if hud else self.t.get(r.reason, self.t["point"])
-            sub = f"{sub}   -   {sa}-{sb}"
+            sub = f"{sub}   ·   {sa} - {sb}"
             w = int(min(self.W * 0.9, max(S(560), T.size(sub, S(18), "semi")[0] + S(56))))
             h = S(104)
             x, y = (self.W - w) // 2, int(self.H * 0.14)
@@ -1458,6 +1467,6 @@ class HudRenderer:
                 blend_round_rect(img, x, y, w, S(8), S(8), col, alpha, top_only=True)
             else:
                 cv2.rectangle(img, (x, y), (x + w, y + S(4)), col, -1)
-            title = f"{self.t['point']} - {a.team_names[r.winner_side]}"
+            title = f"{self.t['point']} · {a.team_names[r.winner_side]}"
             T.draw(img, title, self.W / 2, y + S(12), S(36), col, "bold", "mt", opacity=alpha)
             T.draw(img, sub, self.W / 2, y + h - S(12), S(18), self.WHITE, "semi", "mb", opacity=alpha)

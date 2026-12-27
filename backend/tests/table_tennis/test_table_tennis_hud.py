@@ -114,8 +114,8 @@ def test_the_names_can_be_read_on_a_light_panel():
 
 def test_the_name_of_the_stroke_does_not_say_the_spin_twice():
     lob = {"kind": "topspin", "speed_kmh": 61.7, "spin": "topspin"}
-    assert panels(lang="en")._label(lob) == "62 km/h - topspin"
-    assert panels(lang="en", kind=True)._label(lob).lower() == "topspin - 62 km/h"
+    assert panels(lang="en")._label(lob) == "62 km/h · topspin"
+    assert panels(lang="en", kind=True)._label(lob).lower() == "topspin · 62 km/h"
     assert panels(lang="en", speed=False, spin=False)._label(lob) == ""
 
 

@@ -144,7 +144,7 @@ points:
     winner:
       fr: "Coup gagnant de {player} : {shot}{speed}."
       en: "Winner by {player}: {shot}{speed}."
-      hud: {fr: "{shot} GAGNANT - {player}", en: "{shot} WINNER - {player}"}
+      hud: {fr: "{shot} GAGNANT · {player}", en: "{shot} WINNER · {player}"}
     winner_unseen:
       fr: "Point gagné par {team} : le volant est tombé dans le camp adverse (dernier coup non vu)."
       en: "Point won by {team}: the shuttle landed on the other side (last shot not seen)."
@@ -152,15 +152,15 @@ points:
     forced_error:
       fr: "Faute provoquée : {player} met son {shot} {error}, sous la pression."
       en: "Forced error: {player} hits a {shot} {error}, under pressure."
-      hud: {fr: "FAUTE PROVOQUÉE - {player}", en: "FORCED ERROR - {player}"}
+      hud: {fr: "FAUTE PROVOQUÉE · {player}", en: "FORCED ERROR · {player}"}
     unforced_error:
       fr: "Faute directe de {player} : {shot} {error}."
       en: "Unforced error by {player}: {shot} {error}."
-      hud: {fr: "FAUTE DIRECTE - {player}", en: "UNFORCED ERROR - {player}"}
+      hud: {fr: "FAUTE DIRECTE · {player}", en: "UNFORCED ERROR · {player}"}
     service_fault:
       fr: "Faute de service de {player} ({error})."
       en: "Service fault by {player} ({error})."
-      hud: {fr: "FAUTE DE SERVICE - {player}", en: "SERVICE FAULT - {player}"}
+      hud: {fr: "FAUTE DE SERVICE · {player}", en: "SERVICE FAULT · {player}"}
     unknown:
       fr: "Fin d'échange non vue, point pour {team} (dernier coup : {shot} de {player})."
       en: "End of rally not seen, point for {team} (last shot: {shot} by {player})."
