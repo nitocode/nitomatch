@@ -257,8 +257,9 @@ def usual_pause(clues: list[Clue]) -> float:
 
 @lru_cache(4096)
 def _pause(gap: float, missed: int, usual: float) -> float:
-    """What it costs that `missed` points were played, unseen, in the `gap` seconds between two points: none fits in
-    the usual pause, and a point does not start right after another."""
+    """What it costs that `missed` points were played, unseen, in these `gap` seconds, against none: nothing fits in the
+    usual pause. A pause says nothing else: were an unusual one held against the points around it, leaving a point out
+    would be the cheaper reading."""
 
     def density(n: int, x: float) -> float:
         middle, spread = (n + 1) * usual + n * RALLY_S, PAUSE_SPREAD / math.sqrt(n + 1)
@@ -268,7 +269,7 @@ def _pause(gap: float, missed: int, usual: float) -> float:
             x * spread * math.sqrt(2 * math.pi)
         ) + ANY_PAUSE / ANY_PAUSE_S
 
-    return math.log(density(0, usual) / density(missed, gap))
+    return math.log(density(0, gap) / density(missed, gap))
 
 
 @dataclass
@@ -329,7 +330,7 @@ def decode(
 
     usual = usual_pause(clues)
     hows = range(HOWS) if board else (0,)
-    # cost, score, when the last point ended, and by how much the board is wrong
+    # cost, score, when the last rally ended, a point or not, and by how much the board is wrong
     beam: dict[tuple, tuple] = {key(s, how): (0.0, s, None, (0, 0)) for s in starts for how in hows}
     trail: list[dict] = []
     for i, c in enumerate(clues):
@@ -363,7 +364,7 @@ def decode(
                 more, off = _board(s, how, board[i], off)
                 cost += more
             if m == 0 and not c.kept and c.fixed is None:
-                put(key(s, how, off), (cost + _nll(1 - c.point), s, origin, 0, -1, s, last, off))
+                put(key(s, how, off), (cost + _nll(1 - c.point), s, origin, 0, -1, s, c.span and c.span[1], off))
             if s.done:
                 continue
             seen = _seen(s, c, flipped0) + _nll(c.point)

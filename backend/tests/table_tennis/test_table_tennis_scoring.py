@@ -129,6 +129,21 @@ def test_of_two_serves_in_a_hurry_the_short_rally_is_the_let():
     assert got.winners == [*winners[:4], -1, *winners[4:]] and not any(got.missed)
 
 
+def test_slower_play_leaves_no_point_out():
+    """A rally left out must not be a way round an unusual pause."""
+    start = started(BEST_OF_FIVE, (0, 0), (0, 0), 0, 0)
+    winners = [0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0]
+    for slow in ([20.0, 90.0, 18.0], [25.0] * 4):
+        for at in (2, 3, 4, 5):
+            seen, _ = clues(winners, start[0])
+            for c in seen:
+                c.point = 0.85  # short rallies
+            pauses = [10.0] * 11
+            pauses[at : at + len(slow)] = slow
+            got = decode(timed(seen, pauses), BEST_OF_FIVE, start)
+            assert got.winners == winners and not any(got.missed)
+
+
 def test_a_long_break_alone_puts_no_point_back():
     start = started(BEST_OF_FIVE, (0, 0), (0, 0), 0, 0)
     winners = [0, 1, 0, 0, 1, 0, 1, 0, 0, 1]

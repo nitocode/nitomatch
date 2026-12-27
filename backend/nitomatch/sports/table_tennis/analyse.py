@@ -242,7 +242,7 @@ def run(video: Path, out_dir: Path, settings: dict, progress: Progress = _noop, 
 
 
 # ------------------------------------------------------------- match.json
-def clue_of(r: events.Rally, fps: float) -> Clue:
+def clue_of(r: events.Rally, before: events.Rally | None, fps: float) -> Clue:
     """What a rally says to the score."""
     seen = sum(1 for e in r.events if not e.hidden)
     point = 0.97 if seen >= 5 else 0.9 if seen >= 3 else 0.6
@@ -250,6 +250,8 @@ def clue_of(r: events.Rally, fps: float) -> Clue:
         point = min(point, 0.85)  # a let, a serve played again, the ball given back: one in seven
     if r.server is None:
         point -= 0.25
+    if before is not None and (r.f0 - before.f1) / fps < 2.5:
+        point = min(point, 0.55)  # nobody serves again so soon: the ball given back, a replay
     p = None if r.winner is None else (r.sure if r.winner == 0 else 1 - r.sure)
     return Clue(p_end0=p, server_end=r.server, server_sure=r.server_sure, point=point, span=(r.f0 / fps, r.f1 / fps))
 
@@ -361,13 +363,15 @@ def build(got: dict, job: TableTennisSettings) -> dict:
     pl, fps, meta, table, size = got["players"], got["fps"], got["meta"], got["table"], got["size"]
     fmt, eye = job.fmt(), Eye(got["cam"])
     clues, kept = [], []
+    before = None
     for r in got["rallies"]:
         ov = _override(job.point_overrides, r.f0 / fps)
         if ov.get("ignore"):
             continue
-        c = clue_of(r, fps)
+        c = clue_of(r, before, fps)
         if ov.get("winner") in SIDES:
             c.fixed = SIDES.index(ov["winner"])
+        before = r
         clues.append(c)
         kept.append((r, ov))
     for c, s in zip(clues, who.swapped(pl, [(int(r.f0), int(r.f1)) for r, _ in kept])):

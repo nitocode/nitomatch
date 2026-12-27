@@ -9,7 +9,7 @@ Notable changes, newest first. The format follows
 ### Added
 
 - **Table tennis: the umpire's board is read.** When a score board is in the picture, it is found by itself, read all
-  along the match, and helps to tell who won each point: 190 winners of 197 right on three matches instead of 161,
+  along the match, and helps to tell who won each point: 191 winners of 197 right on three matches instead of 161,
   59 of 62 instead of 54 on the one kept aside to check. It is weighed with the rallies, the serves and the rules, so
   an umpire who is late or wrong for a point does not carry the score away. A television's banner with a row for each
   player is read too, by its points and not by its games. Without a board nothing changes. A match
@@ -517,7 +517,8 @@ Notable changes, newest first. The format follows
 - **Table tennis: a point the video missed is put back where there was time for it.** The score's search now looks at
   the seconds between two points: a missing one needs a long pause, and of two serves in a hurry the short rally is
   the let. It also supposes that a video stops when its match is over. On three matches compared with the umpire's
-  board, the 11 games have the right score instead of 6. See `docs/table-tennis.md`.
+  board, 10 games of 11 have the right score instead of 6, and all of them when the board is read. See
+  `docs/table-tennis.md`.
 - **Table tennis: the ball given back between two points is no longer a rally.** It goes over the net
   like a serve, but nobody is ready to play: a rally of one or two strokes is left out when the players
   stand straighter than in the long rallies of the same video. The other way round, a rally of which

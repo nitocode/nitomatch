@@ -161,17 +161,17 @@ it tells who won every point. The third match was kept aside to check, nothing w
 
 | Match | Points with a rally | Winner right, the rally alone | ... with the score | ... and the umpire's board |
 |---|---|---|---|---|
-| Match 1 | 77 of 80 | 62 | 59 | 74 |
+| Match 1 | 77 of 80 | 62 | 60 | 75 |
 | Match 2 | 58 of 61 | 52 | 53 | 57 |
-| Match 3, kept aside | 62 of 70 | 52 | 51 | 59 |
+| Match 3, kept aside | 62 of 70 | 52 | 55 | 59 |
 
-So 96 winners in a hundred with the board (190 of 197), 83 without (163). The truth being read on that same board, the
-first figure also checks the board against itself; the second one does not. The eleven games have the right score both
-ways (6 of 11 before): the search supposes that a video stops when its match is over. The three videos show the same
-model of board, its numbers nine pixels tall: another one has only been tried on drawings. Their pixels are not square,
-and these figures are read with the true proportions: with the numbers stretched as they are stored, 186 winners and 10
-games are right. Looking for the board and reading it takes a few minutes of processor for a match of twenty-five
-minutes.
+So 97 winners in a hundred with the board (191 of 197), 85 without (168). The truth being read on that same board, the
+first figure also checks the board against itself; the second one does not. The eleven games have the right score with
+the board, ten without (6 before): the search supposes that a video stops when its match is over. The three videos
+show the same model of board, its numbers nine pixels tall: another one has only been tried on drawings. Their pixels
+are not square, and these figures are read with the true proportions: with the numbers stretched as they are stored,
+187 winners and 10 games are right. Looking for the board and reading it takes a few minutes of processor for a match
+of twenty-five minutes.
 
 So seven real points in ten are there with the right winner (with the RF-DETR detector of people, 41 and 39 winners
 instead of 43 and 43: two in three). The settings were chosen on these videos: another one may
