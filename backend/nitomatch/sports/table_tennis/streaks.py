@@ -39,7 +39,7 @@ class Streaks:
 
     def find(self, before: np.ndarray, now: np.ndarray, after: np.ndarray) -> np.ndarray:
         """The balls in `now`, three pieces of the reference picture cut at `window`: (k, 3) x, y, peak."""
-        a, b, c = (cv2.GaussianBlur(_warm(im), (3, 3), 0) for im in (before, now, after))
+        a, b, c = (cv2.GaussianBlur(warm(im), (3, 3), 0) for im in (before, now, after))
         rise = np.minimum(b - a, b - c)
         moves = np.maximum(rise, np.minimum(a - b, c - b)) > 0.6 * RISE  # something came, bright or dark, and left
         rise *= self.mask
@@ -74,7 +74,7 @@ class Streaks:
         return float(np.clip(2.2 - 0.6 * around, 0.0, 1.0))
 
 
-def _warm(im: np.ndarray) -> np.ndarray:
+def warm(im: np.ndarray) -> np.ndarray:
     """Red and green together: tables are blue or green, balls white or orange."""
     return im[..., 2].astype(np.float32) * 0.65 + im[..., 1].astype(np.float32) * 0.35
 

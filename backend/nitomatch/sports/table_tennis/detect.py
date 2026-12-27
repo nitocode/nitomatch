@@ -33,6 +33,7 @@ from nitobad.outputs import whole
 from nitobad.video import iter_frames, prefetch, probe
 
 from . import ball as ballmod
+from .glare import Surface
 from .steady import STILL_PX, Shake, Steady, shift
 from .streaks import Streaks, merge
 from .table import LENGTH, WIDTH
@@ -51,7 +52,7 @@ STATIC_S = 12.0  # a mark on the floor is known from the looks of the last secon
 BATCH_PX = 1.5e6
 PEOPLE_FPS = 10.0
 PEOPLE_IMGSZ = 960  # the players are the largest people of the picture: half the detector's size is enough
-VERSION = 4
+VERSION = 5
 
 
 def work_scale(height: int) -> float:
@@ -145,6 +146,7 @@ class _Reading:
         self.sizes = [s for s in SMALL if s[0] <= self.whole.w and s[1] <= self.whole.h]
         self.wait_people: list[tuple[int, np.ndarray]] = []
         self.streaks = Streaks(cam, self.W, self.H)
+        self.surface = Surface(corners, self.W, self.H)
         self.diff = np.zeros(n, np.float32)
 
     # ---------------------------------------------------------- reading
@@ -200,6 +202,8 @@ class _Reading:
             return
         self.turn[f] = M if moving else np.eye(3)
         self.moved |= moving
+        x0, y0, *size = self.surface.window
+        self.surface.look(self._cut(f, x0, y0, size))
         self._ask((self.whole.w, self.whole.h), [self._everywhere(f)])
         c = self.cands[f]
         self.spots.append(c[c[:, 2] >= SURE, :2])
@@ -345,7 +349,11 @@ class _Reading:
         return f, int(np.clip(x0, self.win.x0, self.win.x0 + self.win.w - self.whole.w)), self.whole.y0
 
     def _piece(self, f: int, x0: int, y0: int, size: tuple[int, int]) -> np.ndarray | None:
-        """A piece of the reference picture as frame `f` shows it (None: it does not)."""
+        """A piece of the reference picture as frame `f` shows it, to look for the ball in (None: it does not)."""
+        piece = self._cut(f, x0, y0, size)
+        return None if piece is None else self.surface.paint(piece, x0, y0)
+
+    def _cut(self, f: int, x0: int, y0: int, size: tuple[int, int]) -> np.ndarray | None:
         M = self._view(f) if f in self.frames else None
         if M is None:
             return None

@@ -494,6 +494,10 @@ Notable changes, newest first. The format follows
   are read with the proportions a player shows, in badminton, tennis and table tennis. The court or the
   table was seen a third too wide: the camera found was wrong, and the video with the drawings came out
   stretched. Such a match set up before has to be added again.
+- **Table tennis: the ball over a table washed out by daylight.** A table that mirrors a window is as pale
+  as the ball, which was then lost just where it bounces, and most rallies with it. What passes over such a
+  table is now brought out before the ball is looked for. Other tables are read as before. See
+  `docs/table-tennis.md`.
 
 - **Volleyball: fewer rallies read in dead time.** A ball passed back after the point, bounced by the
   server or rolling was taken for a rally. A rally is now kept only when its ball is seen going over the

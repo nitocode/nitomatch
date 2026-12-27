@@ -130,6 +130,11 @@ GPL-3.0). Three things learnt on the way:
   is missed;
 - the ball must be about six pixels wide: a video of 1080 or 2160 lines is brought down to 720.
 
+When the table mirrors the light of a window, its surface gets as pale as the ball and nothing can be told over it
+any more. The camera is still, so the bare table is known (the median of the last ten seconds): the surface is then
+painted dark, and what differs from the bare table bright (`glare.py`). This is done only while the surface is that
+pale.
+
 ## What was measured
 
 Three videos were read by eye, point by point, and compared with what the analysis finds by itself. First the rallies,
