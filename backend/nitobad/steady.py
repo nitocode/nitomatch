@@ -34,7 +34,7 @@ import numpy as np
 
 from .cancel import checkpoint
 from .court import COURT_LENGTH, COURT_WIDTH, Court
-from .video import VideoWriter, iter_frames, prefetch, probe
+from .video import Capture, VideoWriter, iter_frames, prefetch, probe
 
 VERSION = 1  # of what is kept in the results folder
 WORK_W = 960  # frames are matched reduced to this width
@@ -237,7 +237,7 @@ def probe_view(video: Path, reference: np.ndarray, corners, start: int = 0, coun
     order = [*at[at >= start], None, *at[at < start][::-1]]
     found: dict[int, tuple[np.ndarray, np.ndarray]] = {}
     last = np.eye(3)
-    cap = cv2.VideoCapture(str(video))
+    cap = Capture(video)
     try:
         for f in order:
             checkpoint()

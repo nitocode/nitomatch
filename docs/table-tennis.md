@@ -44,15 +44,17 @@ In the app, under **Table tennis** (`/table-tennis`):
 |---|---|---|
 | Table and camera | `snap.py`, `camera.py`, `table.py` | The corners are put on the outer edge of the white lines. The table is small in the picture, so its corners alone say little of the focal length: the net's tape, 15.25 cm above the surface, settles it, and tells which pair of sides are the end lines. |
 | Steadying | `steady.py` | A camera that turns or zooms is measured on every frame by following the still scenery, and what is found is put back in the picture the corners were clicked on. A replay, a title or a close-up is recognised, and nothing is looked for in it. |
-| Detection | `detect.py` | The video at 720 lines, the size the ball's network was trained for. A match is mostly waiting: the ball is looked for four times a second, and every frame is read where it moves around the table. It is then followed outwards from the places it was seen at, in windows as small as 256 x 192, and only looked for everywhere when it is lost. The people and their postures, ten times a second (YOLO or RF-DETR, as installed). Cached in `people.pkl` and `ball.npz`. |
+| Detection | `detect.py` | The video at the size the ball's network was trained for: 720 lines, up to 1080 when the table is far from the camera. A match is mostly waiting: the ball is looked for four times a second, and every frame is read where it moves around the table. It is then followed outwards from the places it was seen at, in windows as small as 256 x 192, and only looked for everywhere when it is lost. The people and their postures, ten times a second (YOLO or RF-DETR, as installed). Cached in `people.pkl` and `ball.npz`. |
 | Second look | `streaks.py` | The network misses many smashes: a pale streak ten times longer than a ball. Over the table nothing else is small and quick, so what is there in one picture and in neither of its neighbours, brighter than the table, thin and alone, is added to the candidates. An arm or a racket makes a larger patch. |
 | Players | `players.py` | One player per end: the chain of people worth the most over the whole video (close to the table, behind its end line, not sitting still), so that the umpire, the coach or the next table's player does not take the place. |
 | Ball | `ball.py`, `events.py` | Candidates that never move are dropped; the best track through the others is found by dynamic programming, with leaps no longer than a ball can do across, along or above the table. In a hall the next table's ball is as bright as ours: a first pass learns where in the picture balls bounce beside our table, and the second one trusts them less there. |
-| Breaks | `arcs.py` | Between two contacts the ball flies along a smooth curve. The path is cut where a chain of short parabolas explains it best. |
+| Breaks | `arcs.py` | Between two contacts the ball flies along a smooth curve. The path is cut where a chain of short parabolas explains it best. A finer cut gives the breaks that only may be, such as a bounce hit at once: the reading may use them. |
 | Strokes and bounces | `reading.py` | What each break is cannot be told alone. The chain of events that explains the path best under the laws of the game is searched: a serve bounces on the server's half, then on the other one; then a stroke and a bounce in turn; and between two events the ball must fly as a ball does (gravity, the air, the spin) through the pixels where it was seen. It is the flights that give the third dimension: a bounce lies on the table, a stroke within the player's reach. |
+| Between points | `ready.py` | The ball knocked back to the server goes over the net like a serve. A rally of one or two strokes is left out when the two players stand straighter than they do in the long rallies of the same video; one of which little was seen counts only when they are ready to play. |
 | Points | `events.py`, `ending.py` | Whoever hit the last ball that bounced on the other half won the rally, whatever came next. But that last ball is the hardest to see, so six endings are played out from the last bounce read (left alone; given back in the net, out, or good; or that bounce was none: the ball was in the net or out) and compared with the ball seen. Their gap gives how sure the winner is. |
-| Score | `scoring.py`, `who.py` | The rules, and a search of the most likely sequence of winners from what each rally says: who won it, which end served, which outfit stands at which end. A point the video does not show can be put back, a let or a rally of the warm-up left out; the owner's corrections are kept. |
-| Strokes | `shots.py` | The side, from the body rather than from the ball, which is seen beside a player when it is in front of them: a forehand is prepared with the racket's shoulder drawn back and hit with the forearm pointing outwards, a backhand with that shoulder ahead and the forearm across the body. The racket hand is read from all the strokes. Then the kind, from the flight: speed, how hard the ball dives, where and how soon after its bounce it was hit. A stroke whose flight was not seen well stays a "stroke". |
+| The umpire's board | `board.py` | When it is in the picture (a flip board, a lit one, a banner), it is found without a click: two numbers side by side, or one above the other, that go up as a score does. On a television's banner, a player's games and points are told apart from the score. When two places look as good as one another, none is read. They are read twice a second by a small network taught only on numbers drawn in the kind of fonts boards use, heavy and narrow, or in seven segments (`board_train.py`; without its weights no board is looked for). It is a clue, not the truth: a player hides it, the umpire is late, or gives a point to the wrong player and mends it later. |
+| Score | `scoring.py`, `who.py` | The rules, and a search of the most likely sequence of winners from what each rally says: who won it, which end served, which outfit stands at which end. A point the video does not show can be put back where the pause was long enough for it, a let or a rally of the warm-up left out; the owner's corrections are kept. |
+| Strokes | `shots.py` | The side, from the body rather than from the ball, which is seen beside a player when it is in front of them: a forehand is prepared with the racket's shoulder drawn back and swung with the forearm pointing outwards, a backhand with that shoulder ahead and the forearm across the body. They are looked at during the quarter of a second before the contact: at the contact itself a fast forehand has already crossed the body. The racket hand is read from all the strokes. Then the kind, from the hand and the flight: the hand climbs through a topspin or a flick and stays level in a push or a block; the speed, how hard the ball dives, where and how soon after its bounce it was hit tell the rest. A stroke of which neither was seen well stays a "stroke". |
 | Statistics, advice | `stats.py`, `advice.py` | Below. |
 | Video | `hud.py` | Below. |
 
@@ -128,7 +130,13 @@ GPL-3.0). Three things learnt on the way:
   own pass;
 - its three pictures must be about a twenty-fifth of a second apart: closer, a ball tossed for a serve hardly moves and
   is missed;
-- the ball must be about six pixels wide: a video of 1080 or 2160 lines is brought down to 720.
+- the ball must be about six pixels wide: a video of 1080 or 2160 lines is brought down to 720, or kept
+  larger, up to 1080, when the ball would be smaller than that at the table's far end (`work_scale`).
+
+When the table mirrors the light of a window, its surface gets as pale as the ball and nothing can be told over it
+any more. The camera is still, so the bare table is known (the median of the last ten seconds): the surface is then
+painted dark, and what differs from the bare table bright (`glare.py`). This is done only while the surface is that
+pale.
 
 ## What was measured
 
@@ -148,6 +156,23 @@ Then the match as it is shown, once the rules of the score have chosen the point
 | The hall, 60 points | 58 | 52 | 43 |
 | The televised match, 62 points | 58 | 53 | 43 |
 
+Three matches of one evening in a club were compared later with the board their umpire kept in the picture, read by eye:
+it tells who won every point. The third match was kept aside to check, nothing was chosen on it:
+
+| Match | Points with a rally | Winner right, the rally alone | ... with the score | ... and the umpire's board |
+|---|---|---|---|---|
+| Match 1 | 77 of 80 | 62 | 60 | 75 |
+| Match 2 | 58 of 61 | 52 | 53 | 57 |
+| Match 3, kept aside | 62 of 70 | 52 | 55 | 59 |
+
+So 97 winners in a hundred with the board (191 of 197), 85 without (168). The truth being read on that same board, the
+first figure also checks the board against itself; the second one does not. The eleven games have the right score with
+the board, ten without (6 before): the search supposes that a video stops when its match is over. The three videos
+show the same model of board, its numbers nine pixels tall: another one has only been tried on drawings. Their pixels
+are not square, and these figures are read with the true proportions: with the numbers stretched as they are stored,
+187 winners and 10 games are right. Looking for the board and reading it takes a few minutes of processor for a match
+of twenty-five minutes.
+
 So seven real points in ten are there with the right winner (with the RF-DETR detector of people, 41 and 39 winners
 instead of 43 and 43: two in three). The settings were chosen on these videos: another one may
 do better or worse. What to expect:
@@ -163,9 +188,17 @@ do better or worse. What to expect:
   back, and shown as missed;
 - **30 frames a second is little**: a smash crosses the table in four or five pictures, as a streak. Its bounce is
   then often guessed from its flight;
-- **forehand or backhand is right about nine times in ten**: 71 of 76 strokes labelled by eye on the three videos, and
-  67 of 75 when the rule is settled on two videos and judged on the third;
-- kinds of strokes and speeds have no truth to be compared with yet: they are estimates.
+- **nine strokes in ten are found**, always given to the right player, in the rallies the app finds: see below;
+- **forehand or backhand is nearly always right** when the picture shows it: 83 of 85 strokes on the four videos the rule
+  was settled on, 30 of 30 on a match kept aside (28 of 30 before);
+- **the kind is right more than four times in five**, serves left out: 86 of 102, and 30 of 35 on the match kept aside
+  (52 and 21 before). A stroke counts as right when the kind is one of those a person watching it would accept. A flick
+  is mostly called a topspin or a push, and drives and blocks are often mixed up;
+- speeds have no truth to be compared with yet: they are estimates.
+
+These come from 204 strokes of 40 whole rallies, labelled by eye by one person on five videos, four at 30 frames a
+second and one at 60. The rallies were drawn among those the app finds, so a rally missed whole does not show here. Of
+31 strokes, mostly short balls reached for over the table, the side could not be told, and they are left out.
 
 
 ## Files of a job

@@ -8,6 +8,13 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Table tennis: the umpire's board is read.** When a score board is in the picture, it is found by itself, read all
+  along the match, and helps to tell who won each point: 191 winners of 197 right on three matches instead of 161,
+  59 of 62 instead of 54 on the one kept aside to check. It is weighed with the rallies, the serves and the rules, so
+  an umpire who is late or wrong for a point does not carry the score away. A television's banner with a row for each
+  player is read too, by its points and not by its games. Without a board nothing changes. A match
+  already analysed reads its board when it is analysed again. See `docs/table-tennis.md`.
+
 - **Table tennis: a HUD of your own.** A new step before the analysis, as in badminton: five ready-made
   HUDs, your own saved by name, three styles, the colours, the size, a switch for each thing shown, the
   place of each panel, a club name and a logo, with a live preview on your video. The Export tab has the
@@ -491,6 +498,41 @@ Notable changes, newest first. The format follows
 - **macOS: no more empty squares on the video.** The font used on a Mac had no "·", which separates what is written on
   the badminton and table tennis videos. Another one, of nearly the same width, takes its place.
 
+- **Windows: an analysis no longer stops because its page is open.** The page reads a video's record while the
+  analysis writes its progress there, which Windows may refuse: it is now tried again.
+- **Videos whose pixels are not square** (a 4:3 picture stored as 1920x1080, as some converters write them)
+  are read with the proportions a player shows, in badminton, tennis and table tennis. The court or the
+  table was seen a third too wide: the camera found was wrong, and the video with the drawings came out
+  stretched. Such a match set up before has to be added again.
+- **Table tennis: the ball over a table washed out by daylight.** A table that mirrors a window is as pale
+  as the ball, which was then lost just where it bounces, and most rallies with it. What passes over such a
+  table is now brought out before the ball is looked for. Other tables are read as before. See
+  `docs/table-tennis.md`.
+- **Table tennis: the ball of a table filmed from afar.** Every video was reduced to 720 lines, where the ball of a
+  distant table is smaller than its network can see. The size now follows the table: up to 1080 lines when the video
+  has them. Such a match takes longer to analyse; the others are read as before.
+- **Table tennis: forehands are no longer taken for backhands, and topspins are recognised.** The side is read from
+  the swing before the contact, and the kind from how far the hand climbs as well as from the ball's flight, so the
+  last stroke of a rally has a kind too. On 137 strokes labelled by eye, 116 kinds are right instead of 73. See
+  `docs/table-tennis.md`.
+- **Table tennis: fewer serves read during the toss, and fewer strokes after the point.** The toss was sometimes taken
+  for the serve, a quarter of a second early, and the ball given back once the point was over for more strokes.
+- **Table tennis: a point the video missed is put back where there was time for it.** The score's search now looks at
+  the seconds between two points: a missing one needs a long pause, and of two serves in a hurry the short rally is
+  the let. It also supposes that a video stops when its match is over. On three matches compared with the umpire's
+  board, 10 games of 11 have the right score instead of 6, and all of them when the board is read. See
+  `docs/table-tennis.md`.
+- **Table tennis: the ball given back between two points is no longer a rally.** It goes over the net
+  like a serve, but nobody is ready to play: a rally of one or two strokes is left out when the players
+  stand straighter than in the long rallies of the same video. The other way round, a rally of which
+  little was seen now counts when they are ready.
+
+- **Table tennis: more of the rallies are read when the ball is seen imprecisely.** A ball placed a pixel
+  or two aside looked like a stroke or a bounce that nothing explained, and the whole rally was given up.
+
+- **Table tennis: a stroke played right after the bounce no longer hides the rally.** At 30 frames a
+  second two or three pictures separate them, too few for the bounce to be found.
+
 - **Volleyball: fewer rallies read in dead time.** A ball passed back after the point, bounced by the
   server or rolling was taken for a rally. A rally is now kept only when its ball is seen going over the
   net: above the tape between the posts on the picture, or, from a camera that looks along the net,
@@ -638,6 +680,11 @@ Notable changes, newest first. The format follows
 - The server no longer answers every request with an error (and the app no longer shows "Server
   offline") on an install made with OpenTelemetry 1.46.0, a library FastAPI uses: FastAPI is
   updated to 0.165.2, which works with it.
+
+- **Table tennis: a television camera that moves between two games no longer loses the table.** When the camera
+  zoomed or changed its place after the picture the corners were set on, nothing more was read: on a match in three
+  games, the last two were lost. The table is now found again by its white border, and the match is followed from there.
+  Close-ups and replays are still left out.
 
 ## [0.1.0-beta] - 2026-12-02
 

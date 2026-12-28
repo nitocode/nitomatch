@@ -16,6 +16,10 @@
 - The same network taught on table tennis (GPL-3.0, Kienzle et al., University of Augsburg, from the official
   link of https://github.com/KieDani/UpliftingTableTennis, checked against its SHA-256): the one file needed
   is read out of their archive -> backend/models/wasb-table-tennis/.
+- The reader of the umpire's board (AGPL-3.0, taught for NitoMatch on drawn numbers only, by
+  backend/nitomatch/sports/table_tennis/board_train.py; from a release of the yluom/nitomatch fork, checked against
+  its SHA-256) -> backend/models/table-tennis-board/. Table tennis works without it: the score then comes from the
+  rallies alone.
 
 Standard library only. Run with any Python 3.10+:  python scripts/download_models.py
 """
@@ -41,6 +45,9 @@ BEACH_URL = f"https://huggingface.co/deadfast/beach-volley-vision-models/resolve
 BEACH_SHA256 = "95f52d4c4e9c30c987f82a97cf1a869549db9916a8eb82d335b57e99d11739eb"
 INDOOR_URL = "https://github.com/bokc/nitomatch/releases/download/tracknet-indoor-volleyball-v1/tracknet_indoor.pt"
 INDOOR_SHA256 = "7a60bce17ea743f6417d9b0ae18f766252196f77e2af8bff476a77a19a87ae2f"
+
+BOARD_URL = "https://github.com/yluom/nitomatch/releases/download/table-tennis-board-v1/board.npz"
+BOARD_SHA256 = "1d9bd92def2c986ed9774799f8b34883368c337b84fcccd23d617295c67ee768"
 
 
 def tracknet() -> bool:
@@ -206,10 +213,16 @@ def indoor_volleyball() -> bool:
     return _checked("TrackNetV3 indoor volleyball", INDOOR_URL, INDOOR_SHA256, dest, "~45 MB")
 
 
+def table_tennis_board() -> bool:
+    dest = MODELS / "table-tennis-board" / "board.npz"
+    return _checked("Table tennis score board", BOARD_URL, BOARD_SHA256, dest, "~140 kB")
+
+
 if __name__ == "__main__":
     ok = tracknet()
     ok = tennis() and ok
     ok = table_tennis() and ok
+    table_tennis_board()  # a help only: the analysis does without it
     if "--beach-volleyball" in sys.argv:
         ok = beach_volleyball() and ok
     if "--indoor-volleyball" in sys.argv:

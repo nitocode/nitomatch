@@ -48,7 +48,7 @@ export const landingsAt = (p: MatchPoint, t: number) =>
   p.hits.filter((h) => h.landing && h.landing.t <= t + 0.02).map((h) => ({ ...h.landing!, n: h.n, side: h.side }))
 
 /** a point to look at again: decided on little, or by the score alone */
-export const doubtful = (p: MatchPoint) => !p.corrected && (p.how === null || p.sure < 0.7)
+export const doubtful = (p: MatchPoint) => !p.corrected && (p.sure < 0.7 || (p.how === null && p.sure < 0.9))
 export const howKey = (p: MatchPoint) => (p.corrected && !p.how ? 'corrected' : (p.how ?? 'unknown'))
 
 /** how a point is named in the corrections: the time it starts at */

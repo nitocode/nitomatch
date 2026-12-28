@@ -1,7 +1,8 @@
 """One reading of the video for everything the graphics card has to find: the ball and the people with their poses.
 
-The video is brought to 720 lines (`WORK_H`), the size the ball's network was trained for: every pixel of the analysis
-is one of this "work" picture, in the view the table's corners were clicked on (steady.py).
+The video is brought to the size the ball's network was trained for: 720 lines, more when the table is far from the
+camera (`work_scale`). Every pixel of the analysis is one of this "work" picture, in the view the table's corners were
+clicked on (steady.py).
 
 A match is mostly waiting: towels, balls picked up, titles, replays. The ball is first looked for four times a second;
 where it is seen moving around the table, every frame is read, from a little before to a little after (a serve starts
@@ -33,11 +34,13 @@ from nitobad.outputs import whole
 from nitobad.video import iter_frames, prefetch, probe
 
 from . import ball as ballmod
+from .glare import Surface
 from .steady import STILL_PX, Shake, Steady, shift
 from .streaks import Streaks, merge
 from .table import LENGTH, WIDTH
 
-WORK_H = 720
+FEWEST_LINES, MOST_LINES = 720, 1080  # of the work picture; more would not fit in memory at 60 frames a second
+BALL_PX = 6.0  # the ball's width in the pictures the network learnt from
 SCAN_S = 0.24  # between two looks for the ball
 MOVES_S = 0.75  # the ball moves if two looks this close saw it in two places
 BLOCK_S = 1.0  # read together
@@ -51,11 +54,14 @@ STATIC_S = 12.0  # a mark on the floor is known from the looks of the last secon
 BATCH_PX = 1.5e6
 PEOPLE_FPS = 10.0
 PEOPLE_IMGSZ = 960  # the players are the largest people of the picture: half the detector's size is enough
-VERSION = 4
+VERSION = 5
 
 
-def work_scale(height: int) -> float:
-    return min(1.0, WORK_H / height)
+def work_scale(height: int, ball_px: float = BALL_PX) -> float:
+    """What a video of this height is reduced by. `ball_px`: how wide the ball is at the table's far end, once at
+    `FEWEST_LINES`: a smaller ball than the network learnt from is missed there, just where the points are decided."""
+    lines = np.clip(FEWEST_LINES * BALL_PX / max(ball_px, 1e-6), FEWEST_LINES, MOST_LINES)
+    return min(1.0, round(float(lines)) / height)
 
 
 def people_step(fps: float) -> int:
@@ -88,7 +94,7 @@ def detect_video(video: Path, cam, corners, reference: np.ndarray, out_dir: Path
     meta = probe(video)
     n, fps = meta["n_frames"], meta["fps"]
     H, W = reference.shape[:2]
-    key = {"v": VERSION, "corners": np.round(corners, 1).tolist(), "n": n, "size": [W, H]}
+    key = {"v": VERSION, "view": Steady.VERSION, "corners": np.round(corners, 1).tolist(), "n": n, "size": [W, H]}
     people_key = {**key, "pose": [settings.pose_model, PEOPLE_IMGSZ], "step": people_step(fps)}
     ball_cache, people_cache = out_dir / "ball.npz", out_dir / "people.pkl"
     if ball_cache.exists() and people_cache.exists():
@@ -145,12 +151,13 @@ class _Reading:
         self.sizes = [s for s in SMALL if s[0] <= self.whole.w and s[1] <= self.whole.h]
         self.wait_people: list[tuple[int, np.ndarray]] = []
         self.streaks = Streaks(cam, self.W, self.H)
+        self.surface = Surface(corners, self.W, self.H)
         self.diff = np.zeros(n, np.float32)
 
     # ---------------------------------------------------------- reading
     def go(self, video: Path, progress) -> None:
         t0 = time.time()
-        k = min(1.0, WORK_H / probe(video)["height"])
+        k = self.H / probe(video)["height"]
 
         def small():
             for frame in iter_frames(video):
@@ -200,6 +207,8 @@ class _Reading:
             return
         self.turn[f] = M if moving else np.eye(3)
         self.moved |= moving
+        x0, y0, *size = self.surface.window
+        self.surface.look(self._cut(f, x0, y0, size))
         self._ask((self.whole.w, self.whole.h), [self._everywhere(f)])
         c = self.cands[f]
         self.spots.append(c[c[:, 2] >= SURE, :2])
@@ -345,7 +354,11 @@ class _Reading:
         return f, int(np.clip(x0, self.win.x0, self.win.x0 + self.win.w - self.whole.w)), self.whole.y0
 
     def _piece(self, f: int, x0: int, y0: int, size: tuple[int, int]) -> np.ndarray | None:
-        """A piece of the reference picture as frame `f` shows it (None: it does not)."""
+        """A piece of the reference picture as frame `f` shows it, to look for the ball in (None: it does not)."""
+        piece = self._cut(f, x0, y0, size)
+        return None if piece is None else self.surface.paint(piece, x0, y0)
+
+    def _cut(self, f: int, x0: int, y0: int, size: tuple[int, int]) -> np.ndarray | None:
         M = self._view(f) if f in self.frames else None
         if M is None:
             return None

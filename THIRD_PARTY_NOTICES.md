@@ -19,11 +19,17 @@ install or image with RF-DETR holds no Ultralytics code or weights.
 | TrackNetV3 fine-tuned on beach volleyball (`tracknet_best.pt`, downloaded only with `--beach-volleyball`)¹ | volleyball vA: ball | MIT | https://huggingface.co/deadfast/beach-volley-vision-models |
 | WASB-SBDT (HRNet ball detector, network copied in `backend/nitobad/wasb_net.py`, `wasb_tennis_best.pth.tar` tennis weights) | tennis: ball; the network of table tennis's | MIT | https://github.com/nttcom/WASB-SBDT |
 | UpliftingTableTennis (`wasb/model.pt`, the WASB network trained on table tennis by Kienzle et al., University of Augsburg) | table tennis: ball | GPL-3.0 | https://github.com/KieDani/UpliftingTableTennis |
+| Reader of the umpire's board (`board.npz`, taught for NitoMatch from scratch by `backend/nitomatch/sports/table_tennis/board_train.py`)² | table tennis: the score on the board | AGPL-3.0 | https://github.com/yluom/nitomatch/releases |
 | HRNet (the network inside WASB-SBDT) | (part of WASB-SBDT) | MIT | https://github.com/HRNet/deep-high-resolution-net.pytorch |
 
 ¹ Fine-tuned from TrackNetV3 on 12 hand-annotated beach volleyball rally clips. The model card
 does not say where those clips come from, and they have no stated licence; the weights are
 published under the MIT licence, carried forward from TrackNetV3 (licence below).
+
+² Taught on drawn numbers only, no picture or video. They are drawn as seven segments and in twelve fonts under the SIL
+Open Font License 1.1, which `board_train.py` fetches from https://github.com/google/fonts: Oswald, Bebas Neue, Anton,
+Archivo Narrow, Archivo Black, Roboto Condensed, Barlow Condensed, League Gothic, Fjalla One, Saira Condensed, Arimo,
+Overpass. Neither NitoMatch nor the model holds a font.
 
 ## Main libraries
 

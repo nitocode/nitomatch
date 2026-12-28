@@ -22,7 +22,7 @@ def snap(img: np.ndarray, corners) -> dict:
     h, w = img.shape[:2]
     given = np.asarray(corners, dtype=float).reshape(4, 2)
     p = orient(given, w, h, img)
-    got, how, error = _on_lines(img, p, float(np.clip(NEAR * w, 5, MOST_PX))), "given", None
+    got, how, error = on_lines(img, p, float(np.clip(NEAR * w, 5, MOST_PX))), "given", None
     if got is not None:
         p, how, error = got[0], "lines", round(got[1], 2)
     p = Table(p).image_corners
@@ -34,7 +34,9 @@ def snap(img: np.ndarray, corners) -> dict:
     }
 
 
-def _on_lines(img: np.ndarray, p: np.ndarray, near: float) -> tuple[np.ndarray, float] | None:
+def on_lines(img: np.ndarray, p: np.ndarray, near: float) -> tuple[np.ndarray, float] | None:
+    """(the corners where the table's border is, in the order of `p`; the error in pixels), None when it is not seen
+    within `near` pixels of `p`."""
     gray = cv2.GaussianBlur(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.float32), (3, 3), 0)
     middle = p.mean(axis=0)
     lines, rest = [], []

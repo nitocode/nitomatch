@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from nitobad import jobs
 from nitobad.cancel import checkpoint
 from nitobad.jobs import JobStore
 from nitobad.outputs import StagedResult
@@ -349,6 +350,34 @@ def test_an_analysis_that_fails_is_an_error_not_a_cancel(store, engine):
     engine.fail = False
     store.enqueue(b, S1)  # the worker goes on
     wait_for(lambda: status(store, b) == "done")
+
+
+def _held(monkeypatch, times: int) -> None:
+    """A record somebody is reading, as Windows sees it: it cannot be replaced, `times` times."""
+    replace, left = Path.replace, [times]
+
+    def refuse(self, target):
+        if self.name == "job.tmp" and left[0] > 0:
+            left[0] -= 1
+            raise PermissionError(13, "Access is denied")
+        return replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", refuse)
+
+
+def test_a_record_being_read_is_saved_a_moment_later(store, monkeypatch):
+    job_id = add_job(store.root, "aa")
+    _held(monkeypatch, 3)
+    store.update(job_id, progress=0.5)
+    assert store.get(job_id)["progress"] == 0.5
+
+
+def test_a_record_that_can_never_be_replaced_is_an_error(store, monkeypatch):
+    job_id = add_job(store.root, "aa")
+    monkeypatch.setattr(jobs, "HELD_S", 0.05)
+    _held(monkeypatch, 10**6)
+    with pytest.raises(PermissionError):
+        store.update(job_id, progress=0.5)
 
 
 def test_a_restart_resumes_the_queue_but_not_what_the_user_was_stopping(tmp_path):

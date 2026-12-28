@@ -34,7 +34,7 @@ REACH = (-0.9, -0.55, -0.25, 0.0, 0.25, 0.55, 0.9)  # metres along the ray, arou
 REACH_M = 1.45  # metres sideways between a player's body and the ball they hit
 LOW_Z, HIGH_Z = -0.6, 1.7  # of a stroke, over the table's surface
 FASTEST = 36.0  # m/s
-EDGE_PX = 3.5  # how far outside the table's picture a bounce may be read, more when the ball is a smear
+EDGE_PX = 5.0  # how far outside the table's picture a bounce may be read, more when the ball is a smear
 OVER_M = 1.25  # how far over the table, from the end line, a player may hit a short ball
 HOLE_S = 0.5
 SERVE, SERVED, BOUNCE, HIT = 0, 1, 2, 3  # a serve's stroke, its first bounce, any other bounce, any other stroke
@@ -44,10 +44,10 @@ TOSS_S = 0.5  # before a serve, the ball is looked at this long
 TOSSED = 0.8  # what a toss seen is worth to a serve
 WORTH = 2.1  # of a flight that fits perfectly
 WORST = -1.1  # ... and of one that does not: a hand or a shoe may have been taken for the ball
-SKIP = 0.4  # a clear break left unexplained
+SKIP = 0.1  # a clear break left unexplained: the path has some that are nothing
 HIDDEN = 1.5  # an event nobody saw, between two that were
 HIDDEN_SERVED = 0.9  # ... the first bounce of a serve, often lost against the server
-KEEP_SCORE = 2.2  # what a chain must be worth
+KEEP_SCORE = 0.4  # what a chain must be worth (ready.py asks more of a rally whose players are not seen ready)
 TAIL_S = 0.3  # after the last bounce of a point, the ball is looked at this long
 KEPT, KEPT_UP = 0.8, 0.85  # what the table leaves of a ball's speed, along it and upwards
 
@@ -136,7 +136,7 @@ def with_holes(brks: list[arcmod.Break], fps: float, reach: float) -> list[arcmo
             ts = np.linspace(0, gap, 13)
             pa, pb = a.xy + a.vb * ts[:, None], b.xy + b.va * (ts - gap)[:, None]
             k = int(np.argmin(np.hypot(*(pa - pb).T)))
-            out.append(arcmod.Break(a.f + float(ts[k]), (pa[k] + pb[k]) / 2, a.vb, b.va, -1, float(gap) / 2))
+            out.append(arcmod.Break(a.f + float(ts[k]), (pa[k] + pb[k]) / 2, a.vb, b.va, arcmod.MAYBE, float(gap) / 2))
     return sorted(out, key=lambda b: b.f)
 
 
@@ -237,7 +237,7 @@ JUMPS = {
     (SERVE, BOUNCE): (False, 0.2, 1.3, SERVED, True),
 }
 # the longest an event usually waits for the next one (seconds): longer is possible (a lob), less and less likely
-USUAL = {(BOUNCE, HIT): 0.6, (HIT, BOUNCE): 0.85, (HIT, HIT): 1.2, (BOUNCE, BOUNCE): 1.15}
+USUAL = {(SERVE, SERVED): 0.2, (BOUNCE, HIT): 0.6, (HIT, BOUNCE): 0.85, (HIT, HIT): 1.2, (BOUNCE, BOUNCE): 1.15}
 SLOW = 5.0  # the price of each second more
 
 
@@ -313,7 +313,7 @@ def _height_at(y: float, a: np.ndarray, b: np.ndarray, T: float, v0: np.ndarray,
 
 def read(tr: Track, players, cam, fps: float, reach: float, f0: int = 0) -> list[Chain]:
     """The rallies in a stretch of the video. `tr`: the ball's track, its sample i being frame f0 + i."""
-    brks, _ = arcmod.breaks(tr, fps, 1.4 * reach)
+    brks, _ = arcmod.breaks(tr, fps, 1.4 * reach, fine=True)
     if len(brks) < 2:
         return []
     for b in brks:
@@ -324,7 +324,7 @@ def read(tr: Track, players, cam, fps: float, reach: float, f0: int = 0) -> list
     if len(nodes) < 2:
         return []
     seen = np.flatnonzero(tr.seen)
-    noise = 1.6 * arcmod.noise(tr, seen) if len(seen) else np.zeros(0)
+    noise = 2.4 * arcmod.noise(tr, seen) if len(seen) else np.zeros(0)
     return [c for c in _search(nodes, brks, tr, f0, seen, noise, eye, fps) if c.score >= KEEP_SCORE]
 
 
@@ -364,7 +364,7 @@ def _search(nodes: list[Node], brks, tr: Track, f0: int, seen, tol_px, eye: Eye,
     by: dict[tuple[int, int, int], list[int]] = {}
     for k, nd in enumerate(nodes):
         by.setdefault((nd.brk, nd.kind, nd.end), []).append(k)
-    clear = np.array([clearness(b) if b.piece >= 0 else 0.0 for b in brks])
+    clear = np.array([clearness(b) if b.piece != arcmod.MAYBE else 0.0 for b in brks])
     before = np.r_[0.0, np.cumsum(clear)]
     P = np.array([nd.p for nd in nodes])
     cost = np.array([nd.cost for nd in nodes])
@@ -467,6 +467,9 @@ def _search(nodes: list[Node], brks, tr: Track, f0: int, seen, tol_px, eye: Eye,
     while k >= 0:
         chain, first = _chain(k, nodes, brks, float(open_at[k] - best[k]) + closing(k), back, info)
         chain.events[-1].tail = tails.get(k)
+        if len(chain.events) > 1:  # a slow serve chooses between two readings: it does not make a rally doubtful
+            a, b = chain.events[:2]
+            chain.score += _late(a.kind, b.kind, (b.f - a.f) / fps) if a.kind == SERVE and not b.hidden else 0.0
         out.append(chain)
         k = int(past[first])
     return out[::-1]
