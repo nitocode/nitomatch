@@ -64,6 +64,7 @@ class Event:
     fall: float = 0.0  # vertical acceleration of the flight that leaves it, m/s2
     net_z: float | None = None  # height over the surface when it crosses the net
     hidden: bool = False  # nobody saw it: the laws of the game put it there
+    played: bool = False  # ... while the players were seen playing on (going.py)
     tail: float | None = None  # of the last bounce, -1..1: whether the ball seen next left it as a ball does
 
 
@@ -311,8 +312,9 @@ def _height_at(y: float, a: np.ndarray, b: np.ndarray, T: float, v0: np.ndarray,
     return np.where(cross, z, np.nan)
 
 
-def read(tr: Track, players, cam, fps: float, reach: float, f0: int = 0) -> list[Chain]:
-    """The rallies in a stretch of the video. `tr`: the ball's track, its sample i being frame f0 + i."""
+def read(tr: Track, players, cam, fps: float, reach: float, f0: int = 0, serves: bool = True) -> list[Chain]:
+    """The rallies in a stretch of the video. `tr`: the ball's track, its sample i being frame f0 + i. `serves`: False
+    when none can be there."""
     brks, _ = arcmod.breaks(tr, fps, 1.4 * reach, fine=True)
     if len(brks) < 2:
         return []
@@ -320,7 +322,7 @@ def read(tr: Track, players, cam, fps: float, reach: float, f0: int = 0) -> list
         b.f += f0
     brks = with_holes(brks, fps, reach)
     eye = Eye(cam)
-    nodes = nodes_of(brks, eye, players, tr, f0, fps)
+    nodes = [nd for nd in nodes_of(brks, eye, players, tr, f0, fps) if serves or nd.kind not in (SERVE, SERVED)]
     if len(nodes) < 2:
         return []
     seen = np.flatnonzero(tr.seen)

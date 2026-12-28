@@ -200,6 +200,18 @@ def test_a_match_opened_elsewhere_is_corrected_without_its_video(analysed, tmp_p
     assert exchange.read(videos / "edited.zip", "table_tennis")["kind"] == "analysis"
 
 
+def test_a_match_read_by_an_older_version_is_corrected_without_its_video(got, analysed):
+    older = {**got["key"], "v": 1}
+    cache.save(analysed, {**got, "key": older})
+    said = {**SAID, "names": ["Cleo", "Dan"]}
+    assert analyse.run(analysed / "gone.mp4", analysed, said, render=False)["names"] == ["Cleo", "Dan"]
+    # a new analysis reads the rallies again, and so does another table
+    job = analyse.TableTennisSettings.from_dict(SAID)
+    assert analyse._kept(analysed, job) is None and analyse._kept(analysed, job, older=True)
+    cache.save(analysed, {**got, "key": {**older, "corners_t": 3.0}})
+    assert analyse._kept(analysed, job, older=True) is None
+
+
 class Trap:
     def __reduce__(self):
         return (print, ("called",))

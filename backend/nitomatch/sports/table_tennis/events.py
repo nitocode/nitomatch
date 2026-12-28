@@ -15,12 +15,16 @@ import numpy as np
 from . import arcs as arcmod
 from . import ball as ballmod
 from . import ending, reading, ready
+from .going import LIVELY, Going
 from .reading import BOUNCE, HIT, SERVE, SERVED, Chain, Event, Eye
 from .table import BALL_R, LENGTH, NET_Y, WIDTH
 
 JOIN_S = 0.25  # stretches of video read this close are one
 FOLLOWED = 3  # strokes seen after one that nobody saw, for the rally to have gone on
 GLUE_S = 1.6  # two chains this close are one rally, unless the second one starts with a serve
+HIDDEN_S = 4.0  # ... and this close, when nobody stopped playing in between: a player hid the ball
+SERVE_WORTH = 2.0  # what a serve explains better than any other stroke, at least, when the players never stopped
+PACE_S = 0.55  # between two strokes, in a rally too short to tell its own
 NEXT_S = 0.6  # what is seen this long before a serve is about the next point
 ALONE, READ = 0.5, 0.2  # what the judge of the endings is worth, and the last bounce read, in log odds
 GUESSED = 0.5  # how good the events of an ending are
@@ -64,7 +68,11 @@ class Rally:
 
     @property
     def strokes(self) -> list[int]:
-        return [i for i, e in enumerate(self.events) if e.kind in (SERVE, HIT)]
+        return _strokes(self.events)
+
+
+def _strokes(ev: list[Event]) -> list[int]:
+    return [i for i, e in enumerate(ev) if e.kind in (SERVE, HIT)]
 
 
 def parts(read: np.ndarray, cuts, fps: float) -> list[tuple[int, int]]:
@@ -211,13 +219,20 @@ def rallies(stretches: list[Stretch], zone, ball, players, cam, fps: float, reac
     """Every rally of the video, in time order. `ball`: the candidates of every frame, `zone`: where ours is seen."""
     out: list[Rally] = []
     eye = Eye(cam)
+    chains = [reading.read(s.track, players, cam, fps, reach, s.f0) for s in stretches]
+    long = [(c.f0, c.f1) for of in chains for c in of if len(_strokes(c.events)) >= ready.LONG]
+    going = Going(players, cam, fps, long)
     for k, s in enumerate(stretches):
-        chains = reading.read(s.track, players, cam, fps, reach, s.f0)
         got: list[Rally] = []
-        for c in chains:
+        for c in chains[k]:
             if got and _same(got[-1], c, fps):
                 got[-1].events += _bridge(got[-1].events[-1], c.events[0]) + c.events
                 got[-1].score += c.score
+                continue
+            more = _went_on(got[-1], c, going, s, players, cam, fps, reach) if got else None
+            if more is not None:
+                got[-1].events = _hidden_play(got[-1].events, list(more.events), players, eye, fps)
+                got[-1].score += more.score
             else:
                 got.append(Rally(list(c.events), c.score, stretch=k))
         for r in got:
@@ -233,22 +248,68 @@ def _same(r: Rally, c: Chain, fps: float) -> bool:
     return c.f0 - r.f1 <= GLUE_S * fps and c.events[0].kind not in (SERVE, SERVED)
 
 
+def _went_on(r: Rally, c: Chain, going: Going, s: Stretch, players, cam, fps: float, reach: float) -> Chain | None:
+    """`c` when it is the same point as `r` although the ball was lost for a while: the players never stopped, and no
+    serve opens it. None when it is another point."""
+    if c.f0 - r.f1 > HIDDEN_S * fps or not going.through(r.f1, c.f0):
+        return None
+    if c.events[0].kind not in (SERVE, SERVED):
+        return c
+    if not going.through(r.f1, c.f0, LIVELY):
+        return None
+    # a ball that comes back in sight looks like a serve now and then: is it as good without one?
+    a, b = max(s.f0, int(c.f0 - 0.1 * fps)), min(s.f1, int(c.f1 + 0.5 * fps))
+    t = s.track
+    seen = ballmod.Track(t.xy[a - s.f0 : b - s.f0], t.seen[a - s.f0 : b - s.f0], t.score[a - s.f0 : b - s.f0])
+    other = max(reading.read(seen, players, cam, fps, reach, a, serves=False), key=lambda x: x.score, default=None)
+    return other if other is not None and c.score - other.score < SERVE_WORTH else None
+
+
+def _hidden_play(before: list[Event], after: list[Event], players, eye: Eye, fps: float) -> list[Event]:
+    """The events of a point whose ball was hidden for a while, with as many strokes in the hole as its pace asks: each
+    from where its player stood, each bounce in the middle of its half."""
+    at = [[ev[i].f for i in _strokes(ev)] for ev in (before, after)]
+    steps = np.concatenate([np.diff(f) for f in at])
+    pace = float(np.median(steps)) if len(steps) else PACE_S * fps
+    a, b = before[-1], after[0]
+    least = len(_bridge(a, b))
+    # a stroke and its bounce are one step of the pace; the ball comes back to the same end every other stroke
+    more = max(0, round(((b.f - a.f) / pace - (least + 1) / 2) / 2))
+    unseen = _bridge(a, b, more)
+    for e in unseen:
+        e.played = True
+        near = players.near(players.slots(e.end)[0], int(round(e.f))) if e.kind == HIT else None
+        if near is not None:
+            e.p = np.array([*near, 0.2])
+        elif e.kind == HIT:
+            e.p = np.array([WIDTH / 2, -0.4 if e.end == 0 else LENGTH + 0.4, 0.2])
+        else:
+            e.p = np.array([WIDTH / 2, (0.5 if e.end == 0 else 1.5) * NET_Y, BALL_R])
+        e.xy = eye.project(e.p)
+    return before + unseen + after
+
+
 def _until_dead(ev: list[Event]) -> list[Event]:
     """The events up to a stroke nobody saw that hardly any follows: the ball was dead, and is given back."""
     for i in range(len(ev) - 1, 1, -1):
+        if ev[i].played:  # the players went on: the ball was not dead
+            continue
         if ev[i].kind == HIT and ev[i].hidden and sum(e.kind == HIT and not e.hidden for e in ev[i:]) < FOLLOWED:
             ev = ev[:i]
     return ev
 
 
-def _bridge(a: Event, b: Event) -> list[Event]:
-    """The events nobody saw between two chains of one rally, as the laws put them."""
+def _bridge(a: Event, b: Event, more: int = 0) -> list[Event]:
+    """The events nobody saw between two chains of one rally, as the laws put them. `more`: how many times the ball
+    went to the other end and back on top of the least it takes."""
     out: list[Event] = []
     kind, end = a.kind, a.end
-    for _ in range(4):
+    for _ in range(4 + 4 * more):
         kind, end = {BOUNCE: (HIT, end), SERVE: (SERVED, end)}.get(kind, (BOUNCE, 1 - end))
         if kind == b.kind and end == b.end:
-            break
+            if not more:
+                break
+            more -= 1
         out.append(Event(0.0, kind, end, (a.p + b.p) / 2, (a.xy + b.xy) / 2, hidden=True))
     else:
         return []
