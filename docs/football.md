@@ -145,6 +145,11 @@ holding their own constants:
 - **The referee.** With `referee: false` nobody is set aside as a referee, a colour left in
   `referee_colour` is not used, and the app does not ask it. With a referee and their colour,
   whoever wears it is set aside by `teams` (role `referee`: never a player, never in the stats).
+  On a full-size pitch the assistants wear the same shirt: one is set aside along each touchline
+  besides the referee in the middle (up to 5 m inside it, the far one is often that much off), and
+  a coach standing on the line in that colour is no player either. When a team wears nearly the
+  referee's colour (black against navy), nobody can be told an assistant by it: one referee is
+  kept at a time, and the others are players of that team.
   **With a referee whose colour is not given, nothing is done for them**: the engine cannot tell
   them from the players. Seen often enough in a colour far from both teams', they make a colour
   group of no team (`other-<colour>`): it gives no player when both teams' squads are known

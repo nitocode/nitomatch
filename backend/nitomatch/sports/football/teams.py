@@ -745,17 +745,34 @@ def colour_name(lab) -> str:
     return min(hues, key=lambda h: angle_gap(lab, lab_of(h)))
 
 
-REFEREES_AT_ONCE = 1  # at most this many people referee on the pitch at the same time (assistants run along the
-#                       touchlines: `sideline`). More pieces in the referee's colour at once are players of a team
-#                       whose shirt looks like it (16 Dec, wide 4K: navy blue against a black referee, 8.3 "referees"
-#                       seen at once on average, up to 17, more than half of the blue team's time set aside)
+REFEREES_AT_ONCE = 1  # at most this many people referee in the middle of the pitch at the same time (and one
+#                       assistant along each long side: `along_side`). More pieces in the referee's colour at once
+#                       are players of a team whose shirt looks like it (16 Dec, wide 4K: navy blue against a black
+#                       referee, 8.3 "referees" seen at once on average, up to 17, more than half of the blue team's
+#                       time set aside)
 REFEREE_FREE = 0.8  # a piece stays the referee when those kept before leave room for it this share of its time
+REFEREE_ALIKE = 2.0  # away from the long sides, this many people at once on average in the referee's colour: a team
+#                      wears nearly the same, and somebody of it along a line is no assistant (three matches, the
+#                      referee's colour said right or nearly: 1.0 to 1.1; said black or navy, near a team's: 3.8 to 7)
+REFEREE_SURE = 0.5  # a colour this much nearer the referee's than any team's (share of the gap) is his shirt: an
+#                     assistant too, away from the line when the pitch is misplaced (28 Dec, wide 4K: 13 m, for 5 s)
 
 
-def referees_at_once(pieces: list["Piece"], pal: "Palette", team_ids: set[str], at_most: int = REFEREES_AT_ONCE) -> int:
+def referees_at_once(
+    pieces: list["Piece"],
+    pal: "Palette",
+    team_ids: set[str],
+    at_most: int = REFEREES_AT_ONCE,
+    side_of=None,
+    still=None,
+) -> int:
     """Keeps at most `at_most` pieces in the referee's colour at each instant: the most like that colour first (the
     gap to the referee's colour against the gap to the nearest team's), the others go to the team whose colour is
-    nearest. Returns how many pieces changed. Nothing to do without a referee colour in the palette."""
+    nearest. `side_of(piece)` = the long side it runs along (`along_side`), None elsewhere; not given: a pitch
+    without assistants. An assistant referee wears the referee's shirt: one is kept at a time on each side, and
+    takes the referee's place only where it is free. Then, of those left, who stands still on a line (`still(piece)`:
+    a coach, the public) is set aside as `sideline`. None of this when a team wears nearly the referee's colour
+    (REFEREE_ALIKE). Returns how many pieces went to a team. Nothing to do without a referee colour in the palette."""
     referee = [k for k, (_, role, _) in enumerate(pal.names) if role == "referee"]
     team = {
         group: k for k, (t, role, group) in enumerate(pal.names) if role == "player" and t in team_ids and group == t
@@ -767,18 +784,49 @@ def referees_at_once(pieces: list["Piece"], pal: "Palette", team_ids: set[str], 
     teams = np.array([pal.centres[k] for k in team.values()])
     names = list(team)
 
-    def margin(p: "Piece") -> float:
+    def gaps(p: "Piece") -> tuple[float, float]:
+        """How far its colour is from the referee's, and from the nearest team's."""
         lab = np.asarray(p.lab, float)[None]
-        return float(distance(lab, ref)[0, 0] - distance(lab, teams).min())
+        return float(distance(lab, ref)[0, 0]), float(distance(lab, teams).min())
 
+    def margin(p: "Piece") -> float:
+        to_referee, to_team = gaps(p)
+        return to_referee - to_team
+
+    found.sort(key=lambda p: (margin(p), -(p.last_frame - p.first_frame)))
     end = max(p.last_frame for p in found) + 1
-    taken = np.zeros(end + 1, int)
+    sides = {id(p): side_of(p) if side_of else None for p in found}
+    middle = np.zeros(end + 1, int)  # how many wear the referee's colour away from the long sides, frame by frame
+    for p in found:
+        if sides[id(p)] is None:
+            middle[p.first_frame : p.last_frame + 1] += 1
+    assistants = side_of is not None and not (middle.any() and middle[middle > 0].mean() >= REFEREE_ALIKE)
+    if not assistants:
+        sides = dict.fromkeys(sides)
+    room = {None: at_most, 0: 1, 1: 1}  # who can be kept at once: in the middle, along each side
+    taken = {place: np.zeros(end + 1, int) for place in room}
+
+    def keep(p: "Piece", places) -> bool:
+        """Kept as the referee, in the first of these places with room for it."""
+        for place in places:
+            span = taken[place][p.first_frame : p.last_frame + 1]
+            if np.mean(span < room[place]) >= REFEREE_FREE:
+                span += 1
+                return True
+        return False
+
+    # the referee first: who runs along a side does not take his place
+    left = [p for p in found if sides[id(p)] is None and not keep(p, (None,))]
+    left += [p for p in found if sides[id(p)] is not None and not keep(p, (sides[id(p)], None))]
     changed = 0
-    for p in sorted(found, key=lambda p: (margin(p), -(p.last_frame - p.first_frame))):
-        span = taken[p.first_frame : p.last_frame + 1]
-        if np.mean(span < at_most) >= REFEREE_FREE:
-            span += 1
-            continue
+    for p in left:
+        if assistants:
+            to_referee, to_team = gaps(p)
+            if to_referee <= REFEREE_SURE * to_team and keep(p, (0, 1)):
+                continue
+            if still is not None and still(p):
+                p.team, p.role, p.group = "other", "sideline", "sideline"
+                continue
         nearest = names[int(np.argmin(distance(np.asarray(p.lab, float)[None], teams)[0]))]
         p.team, p.role, p.group = nearest, "player", nearest
         changed += 1
@@ -922,6 +970,20 @@ def stands_by(metres: np.ndarray, times: np.ndarray, width_m: float) -> bool:
         return False
     near = np.minimum(np.abs(metres[:, 1]), np.abs(width_m - metres[:, 1])) < SIDELINE_M
     return bool(near.mean() >= SIDELINE_SHARE and steady_speed(metres, times) < SIDELINE_SPEED)
+
+
+def along_side(across: np.ndarray, width_m: float, within_m: float) -> int | None:
+    """The long side somebody stays along, standing or running: 0 (y = 0) or 1 (y = `width_m`), None for nobody's.
+    Within `within_m` of it for SIDELINE_SHARE of the time: an assistant referee, when he wears the referee's shirt.
+    `across` = his y on the pitch, frame by frame (metres)."""
+    y = np.asarray(across, float)
+    y = y[np.isfinite(y)]
+    if not len(y):
+        return None
+    for side, gap in enumerate((y, width_m - y)):
+        if np.mean(gap < within_m) >= SIDELINE_SHARE:
+            return side
+    return None
 
 
 def in_front(cut: np.ndarray, metres: np.ndarray, times: np.ndarray) -> bool:
@@ -1459,15 +1521,29 @@ def run(
             "side in a colour of no team (a bench, a coach, the public)"
         )
 
+    def frames_of(p: Piece) -> np.ndarray:
+        """The rows of a piece among those of its track."""
+        return (rows[p.track_id][:, 0] >= p.first_frame) & (rows[p.track_id][:, 0] <= p.last_frame)
+
     def along_of(p: Piece) -> np.ndarray:
         """The x of a piece on the pitch, frame by frame."""
-        return along[p.track_id][(rows[p.track_id][:, 0] >= p.first_frame) & (rows[p.track_id][:, 0] <= p.last_frame)]
+        return along[p.track_id][frames_of(p)]
 
-    many = referees_at_once(pieces, pal, team_ids)
+    def side_of(p: Piece) -> int | None:
+        """The long side a piece runs along, None elsewhere."""
+        return along_side(across[p.track_id][frames_of(p)], calibration.width_m, around.assistants_m)
+
+    many = referees_at_once(
+        pieces,
+        pal,
+        team_ids,
+        side_of=side_of if around.assistants_m else None,
+        still=lambda p: p.track_id in beside,
+    )
     if many:
         log(
-            f"{many} pieces in the referee's colour while {REFEREES_AT_ONCE} referees already were on the pitch: "
-            "players of the team whose colour is nearest"
+            f"{many} pieces in the referee's colour while the referee (and the assistant of that side) already "
+            "were there: players of the team whose colour is nearest"
         )
     strangers = 0
     if around.keeper_reach:  # in a goalkeeper's colour, far from both goals: somebody else
@@ -1494,7 +1570,7 @@ def run(
 
             def place_of(p: Piece) -> np.ndarray:
                 """(time, x, y) of a piece on the pitch, frame by frame."""
-                mine = (rows[p.track_id][:, 0] >= p.first_frame) & (rows[p.track_id][:, 0] <= p.last_frame)
+                mine = frames_of(p)
                 return np.c_[clock[p.track_id][mine], along[p.track_id][mine], across[p.track_id][mine]]
 
             by_end += keepers_in_goal(

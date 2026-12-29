@@ -495,6 +495,12 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **Football: the assistant referees are no longer players.** With the referee's colour given, one person in it was
+  kept at a time: the assistants, in the same shirt, went to the team whose colour was nearest, or took the place of
+  the referee, who then became a player. On a full-size pitch one assistant is now set aside along each touchline,
+  besides the referee. On an eleven-a-side match, the "blue player" who was an assistant for three minutes is gone. A
+  match already analysed gets it when its teams are computed again. See `docs/football.md`.
+
 - **macOS: no more empty squares on the video.** The font used on a Mac had no "·", which separates what is written on
   the badminton and table tennis videos. Another one, of nearly the same width, takes its place.
 

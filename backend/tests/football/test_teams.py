@@ -14,6 +14,7 @@ from nitomatch.sports.football.teams import (
     Piece,
     Shown,
     TrackColour,
+    along_side,
     hidden_share,
     in_front,
     keepers_by_end,
@@ -400,6 +401,106 @@ def test_more_referees_at_once_than_there_are_go_to_the_team_they_look_like():
         ("B", "player", "B"),
         ("other", "referee", "referee"),
     ]
+
+
+TURQUOISE, SUNLIT = np.array([77.0, -13.0, -12.0]), np.array([90.0, -3.0, -5.0])  # the referee's shirt, and an
+#                                   assistant's in the same one, burnt by the sun against a pale wall (28 Dec match)
+
+
+def officials_palette() -> Palette:
+    """The colours of the 28 Dec match: orange, blue, a referee in turquoise."""
+    return Palette(
+        [("A", "player", "A"), ("B", "player", "B"), ("other", "referee", "referee")],
+        np.array([[67.0, 30.0, 30.0], [39.0, 1.0, -8.0], TURQUOISE]),
+        np.ones(3),
+    )
+
+
+def in_referee_colour(tid: int, first: int, last: int, lab) -> Piece:
+    return Piece(tid, first, last, "other", "referee", 1.0, np.asarray(lab, float), 10, "referee")
+
+
+def test_an_assistant_along_a_line_is_no_player_and_does_not_take_the_referee_s_place():
+    """Three officials in the same shirt (28 Dec match, wide 4K): one referee was kept at a time, so the assistant of
+    the far line became a blue player for three minutes, and the referee himself for 25 s, the time the assistant of
+    the near line was in the picture, in a shirt seen more like the colour given."""
+    sides = {2: 0, 3: 1, 4: 0}
+    pieces = [
+        in_referee_colour(1, 0, 1000, TURQUOISE + 4.0),  # the referee
+        in_referee_colour(2, 0, 1000, SUNLIT),  # the assistant of the far line
+        in_referee_colour(3, 100, 900, TURQUOISE),  # the assistant of the near line
+        in_referee_colour(4, 200, 800, SUNLIT + 3.0),  # a second one on the far line: there is one assistant a side
+        in_referee_colour(5, 300, 600, [68.0, 0.0, -9.0]),  # a blue shirt in the sun, in the middle
+    ]
+    changed = referees_at_once(pieces, officials_palette(), {"A", "B"}, side_of=lambda p: sides.get(p.track_id))
+    assert changed == 2
+    assert [p.group for p in pieces] == ["referee", "referee", "referee", "B", "B"]
+    # a pitch without assistants: one referee at a time, as before
+    pieces = [in_referee_colour(1, 0, 1000, TURQUOISE), in_referee_colour(2, 0, 1000, SUNLIT)]
+    assert referees_at_once(pieces, officials_palette(), {"A", "B"}) == 1
+    assert [p.group for p in pieces] == ["referee", "B"]
+
+
+def test_who_else_wears_the_referee_s_colour_beside_the_pitch_is_no_player():
+    """In the same match: an assistant put 13 m inside the pitch by the calibration, his shirt clearly the referee's,
+    and a coach in white standing on the near line while the assistant of that line was there."""
+    pieces = [
+        in_referee_colour(1, 0, 1000, TURQUOISE),
+        in_referee_colour(2, 500, 700, [82.0, -7.0, -15.0]),  # the assistant, placed in the middle
+        in_referee_colour(3, 0, 400, TURQUOISE),  # the assistant of the near line
+        in_referee_colour(4, 0, 400, [96.0, 1.0, 1.0]),  # the coach
+        in_referee_colour(5, 0, 400, [96.0, 1.0, 1.0]),  # somebody running in white: not told from a player
+    ]
+    sides = {3: 1, 4: 1, 5: 1}
+    changed = referees_at_once(
+        pieces,
+        officials_palette(),
+        {"A", "B"},
+        side_of=lambda p: sides.get(p.track_id),
+        still=lambda p: p.track_id == 4,
+    )
+    assert changed == 1
+    assert [p.group for p in pieces] == ["referee", "referee", "referee", "sideline", "B"]
+    assert (pieces[3].team, pieces[3].role) == ("other", "sideline")
+
+
+def test_a_winger_of_a_team_in_the_referee_s_colour_is_no_assistant():
+    """One team in navy, a referee in black (16 Dec match): navy shirts all over the pitch read as the referee's
+    colour, so nobody along a line can be told an assistant, not even one standing still."""
+    pal = Palette(
+        [("A", "player", "A"), ("B", "player", "B"), ("other", "referee", "referee")],
+        np.array([[60.0, 30.0, 30.0], [50.0, 0.0, -15.0], [35.0, 0.0, 0.0]]),
+        np.ones(3),
+    )
+    black, navy = np.array([35.0, 0.0, 1.0]), np.array([42.0, 0.0, -9.0])
+    pieces = [in_referee_colour(1, 0, 100, black)] + [in_referee_colour(k, 0, 100, navy) for k in (2, 3, 4, 5)]
+    sides = {4: 0, 5: 1}
+    changed = referees_at_once(
+        pieces, pal, {"A", "B"}, side_of=lambda p: sides.get(p.track_id), still=lambda p: p.track_id == 5
+    )
+    assert changed == 4 and [p.group for p in pieces] == ["referee", "B", "B", "B", "B"]
+
+
+def test_who_runs_along_a_long_side_is_told_with_the_far_line_a_little_off():
+    run_by = np.linspace(1.5, 3.5, 100)  # the far line, seen from the other side: 2 to 4 m off
+    assert along_side(run_by, 68.0, 5.0) == 0 and along_side(68.0 - run_by, 68.0, 5.0) == 1
+    assert along_side(np.r_[run_by, np.full(50, 20.0)], 68.0, 5.0) is None  # a third of the time inside: a player
+    assert along_side(np.full(10, np.nan), 68.0, 5.0) is None
+
+
+def test_the_assistant_of_a_match_file_with_a_referee_s_colour_is_in_no_team(tmp_path):
+    """The whole step, with what the beta tester's match file said: no team colours, a referee in turquoise."""
+    from nitomatch.sports.football.config import Team
+
+    calib = calibration()
+    calib.goal_width_m = 7.32  # full-size goals: a pitch with assistants
+    orange, navy, turquoise, sunlit = (109, 141, 227), (105, 60, 40), (211, 198, 148), (237, 229, 216)  # BGR
+    scene = {1: ((10, 12), orange), 2: ((14, 9), navy), 3: ((18, 17), orange), 4: ((20, 7), navy)}
+    scene |= {5: ((24, 12), turquoise), 6: ((16, 2.6), sunlit)}  # the referee, the assistant 2.6 m inside the line
+    video = write_scene(tmp_path, calib, scene)
+    run(tmp_path / "tracks.csv", video, calib, [Team("A", "Team A"), Team("B", "Team B")], referee_colour="turquoise")
+    roles = {tid: pieces[0]["role"] for tid, pieces in read(tmp_path / "teams.csv").items()}
+    assert roles == {1: "player", 2: "player", 3: "player", 4: "player", 5: "referee", 6: "referee"}
 
 
 def test_a_goalkeeper_whose_shirt_reads_as_a_team_s_is_found_in_his_goal_area():
