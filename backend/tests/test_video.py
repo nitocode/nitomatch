@@ -1,4 +1,5 @@
-"""Videos whose pixels are not square: read, measured and written again with the proportions a player shows."""
+"""Videos whose pixels are not square: read, measured and written again with the proportions a player shows. And the
+sound of a video written again."""
 
 import shutil
 import subprocess
@@ -90,3 +91,19 @@ def test_a_video_written_again_keeps_its_proportions(film, tmp_path):
     assert (probe(out)["width"], probe(out)["height"]) == (240, H)
     w, h = sides(read_frame(out, 0.0))
     assert abs(w - h) <= 3
+
+
+@pytest.mark.parametrize("sound", [0.5, 6.0, None])
+def test_every_picture_is_written_whatever_the_length_of_the_sound(tmp_path, sound):
+    """A sound that ended first closed ffmpeg in the middle of the writing."""
+    source, out = tmp_path / "source.mp4", tmp_path / "out.mp4"
+    tone = ["-f", "lavfi", "-i", f"sine=d={sound}", "-c:a", "aac"] if sound else []
+    picture = ["-f", "lavfi", "-i", f"color=black:s={W}x{H}:r={FPS}:d=4"]
+    subprocess.run([ffmpeg_bin(), "-v", "error", "-y", *picture, *tone, "-c:v", "libx264", str(source)], check=True)
+    noise = np.random.default_rng(0).integers(0, 255, (720, 1280, 3), np.uint8)  # too much for the pipe to hold
+    writer = VideoWriter(out, 1280, 720, FPS, audio_from=source)
+    for _ in range(4 * FPS):
+        writer.write(noise)
+    writer.close()
+    assert len(list(iter_frames(out))) == 4 * FPS
+    assert probe(out)["duration_s"] == pytest.approx(4, abs=0.1)

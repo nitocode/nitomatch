@@ -495,6 +495,9 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **A video whose sound ends before its pictures no longer fails at the end of the analysis.** The writing of the
+  video stopped with the sound, and the analysis with it ("Broken pipe"). The rest is now silent. This concerns the
+  videos drawn for badminton, tennis, table tennis and volleyball.
 - **macOS: no more empty squares on the video.** The font used on a Mac had no "·", which separates what is written on
   the badminton and table tennis videos. Another one, of nearly the same width, takes its place.
 
