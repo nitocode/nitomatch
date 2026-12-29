@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+from ...images import write_image
 from .formats import PITCHES, SMALL
 from .i18n import tr
 from . import pitch as pitch_marks
@@ -731,8 +732,6 @@ def calibrate_following(
     """The calibration of a camera that follows play, from marks and lines clicked on any frames of its video
     (each click with its second, `at_s`): the camera is fitted on them (`fit_following`) and kept as the level
     camera at the same place (`level`)."""
-    import cv2
-
     result = fit_following(clicks, size, motion)
     notes, estimate = [], None
     if result.estimated:
@@ -764,11 +763,11 @@ def calibrate_following(
         )
         name = output.stem + (".check.jpg" if n == 0 else f".check-{n + 1}.jpg")
         written.add(name)
-        cv2.imwrite(str(output.with_name(name)), overlay(frame, seen, clicks=here))
+        write_image(output.with_name(name), overlay(frame, seen, clicks=here))
         top = top_view(frame, seen, px_per_m=8.0)
         above = top if above is None else np.where((above == 40).all(axis=2, keepdims=True), top, above)
     if above is not None:
-        cv2.imwrite(str(output.with_name(output.stem + ".top.jpg")), above)
+        write_image(output.with_name(output.stem + ".top.jpg"), above)
     for old in output.parent.glob(output.stem + ".check-*.jpg"):  # of an earlier calibration, on more frames
         if old.name not in written:
             old.unlink()
@@ -869,12 +868,10 @@ def calibrate(
 
 
 def _write(calibration: Calibration, output: Path, frame, clicks: Clicks):
-    import cv2
-
     calibration.save(output)
     if frame is not None:
-        cv2.imwrite(str(output.with_name(output.stem + ".check.jpg")), overlay(frame, calibration, clicks=clicks))
-        cv2.imwrite(str(output.with_name(output.stem + ".top.jpg")), top_view(frame, calibration))
+        write_image(output.with_name(output.stem + ".check.jpg"), overlay(frame, calibration, clicks=clicks))
+        write_image(output.with_name(output.stem + ".top.jpg"), top_view(frame, calibration))
 
 
 def player_heights(result: Fit, boxes, width: int, height: int) -> np.ndarray:

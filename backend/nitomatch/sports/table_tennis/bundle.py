@@ -23,6 +23,7 @@ from nitobad.jobs import write_job
 from nitobad.video import read_frame
 
 from ... import exchange
+from ...images import write_image
 
 SPORT = "table_tennis"
 PREFIX = "match"
@@ -110,7 +111,7 @@ def _thumbnail(video: Path, target: Path) -> None:
     try:
         picture = read_frame(video, 1.0)
         scale = 480 / max(picture.shape[:2])
-        cv2.imwrite(str(target), cv2.resize(picture, None, fx=scale, fy=scale), [cv2.IMWRITE_JPEG_QUALITY, 85])
+        write_image(target, cv2.resize(picture, None, fx=scale, fy=scale), quality=85)
     except Exception:  # the video's first pictures cannot be read: the match is shown without one
         target.unlink(missing_ok=True)
 

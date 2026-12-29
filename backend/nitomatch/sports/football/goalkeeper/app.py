@@ -31,6 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ....images import write_image
 from ..app import App as FootballApp
 from ..app import Job, Step, kill_tree, run_job, slug, then
 from ..i18n import lang, tr
@@ -422,14 +423,12 @@ class App:
                 capture.set(cv2.CAP_PROP_POS_FRAMES, max(0, int(view["frame"])))
                 ok, image = capture.read()
                 if ok:
-                    cv2.imwrite(str(folder / "views" / f"{view['id']}.jpg"), image, [cv2.IMWRITE_JPEG_QUALITY, 88])
+                    write_image(folder / "views" / f"{view['id']}.jpg", image, quality=88)
         finally:
             capture.release()
 
     def picture(self, session: str, view: int) -> bytes:
         """The picture of a view the goal is marked on (JPEG), kept once made."""
-        import cv2
-
         from . import scan
 
         found = self._view(session, view)
@@ -439,7 +438,7 @@ class App:
             if image is None:
                 raise LookupError(tr("this picture cannot be read", "image illisible"))
             path.parent.mkdir(exist_ok=True)
-            cv2.imwrite(str(path), image, [cv2.IMWRITE_JPEG_QUALITY, 88])
+            write_image(path, image, quality=88)
         return path.read_bytes()
 
     def frame(self, session: str, at_s: float) -> bytes:

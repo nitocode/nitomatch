@@ -495,6 +495,9 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **Pictures in Windows folders with non-ASCII names.** Court previews, calibration pictures, thumbnails
+  and cached backgrounds could go missing when a folder name contained Chinese characters.
+
 - **macOS: no more empty squares on the video.** The font used on a Mac had no "·", which separates what is written on
   the badminton and table tennis videos. Another one, of nearly the same width, takes its place.
 

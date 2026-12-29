@@ -33,6 +33,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ...images import read_image, write_image
 from .frames import GRID_S
 
 MIN_PIECE_S = 0.5  # shorter pieces are left out
@@ -751,7 +752,7 @@ def empty_pitch(video: Path, cache: Path | None = None, calibration=None) -> np.
     if moved and cache is not None and cache.with_name("drift.json").exists():
         newest = max(newest, cache.with_name("drift.json").stat().st_mtime)
     if cache is not None and cache.exists() and cache.stat().st_mtime >= newest:
-        found = cv2.imread(str(cache))
+        found = read_image(cache)
         if found is not None:
             return found
     capture = cv2.VideoCapture(str(video))
@@ -771,7 +772,7 @@ def empty_pitch(video: Path, cache: Path | None = None, calibration=None) -> np.
     for a in range(0, out.shape[0], 90):  # by strips: the median of the whole stack at once takes gigabytes
         out[a : a + 90] = np.median(stack[:, a : a + 90], axis=0).astype(np.uint8)
     if cache is not None:
-        cv2.imwrite(str(cache), out, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        write_image(cache, out, quality=95)
     return out
 
 

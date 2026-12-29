@@ -12,8 +12,9 @@ from functools import partial
 from pathlib import Path
 from typing import Callable
 
-import cv2
 import numpy as np
+
+from nitomatch.images import read_image, write_image
 
 from .analysis import Analysis, PlayerTrack, clean_trajectory, ground_contact
 from . import replay, room, steady
@@ -512,12 +513,12 @@ def track_shuttle(video: Path, cache: Path | None, progress: Progress = _noop) -
 def background(video: Path, cache: Path | None) -> np.ndarray:
     """Median background image of the video (players removed), cached as JPEG."""
     if cache and cache.exists():
-        img = cv2.imread(str(cache))
+        img = read_image(cache)
         if img is not None:
             return img
     img = background_image(video)
     if cache:
-        cv2.imwrite(str(cache), img, [cv2.IMWRITE_JPEG_QUALITY, 92])
+        write_image(cache, img, quality=92)
     return img
 
 

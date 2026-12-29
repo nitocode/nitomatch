@@ -53,6 +53,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ...images import write_image
 from .formats import FULL, PITCHES
 from .frames import GRID_S
 
@@ -1338,8 +1339,6 @@ def run(
     of the match file, to use the players named in names.yaml as examples; `play` = when play starts and ends in
     this video (config.play_of): what is filmed before and after (the warm-up without the bibs, people leaving) is
     in no team, so `identify`, which takes its pieces from teams.csv, does not look for the players in it."""
-    import cv2
-
     from .drift import follow
     from .frames import shared
     from .ground import EDGE_PX, place
@@ -1506,7 +1505,7 @@ def run(
     out_csv.with_name(PLAY).write_text(json.dumps({"start": play[0], "end": play[1]}) + "\n", encoding="utf-8")
     image = sheet(pieces, colours, [n[2] for n in pal.names] + ["other"])
     if image is not None:
-        cv2.imwrite(str(out_csv.with_suffix(".jpg")), image)
+        write_image(out_csv.with_suffix(".jpg"), image)
     counts = defaultdict(int)
     for p in pieces:
         counts[p.group] += 1

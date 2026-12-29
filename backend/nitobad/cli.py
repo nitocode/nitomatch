@@ -27,6 +27,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from nitomatch.images import write_image
+
 from .court import COURT_WIDTH, NET_Y, Court, court_lines
 
 STAGES = {"detect": "Players", "shuttle": "Shuttle", "track": "Rallies and score", "render": "HUD video"}
@@ -198,6 +200,11 @@ def corner_window(frame: np.ndarray) -> list[list[float]] | None:
     return state["result"]
 
 
+def _save_picture(path: Path, image: np.ndarray) -> None:
+    if not write_image(path, image):
+        raise Stop(f"cannot save image / impossible d'enregistrer l'image ({path.name})")
+
+
 def ask_corners(console: Console, frame: np.ndarray, out: Path, window: bool) -> list[list[float]]:
     """The court corners, clicked in a window when there is a screen, typed otherwise.
     Either way the court is drawn in `court_check.jpg` and confirmed."""
@@ -206,19 +213,20 @@ def ask_corners(console: Console, frame: np.ndarray, out: Path, window: bool) ->
         console.write("A window opens: click the 4 corners of the court.")
         corners = corner_window(frame)
         if corners is not None:
-            cv2.imwrite(str(check), draw_court(frame, Court(np.array(corners))))
+            _save_picture(check, draw_court(frame, Court(np.array(corners))))
             return corners
         console.write("No window could be opened (or it was closed): type the corners instead.")
     picture = out / "court_frame.jpg"
-    cv2.imwrite(str(picture), frame)
+    _save_picture(picture, frame)
     console.write(f"Open {picture} in an image viewer that shows pixel positions, and read {CORNERS_HELP}")
     while True:
         corners = snapped(frame, console.ask("Corners", None, parse_corners, "--corners"))
         try:
-            cv2.imwrite(str(check), draw_court(frame, Court(np.array(corners))))
+            preview = draw_court(frame, Court(np.array(corners)))
         except Exception:
             console.write("  these 4 points do not make a court")
             continue
+        _save_picture(check, preview)
         if console.confirm(f"Court drawn in {check}: red lines on the court lines"):
             return corners
 
@@ -312,9 +320,10 @@ def collect(args: argparse.Namespace, console: Console) -> tuple[Path, Path, dic
     if args.corners:
         corners = args.corners
         try:
-            cv2.imwrite(str(out / "court_check.jpg"), draw_court(frame, Court(np.array(corners))))
+            preview = draw_court(frame, Court(np.array(corners)))
         except Exception as exc:
             raise Stop("--corners: these 4 points do not make a court") from exc
+        _save_picture(out / "court_check.jpg", preview)
     else:
         corners = ask_corners(console, frame, out, window=not args.no_window)
 

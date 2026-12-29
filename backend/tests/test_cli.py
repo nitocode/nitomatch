@@ -95,6 +95,22 @@ def test_everything_given_on_the_command_line_asks_nothing(video, tmp_path):
     assert settings["shuttle"] is False and settings["init_time"] == 1
 
 
+def test_check_court_writes_a_preview_in_a_unicode_folder(video, tmp_path, monkeypatch):
+    # Reproduce the Windows filename failure even on Linux CI.
+    monkeypatch.setattr(cv2, "imwrite", lambda *args, **kwargs: False)
+    out = tmp_path / "Résultats 羽球"
+    assert cli.main([str(video), "--corners", CORNERS, "--out", str(out), "--check-court", "--yes"]) == 0
+    data = (out / "court_check.jpg").read_bytes()
+    assert cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR).shape == (480, 640, 3)
+
+
+def test_check_court_reports_a_failed_write(video, tmp_path, capsys):
+    (tmp_path / "court_check.jpg").mkdir()  # a directory where the file should go
+    assert cli.main([str(video), "--corners", CORNERS, "--out", str(tmp_path), "--check-court", "--yes"]) == 2
+    error = capsys.readouterr().err
+    assert "court_check.jpg" in error and str(tmp_path) not in error
+
+
 def test_the_rest_is_asked_and_corners_can_be_typed(video):
     c = console("doubles", "0", CORNERS, "yes", "Ana, Ben, Cleo, Dan", "")
     found, folder, settings, _ = cli.collect(args(video, "--no-window"), c)
