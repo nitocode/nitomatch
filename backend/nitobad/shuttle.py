@@ -277,11 +277,15 @@ class ShuttleTracker:
     ) -> np.ndarray:
         """Return (n_frames, 3): x, y in original pixels, visibility (0/1).
 
-        `stride` = step between two 8-frame windows: 1 is the paper's full
-        temporal ensemble (8 predictions per frame), 4 keeps 2 predictions per
-        frame for a quarter of the cost. `inpaint_s`: the longest gap InpaintNet
-        fills, in seconds.
+        `stride` is the positive step between windows, capped at the checkpoint's
+        window length so every frame is covered. With the shuttle's 8-frame windows,
+        1 is the paper's full temporal ensemble (8 predictions per frame) and 4
+        keeps 2 predictions per frame for a quarter of the cost. `inpaint_s`: the
+        longest gap InpaintNet fills, in seconds.
         """
+        if stride < 1:
+            raise ValueError("stride must be positive")
+        stride = min(stride, self.seq_len)
         meta = probe(video)
         W, H, n_total = meta["width"], meta["height"], max(1, meta["n_frames"])
         t0 = time.time()

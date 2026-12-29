@@ -495,6 +495,9 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **Shuttle tracking with short TrackNet windows.** A step longer than the model's window could leave
+  the rest of the video without a track. The step is now limited to the window length.
+
 - **macOS: no more empty squares on the video.** The font used on a Mac had no "·", which separates what is written on
   the badminton and table tennis videos. Another one, of nearly the same width, takes its place.
 
