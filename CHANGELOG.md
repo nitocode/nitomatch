@@ -8,6 +8,12 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Football worker: a light copy of each video, to watch the results on a web page.** A server that asks for it
+  (`"watch": true`) gets `watch-<camera>.mp4` with the results: the same match at the same seconds, in H.264, 1080
+  lines and 30 frames per second at most. On a line of 30 Mbit/s a 4K video stopped to load and took 1 to 4 s to
+  jump to another action; its copy plays without a stop and jumps in 0.2 s. It is made while the analysis runs. See
+  `docs/worker.md`.
+
 - **Table tennis: the umpire's board is read.** When a score board is in the picture, it is found by itself, read all
   along the match, and helps to tell who won each point: 191 winners of 197 right on three matches instead of 161,
   59 of 62 instead of 54 on the one kept aside to check. It is weighed with the rallies, the serves and the rules, so
