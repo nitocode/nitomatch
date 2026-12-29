@@ -17,7 +17,9 @@ the pose detector, the video reader and writer, the job queue of `nitobad/jobs.p
 In the app, under **Table tennis** (`/table-tennis`):
 
 1. **Send a video.** A camera on a stand, a little high (1.80 m or more, so that the top of the table is seen on both
-   sides of the net), behind one player and a little to the side, or on the side of the table. Both players in the
+   sides of the net), behind one player and a little to the side, or on the side of the table. If there is a
+   score board, keep it in the picture, easy to read: it helps to tell who won each point. The analysis works without
+   one too. Both players in the
    picture, 50-60 frames a second if possible: at 30, a fast ball is a smear and crosses the table in five pictures.
 2. **Prepare.** On a picture of the video, click the four corners of the table, in any order: they are put on its white
    border, and the two ends are named on the picture ("Side 1", "Side 2"). Choose the part of the video to analyse, the
