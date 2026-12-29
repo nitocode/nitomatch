@@ -53,6 +53,7 @@ In the app, under **Table tennis** (`/table-tennis`):
 | Between points | `ready.py` | The ball knocked back to the server goes over the net like a serve. A rally of one or two strokes is left out when the two players stand straighter than they do in the long rallies of the same video; one of which little was seen counts only when they are ready to play. |
 | Points | `events.py`, `ending.py` | Whoever hit the last ball that bounced on the other half won the rally, whatever came next. But that last ball is the hardest to see, so six endings are played out from the last bounce read (left alone; given back in the net, out, or good; or that bounce was none: the ball was in the net or out) and compared with the ball seen. Their gap gives how sure the winner is. |
 | The umpire's board | `board.py` | When it is in the picture (a flip board, a lit one, a banner), it is found without a click: two numbers side by side, or one above the other, that go up as a score does. On a television's banner, a player's games and points are told apart from the score. When two places look as good as one another, none is read. They are read twice a second by a small network taught only on numbers drawn in the kind of fonts boards use, heavy and narrow, or in seven segments (`board_train.py`; without its weights no board is looked for). It is a clue, not the truth: a player hides it, the umpire is late, or gives a point to the wrong player and mends it later. |
+| Where the ball is shown | `whereabouts.py` | The track the reading starts from is a draft: it may go from our ball to another one within reach of a smash. Once the flights are read, the ball is what was seen beside them. Where nothing was, it was hidden: its place comes from the flight, and `tracks.npz` marks it `ball_guessed`, never `ball_seen`. Away from a well read flight nothing is made up: a move no ball can make, slow before and slow after, cuts the draft, and of two pieces that cannot be one ball the better one is kept, unless the other one falls as a ball in the air does (a serve's toss, say). Before a serve, the end of the toss is often hidden by the server: the fall seen is prolonged up to the stroke, and marked `ball_guessed` too. |
 | Score | `scoring.py`, `who.py` | The rules, and a search of the most likely sequence of winners from what each rally says: who won it, which end served, which outfit stands at which end. A point the video does not show can be put back where the pause was long enough for it, a let or a rally of the warm-up left out; the owner's corrections are kept. |
 | Strokes | `shots.py` | The side, from the body rather than from the ball, which is seen beside a player when it is in front of them: a forehand is prepared with the racket's shoulder drawn back and swung with the forearm pointing outwards, a backhand with that shoulder ahead and the forearm across the body. They are looked at during the quarter of a second before the contact: at the contact itself a fast forehand has already crossed the body. The racket hand is read from all the strokes. Then the kind, from the hand and the flight: the hand climbs through a topspin or a flick and stays level in a push or a block; the speed, how hard the ball dives, where and how soon after its bounce it was hit tell the rest. A stroke of which neither was seen well stays a "stroke". |
 | Statistics, advice | `stats.py`, `advice.py` | Below. |
@@ -99,10 +100,10 @@ strokes a few tenths of a second apart, so expect a few km/h either way.
 
 ## The video
 
-Drawn over the picture: the score, each player in their colour, with the games and who serves; the rally as it is
-played (number, strokes, seconds, fastest ball); the ball's trail in the colour of the player who hit it last; a ring
-lying on the table at each bounce; a small table that fills with the rally's bounces; and, when the point ends, who won
-it, how and in how many strokes.
+Drawn over the picture: the score, each player in their colour, with the games and who serves; the rally as it is played
+(number, strokes, seconds, fastest ball); the ball's trail in the colour of the player who hit it last, dotted where the
+ball was hidden and its place worked out; a ring lying on the table at each bounce; a small table that fills with the
+rally's bounces; and, when the point ends, who won it, how and in how many strokes.
 
 This HUD is set in a step of its own before the analysis, and again in the Export tab, which draws the video another
 time without analysing it again:

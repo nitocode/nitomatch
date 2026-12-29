@@ -495,6 +495,10 @@ Notable changes, newest first. The format follows
 
 ### Fixed
 
+- **Table tennis: the ball no longer jumps to something else on the video.** The trail could go from the ball to the next
+  table's one, or to a mark behind the player who had just hit it. The ball is now placed from the flights that were
+  read: where it is hidden along one of them, its place is worked out and drawn as dots, never as seen. Points, strokes
+  and statistics do not change. Analyse a match again to have it. See `docs/table-tennis.md`.
 - **macOS: no more empty squares on the video.** The font used on a Mac had no "·", which separates what is written on
   the badminton and table tennis videos. Another one, of nearly the same width, takes its place.
 
