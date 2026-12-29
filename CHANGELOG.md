@@ -13,6 +13,10 @@ Notable changes, newest first. The format follows
   lines and 30 frames per second at most. On a line of 30 Mbit/s a 4K video stopped to load and took 1 to 4 s to
   jump to another action; its copy plays without a stop and jumps in 0.2 s. It is made while the analysis runs. See
   `docs/worker.md`.
+- **Table tennis: the table is found by itself.** When a match is prepared, its four corners are no longer clicked: the
+  app looks at several pictures of the video, keeps the one that shows the table best, draws its outline with how sure
+  it is, and waits for a yes. A corner can still be dragged, and all four still be clicked. When it is not sure enough,
+  it proposes nothing. See `docs/table-tennis.md`.
 
 - **Table tennis: the umpire's board is read.** When a score board is in the picture, it is found by itself, read all
   along the match, and helps to tell who won each point: 191 winners of 197 right on three matches instead of 161,

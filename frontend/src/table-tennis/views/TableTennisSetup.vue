@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Preparing a table tennis analysis, in two steps: the part of the video to analyse, the table's four corners on a
-// picture (put on its edges by the server, which also says which end is which), who plays, the format and the score at
-// the start; then the HUD of the video, seen on it. The analysis can be started from either.
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+// picture (found by the server and confirmed, or placed by hand and put on its edges; it also says which end is which),
+// who plays, the format and the score at the start; then the HUD of the video, seen on it. The analysis can be started
+// from either.
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import '../table-tennis.css'
@@ -10,7 +11,8 @@ import HudDesigner from '../components/HudDesigner.vue'
 import HudPreview from '../components/HudPreview.vue'
 import MatchFields from '../components/MatchFields.vue'
 import TableCorners from '../components/TableCorners.vue'
-import { api, clock, hudStore, type Job, type Point } from '../lib/api'
+import { api, clock, hudStore, type Confidence, type Job, type Point } from '../lib/api'
+import { useTableSearch } from '../lib/find'
 import { toForm, toSaid } from '../lib/form'
 import { withDefaults, type HudOptions, type Scene } from '../lib/hud'
 
@@ -43,13 +45,57 @@ const scene = ref<Scene>('rally')
 const lookAt = ref<number | null>(null)
 const hudT = computed(() => lookAt.value ?? cornersT.value ?? time.value)
 
+/** the table looked for by itself; what is found waits for a yes */
+const search = useTableSearch(
+  () => id.value,
+  (table) => {
+    time.value = table.t
+    cornersT.value = table.t
+    corners.value = table.corners
+    ordered.value = true
+    confidence.value = table.confidence
+    close.value = true
+  },
+)
+/** the table shown large */
+const close = ref(false)
+const confidence = ref<Confidence>('medium')
+const { state: looking, at: lookedAt, of: toLookAt, more } = search
+onBeforeUnmount(search.stop)
+function searchAgain() {
+  clear()
+  void search.start(time.value, duration.value)
+}
+function searchElsewhere() {
+  clear()
+  void search.next()
+}
+const asking = computed(() => looking.value === 'searching' || looking.value === 'found')
+/** the panel above the picture keeps its height once the question is answered: the picture must not move under a corner
+ *  that is being dragged, or between two clicks */
+const answer = ref<HTMLElement | null>(null)
+const held = ref(0)
+watch(asking, (on) => {
+  if (!on) held.value = answer.value?.offsetHeight ?? 0
+})
+const said = computed(() => {
+  if (looking.value === 'searching') return t('tt.setup.searching', { n: lookedAt.value, of: toLookAt.value })
+  if (looking.value === 'found') return t(`tt.setup.found.${confidence.value}`)
+  if (corners.value.length === 4) return t('tt.setup.drag')
+  const click = t('tt.setup.click', { n: corners.value.length })
+  return looking.value === 'none' && !corners.value.length ? `${t('tt.setup.notFound')} ${click}` : click
+})
+
 onMounted(async () => {
   try {
     job.value = await api.job(id.value)
     trim.end = duration.value
     time.value = Math.min(5, duration.value / 2)
     const s = job.value.settings || job.value.cancelled_settings
-    if (!s) return
+    if (!s) {
+      void search.start(time.value, duration.value)
+      return
+    }
     corners.value = s.corners
     cornersT.value = s.corners_t ?? null
     if (cornersT.value !== null) time.value = cornersT.value
@@ -69,11 +115,14 @@ watch(
 )
 
 function moved() {
+  search.stop() // a corner placed or moved by hand: the table is the user's
   cornersT.value = time.value
   lookAt.value = null
   snapNote.value = ''
 }
 function clear() {
+  search.stop()
+  close.value = false
   corners.value = []
   ordered.value = false
   snapNote.value = ''
@@ -109,12 +158,14 @@ const ends = computed(() => {
   })
 })
 
-const ready = computed(() => corners.value.length === 4 && !busy.value && !snapping.value)
+/** four corners that the user placed or confirmed */
+const placed = computed(() => corners.value.length === 4 && looking.value !== 'found')
+const ready = computed(() => placed.value && !busy.value && !snapping.value)
 
 // the step is in the address: the browser's back button returns to the table, not to the home page
 const STEPS = ['match', 'hud'] as const
 type Step = (typeof STEPS)[number]
-const step = computed<Step>(() => (route.query.step === 'hud' && corners.value.length === 4 ? 'hud' : 'match'))
+const step = computed<Step>(() => (route.query.step === 'hud' && placed.value ? 'hud' : 'match'))
 const go = (to: Step) => router.push({ query: to === 'hud' ? { step: 'hud' } : {} })
 /** what the preview of the HUD depends on besides the HUD */
 const about = computed(() => {
@@ -203,25 +254,51 @@ async function start() {
     <div v-else-if="job" class="layout">
       <section class="panel">
         <header>
-          <div class="stack tight">
-            <h2>{{ t('tt.setup.table') }}</h2>
-            <small role="status">{{
-              corners.length < 4 ? t('tt.setup.click', { n: corners.length }) : t('tt.setup.drag')
-            }}</small>
-          </div>
+          <h2>{{ t('tt.setup.table') }}</h2>
           <div class="row">
+            <button class="btn sm" :disabled="looking === 'searching' || snapping" @click="searchAgain">
+              {{ t('tt.setup.search') }}
+            </button>
+            <button class="btn sm" :disabled="corners.length !== 4" :aria-pressed="close" @click="close = !close">
+              {{ t(close ? 'tt.setup.whole' : 'tt.setup.close') }}
+            </button>
             <button class="btn sm" :disabled="corners.length !== 4 || snapping" @click="snap()">
               {{ snapping ? t('tt.setup.snapping') : t('tt.setup.snap') }}
             </button>
             <button class="btn sm ghost" :disabled="!corners.length" @click="clear">{{ t('tt.setup.clear') }}</button>
           </div>
         </header>
+        <!-- laid out the same while the table is looked for: no button comes under the pointer when it is found -->
+        <div
+          ref="answer"
+          class="answer"
+          :class="looking === 'found' ? confidence : ''"
+          :style="{ minHeight: `${held}px` }"
+        >
+          <div class="stack tight" role="status">
+            <span v-if="asking" class="trust" :class="[confidence, { unknown: looking === 'searching' }]">
+              <i v-for="k in 3" :key="k" :class="{ on: k <= (confidence === 'high' ? 3 : 2) }" aria-hidden="true" />
+              {{ t(`tt.setup.confidence.${confidence}`) }}
+            </span>
+            <p>{{ said }}</p>
+          </div>
+          <div v-if="asking" class="row">
+            <button class="btn primary" :disabled="looking !== 'found'" @click="search.stop()">
+              {{ t('tt.setup.confirm') }}
+            </button>
+            <button class="btn" :disabled="looking !== 'found' || !more" @click="searchElsewhere">
+              {{ t('tt.setup.elsewhere') }}
+            </button>
+            <button class="btn" @click="clear">{{ t('tt.setup.byHand') }}</button>
+          </div>
+        </div>
         <TableCorners
           v-model="corners"
           :width="job.meta.width"
           :height="job.meta.height"
           :locked="snapping"
           :ordered="ordered"
+          :close="close"
           :ends="ends"
           @moved="moved"
           @placed="snap()"
@@ -257,7 +334,7 @@ async function start() {
           </button>
           <button class="btn primary" :disabled="!ready" @click="go('hud')">{{ t('tt.setup.toHud') }} →</button>
         </div>
-        <small v-if="corners.length !== 4">{{ t('tt.setup.needCorners') }}</small>
+        <small v-if="!placed">{{ t(corners.length === 4 ? 'tt.setup.needConfirm' : 'tt.setup.needCorners') }}</small>
       </section>
     </div>
   </main>
@@ -274,6 +351,46 @@ async function start() {
   .layout {
     grid-template-columns: 1fr;
   }
+}
+.answer {
+  display: grid;
+  align-content: center;
+  box-sizing: border-box;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+}
+.answer.high {
+  border-color: var(--accent-2);
+}
+.answer.medium {
+  border-color: var(--orange);
+}
+.trust {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--accent-2);
+}
+.trust.medium {
+  color: var(--orange);
+}
+.trust i {
+  width: 14px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+}
+.trust i.on {
+  background: currentColor;
+}
+.trust i:last-of-type {
+  margin-right: 4px;
+}
+.trust.unknown {
+  visibility: hidden;
 }
 .moment input {
   flex: 1;

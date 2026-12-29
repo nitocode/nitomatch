@@ -130,6 +130,21 @@ export default {
   setup: {
     title: 'Prepare the analysis',
     table: 'The table',
+    search: 'Find the table',
+    searching: 'Looking for the table… picture {n} of {of}',
+    confidence: { high: 'High confidence', medium: 'Medium confidence' },
+    found: {
+      high: 'Is this the table? The lines should follow its edges and its net.',
+      medium:
+        'This may be the table, but its edges are hard to see. Check each corner, and drag the ones that are off.',
+    },
+    notFound: 'No table found.',
+    confirm: 'Yes, this is the table',
+    elsewhere: 'Look in another picture',
+    byHand: 'Place the corners by hand',
+    close: 'Zoom in on the table',
+    whole: 'Whole picture',
+    needConfirm: 'Confirm the table on the picture first.',
     click: 'Click the four corners of the table, in any order ({n} of 4).',
     drag: 'Drag a corner to adjust it. The outline should follow the edge of the table and the net.',
     cornersHelp: 'The corners of the table top, at the edge of the white line. Pick a picture where they show well.',

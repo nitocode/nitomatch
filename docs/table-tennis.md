@@ -19,8 +19,10 @@ In the app, under **Table tennis** (`/table-tennis`):
 1. **Send a video.** A camera on a stand, a little high (1.80 m or more, so that the top of the table is seen on both
    sides of the net), behind one player and a little to the side, or on the side of the table. Both players in the
    picture, 50-60 frames a second if possible: at 30, a fast ball is a smear and crosses the table in five pictures.
-2. **Prepare.** On a picture of the video, click the four corners of the table, in any order: they are put on its white
-   border, and the two ends are named on the picture ("Side 1", "Side 2"). Choose the part of the video to analyse, the
+2. **Prepare.** The table is looked for by itself, and shown large with its outline and how sure the app is of it: say
+   yes, or drag a corner that is off. When no table is found surely enough, or if you would rather, click its four
+   corners on a picture of the video, in any order: they are put on its white border. The two ends are named on the
+   picture ("Side 1", "Side 2"). Choose the part of the video to analyse, the
    names (the racket hands are read from the video, or given), who plays on side 1, the level the advice compares with,
    the format, and the score when the video starts.
 3. **HUD**, if you want another one than the one given: see [The video](#the-video). The analysis can be launched
@@ -42,8 +44,9 @@ In the app, under **Table tennis** (`/table-tennis`):
 
 | Step | Code | What it does |
 |---|---|---|
+| Finding the table | `find_table.py` | Before the analysis, to propose the corners: see [Finding the table](#finding-the-table). |
 | Table and camera | `snap.py`, `camera.py`, `table.py` | The corners are put on the outer edge of the white lines. The table is small in the picture, so its corners alone say little of the focal length: the net's tape, 15.25 cm above the surface, settles it, and tells which pair of sides are the end lines. |
-| Steadying | `steady.py` | A camera that turns or zooms is measured on every frame by following the still scenery, and what is found is put back in the picture the corners were clicked on. A replay, a title or a close-up is recognised, and nothing is looked for in it. |
+| Steadying | `steady.py` | A camera that turns or zooms is measured on every frame by following the still scenery, and what is found is put back in the picture the corners were placed on. A replay, a title or a close-up is recognised, and nothing is looked for in it. |
 | Detection | `detect.py` | The video at the size the ball's network was trained for: 720 lines, up to 1080 when the table is far from the camera. A match is mostly waiting: the ball is looked for four times a second, and every frame is read where it moves around the table. It is then followed outwards from the places it was seen at, in windows as small as 256 x 192, and only looked for everywhere when it is lost. The people and their postures, ten times a second (YOLO or RF-DETR, as installed). Cached in `people.pkl` and `ball.npz`. |
 | Second look | `streaks.py` | The network misses many smashes: a pale streak ten times longer than a ball. Over the table nothing else is small and quick, so what is there in one picture and in neither of its neighbours, brighter than the table, thin and alone, is added to the candidates. An arm or a racket makes a larger patch. |
 | Players | `players.py` | One player per end: the chain of people worth the most over the whole video (close to the table, behind its end line, not sitting still), so that the umpire, the coach or the next table's player does not take the place. |
@@ -164,6 +167,59 @@ any more. The camera is still, so the bare table is known (the median of the las
 painted dark, and what differs from the bare table bright (`glare.py`). This is done only while the surface is that
 pale.
 
+## Finding the table
+
+A network gives, for each of thirteen places of a table (its corners, the ends of its lines and its net), where in the
+picture it could be. One place alone is often wrong; what is looked for is the table that explains them best together, a
+rectangle of 2.74 by 1.525 m with its net, seen by an upright camera at a possible distance. The heat gathered by these
+places, 13 at most, tells whether a table is there, and the corners are then put on its edges when they are seen.
+
+A player often hides a corner, and a video may open on a close-up. So the page looks at up to eight pictures, spread
+over the video, and proposes the one that shows the table best: of the table found in the most of them, the picture
+where the least seen of its four edges is seen the furthest. It stops earlier when two pictures agree and one of them
+shows at least 90 % of each edge, which takes two or three pictures when the camera does not move.
+
+- **High confidence**: enough heat, and at least 65 % of each of the table's four edges is seen where the corners say.
+- **Medium confidence**: enough heat, but the edges are partly hidden or too pale to be checked. The page asks to check
+  each corner.
+- **Too low**: nothing is proposed, the corners are clicked.
+
+The network is the one of the ball with one picture in. Its table weights (Kienzle et al., same source) know tables as
+television shows them. They were taught further by `find_table_train.py` on tables drawn in 3D over free photos, from any
+side, height and distance, with people in front, and on the 15 `settings` photos of `table_photos.json`.
+
+How far the worst corner is from where a person put it, as a share of the table's longest side; right is under 5 %.
+First the whole search, as the page does it, on videos filmed indoors:
+
+| Videos | Right on the first picture with a table | Right on the picture chosen | ... of which high confidence |
+|---|---|---|---|
+| 3 club matches from one hall | 3 of 3 | 3 of 3 | 3 |
+| 7 free videos from elsewhere | 3 of 7 | 6 of 7 | 3 |
+
+The free ones are a [league final](https://commons.wikimedia.org/wiki/File:2_tekma_finale_dr%C5%BEavne_%C5%BEenske_lige_v_namiznem_tenisu_Ravne_2015.webm)
+of 25 minutes, where the first picture gave a table at the back of the hall, a training session, amateur games and two
+newsreels, all from Wikimedia Commons. In the one missed, a tilted phone, nothing is proposed. A video of ten tables,
+none more filmed than the others, was left out, and so were two that never show the whole table: nothing is proposed
+there.
+
+Then single pictures:
+
+| Pictures | Right, high confidence | Right, medium confidence | Nothing proposed |
+|---|---|---|---|
+| 3 club matches, 20 pictures each | 57 of 57 | 3 of 3 | 0 |
+| 13 free photos taken indoors | 3 of 3 | 5 of 9 | 1 |
+| 23 free photos taken outdoors | 1 of 1 | 8 of 13 | 9 |
+
+None of these taught the network. The mistakes seen on 15 of the photos (`checked`) helped to set how a table is chosen
+among several and what "high" means, and 15 other pictures of the club matches helped to set the limits; nothing was set
+on the 8 photos of `indoors`, the 13 of `control` or the free videos. A high confidence was never wrong here, but
+outside the club hall it was only given seven times. What is still missed indoors: a corner hidden by a player when no
+other picture shows it, a table that leaves the picture, a table side on and dark. Outdoor tables without a net are
+mostly left to be clicked.
+
+On a Mac (Apple GPU) a picture takes about a second and a half. `python -m
+nitomatch.sports.table_tennis.find_table_check` measures the photos again.
+
 ## What was measured
 
 Three videos were read by eye, point by point, and compared with what the analysis finds by itself. First the rallies,
@@ -236,6 +292,7 @@ In `data/table_tennis/<job>/`: `job.json`, the video (`input.*`), `trim_*.mp4` (
 ## API
 
 Under `/api/table-tennis`: `GET/POST jobs`, `PUT jobs?name=` (the video as the body of the request), `GET/DELETE jobs/<id>`, `thumbnail`, `frame?t=`, `POST table/snap`,
+`POST table/find` (`{"t"}`: the corners found on that picture, `{"found", "corners", "ends", "how", "error_px", "confidence"}`),
 `POST start` (the settings; `corners_t`: the time of the picture the corners were placed on, `hands`: only the players
 whose hand is given), `POST correct` (`point_overrides`, `names`, `score_start`, `games_to_win`, `points`,
 `end_at_start`, `level`, `hands`, `hud`, and `game_scores`: how the video's first games ended, `[[11, 7], [9, 11]]`),
@@ -246,7 +303,8 @@ made-up rally, or the end of a point with `"scene": "point"`), `bundle` (the ana
 
 `POST import/local` (`{"bundle", "video", "name", "replace"}`) makes a job of a bundle, its video read where it is, in
 the data folder or a folder given with `NITOMATCH_VIDEOS`. Run as a service, the app also puts on the table's edges the
-corners of a video lent by a link: `POST table/snap/lent` (`{"url", "t", "corners"}`), and draws the HUD on it:
+corners of a video lent by a link: `POST table/snap/lent` (`{"url", "t", "corners"}`), finds its table:
+`POST table/find/lent` (`{"url", "t"}`), and draws the HUD on it:
 `POST hud/sample/lent` (`hud/sample`'s body with `url`).
 
 `GET/POST hud/templates` and `DELETE hud/templates/<name>`, beside the jobs: the HUDs saved by name.

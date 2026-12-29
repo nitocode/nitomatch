@@ -130,6 +130,21 @@ export default {
   setup: {
     title: 'Préparer l’analyse',
     table: 'La table',
+    search: 'Trouver la table',
+    searching: 'Recherche de la table… image {n} sur {of}',
+    confidence: { high: 'Confiance élevée', medium: 'Confiance moyenne' },
+    found: {
+      high: 'Est-ce bien la table ? Le tracé doit suivre ses bords et son filet.',
+      medium:
+        'C’est peut-être la table, mais ses bords se voient mal. Vérifie chaque coin et fais glisser ceux qui tombent à côté.',
+    },
+    notFound: 'Table non trouvée.',
+    confirm: 'Oui, c’est la table',
+    elsewhere: 'Chercher sur une autre image',
+    byHand: 'Placer les coins à la main',
+    close: 'Zoomer sur la table',
+    whole: 'Image entière',
+    needConfirm: 'Confirme d’abord la table sur l’image.',
     click: 'Clique les quatre coins de la table, dans l’ordre que tu veux ({n} sur 4).',
     drag: 'Fais glisser un coin pour l’ajuster. Le tracé doit suivre le bord de la table et le filet.',
     cornersHelp: 'Les coins du plateau, au bord de la ligne blanche. Choisis une image où on les voit bien.',
