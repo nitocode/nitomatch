@@ -96,6 +96,7 @@
         },
         "sure": {"type": "number", "minimum": 0, "maximum": 1, "description": "Of the winner"},
         "corrected": {"type": "boolean"},
+        "let": {"type": "boolean", "description": "The serve may have been played again: this may not be a point"},
         "missed_before": {"type": "integer", "description": "Points played before this one that the video does not show"},
         "score_before": {"$ref": "#/$defs/score"},
         "score_after": {"$ref": "#/$defs/score"},

@@ -248,6 +248,7 @@ export default {
     wonBy: 'Won by',
     auto: 'Auto',
     ignore: 'Not a point',
+    let: 'a let, to be replayed?',
     games: {
       help: 'A game counted wrong? Give its real score: the points that lead there are looked for again.',
       of: 'Points of {name}, game {n}',

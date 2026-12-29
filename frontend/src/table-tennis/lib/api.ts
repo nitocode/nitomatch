@@ -140,6 +140,7 @@ export interface MatchPoint {
   how: How | null
   sure: number
   corrected: boolean
+  let?: boolean // the serve may have been played again; absent from the analyses of an older version
   missed_before: number
   score_before: Score
   score_after: Score

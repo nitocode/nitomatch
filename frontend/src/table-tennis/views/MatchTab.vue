@@ -103,7 +103,7 @@ const keep = (p: MatchPoint, f: Filter) =>
   (f === 'side1' && p.winner === 1) ||
   (f === 'long' && p.strokes >= 7) ||
   (f === 'winner' && p.how === 'winner') ||
-  (f === 'check' && (doubtful(p) || p.missed_before > 0))
+  (f === 'check' && (doubtful(p) || p.missed_before > 0 || p.let))
 const count = (f: Filter) => points.value.filter((p) => keep(p, f)).length
 const shown = computed(() => points.value.map((p, i) => ({ p, i })).filter(({ p }) => keep(p, filter.value)))
 /** the games, for the headings of the list and the gaps of the ribbon */
@@ -285,6 +285,7 @@ const scoreOf = (p: MatchPoint) => `${p.score_before.points[0]} – ${p.score_be
             <small v-if="p.missed_before" class="warn">{{
               t('tt.points.missed', { n: p.missed_before }, p.missed_before)
             }}</small>
+            <small v-if="p.let" class="warn">{{ t('tt.points.let') }}</small>
           </div>
           <div v-if="editable" class="fix">
             <small>{{ t('tt.points.wonBy') }}</small>

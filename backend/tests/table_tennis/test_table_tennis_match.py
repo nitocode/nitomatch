@@ -1,6 +1,7 @@
 """From the rallies read to match.json: the points, their schema, the corrections, the bundle, the routes and the job of a
 worker."""
 
+import copy
 import io
 import json
 import pickle
@@ -100,6 +101,19 @@ def test_the_owner_corrects_a_point(got):
     assert [p["winner"] for p in match["points"]] == [0, 1]
     assert match["points"][1]["corrected"] and match["score"]["points"] == [1, 1]
     assert build(got, names=["", ""])["names"] == ["A", "B"]
+
+
+def test_a_point_that_may_be_a_let_is_shown_as_such(got):
+    assert not any(p["let"] for p in build(got)["points"])
+    rallies = [copy.copy(r) for r in got["rallies"]]
+    rallies[1].let = 20.0  # the same player serves three times in a row: one of them was a let
+    left = build({**got, "rallies": rallies})["points"]
+    assert [p["t0"] for p in left] == [p["t0"] for k, p in enumerate(build(got)["points"]) if k != 1]
+    rallies[1].let = 1.1  # doubted, not enough to be left out
+    points = build({**got, "rallies": rallies})["points"]
+    assert [p["let"] for p in points] == [False, True, False]
+    said = {str(points[1]["t0"]): {"winner": "A"}}
+    assert not any(p["let"] for p in build({**got, "rallies": rallies}, point_overrides=said)["points"])
 
 
 def test_the_ends_say_who_is_who(got):
