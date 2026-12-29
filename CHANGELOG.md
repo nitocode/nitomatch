@@ -22,7 +22,8 @@ Notable changes, newest first. The format follows
   sheet filled in by eye (points, score, changes of ends, umpire's board, servers, endings, doubts, hands, strokes), says
   in a few lines what gets better, worse or slower than before, and lists the mistakes with their time in the video. It
   can read the rallies again without the video: eight times, with the ball moved by a little, so that a gap due to chance
-  is told as such. An analysis now keeps how long its detection took, and on what. See `docs/table-tennis.md`.
+  is told as such. An analysis now keeps how long its detection took, and on what. When the sheet gives the corners
+  of the table, it also tells whether the app finds them by itself. See `docs/table-tennis.md`.
 
 - **Table tennis: a tip to film the score board.** The home page now advises keeping a score board in the picture when
   there is one: it helps to tell who wins each point. It is not required.

@@ -261,8 +261,17 @@ export interface Snapped {
 
 /** how much the corners found by themselves can be trusted: 'high' when the edges of the table were seen there */
 export type Confidence = 'high' | 'medium'
-/** the table found by itself; too low a confidence is no table; `edges`: the share seen of its least seen side */
-export type FoundTable = { found: false } | ({ found: true; confidence: Confidence; edges: number } & Snapped)
+/** the table found by itself in the picture at `t`; `edges`: the share seen of its least seen side */
+export type FoundTable = Snapped & { confidence: Confidence; edges: number; t: number }
+/** how far the search is: `best` of those `seen` is to be proposed once it is `done` (null: no table) */
+export interface TableSearch {
+  looked: number
+  of: number
+  seen: FoundTable[]
+  best: number | null
+  done: boolean
+  more: boolean
+}
 
 const NO_ANSWER = 'no answer from the server'
 const BASE = '/api/table-tennis'
@@ -300,9 +309,9 @@ export const api = {
   cancel: (id: string) => post(`${BASE}/jobs/${id}/cancel`, {}).then((r) => json<Job>(r)),
   snap: (id: string, corners: Point[], t: number) =>
     post(`${BASE}/jobs/${id}/table/snap`, { corners, t }).then((r) => json<Snapped>(r)),
-  /** the table of the picture at `t`, looked for by itself: to be confirmed */
-  findTable: (id: string, t: number, signal?: AbortSignal) =>
-    post(`${BASE}/jobs/${id}/table/find`, { t }, signal).then((r) => json<FoundTable>(r)),
+  /** the table looked for by itself in one more picture, after those of `so_far` */
+  findTable: (id: string, so_far: Partial<TableSearch> & { start: number; refused: number[] }, signal?: AbortSignal) =>
+    post(`${BASE}/jobs/${id}/table/find`, so_far, signal).then((r) => json<TableSearch>(r)),
   start: (id: string, settings: Settings) => post(`${BASE}/jobs/${id}/start`, settings).then((r) => json<Job>(r)),
   correct: (id: string, changes: Partial<Settings>) =>
     post(`${BASE}/jobs/${id}/correct`, changes).then((r) => json<Job>(r)),

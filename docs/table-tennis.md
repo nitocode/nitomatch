@@ -221,7 +221,8 @@ other picture shows it, a table that leaves the picture, a table side on and dar
 mostly left to be clicked.
 
 On a Mac (Apple GPU) a picture takes about a second and a half. `python -m
-nitomatch.sports.table_tennis.find_table_check` measures the photos again.
+nitomatch.sports.table_tennis.find_table_check` measures the photos again, and a sheet with a `table` measures it on a
+match ([Measuring a change](#measuring-a-change)).
 
 ## What was measured
 
@@ -297,6 +298,7 @@ name: The hall                # optional, for the report
 complete: true                # every point is in the sheet: a point it does not have is a false one
 games: [{near: 4, far: 11}]   # the final score of each game, by end of the table
 board: true                   # an umpire's score board is in the picture
+table: [[518, 542], [677, 565], [869, 509], [735, 501]]   # its corners in the video, in pixels, going round it
 hands: {near: right, far: left}   # the racket hand of the players, by the end where each one starts
 rallies:                      # times in seconds, in the part of the video that was analysed
   - {start: 28.96, winner: near, server: far, ending: net}   # ending: net, out, winner (not given back), serve_fault
@@ -369,6 +371,7 @@ that use the graphics card: that is not seen here.
 | `strokes`, `invented` | the strokes found within 0.2 s and given to the right player; those that nobody played |
 | `place` | the players placed within 30 cm of where their feet are seen, of the strokes found |
 | `side`, `kind` | forehand or backhand, and the kind of stroke, of the strokes found, serves left out |
+| `table`, `mistable` | the tables the setup page finds by itself, no corner further off than 5 % of the longest side; and the wrong ones it proposes. It is looked for in the video with the code as it is: not with `--reread`, and only for a camera that does not move, as the sheet gives one place. Few videos say little: measure the photos too ([Finding the table](#finding-the-table)) |
 
 Keep one match aside, on which no setting is chosen: it tells whether a gain holds elsewhere. Sheets stay out of the
 repository, as the videos do.
@@ -383,7 +386,9 @@ In `data/table_tennis/<job>/`: `job.json`, the video (`input.*`), `trim_*.mp4` (
 ## API
 
 Under `/api/table-tennis`: `GET/POST jobs`, `PUT jobs?name=` (the video as the body of the request), `GET/DELETE jobs/<id>`, `thumbnail`, `frame?t=`, `POST table/snap`,
-`POST table/find` (`{"t"}`: the corners found on that picture, `{"found", "corners", "ends", "how", "error_px", "confidence"}`),
+`POST table/find` (the table looked for in one more picture: `{"start"}`, the time of the first one, then with the `looked`
+and `seen` of the last answer, and `refused`, places in `seen`; answers `{"looked", "of", "seen", "best", "done", "more"}`,
+`best` being the place in `seen` of the one to propose, or null),
 `POST start` (the settings; `corners_t`: the time of the picture the corners were placed on, `hands`: only the players
 whose hand is given), `POST correct` (`point_overrides`, `names`, `score_start`, `games_to_win`, `points`,
 `end_at_start`, `level`, `hands`, `hud`, and `game_scores`: how the video's first games ended, `[[11, 7], [9, 11]]`),
@@ -395,7 +400,7 @@ made-up rally, or the end of a point with `"scene": "point"`), `bundle` (the ana
 `POST import/local` (`{"bundle", "video", "name", "replace"}`) makes a job of a bundle, its video read where it is, in
 the data folder or a folder given with `NITOMATCH_VIDEOS`. Run as a service, the app also puts on the table's edges the
 corners of a video lent by a link: `POST table/snap/lent` (`{"url", "t", "corners"}`), finds its table:
-`POST table/find/lent` (`{"url", "t"}`), and draws the HUD on it:
+`POST table/find/lent` (`table/find`'s body with `url` and `duration`), and draws the HUD on it:
 `POST hud/sample/lent` (`hud/sample`'s body with `url`).
 
 `GET/POST hud/templates` and `DELETE hud/templates/<name>`, beside the jobs: the HUDs saved by name.
