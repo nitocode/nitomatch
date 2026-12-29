@@ -371,8 +371,11 @@ export default {
     point: 'The point',
     speed: 'Speed',
     view: 'View',
-    views: { video: 'Camera', a: 'Behind {name}', side: 'Side', top: 'Top' },
+    views: { tv: 'TV', video: 'Camera', a: 'Behind {name}', side: 'Side', top: 'Top' },
     help: 'The ball follows the computed flight of every stroke. Turn the scene with the mouse or a finger.',
+    gestures:
+      'Positions, strokes and ball come from the video; the gestures, the steps, the toss of the serve and the ball after the point are an animation, not a measurement.',
+    slow: 'Slow at strokes',
     noWebgl: 'This browser does not show 3D: turn on graphics acceleration, or try another browser.',
     strokes: 'The strokes of the point',
     full: 'Full screen',

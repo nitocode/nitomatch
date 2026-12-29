@@ -76,6 +76,12 @@ Notable changes, newest first. The format follows
   `scripts/download_models.py` fetches them). See `docs/table-tennis.md`. Results follow
   `schema/table_tennis.match.schema.json`.
 
+- **Table tennis: a new 3D replay.** Players with a real body (a MakeHuman figure, CC0), a racket held as it should be, footwork and a gesture
+  for each kind of stroke, that meet the ball where and when the video saw it; a hall, a table and a net of true
+  size; the ball with its trail and its bounces; a television view that follows the rally, slow motion at each
+  stroke, and smooth changes of view. The gestures are an animation, not a measurement: `docs/table-tennis.md`
+  says what comes from the video.
+
 - **Tennis.** A new sport at `/tennis`, with the badminton workflow: send a video, mark the court's four corners
   (snapped onto the painted lines), choose the part to analyse, the players, the format (FFT formats 1–7) and the
   starting score; the analysis finds the points, keeps the score by the rules (deuce or deciding point,

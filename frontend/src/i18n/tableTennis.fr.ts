@@ -371,8 +371,11 @@ export default {
     point: 'Le point',
     speed: 'Vitesse',
     view: 'Vue',
-    views: { video: 'Caméra', a: 'Derrière {name}', side: 'Côté', top: 'Dessus' },
+    views: { tv: 'Télé', video: 'Caméra', a: 'Derrière {name}', side: 'Côté', top: 'Dessus' },
     help: 'La balle suit la trajectoire calculée de chaque frappe. Tourne la scène à la souris ou au doigt.',
+    gestures:
+      'Placements, frappes et balle viennent de la vidéo ; les gestes, les pas, le lancer du service et la balle après le point sont une animation, pas une mesure.',
+    slow: 'Ralenti aux frappes',
     noWebgl: 'Ce navigateur n’affiche pas la 3D : active l’accélération graphique, ou essaie un autre navigateur.',
     strokes: 'Les frappes du point',
     full: 'Plein écran',

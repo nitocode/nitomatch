@@ -34,8 +34,8 @@ In the app, under **Table tennis** (`/table-tennis`):
      how the points ended, forehand and backhand, kinds of strokes and their speeds;
    - **Placement**: where each player's serves and rally balls land, with the points won behind each zone;
    - **Advice**: what to work on first, with what was measured, what to do and a drill, and the strengths;
-   - **3D replay**: any rally in space, from the hall, from above, from the camera or from a player's eyes, slowed
-     down as wanted;
+   - **3D replay**: any rally in space, as on television, from the video's camera, from behind a player, from the side or
+     from above, slowed down as wanted and at each stroke ([below](#the-3d-replay));
    - **Video and export**: the look of the drawing, the video and match.json.
 
 ## The steps
@@ -119,6 +119,32 @@ time without analysing it again:
 The preview is the real drawing (`hud_sample.py` calls the drawer of the video), on a picture of the video with a
 made-up rally before the analysis, on a real point after it. The settings are in `hud.DEFAULTS`; those saved before
 they were split (`summary`) are still read.
+
+## The 3D replay
+
+Drawn in the browser from `match.json` and the players' tracks (`frontend/src/table-tennis/lib/world.ts` and `replay/`),
+with three.js: the hall and the table are made by calculation, the players are one figure made from MakeHuman's (CC0, see
+[`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)). What comes from the video and what does not:
+
+| From the video | Made up to be likely |
+|---|---|
+| The ball's flights (dashed when they were not seen well), its bounces | The ball tossed before a serve; where it goes after the last event of the point |
+| When and where each stroke meets the ball, its kind, its side, its speed, the racket hand | The gesture: a model stroke for each kind and side (`strokes.ts`), placed so that the blade meets the ball at that moment and place |
+| Where the players stand | The steps, the stance, the limbs; the body is moved from its track when the ball would be out of the stroke's reach (by 31 cm at the middle stroke of a 47-point match, more than 73 cm for one in twenty) |
+
+**The gestures.** A posture is a row of joint angles, each within what a joint can do (`body.ts`): the wrist bends 40° at
+most. The racket is held in the hand, in the shakehand grip, and goes where the arm takes it. For every stroke the
+posture nearest to the model gesture that puts the blade on the ball is searched, then the backswing, the contact and the
+follow-through are joined from the hips to the wrist (`motion.ts`). The model gestures follow what competition players
+do; they are not measured on anybody. On the same match, the 174 strokes meet the ball within a millimetre; the racket
+goes into the table at 2 moments, by 5 cm at most.
+
+**The figure.** `frontend/src/table-tennis/assets/player.glb` (1.3 MB, fetched with the replay) is made by
+`frontend/scripts/player.mjs`, which says what it needs: MakeHuman's body, clothes and pictures, the hand closed on the
+racket, the points tied to the bones of `rig.ts`. Changing the skeleton means running it again.
+
+The players' looks are the same for everybody, in their colours. Their postures are read by the analysis (`tracks.npz`)
+but only in the picture: they are not used here yet.
 
 ## The ball's network
 
