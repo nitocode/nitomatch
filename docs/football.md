@@ -150,6 +150,9 @@ holding their own constants:
   a coach standing on the line in that colour is no player either. When a team wears nearly the
   referee's colour (black against navy), nobody can be told an assistant by it: one referee is
   kept at a time, and the others are players of that team.
+  A name may be far from what the camera sees ("blue" for navy shirts): when no shirt at all is
+  nearest to a team's colour, the two teams are found first, without the referee's colour, which
+  would otherwise gather that team's shirts.
   **With a referee whose colour is not given, nothing is done for them**: the engine cannot tell
   them from the players. Seen often enough in a colour far from both teams', they make a colour
   group of no team (`other-<colour>`): it gives no player when both teams' squads are known

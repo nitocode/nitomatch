@@ -501,6 +501,10 @@ Notable changes, newest first. The format follows
   besides the referee. On an eleven-a-side match, the "blue player" who was an assistant for three minutes is gone. A
   match already analysed gets it when its teams are computed again. See `docs/football.md`.
 
+- **Football: a team in navy called "blue" no longer vanishes into the referee's colour.** When every shirt of a team
+  was nearer to the referee's colour than to the team's own name, the referee's colour took the whole team, and its
+  players then went to the other one. The two teams are now found first, and the referee after them.
+
 - **macOS: no more empty squares on the video.** The font used on a Mac had no "·", which separates what is written on
   the badminton and table tennis videos. Another one, of nearly the same width, takes its place.
 

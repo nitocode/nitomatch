@@ -493,6 +493,11 @@ def kmeans(points: np.ndarray, centres: np.ndarray, rounds: int = 30, fixed=0) -
     return centres
 
 
+def crops_of(samples: np.ndarray, centres: np.ndarray) -> np.ndarray:
+    """How many crops each colour gathers, each crop going to the nearest."""
+    return np.bincount(np.argmin(distance(samples, centres), axis=1), minlength=len(centres))
+
+
 def extra_colours(points: np.ndarray, min_size: int) -> list[np.ndarray]:
     """Compact groups of colour among crops that fit no known colour (goalkeepers in their own colour, a
     referee): the densest crop's neighbourhood, again and again, while big enough."""
@@ -678,17 +683,28 @@ def palette(
             names, np.array(starts, float), np.full(len(starts), OTHER_MIN), mixed, bib, bins, frozenset(given)
         )
     centres = kmeans(samples, np.array(starts), fixed=np.array(fixed))
+    min_size = max(EXTRA_MIN, int(EXTRA_SHARE * len(samples)))
+    back = set()  # the colours put back: they are where the match file says, not yet where their crops are
+    # a team left without crops: its name is so far from what the camera sees (a "blue" for navy shirts) that
+    # another colour of the match file, a referee's, was nearer to every one of them and took the whole team. One
+    # person's colour does not lead a team's: the teams are found first, alone, then the others from their names
+    lost = [k for k in np.flatnonzero(crops_of(samples, centres)[:first_known] < min_size) if not fixed[k]]
+    if lost and first_known < last_known:
+        alone = kmeans(samples, np.array(starts[:first_known]), fixed=np.array(fixed[:first_known]))
+        held = np.array(fixed) | (np.arange(len(starts)) >= first_known)
+        again = kmeans(samples, np.vstack([alone, starts[first_known:]]), fixed=held)
+        if (crops_of(samples, again)[lost] >= min_size).all():
+            centres = again
+            back.update(range(first_known, last_known))
     # a colour of the match file keeps its hue: k-means can carry the red of a goalkeeper, seen on few crops, onto
     # the yellow of the assistant referees, seen on many. Such a colour goes back where the match file puts it:
     # what it had gathered is then a colour seen often that fits no known one, found again below with the others,
     # and the named colour is looked for among them
-    back = set()  # the colours put back: they are where the match file says, not yet where their crops are
     for k in range(first_known, last_known):
         if strayed(starts[k], centres[k]):
             centres[k] = starts[k]
             back.add(k)
     stray = samples[hue_distance(samples, centres).min(axis=1) > EXTRA_HUE]
-    min_size = max(EXTRA_MIN, int(EXTRA_SHARE * len(samples)))
     extras = extra_colours(stray, min_size)
     if extras:  # the colours so far stay put; an extra colour that drifts back to one of them is dropped
         count = len(centres)

@@ -15,6 +15,7 @@ from nitomatch.sports.football.teams import (
     Shown,
     TrackColour,
     along_side,
+    distance,
     hidden_share,
     in_front,
     keepers_by_end,
@@ -121,6 +122,49 @@ def test_a_referee_put_back_takes_the_colour_found_with_his_hue():
     assert (label[-60:] == 2).mean() > 0.95 and np.linalg.norm(pal.centres[2] - seen_sky) < 3  # his crops
     assert (label[:-60] == 2).mean() < 0.01  # and nobody else: the side views are a colour of no team
     assert (label[:400] == 0).mean() > 0.95 and (label[800:1100] == 3).mean() > 0.95
+
+
+def navy_and_orange(officials) -> np.ndarray:
+    """Crops as a wide camera sees them: 400 of orange shirts, 400 of navy ones (200 from the front, 200 from the
+    side, greyer), 60 of the officials'."""
+    return np.vstack(
+        [
+            lab_cloud([67.0, 30, 30], 400, 3.0, 0),
+            lab_cloud([42.0, 1, -10], 200, 3.0, 1),
+            lab_cloud([50.0, 0, 1], 200, 3.0, 2),
+            lab_cloud(officials, 60, 2.0, 3),
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "worn"), [("turquoise", [80, -12, -11]), ("black", [14, 0, 0]), ("white", [92, 0, 0])]
+)
+def test_the_referee_does_not_take_the_shirts_of_a_team_far_from_its_name(name, worn):
+    # "blue" said of navy shirts: whatever the referee wears, its name is nearer to every one of them than the
+    # name "blue" is. No crop started with the team, the referee's colour took them all, and the blue players
+    # then went to the orange team
+    samples, orange, blue = navy_and_orange(worn), lab_of("orange"), lab_of("blue")
+    named = np.array([orange, blue, lab_of(name)])
+    assert (np.argmin(distance(samples, named), axis=1) != 1).all()  # nobody is nearest to "blue"
+    pal = palette(samples, [("A", orange), ("B", blue)], [("other", "referee", "referee", lab_of(name))])
+    label = pal.classify(samples)
+    assert (label[:400] == 0).mean() > 0.99 and (label[400:800] == 1).mean() > 0.95
+    assert (label[800:] == 2).mean() > 0.95 and (label[:800] == 2).mean() < 0.05
+
+
+def test_a_team_is_found_again_beside_a_colour_the_owner_showed_that_nobody_wears():
+    # two colours given in the interface for the orange team, one of them worn by nobody: they stay where the owner
+    # put them, and the navy team, only named, is still taken back from the referee's colour (by its few shirts in
+    # full sun, bluer: nearer to the name than to the orange, not than to the referee's)
+    samples = np.vstack([navy_and_orange([80, -12, -11]), lab_cloud([42.0, 6, -36], 20, 2.0, 4)])
+    teams = [("A", lab_of("orange")), ("B", lab_of("blue"))]
+    referee = [("other", "referee", "referee", lab_of("turquoise"))]
+    shown = [np.array([67.0, 30, 30]), np.array([40.0, 60, 40])]
+    pal = palette(samples, teams, referee, seen={"A": shown})
+    label = pal.classify(samples)
+    assert [t for t, *_ in pal.names[:4]] == ["A", "A", "B", "other"] and np.allclose(pal.centres[:2], shown)
+    assert (label[400:800] == 2).mean() > 0.95 and (label[800:860] == 3).mean() > 0.95
 
 
 def shaken(place: tuple[float, float], seconds: float, shake_m: float, rate: int = 60, seed: int = 0):
