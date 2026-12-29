@@ -29,7 +29,7 @@ from nitobad.video import drop_cuts, probe, read_frame
 
 from . import advice, board, cache, events, shots, stats, who
 from .camera import Camera, orient
-from .detect import detect_video, work_scale
+from .detect import detect_video, took, work_scale
 from .players import follow
 from .reading import BOUNCE, HIT, SERVE, SERVED, Eye
 from .scoring import Clue, Format, Score, decode, started
@@ -188,7 +188,8 @@ def analyse(video: Path, out_dir: Path, job: TableTennisSettings, progress: Prog
     got = got or read_video(video, out_dir, job, progress, source)
     progress("track", 0.85)
     match = build(got, job)
-    match["timings"] = {"analyse_s": round(time.time() - t_start, 1)}
+    # the detections may be older than this run, and take most of the time: they say theirs themselves
+    match["timings"] = {"analyse_s": round(time.time() - t_start, 1), **took(out_dir)}
     _write(out_dir, match)
     progress("track", 1.0)
     return match

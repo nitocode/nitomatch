@@ -14,6 +14,11 @@ Notable changes, newest first. The format follows
   jump to another action; its copy plays without a stop and jumps in 0.2 s. It is made while the analysis runs. See
   `docs/worker.md`.
 
+- **Table tennis: measure a change.** `python -m nitomatch.sports.table_tennis.evaluate` compares an analysis with a
+  sheet filled in by eye (points, score, changes of ends, umpire's board, servers, endings, doubts, hands, strokes), says
+  in a few lines what gets better, worse or slower than before, and lists the mistakes with their time in the video. It
+  can read the rallies again without the video: eight times, with the ball moved by a little, so that a gap due to chance
+  is told as such. An analysis now keeps how long its detection took, and on what. See `docs/table-tennis.md`.
 - **Table tennis: the umpire's board is read.** When a score board is in the picture, it is found by itself, read all
   along the match, and helps to tell who won each point: 191 winners of 197 right on three matches instead of 161,
   59 of 62 instead of 54 on the one kept aside to check. It is weighed with the rallies, the serves and the rules, so
