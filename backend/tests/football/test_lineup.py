@@ -276,3 +276,9 @@ def test_on_a_full_pitch_the_goalkeeper_takes_no_outfield_piece():
     pieces, players = pieces_and_players()
     found, left = lineup(pieces, players)  # five-a-side: no such rule
     assert tracks(found) == [[1, 3, 5], [2, 4]] and not left
+    # found alone at the back 40 m out, play in the other half (28 Dec match): it is him all the same
+    pieces, players = pieces_and_players()
+    out = walked(6, 20, 28, [(20, 40, 34), (28, 41, 35)], TOM)
+    out.group = "A-goalkeeper"
+    found, left = lineup([*pieces, out], players, length_m=105.0, keeper_reach_m=35.0)
+    assert tracks(found) == [[1, 3, 5], [2, 6]] and [p.track_id for p in left] == [4]

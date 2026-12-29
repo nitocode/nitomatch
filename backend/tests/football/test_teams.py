@@ -15,9 +15,11 @@ from nitomatch.sports.football.teams import (
     Shown,
     TrackColour,
     along_side,
+    at_the_back,
     distance,
     hidden_share,
     in_front,
+    keepers_alone,
     keepers_by_end,
     keepers_in_goal,
     lab_of,
@@ -584,3 +586,131 @@ def test_a_goalkeeper_whose_shirt_reads_as_a_team_s_is_found_in_his_goal_area():
         ("B", "player", "B"),
         ("other", "referee", "referee"),
     ]
+
+
+def standing(x: float, y: float, start: float = 0.0, end: float = 10.0) -> np.ndarray:
+    """(time, x, y) of somebody staying around a place of the pitch."""
+    t = np.arange(round(start * 25), round(end * 25)) / 25
+    return np.c_[t, x + 0.2 * np.sin(t), np.full(len(t), y)]
+
+
+def kit(bins: dict[int, float], seed: int, crops: int = 20) -> np.ndarray:
+    """The colour histograms of the crops of somebody wearing these colours (bin -> share), never twice the same."""
+    share = np.full(HIST_SIZE, 0.002)
+    share[list(bins)] += list(bins.values())
+    return np.random.default_rng(seed).dirichlet(150 * share, crops)
+
+
+NAVY = {17: 0.7, 6: 0.3}  # blue shirts with yellow sleeves...
+ORANGE_SHIRT = {1: 0.8, 3: 0.2}
+DARK = {24: 0.6, 25: 0.25, 17: 0.15}  # ...and a goalkeeper in black, of a team that wears blue: "blue" too
+
+
+def back_of_the_pitch(more: dict, kits: dict) -> tuple[dict, dict, list[Piece]]:
+    """Ten outfield players around the middle of a 105 x 68 m pitch for 20 s, and `more` (track -> way) in `kits`."""
+    where = {k: standing(42.0 + 2 * k, 10.0 + 5 * k, 0, 20) for k in range(1, 11)} | more
+    crops = {k: kit(NAVY if k % 2 else ORANGE_SHIRT, k) for k in range(1, 11)}
+    crops |= {k: kit(colours, k) for k, colours in kits.items()}
+    pieces = [Piece(k, 0, 500, "B", "player", 1.0, None, 20, "B") for k in where]
+    return where, crops, pieces
+
+
+def found_alone(where: dict, crops: dict, pieces: list[Piece]) -> dict[int, str]:
+    keepers_alone(
+        pieces,
+        lambda p: where[p.track_id],
+        lambda p: crops[p.track_id],
+        105.0,
+        68.0,
+        (16.5, 40.32),
+        "A",
+        "B",
+    )
+    return {p.track_id: p.group for p in pieces if p.role == "goalkeeper"}
+
+
+def test_a_goalkeeper_in_black_out_of_his_goal_is_no_outfield_player():
+    """28 Dec match, wide 4K: both goalkeepers in black, read as the blue team's, stood 7 to 40 m out: most of the
+    time an outfield player of the blue team. Alone at the back, far behind the others and near his goal: the
+    goalkeeper; further out or with a defender near him, he wears the same kit."""
+    where, crops, pieces = back_of_the_pitch(
+        {
+            20: standing(16.0, 40.0, 0, 5),  # sure by the place: 16 m out, nobody within 25 m
+            21: standing(25.0, 33.0, 6, 11),  # the same one at 25 m, a defender 4 m in front of him
+            22: standing(29.0, 45.0, 6, 11),  # that defender
+            30: standing(93.0, 37.0, 0, 5),  # the goalkeeper of the other end
+            31: standing(65.0, 34.0, 12, 19),  # 40 m out, everybody else in the other half
+        },
+        {20: DARK, 21: DARK, 22: NAVY, 30: DARK, 31: DARK},
+    )
+    for k in range(1, 11):  # play goes to the low x half
+        where[k] = np.vstack([where[k][where[k][:, 0] < 12], standing(33.0 + 2 * k, 10.0 + 5 * k, 12, 20)])
+    assert found_alone(where, crops, pieces) == {
+        20: "A-goalkeeper",  # named by the end, whatever team keeps that goal (fuse tells it)
+        21: "A-goalkeeper",
+        30: "B-goalkeeper",
+        31: "B-goalkeeper",
+    }
+    assert {p.team for p in pieces if p.track_id == 30} == {"B"}
+    # an assistant along the far line, deeper than the goalkeeper, changes nothing
+    where, crops, pieces = back_of_the_pitch({20: standing(16.0, 40.0), 23: standing(9.0, 2.5)}, {20: DARK, 23: NAVY})
+    assert found_alone(where, crops, pieces) == {20: "A-goalkeeper"}
+
+
+def test_a_defender_alone_at_the_back_is_not_taken_for_the_goalkeeper():
+    """A camera that follows play often leaves the goalkeeper out: the last defender is then alone at the back."""
+    # in his team's shirt, where a goalkeeper stands
+    where, crops, pieces = back_of_the_pitch({20: standing(16.0, 34.0)}, {20: NAVY})
+    assert found_alone(where, crops, pieces) == {}
+    # in an odd shirt, but too far out to be sure by the place, and nobody sure at that end wears it
+    where, crops, pieces = back_of_the_pitch({20: standing(30.0, 34.0), 30: standing(95.0, 34.0)}, {20: DARK, 30: DARK})
+    assert found_alone(where, crops, pieces) == {30: "B-goalkeeper"}
+    # in the goalkeeper's colours, on the line of the last defenders; and out on the wing
+    where, crops, pieces = back_of_the_pitch(
+        {
+            20: standing(16.0, 34.0, 0, 5),
+            21: standing(24.0, 34.0, 6, 10),
+            22: standing(25.0, 45.0, 6, 10),
+            23: standing(20.0, 8.0, 11, 15),
+        },
+        {20: DARK, 21: DARK, 22: NAVY, 23: DARK},
+    )
+    assert found_alone(where, crops, pieces) == {20: "A-goalkeeper"}
+    # seen for less than a second and a half
+    where, crops, pieces = back_of_the_pitch({20: standing(16.0, 34.0, 0, 1.2)}, {20: DARK})
+    assert found_alone(where, crops, pieces) == {}
+    # without the crops of outfield players, nothing says his kit is another one
+    where, crops, pieces = back_of_the_pitch({20: standing(16.0, 34.0)}, {20: DARK})
+    assert found_alone(where, crops, [p for p in pieces if p.track_id in (1, 20)]) == {}
+
+
+def test_who_is_the_deepest_and_by_how_much():
+    places = [
+        standing(10.0, 34.0),
+        np.vstack([standing(30.0, 20.0, 0, 5), standing(6.0, 20.0, 5, 10)]),  # deeper than the first half of the time
+        standing(100.0, 40.0),
+        standing(4.0, 1.0),  # along the line: not counted
+        np.array([[0.0, np.nan, np.nan], [0.04, np.nan, np.nan]]),  # never placed
+    ]
+    first, second, third, beside, nowhere = at_the_back(places, 105.0, 68.0)
+    assert (first.end, third.end) == (0, 1) and beside is None and nowhere is None
+    assert first.deepest == pytest.approx(0.5, abs=0.03) and first.ahead_m == pytest.approx(20.0, abs=0.5)
+    assert second.deepest == pytest.approx(0.5, abs=0.03) and third.deepest == pytest.approx(1.0)
+    assert third.deep_m == pytest.approx(5.0, abs=0.3) and third.side_m == pytest.approx(6.0)
+    assert at_the_back([], 105.0, 68.0) == []
+
+
+def test_a_goalkeeper_out_of_his_goal_area_with_the_whole_step(tmp_path):
+    """The match file says no goalkeeper colour; the shirt of this one reads as the navy team's."""
+    from nitomatch.sports.football.config import Team
+
+    calib = calibration()
+    calib.goal_width_m = 7.32  # full-size goals: goalkeepers who stay in goal
+    orange, navy, dark = (30, 130, 245), (105, 50, 30), (62, 48, 42)  # BGR
+    places = [(16.0, 5.5), (16.0, 8.0), (16.0, 10.5), (16.0, 13.5), (21.0, 5.5)]  # nobody hides another
+    outfield = {k: (xy, navy if k % 2 else orange) for k, xy in enumerate(places)}
+    video = write_scene(tmp_path, calib, {**outfield, 20: ((9.0, 10.0), dark)}, frames=150)
+    done = run(tmp_path / "tracks.csv", video, calib, [Team("A", "Oranges", "orange"), Team("B", "Bleus", "navy")])
+    roles = {tid: (pieces[0]["group"], pieces[0]["role"]) for tid, pieces in read(tmp_path / "teams.csv").items()}
+    assert roles.pop(20) == ("A-goalkeeper", "goalkeeper") and done["keepers_by_end"] == 1
+    assert set(roles.values()) == {("A", "player"), ("B", "player")}

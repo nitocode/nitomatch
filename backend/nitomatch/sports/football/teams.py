@@ -42,6 +42,10 @@ A full-size pitch is open all around: the public sits behind the goal lines, ass
 touchlines. People who stay on a short side away from the goal are put aside like those on a long side, and
 somebody in a goalkeeper's colour far from both goals is not a goalkeeper (the public in dark clothes on the far
 side, when a goalkeeper plays in black).
+
+The goalkeepers stay in goal there, and the match file often does not say what they wear. A kit seen often makes a
+colour of its own (`keepers_by_end`); a dark one reads as a team's, and only the place tells: who stays in a goal area
+(`keepers_in_goal`), or, further out, who is alone at the back in a kit no outfield player wears (`keepers_alone`).
 """
 
 import csv
@@ -117,6 +121,20 @@ KEEPING_MIN_S = 3.0  # ...for this long at least, and the deepest piece there at
 KEEPING_FRONT_M = 0.5  # ...standing in front of the goal line: the public behind it is put on the line itself
 #                        (4K test match: people sitting on the wall behind a goal, at 0.05 m, boxes 40 px high
 #                        where the goalkeeper's were 140)
+# a goalkeeper out of his goal, his shirt read as a team's (28 Dec match, wide 4K: both in black, up to 40 m out while
+# the other half was filmed, a blue player for a minute and a half): who is alone at the back, in a kit no outfield
+# player wears
+KEEPER_ALONE = 0.9  # the deepest of everybody seen towards a goal line, this share of the time...
+KEEPER_ALONE_S = 1.0  # ...for this long at least...
+KEEPER_AHEAD_M = 2.5  # ...with this far to the next one (a defender on the line of the last ones: 0 to 3 m)
+KEEPER_ODD = 0.25  # ...and crops less like the outfield players' than all but this share of those are like each
+#                    other: a defender alone at the back, his goalkeeper out of the picture, looks like his team
+KEEPER_SURE_M = 1.2  # sure by the place alone: within this many depths of his penalty area (formats.goal_zone_m)...
+KEEPER_SURE_AHEAD_M = 6.0  # ...with this far to the next one (goalkeepers 7 to 25 m, defenders 3 m at most)...
+KEEPER_SURE_S = 1.5  # ...for this long. The others, anywhere in their half, must wear the kit of a sure one there:
+KEEPER_KIT = 0.9  # this much like it (1 = the same colours; the same goalkeeper 0.93 to 0.99, defenders 0.85 at most)
+BESIDE_M = 5.0  # an assistant referee runs this close to a long side, often deeper than anybody: he does not count
+RANK_S = 0.1  # who is the deepest is looked at this often
 FIELDS = [
     "track_id",
     "first_frame",
@@ -1268,14 +1286,19 @@ class Shown:
         if not self.ready or not len(hists):
             return [None] * len(hists), np.zeros(len(hists))
         roots = np.sqrt(np.clip(hists, 0, None))
-        scores = []
-        for shown in self.roots:
-            similar = roots @ shown.T
-            k = min(KNN, similar.shape[1])
-            scores.append(np.partition(similar, similar.shape[1] - k, axis=1)[:, -k:].mean(axis=1))
-        scores = np.vstack(scores).T
+        scores = np.vstack([nearest(roots, shown) for shown in self.roots]).T
         best, how = np.argmax(scores, axis=1), scores.max(axis=1)
         return [self.classes[b] if h >= MIN_SIMILAR else self.mixed for b, h in zip(best, how)], how
+
+
+def nearest(roots: np.ndarray, shown: np.ndarray, own: np.ndarray | None = None) -> np.ndarray:
+    """How much each crop looks like the KNN crops shown that look most like it (Bhattacharyya: 1 = the same
+    colours). Both as square roots of colour histograms; `own[i, j]` = the crop shown j is not to compare with i."""
+    similar = roots @ shown.T
+    if own is not None:
+        similar = np.where(own, 0.0, similar)
+    k = min(KNN, similar.shape[1])
+    return np.partition(similar, similar.shape[1] - k, axis=1)[:, -k:].mean(axis=1)
 
 
 def owner_anchors(names_yaml: Path, team_of, team_ids=("A", "B")) -> dict[str, list[tuple[int, float | None]]]:
@@ -1365,6 +1388,134 @@ def keepers_in_goal(
         team = first if end == 0 else second
         p.team, p.role, p.group = team, "goalkeeper", f"{team}-goalkeeper"
         moved += 1
+    return moved
+
+
+@dataclass
+class Back:
+    """How a piece stands towards the goal line of its half."""
+
+    end: int  # 0: the low x half, 1: the other
+    deepest: float  # share of its time it is the deepest of everybody there
+    ahead_m: float  # how far the next one is then, as a rule
+    deep_m: float  # its distance from the goal line, as a rule
+    side_m: float  # its distance from the middle of the pitch, across
+    lasts_s: float
+
+
+def at_the_back(places: list[np.ndarray], length_m: float, width_m: float) -> list[Back | None]:
+    """How each piece stands among all the others: `places` = its (time, x, y) on the pitch, frame by frame. Who runs
+    along a long side (BESIDE_M) or stands behind a goal line is not counted. None for who is never on the pitch."""
+    out: list[Back | None] = [None] * len(places)
+    if not places:
+        return out
+    who = np.concatenate([np.full(len(w), k) for k, w in enumerate(places)])
+    t, x, y = np.concatenate(places).T
+    clock = np.unique(t)
+    every = max(1, round(RANK_S / max(float(np.median(np.diff(clock))), 1e-6))) if len(clock) > 1 else 1
+    ok = np.isin(t, clock[::every]) & np.isfinite(x) & np.isfinite(y)
+    seen = np.bincount(who[ok], minlength=len(places))
+    ok &= (x >= KEEPING_FRONT_M) & (x <= length_m - KEEPING_FRONT_M) & (y >= BESIDE_M) & (y <= width_m - BESIDE_M)
+    who, t, x, y = who[ok], t[ok], x[ok], y[ok]
+    first: dict[int, list[tuple[int, float]]] = defaultdict(list)  # end -> (piece the deepest, how far the next one)
+    for end, deep in enumerate((x, length_m - x)):
+        order = np.lexsort((deep, t))
+        start = np.flatnonzero(np.r_[True, np.diff(t[order]) > 0]) if len(order) else np.zeros(0, int)
+        count = np.diff(np.r_[start, len(order)])
+        for i, n in zip(start, count):
+            gap = deep[order[i + 1]] - deep[order[i]] if n > 1 else np.nan
+            first[end].append((int(who[order[i]]), float(gap)))
+    gaps = {end: defaultdict(list) for end in (0, 1)}
+    for end, found in first.items():
+        for k, gap in found:
+            gaps[end][k].append(gap)
+    by_piece = np.argsort(who, kind="stable")
+    bounds = np.searchsorted(who[by_piece], np.arange(len(places) + 1))
+    for k, w in enumerate(places):
+        mine = by_piece[bounds[k] : bounds[k + 1]]
+        if not len(mine):
+            continue
+        end = 0 if np.median(x[mine]) < length_m / 2 else 1
+        there = np.array(gaps[end].get(k, []))
+        known = there[np.isfinite(there)]
+        out[k] = Back(
+            end,
+            len(there) / max(int(seen[k]), 1),
+            float(np.median(known)) if len(known) else 0.0,  # nobody else in the picture: alone, but of whom?
+            float(np.median(x[mine] if end == 0 else length_m - x[mine])),
+            float(np.median(np.abs(y[mine] - width_m / 2))),
+            float(w[-1, 0] - w[0, 0]),
+        )
+    return out
+
+
+def keepers_alone(
+    pieces: list[Piece],
+    place_of,
+    shirts_of,
+    length_m: float,
+    width_m: float,
+    goal_zone_m: tuple[float, float],
+    first: str,
+    second: str,
+) -> int:
+    """Goalkeepers out of their goal area whose shirt read as a team's (or as no colour seen often): who is alone at
+    the back of an end (`at_the_back`: KEEPER_ALONE, KEEPER_AHEAD_M), in front of the goal (the width of
+    `goal_zone_m`, his penalty area), in a kit no outfield player wears (KEEPER_ODD). Near his goal and far behind
+    the others (KEEPER_SURE_M, KEEPER_SURE_AHEAD_M) the place is enough; further out, or closer to a defender, he must
+    wear the kit of one found like that at the same end (KEEPER_KIT). Named like `keepers_by_end`. `place_of(p)` = its
+    (time, x, y) on the pitch, frame by frame; `shirts_of(p)` = the colour histograms of its crops. Returns how many
+    pieces changed."""
+    someone = [p for p in pieces if p.role in ("player", "goalkeeper", "unknown")]
+    backs = at_the_back([place_of(p) for p in someone], length_m, width_m)
+    alone, outfield = [], []
+    for p, back in zip(someone, backs):
+        roots = np.sqrt(np.clip(np.asarray(shirts_of(p), float).reshape(-1, HIST_SIZE), 0, None))
+        if not len(roots) or back is None:
+            continue
+        if (
+            back.deepest >= KEEPER_ALONE
+            and back.lasts_s >= KEEPER_ALONE_S
+            and back.ahead_m >= KEEPER_AHEAD_M
+            and back.side_m <= goal_zone_m[1] / 2
+        ):
+            alone.append((p, back, roots))
+        elif p.role == "player":
+            outfield.append((np.full(len(roots), p.track_id), roots))
+    if not alone or not outfield:
+        return 0
+    tracks, theirs = np.concatenate([t for t, _ in outfield]), np.vstack([r for _, r in outfield])
+    if len(theirs) > OWN_MOST:  # enough to know what the outfield players wear
+        some = np.random.default_rng(0).choice(len(theirs), OWN_MOST, replace=False)
+        tracks, theirs = tracks[some], theirs[some]
+    if len(np.unique(tracks)) < 2 or len(theirs) < MIN_EXAMPLES:
+        return 0
+    usual = np.quantile(nearest(theirs, theirs, tracks[:, None] == tracks[None]), KEEPER_ODD)
+    alone = [
+        (p, back, roots)
+        for p, back, roots in alone
+        if nearest(roots, theirs, np.tile(tracks == p.track_id, (len(roots), 1))).mean() < usual
+    ]
+    moved = 0
+    for end, team in ((0, first), (1, second)):
+        waiting = [(p, back, roots) for p, back, roots in alone if back.end == end]
+        found = [
+            (p, back, roots)
+            for p, back, roots in waiting
+            if back.deep_m <= KEEPER_SURE_M * goal_zone_m[0]
+            and back.ahead_m >= KEEPER_SURE_AHEAD_M
+            and back.lasts_s >= KEEPER_SURE_S
+        ]
+        new = found
+        while new:  # each one found shows a little more of the kit
+            sure = {id(p) for p, _, _ in found}
+            waiting = [w for w in waiting if id(w[0]) not in sure]
+            kit = np.vstack([roots for _, _, roots in found])
+            new = [w for w in waiting if nearest(w[2], kit).mean() >= KEEPER_KIT]
+            found = found + new
+        for p, _, _ in found:
+            moved += p.role != "goalkeeper" or p.team != team
+            p.team, p.role, p.group = team, "goalkeeper", f"{team}-goalkeeper"
     return moved
 
 
@@ -1591,6 +1742,24 @@ def run(
 
             by_end += keepers_in_goal(
                 pieces, place_of, calibration.length_m, calibration.width_m, around.keeping_m, teams[0].id, teams[1].id
+            )
+
+            def shirts_of(p: Piece) -> np.ndarray:
+                """The colour histograms of the crops of a piece."""
+                colour = colours.get(p.track_id)
+                if colour is None or len(colour.hists) != len(colour.frames):
+                    return np.zeros((0, HIST_SIZE))
+                return np.array([h for f, h in zip(colour.frames, colour.hists) if p.first_frame <= f <= p.last_frame])
+
+            by_end += keepers_alone(  # ...or out of it, alone at the back
+                pieces,
+                place_of,
+                shirts_of,
+                calibration.length_m,
+                calibration.width_m,
+                around.goal_zone_m,
+                teams[0].id,
+                teams[1].id,
             )
     out_csv = out_csv or tracks_csv.with_name("teams.csv")
     write(out_csv, pieces)

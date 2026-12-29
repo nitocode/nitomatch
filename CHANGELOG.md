@@ -505,6 +505,12 @@ Notable changes, newest first. The format follows
   was nearer to the referee's colour than to the team's own name, the referee's colour took the whole team, and its
   players then went to the other one. The two teams are now found first, and the referee after them.
 
+- **Football: a goalkeeper in black is no longer an outfield player.** When no goalkeeper colour is given, a dark kit
+  reads as the colour of a team in blue or black, and a goalkeeper was only recognised inside his goal area: further
+  out, he was mixed with an outfield player or left out. Who stands alone at the back in a kit no outfield player
+  wears is now the goalkeeper of that end, on a full-size or reduced pitch. A match already analysed gets it when its
+  teams are computed again. See `docs/football.md`.
+
 - **macOS: no more empty squares on the video.** The font used on a Mac had no "·", which separates what is written on
   the badminton and table tennis videos. Another one, of nearly the same width, takes its place.
 
