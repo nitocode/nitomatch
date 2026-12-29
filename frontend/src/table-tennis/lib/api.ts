@@ -65,6 +65,9 @@ export interface Job {
   status: JobStatus
   stage: string | null
   progress: number
+  /** seconds the running analysis still takes, `s` null while it is measured; `sure`: false when a stage to come was
+   *  never timed on this computer; null when nothing is timed (a correction) */
+  left?: { s: number | null; sure: boolean } | null
   error: string | null
   /** set when the disk filled up during the analysis */
   error_room?: NoRoom | null

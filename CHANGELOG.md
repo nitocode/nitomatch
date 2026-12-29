@@ -47,6 +47,10 @@ Notable changes, newest first. The format follows
   per second. A slow stroke whose ball dives is no longer called a push: a push cuts the ball. See
   `docs/table-tennis.md`.
 
+- **Table tennis: the time left.** While a match is analysed, its page and its card on the home page say how long it
+  still takes, from the speed the computer really goes at. On a computer's first analysis the last steps are not known
+  yet, and the app says "at least". See `docs/table-tennis.md`.
+
 - **Choose where the videos and analyses go.** A Storage page in the app (the disk icon) shows the
   folder in use and the room left, and takes another one, on any disk, from the next start; the setup
   takes it too (`-DataDir`, `--data-dir`), and Docker Compose reads the same `.env` file. See
