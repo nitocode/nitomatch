@@ -46,7 +46,7 @@ def _behind(y: float, end: int) -> float:
     return -y if end == 0 else y - LENGTH
 
 
-def _worth(d: Detection, end: int) -> float:
+def place_worth(d: Detection, end: int) -> float:
     """How likely the place is a player's of that end, 0..1 (0: impossible)."""
     x, y = d.court
     if not np.isfinite(x):
@@ -93,7 +93,7 @@ def _stretches(people: list[list[Detection]], end: int, sps: float) -> list[_Str
     live: list[_Stretch] = []
     out: list[_Stretch] = []
     for f, dets in enumerate(people):
-        idx = [i for i, d in enumerate(dets) if _worth(d, end) > 0]
+        idx = [i for i, d in enumerate(dets) if place_worth(d, end) > 0]
         out += [s for s in live if f - s.f1 > lost]
         live = [s for s in live if f - s.f1 <= lost]
         pairs = []
@@ -118,7 +118,7 @@ def _weigh(s: _Stretch, people, end: int, sps: float) -> np.ndarray:
     dets = [people[f][i] for f, i in s.members]
     c = np.array([_centre(d) for d in dets])
     f = np.array([m[0] for m in s.members])
-    worth = np.array([_worth(d, end) for d in dets])
+    worth = np.array([place_worth(d, end) for d in dets])
     if f[-1] - f[0] >= 0.5 * STILL_S * sps:
         win = STILL_S * sps
         # a whole window at both ends of the stretch too: a player hardly moves during the first seconds of a video

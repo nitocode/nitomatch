@@ -264,6 +264,29 @@ export type Confidence = 'high' | 'medium'
 /** the table found by itself; too low a confidence is no table; `edges`: the share seen of its least seen side */
 export type FoundTable = { found: false } | ({ found: true; confidence: Confidence; edges: number } & Snapped)
 
+/** the two players, found in the picture at `t`: the one at end 0, then at end 1. `clear`: nobody else stood where a
+ *  player does */
+export interface PlayersSeen {
+  t: number
+  clear: boolean
+  players: [PlayerSeen, PlayerSeen]
+}
+/** what to show of the picture at `t`: [x, y, width, height], in pixels of the video */
+export interface PlayerSeen {
+  t: number
+  box: [number, number, number, number]
+}
+/** the part of the video looked at, the table confirmed, and the times of the pictures refused. `found_t`: where the
+ *  players were found, to look for their faces in the next pictures */
+export interface PlayerSearch {
+  corners: Point[]
+  corners_t: number
+  start: number
+  end: number | null
+  refused: number[]
+  found_t?: number
+}
+
 const NO_ANSWER = 'no answer from the server'
 const BASE = '/api/table-tennis'
 
@@ -303,6 +326,9 @@ export const api = {
   /** the table of the picture at `t`, looked for by itself: to be confirmed */
   findTable: (id: string, t: number, signal?: AbortSignal) =>
     post(`${BASE}/jobs/${id}/table/find`, { t }, signal).then((r) => json<FoundTable>(r)),
+  /** who stands at which end when the part to analyse starts */
+  findPlayers: (id: string, asked: PlayerSearch, signal?: AbortSignal) =>
+    post(`${BASE}/jobs/${id}/players/find`, asked, signal).then((r) => json<{ found: PlayersSeen | null }>(r)),
   start: (id: string, settings: Settings) => post(`${BASE}/jobs/${id}/start`, settings).then((r) => json<Job>(r)),
   correct: (id: string, changes: Partial<Settings>) =>
     post(`${BASE}/jobs/${id}/correct`, changes).then((r) => json<Job>(r)),

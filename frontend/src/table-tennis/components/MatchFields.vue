@@ -13,8 +13,10 @@ const { t } = useI18n()
 <template>
   <fieldset v-if="part !== 'score'">
     <legend>{{ t('tt.setup.players') }}</legend>
+    <!-- `players`: another way to say who plays and at which end (PlayerFaces.vue) -->
+    <slot name="players" />
     <div class="two">
-      <label v-for="(s, k) in ['A', 'B'] as const" :key="s" class="field">
+      <label v-for="(s, k) in $slots.players ? [] : (['A', 'B'] as const)" :key="s" class="field">
         <span class="named"><i class="key" :class="`s${k}`"></i>{{ t(`tt.setup.name${s}`) }}</span>
         <input v-model="form.names[k]" maxlength="40" />
       </label>
@@ -27,15 +29,18 @@ const { t } = useI18n()
         </select>
       </label>
     </div>
-    <label class="field">
-      {{ t('tt.setup.end') }}
-      <select v-model="form.end">
-        <option value="">{{ t('tt.setup.endAuto') }}</option>
-        <option value="A">{{ form.names[0] || 'A' }}</option>
-        <option value="B">{{ form.names[1] || 'B' }}</option>
-      </select>
-    </label>
-    <small>{{ t('tt.setup.endHelp') }}</small>
+    <template v-if="!$slots.players">
+      <label class="field">
+        {{ t('tt.setup.end') }}
+        <select v-model="form.end">
+          <option value="">{{ t('tt.setup.endAuto') }}</option>
+          <option value="A">{{ form.names[0] || 'A' }}</option>
+          <option value="B">{{ form.names[1] || 'B' }}</option>
+        </select>
+      </label>
+      <small>{{ t('tt.setup.endHelp') }}</small>
+      <slot name="end" />
+    </template>
     <label class="field">
       {{ t('tt.setup.level') }}
       <select v-model="form.level">

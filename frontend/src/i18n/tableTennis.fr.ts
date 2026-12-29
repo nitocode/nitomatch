@@ -171,7 +171,8 @@ export default {
     right: 'Droitier',
     left: 'Gaucher',
     end: 'Qui joue du côté 1 au début ?',
-    endHelp: 'Le côté 1 est marqué sur l’image. Avec cette réponse, le score s’attribue au bon joueur.',
+    endHelp:
+      'Le côté 1 est marqué sur l’image. Avec cette réponse, le score s’attribue au bon joueur. Sans elle, le joueur A est placé du côté 1.',
     endAuto: 'Je ne sais pas',
     side: 'Côté {n}',
     level: 'Niveau',
@@ -193,6 +194,17 @@ export default {
     start: 'Lancer l’analyse',
     starting: 'Lancement…',
     needCorners: 'Place d’abord les quatre coins de la table.',
+  },
+  faces: {
+    waiting: 'Confirme la table : les deux joueurs s’afficheront ici, pour écrire chaque nom sous le bon visage.',
+    searching: 'Recherche des deux joueurs…',
+    found: 'Écris chaque nom sous le bon joueur.',
+    unsure: 'Est-ce bien les deux joueurs ? Si oui, écris leur nom.',
+    swap: 'Échanger les noms',
+    turning: 'Recherche de photos de face…',
+    next: 'Autre image',
+    without: 'Répondre sans photo',
+    again: 'Voir les joueurs en photo',
   },
   levels: { beginner: 'Débutant', club: 'Club', regional: 'Régional', national: 'National' },
   job: {

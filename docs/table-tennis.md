@@ -24,9 +24,10 @@ In the app, under **Table tennis** (`/table-tennis`):
 2. **Prepare.** The table is looked for by itself, and shown large with its outline and how sure the app is of it: say
    yes, or drag a corner that is off. When no table is found surely enough, or if you would rather, click its four
    corners on a picture of the video, in any order: they are put on its white border. The two ends are named on the
-   picture ("Side 1", "Side 2"). Choose the part of the video to analyse, the
-   names (the racket hands are read from the video, or given), who plays on side 1, the level the advice compares with,
-   the format, and the score when the video starts.
+   picture ("End 1", "End 2"). The two players at the start are then shown, their faces if possible, and each name is written under
+   its player: that says who plays from which end. "Another picture" when somebody else is shown, "Answer without a
+   picture" to be asked in words. Choose the part of the video to analyse, the racket hands (read from the video, or
+   given), the level the advice compares with, the format, and the score when the video starts.
 3. **HUD**, if you want another one than the one given: see [The video](#the-video). The analysis can be launched
    without opening this step.
 4. **Analysis**, then the tabs:
@@ -47,6 +48,7 @@ In the app, under **Table tennis** (`/table-tennis`):
 | Step | Code | What it does |
 |---|---|---|
 | Finding the table | `find_table.py` | Before the analysis, to propose the corners: see [Finding the table](#finding-the-table). |
+| Naming the players | `portraits.py` | Before the analysis, to show who stands at which end: see [Naming the players](#naming-the-players). |
 | Table and camera | `snap.py`, `camera.py`, `table.py` | The corners are put on the outer edge of the white lines. The table is small in the picture, so its corners alone say little of the focal length: the net's tape, 15.25 cm above the surface, settles it, and tells which pair of sides are the end lines. |
 | Steadying | `steady.py` | A camera that turns or zooms is measured on every frame by following the still scenery, and what is found is put back in the picture the corners were placed on. A replay, a title or a close-up is recognised, and nothing is looked for in it. |
 | Detection | `detect.py` | The video at the size the ball's network was trained for: 720 lines, up to 1080 when the table is far from the camera. A match is mostly waiting: the ball is looked for four times a second, and every frame is read where it moves around the table. It is then followed outwards from the places it was seen at, in windows as small as 256 x 192, and only looked for everywhere when it is lost. The people and their postures, ten times a second (YOLO or RF-DETR, as installed). Cached in `people.pkl` and `ball.npz`. |
@@ -374,6 +376,38 @@ Keep one match aside, on which no setting is chosen: it tells whether a gain hol
 repository, as the videos do.
 
 
+## Naming the players
+
+The score is kept by side, so one answer decides who wins every point: which player starts at which end. The two
+players are looked for in two steps.
+
+**Who they are.** Up to eight pictures of the first minute of the part analysed are looked at (2 s after its start, then
+8, 14, 20, 27, 35, 45 and 58 s), and the first one with a player at each end, and nobody else who could be, is shown.
+When none is that clear, the best one is shown with a question. Both come from that one picture: they change ends after
+each game, so two pictures could show the same person twice. When nobody is found at one of the ends, the question is
+asked in words. A picture that shows something else than the one the table was confirmed on is left out: a broadcast
+cuts to a coach, or to the public.
+
+**Their faces.** The camera is behind one of them. So a picture where the face is seen is then looked for, for each of
+the two apart, every two seconds for a minute and a half. Somebody is taken for the player when standing at the same end,
+in an outfit close to the player's and further from the other's. After a change of ends, or with two outfits alike,
+nothing passes, and the first picture stays. It takes at most 15 s, and the names can be written meanwhile.
+
+On three club matches filmed by a fixed camera, from 400 starts drawn at random in each, with the people found by the
+analysis:
+
+| | |
+|---|---|
+| Searches that show two players | 1,054 of 1,200 (88 %) |
+| Players put at the right end | 2,108 of 2,108 |
+| Both faces seen, in the first picture | 56 of 1,054 (5 %) |
+| Both faces seen, once looked for | 935 of 1,054 (89 %) |
+| Still the same person | 2,108 of 2,108 |
+
+Each player shown was compared with the one followed by the analysis; those it could not settle, near a change of ends
+or away from the player followed, were checked by eye (53 of 2,108). A first name goes under the wrong face when the
+video starts just before a change of ends (0.4 % of the starts): the time of each picture is written on it.
+
 ## Files of a job
 
 In `data/table_tennis/<job>/`: `job.json`, the video (`input.*`), `trim_*.mp4` (the part analysed), `people.pkl`,
@@ -384,6 +418,10 @@ In `data/table_tennis/<job>/`: `job.json`, the video (`input.*`), `trim_*.mp4` (
 
 Under `/api/table-tennis`: `GET/POST jobs`, `PUT jobs?name=` (the video as the body of the request), `GET/DELETE jobs/<id>`, `thumbnail`, `frame?t=`, `POST table/snap`,
 `POST table/find` (`{"t"}`: the corners found on that picture, `{"found", "corners", "ends", "how", "error_px", "confidence"}`),
+`POST players/find` (`{"corners", "corners_t", "start", "end", "refused"}`: the two players at the start, `{"found":
+{"t", "clear", "players"}}`, where `players` is the one at end 1 then at end 2, `{"t", "box"}`: what to show of the
+picture at `t`, `[x, y, width, height]` in pixels of the video, and `refused` the times of the pictures not to propose
+again; `found` is null without them; with `found_t`, the `t` of an answer, their faces are looked for),
 `POST start` (the settings; `corners_t`: the time of the picture the corners were placed on, `hands`: only the players
 whose hand is given), `POST correct` (`point_overrides`, `names`, `score_start`, `games_to_win`, `points`,
 `end_at_start`, `level`, `hands`, `hud`, and `game_scores`: how the video's first games ended, `[[11, 7], [9, 11]]`),
@@ -395,7 +433,8 @@ made-up rally, or the end of a point with `"scene": "point"`), `bundle` (the ana
 `POST import/local` (`{"bundle", "video", "name", "replace"}`) makes a job of a bundle, its video read where it is, in
 the data folder or a folder given with `NITOMATCH_VIDEOS`. Run as a service, the app also puts on the table's edges the
 corners of a video lent by a link: `POST table/snap/lent` (`{"url", "t", "corners"}`), finds its table:
-`POST table/find/lent` (`{"url", "t"}`), and draws the HUD on it:
+`POST table/find/lent` (`{"url", "t"}`), its players: `POST players/find/lent` (`players/find`'s body with `url` and
+`duration`), and draws the HUD on it:
 `POST hud/sample/lent` (`hud/sample`'s body with `url`).
 
 `GET/POST hud/templates` and `DELETE hud/templates/<name>`, beside the jobs: the HUDs saved by name.

@@ -13,6 +13,11 @@ Notable changes, newest first. The format follows
   lines and 30 frames per second at most. On a line of 30 Mbit/s a 4K video stopped to load and took 1 to 4 s to
   jump to another action; its copy plays without a stop and jumps in 0.2 s. It is made while the analysis runs. See
   `docs/worker.md`.
+- **Table tennis: each name goes under a face.** When a match is prepared, the two players at the start are shown,
+  their faces whenever the video has them, and their names are written underneath. Nobody has to work out which end is
+  "End 1" any more, a question that gave the whole match to the wrong player when it was skipped or misread. When the
+  players are not found, it is asked in words as before. See `docs/table-tennis.md`.
+
 - **Table tennis: the table is found by itself.** When a match is prepared, its four corners are no longer clicked: the
   app looks at several pictures of the video, keeps the one that shows the table best, draws its outline with how sure
   it is, and waits for a yes. A corner can still be dragged, and all four still be clicked. When it is not sure enough,

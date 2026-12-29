@@ -10,8 +10,10 @@ import '../table-tennis.css'
 import HudDesigner from '../components/HudDesigner.vue'
 import HudPreview from '../components/HudPreview.vue'
 import MatchFields from '../components/MatchFields.vue'
+import PlayerFaces from '../components/PlayerFaces.vue'
 import TableCorners from '../components/TableCorners.vue'
 import { api, clock, hudStore, type Confidence, type Job, type Point } from '../lib/api'
+import { useFaces } from '../lib/faces'
 import { useTableSearch } from '../lib/find'
 import { toForm, toSaid } from '../lib/form'
 import { withDefaults, type HudOptions, type Scene } from '../lib/hud'
@@ -161,6 +163,38 @@ const ends = computed(() => {
 /** four corners that the user placed or confirmed */
 const placed = computed(() => corners.value.length === 4 && looking.value !== 'found')
 const ready = computed(() => placed.value && !busy.value && !snapping.value)
+
+/** the two players at the start, looked for once the table is known: the names go under their faces */
+const faces = useFaces(
+  () => id.value,
+  () => {
+    if (form.value.end) return
+    form.value.end = 'A' // the first name goes under the first face
+    endFromFaces = true
+  },
+)
+let endFromFaces = false
+const { state: facing, seen: facesSeen, turning } = faces
+const inWords = computed(() => facing.value === 'none' || facing.value === 'off')
+watch(inWords, (on) => {
+  if (on && endFromFaces) form.value.end = ''
+  endFromFaces = false
+})
+const around = computed(() => {
+  if (!placed.value || !ordered.value || snapping.value || !job.value) return ''
+  const [start, end] = trim.on ? [Number(trim.start) || 0, Number(trim.end) || null] : [0, null]
+  return JSON.stringify({ corners: corners.value, corners_t: cornersT.value ?? 0, start, end })
+})
+let soon: number | undefined
+watch(around, (now) => {
+  clearTimeout(soon)
+  if (!placed.value) faces.wait()
+  else if (now) soon = window.setTimeout(() => faces.start(JSON.parse(now)), 500) // a corner being dragged, a time typed
+})
+onBeforeUnmount(() => {
+  clearTimeout(soon)
+  faces.stop()
+})
 
 // the step is in the address: the browser's back button returns to the table, not to the home page
 const STEPS = ['match', 'hud'] as const
@@ -327,7 +361,28 @@ async function start() {
             </label>
           </div>
         </fieldset>
-        <MatchFields v-model="form" />
+        <MatchFields v-model="form">
+          <template v-if="!inWords" #players>
+            <PlayerFaces
+              :id="id"
+              v-model="form"
+              :state="facing"
+              :seen="facesSeen"
+              :turning="turning"
+              :width="job.meta.width"
+              :height="job.meta.height"
+              @next="faces.next()"
+              @without="faces.without()"
+            />
+          </template>
+          <template #end>
+            <div class="row">
+              <button type="button" class="btn sm ghost" :disabled="!placed" @click="faces.again()">
+                {{ t('tt.faces.again') }}
+              </button>
+            </div>
+          </template>
+        </MatchFields>
         <div class="row ahead">
           <button class="btn" :disabled="!ready" @click="start">
             {{ busy ? t('tt.setup.starting') : t('tt.setup.start') }}
