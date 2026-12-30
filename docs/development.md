@@ -115,7 +115,8 @@ dependency, a model or its weights, check its licence:
 Versions follow [Semantic Versioning](https://semver.org/). A release is a tag and a GitHub
 release, made by a maintainer in two steps:
 
-1. A pull request titled `chore(release): X.Y.Z` gives the "Unreleased" section of
+1. A pull request titled `chore(release): X.Y.Z` runs `python scripts/build_changelog.py`,
+   which gathers the entries of `changelog.d/`, then gives the "Unreleased" section of
    [CHANGELOG.md](../CHANGELOG.md) its version and its date, opens a new empty "Unreleased"
    section above it, and sets the version in `frontend/package.json` and in
    `backend/nitobad/api.py`.
@@ -123,8 +124,9 @@ release, made by a maintainer in two steps:
    published with that section of the changelog as its notes (marked as a pre-release for a
    beta).
 
-Between two releases, a pull request that changes what users see adds a line to
-"Unreleased".
+Between two releases, a pull request that changes what users see adds a file to
+[changelog.d/](../changelog.d/README.md) and leaves CHANGELOG.md alone, so that pull
+requests do not conflict with one another.
 
 ## Checks before opening a pull request
 
