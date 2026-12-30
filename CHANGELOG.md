@@ -21,10 +21,10 @@ Notable changes, newest first. The format follows
   player is read too, by its points and not by its games. Without a board nothing changes. A match
   already analysed reads its board when it is analysed again. See `docs/table-tennis.md`.
 
-- **Table tennis: lets on the serve.** A serve that touches the net, a good return that the server leaves, a ball sent
-  to a receiver who is not ready: such a rally is now doubted, and the score weighs it before counting a point. When it
-  is counted all the same, the list of points marks it, and "Not a point" takes it out. A light touch of the net may
-  still go unseen. Analyse a match again to have it (`points[].let` in `match.json`). See `docs/table-tennis.md`.
+- **Table tennis: lets on the serve are pointed out.** A serve that touches the net, a good return that the server
+  leaves, a ball sent to a receiver who is not ready: the list of points marks such a point as one that may be a let,
+  and "Not a point" takes it out. The score itself does not change until then. A light touch of the net may still go
+  unseen. Analyse a match again to have it (`points[].let` in `match.json`). See `docs/table-tennis.md`.
 
 - **Table tennis: a HUD of your own.** A new step before the analysis, as in badminton: five ready-made
   HUDs, your own saved by name, three styles, the colours, the size, a switch for each thing shown, the

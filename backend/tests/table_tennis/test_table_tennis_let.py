@@ -1,13 +1,12 @@
-"""A serve that touched the net, or a ball nobody wanted to play, is likely to be played again: the rally is doubted,
-and the score weighs it."""
+"""A serve that touched the net, or a ball nobody wanted to play, may be played again: the rally is said to be a let,
+maybe."""
 
 import numpy as np
 import pytest
 from table_tennis_rally import FPS, camera
 
-from nitomatch.sports.table_tennis import analyse, let
+from nitomatch.sports.table_tennis import let
 from nitomatch.sports.table_tennis.ball import Track
-from nitomatch.sports.table_tennis.events import Rally
 from nitomatch.sports.table_tennis.reading import BOUNCE, HIT, SERVE, SERVED, Event, Eye
 from nitomatch.sports.table_tennis.table import LENGTH, NET_Y
 
@@ -39,31 +38,31 @@ def nothing(n=200):
     return Track(np.full((n, 2), np.nan), np.zeros(n, bool), np.zeros(n))
 
 
-def doubt(what, eye, **how):
-    return let.doubt(events(what), nothing(), 0, Players(**how), eye, FPS)
+def suspected(what, eye, **how):
+    return let.suspected(events(what), nothing(), 0, Players(**how), eye, FPS)
 
 
 def test_a_point_played_by_both_is_not_doubted(eye):
-    assert doubt(ACE, eye) == doubt(RETURNED, eye) == 1.0
+    assert not suspected(ACE, eye) and not suspected(RETURNED, eye)
     nan = float("nan")
-    assert doubt(RETURNED, eye, moved=(nan, nan), stature=(nan, nan)) == 1.0
+    assert not suspected(RETURNED, eye, moved=(nan, nan), stature=(nan, nan))
 
 
 def test_a_server_who_leaves_a_good_return_heard_a_let(eye):
-    assert doubt(RETURNED, eye, moved=(0.4, 1.0)) == let.DOUBT
-    assert doubt(ACE, eye, moved=(0.4, 1.0)) == 1.0  # nothing came back: the point is over
+    assert suspected(RETURNED, eye, moved=(0.4, 1.0))
+    assert not suspected(ACE, eye, moved=(0.4, 1.0))  # nothing came back: the point is over
     longer = [*RETURNED, (1.3, HIT, 0), (1.7, BOUNCE, 1), (1.9, HIT, 1), (2.3, BOUNCE, 0), (2.5, HIT, 0)]
-    assert doubt(longer, eye, moved=(0.4, 1.0)) == 1.0  # nobody plays that long after a let
+    assert not suspected(longer, eye, moved=(0.4, 1.0))  # nobody plays that long after a let
 
 
 def test_a_receiver_who_stands_straight_was_not_ready(eye):
-    assert doubt(ACE, eye, stature=(1.0, 1.2)) == let.DOUBT
-    assert doubt(ACE, eye, stature=(1.2, 1.0)) == 1.0  # a server may
-    assert doubt(RETURNED, eye, stature=(1.0, 1.2)) == 1.0  # they played it
+    assert suspected(ACE, eye, stature=(1.0, 1.2))
+    assert not suspected(ACE, eye, stature=(1.2, 1.0))  # a server may
+    assert not suspected(RETURNED, eye, stature=(1.0, 1.2))  # they played it
 
 
 def test_a_serve_that_failed_is_a_point(eye):
-    assert doubt(ACE[:2], eye, moved=(0.1, 0.1), stature=(1.3, 1.3)) == 1.0
+    assert not suspected(ACE[:2], eye, moved=(0.1, 0.1), stature=(1.3, 1.3))
 
 
 def serve(eye, slowed: float, noise: float = 0.0, up: float = 1.2):
@@ -93,12 +92,3 @@ def test_a_touch_of_the_net_breaks_the_path(eye):
     a, b, tr = serve(eye, 2.0)
     tr.seen[int(a.f) + 6 :] = False
     assert not let.touched(a, b, tr, 0, eye, FPS)
-
-
-def test_a_doubted_rally_is_less_likely_to_be_a_point():
-    r = Rally(events(RETURNED), 9.0, server=0, server_sure=0.95, winner=0, how="winner", sure=0.8)
-    sure = analyse.clue_of(r, None, FPS).point
-    r.let = let.DOUBT
-    assert sure > 0.8 and 0.1 < analyse.clue_of(r, None, FPS).point < 0.5
-    del r.let  # read by an older version
-    assert analyse.clue_of(r, None, FPS).point == sure

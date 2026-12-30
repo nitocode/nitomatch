@@ -256,7 +256,6 @@ def clue_of(r: events.Rally, before: events.Rally | None, fps: float) -> Clue:
         point -= 0.25
     if before is not None and (r.f0 - before.f1) / fps < 2.5:
         point = min(point, 0.55)  # nobody serves again so soon: the ball given back, a replay
-    point = point / (point + (1 - point) * r.let)  # a serve that touched the net, a ball nobody wanted to play
     p = None if r.winner is None else (r.sure if r.winner == 0 else 1 - r.sure)
     return Clue(p_end0=p, server_end=r.server, server_sure=r.server_sure, point=point, span=(r.f0 / fps, r.f1 / fps))
 
@@ -410,7 +409,7 @@ def build(got: dict, job: TableTennisSettings) -> dict:
                 "how": r.how if agrees and not (ov.get("winner") and r.winner is None) else None,
                 "sure": 1.0 if ov.get("winner") else _r(max(r.sure if agrees else 0.5, BOARD_SURE if told else 0.0)),
                 "corrected": bool(ov),
-                "let": r.let > 1 and not ov and not told,
+                "let": r.let and not ov and not told,
                 "missed_before": pending,
                 "score_before": bef.to_json(),
                 "score_after": aft.to_json(),

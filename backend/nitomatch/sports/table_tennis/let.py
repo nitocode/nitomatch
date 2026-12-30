@@ -5,12 +5,13 @@ seldom happen in a point:
 
 - the ball's path breaks just over the net, between the two bounces of the serve;
 - a good return comes to the server, who leaves it: they heard the net, or the umpire's call;
-- nobody returns the serve and the receiver stands straight: they were not ready, or the ball was only
-  sent over to them.
+- nobody returns the serve and the receiver stands straight: they were not ready, or the ball was only sent
+  over to them.
 
-Each is a doubt, not a decision: it makes the rally less likely to be a point, and the search of the score (scoring.py)
-weighs it with the order of the serves and the umpire's board. A serve that brushes the net without a sign from the
-ball nor from the players is not seen here.
+Each is a doubt, not a decision: the point is shown as one that may be a let, for whoever watches it to say, and the
+score does not change. Real points look like that too now and then: on three matches, weighing the doubt in the score
+did more harm than good. A serve that brushes the net without a sign from the ball nor from the players is not seen
+here.
 """
 
 from __future__ import annotations
@@ -24,7 +25,6 @@ from .reading import BOUNCE, HIT, SERVE, SERVED, Event, Eye
 from .table import NET_H, NET_Y, WIDTH
 
 STROKES = 3  # a longer rally was played
-DOUBT = 20.0  # how many times more often each sign comes with a let than with a point
 
 # the net: the serve's path as two curves that meet there, against one
 LOOKS = 7  # the ball seen that many times between the two bounces, or nothing is said
@@ -39,28 +39,27 @@ UPRIGHT = 1.12  # of the usual stature: the receiver was not waiting for a serve
 SERVED_S = (-0.2, 0.4)  # around the serve's second bounce
 
 
-def doubt(events: list[Event], tr: Track, f0: int, going: Going, eye: Eye, fps: float) -> float:
-    """How many times likelier than usual it is that this rally is a let: 1 when nothing says so. `tr`: the ball's
-    track, its sample i being frame f0 + i."""
+def suspected(events: list[Event], tr: Track, f0: int, going: Going, eye: Eye, fps: float) -> bool:
+    """Whether something says that this rally may be a let. `tr`: the ball's track, its sample i being frame f0 + i."""
     strokes = sum(e.kind in (SERVE, HIT) for e in events)
     if events[0].kind not in (SERVE, SERVED) or strokes > STROKES:
-        return 1.0
+        return False
     server = events[0].end
     over = next((e for e in events if e.kind == BOUNCE and e.end != server), None)
     if over is None:  # a serve that failed is a point
-        return 1.0
-    signs = 0
+        return False
     first = next((e for e in events if e.kind == SERVED), None)
-    if first is not None and not first.hidden and not over.hidden:
-        signs += touched(first, over, tr, f0, eye, fps)
+    if first is not None and not first.hidden and not over.hidden and touched(first, over, tr, f0, eye, fps):
+        return True
     back = next((e for e in events if e.kind == BOUNCE and e.end == server), None)
     if back is not None:
         moved = going.during(server, back.f + LEFT_S[0] * fps, back.f + LEFT_S[1] * fps)[0]
-        signs += moved < LEFT
+        if moved < LEFT:
+            return True
     if not any(e.kind == HIT for e in events):
         stature = going.during(1 - server, over.f + SERVED_S[0] * fps, over.f + SERVED_S[1] * fps)[1]
-        signs += stature > UPRIGHT
-    return DOUBT**signs
+        return stature > UPRIGHT
+    return False
 
 
 def touched(a: Event, b: Event, tr: Track, f0: int, eye: Eye, fps: float) -> bool:

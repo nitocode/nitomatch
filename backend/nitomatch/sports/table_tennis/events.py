@@ -58,7 +58,7 @@ class Rally:
     how: str | None = None
     sure: float = 0.5  # of the winner
     stretch: int = 0
-    let: float = 1.0  # how many times likelier than usual it is that the serve was played again (let.py)
+    let: bool = False  # something says that the serve may have been played again (let.py)
 
     @property
     def f0(self) -> float:
@@ -242,7 +242,7 @@ def rallies(stretches: list[Stretch], zone, ball, players, cam, fps: float, reac
         for r, after in zip(got, [*got[1:], None]):
             until = s.f1 / fps if after is None else after.f0 / fps - NEXT_S
             finish(r, max(until, r.f1 / fps + 0.3), ball, s, zone, players, eye, cam, fps)
-            r.let = let.doubt(r.events, s.track, s.f0, going, eye, fps)
+            r.let = let.suspected(r.events, s.track, s.f0, going, eye, fps)
         out += got
     return ready.played(out, players, cam, fps)
 
