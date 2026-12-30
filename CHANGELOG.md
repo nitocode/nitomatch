@@ -457,6 +457,9 @@ Notable changes, newest first. The format follows
   further around it when it is lost: about five times fewer pixels go through the network. The detection of three whole
   matches went from 77 to 37 minutes (M5 Max), with as many points found and as many right winners. A video analysed
   before keeps its results until it is analysed again. See `docs/table-tennis.md`.
+- **Table tennis: the umpire's board no longer adds to the wait.** It is read while the ball and the players are looked
+  for, on processor cores that were idle, instead of after them: about 40 seconds less for an 18-minute match (M5 Max).
+  What is read is the same. See `docs/table-tennis.md`.
 
 - **Table tennis: the video is drawn three times faster, the detection takes an eighth less.** Loading the library
   that finds the players left OpenCV on one core for everything that came after it. It gets them all back while a
