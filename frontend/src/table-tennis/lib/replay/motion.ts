@@ -6,14 +6,14 @@
 // function of the time alone, so that a rally can be stopped, slowed down or played backwards.
 //
 // Everything here is in the player's own space (`Home`): they are a right-hander who faces +y.
-import { Quaternion, Vector3 } from 'three'
+import { Vector3 } from 'three'
 import type { Hand, Kind, MatchPoint } from '../api'
 import { HEIGHT, LENGTH, NET_Y, WIDTH } from '../table'
 import { type Aim, AT, JOINT_COUNT, type Joint, palmOf, type Posture, settle, stand, tilt, within } from './body'
 import { type Flight, RADIUS, TOSS_S } from './flight'
 import { blur, clamp, Curves, type Key, median, mix, smooth } from './keys'
 import { type Foot, leg } from '../../../lib/figure/legs'
-import { type Frames, JOINTS, SHIN, THIGH } from '../../../lib/figure/rig'
+import { type Frames, JOINTS } from '../../../lib/figure/rig'
 import { BLADE_THICK } from './racket'
 import { AT_EASE, gesture, READY, SERVE_WAIT, type StrokeSide } from './strokes'
 
@@ -49,7 +49,6 @@ const UP = v(0, 0, 1)
 const turned = (p: Vector3, angle: number) => p.clone().applyAxisAngle(UP, angle)
 
 const DT = 1 / 60
-const LEG = (THIGH + SHIN) * 0.985
 const EDGE = { y: -NET_Y, x: [-WIDTH / 2, WIDTH / 2] as [number, number], z: HEIGHT }
 
 /** A stroke runs up the body: the hips turn first, then the shoulders, the arm, the forearm, and the wrist comes last.

@@ -113,7 +113,7 @@ export class World {
     this.players = ([0, 1] as const).map((s) => {
       const end = s === point.server ? point.server_end : 1 - point.server_end
       const motion = new Motion(point, flight, end, hands[s], (t) => where(s, t), span)
-      return new Athlete(motion, colors[s], names[s], hands[s], this.spot)
+      return new Athlete(motion, colors[s], names[s], this.spot)
     })
     this.scene.add(...this.players.map((p) => p.group))
     if (point.path[0]?.kind === 'serve') {

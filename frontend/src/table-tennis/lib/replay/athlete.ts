@@ -2,7 +2,6 @@
 import * as THREE from 'three'
 import { free, Label } from '../../../lib/figure/canvas'
 import { Doll } from '../../../lib/figure/doll'
-import type { Hand } from '../api'
 import { HEIGHT, NET_Y, WIDTH } from '../table'
 import type { Body, Motion } from './motion'
 import { BLADE_THICK, REACH } from './racket'
@@ -58,7 +57,6 @@ export class Athlete {
     readonly motion: Motion,
     color: string,
     name: string,
-    hand: Hand,
     shade: THREE.Texture,
   ) {
     const { fx, fy } = motion.home
