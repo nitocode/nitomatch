@@ -87,7 +87,14 @@ class BallDetector:
     def heatmaps(self, triplets: list[list[np.ndarray]], win: Window) -> np.ndarray:
         """(n, 3, 288, 512) probabilities for n triplets of frames."""
         torch = self.torch
-        x = np.stack([np.concatenate([self._prep(f, win) for f in t], 0) for t in triplets])
+        # Write one frame at a time: do not keep a second copy of the
+        # whole float batch next to the full-resolution photos.
+        x = np.empty((len(triplets), 9, IN_H, IN_W), dtype=np.float32)
+        for i, frames in enumerate(triplets):
+            if len(frames) != 3:
+                raise ValueError("WASB needs three frames per sample")
+            for j, frame in enumerate(frames):
+                x[i, 3 * j : 3 * j + 3] = self._prep(frame, win)
         with torch.no_grad():
             t = torch.from_numpy(x).to(self.device)
             if self.half:

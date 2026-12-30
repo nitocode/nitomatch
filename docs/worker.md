@@ -21,7 +21,7 @@ a command line can be read by the other users of the machine.
 | `--workdir` | where a video is kept while it is analysed (default: the temporary folder) |
 | `--poll` | seconds between two questions when there is no work (default 10) |
 | `--once` | stop after one analysis, or at once when there is none |
-| `--sports` | the sports to take, e.g. `badminton` (default: `badminton,football,goalkeeper,table_tennis,tennis,volleyball`; or `NITOMATCH_WORKER_SPORTS`) |
+| `--sports` | the sports to take, e.g. `badminton` (default: `badminton,football,goalkeeper,padel,table_tennis,tennis,volleyball`; or `NITOMATCH_WORKER_SPORTS`) |
 
 What to know before leaving it running:
 
@@ -205,6 +205,13 @@ analysis's bundle: the settings, the results, the points read and the players' p
 The app (`POST /api/tennis/import/local`) opens it, and takes corrections (names, hands, score, points)
 in about a second, without a graphics card. The summary holds the `players` (`name`, `hand`,
 `points_won`, `aces`, `winners`), the count of `points`, the `longest_rally` in shots and the `score`.
+
+## Padel
+
+A padel match ([padel.md](padel.md)) is a tennis job whose `sport` is `"padel"`: the same settings, stages,
+files and summary, with these differences. `corners` are the four ends of the two **service lines** (near left,
+near right, far right, far left), `mode` is always doubles, and `point_overrides` may also name shots
+(`{"12.3": {"shots": {"14.20": "bajada"}}}`). The app opens the bundle with `POST /api/padel/import/local`.
 
 ## Table tennis
 

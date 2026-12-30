@@ -7,13 +7,16 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import '../tennis.css'
-import { api, type Job, type Match, type Settings } from '../lib/api'
+import { racketApi, type Job, type Match, type Settings } from '../lib/api'
 import CoachTab from './CoachTab.vue'
 import ExportTab from './ExportTab.vue'
 import PointsTab from './PointsTab.vue'
 import ReplayTab from './ReplayTab.vue'
 import ShotsTab from './ShotsTab.vue'
 import StatsTab from './StatsTab.vue'
+import { usePadel } from '../lib/sport'
+const padel = usePadel()
+const api = racketApi(padel)
 
 const { t } = useI18n()
 const route = useRoute()
@@ -84,8 +87,10 @@ const videoVersion = computed(() => Math.round(job.value?.finished_at || 0))
 <template>
   <main class="container tn wide">
     <div class="spread">
-      <RouterLink :to="{ name: 'tennis-home' }" class="muted small">← {{ t('tennis.back') }}</RouterLink>
-      <RouterLink :to="{ name: 'tennis-setup', params: { id } }" class="muted small">{{
+      <RouterLink :to="{ name: padel ? 'padel-home' : 'tennis-home' }" class="muted small"
+        >← {{ t('tennis.back') }}</RouterLink
+      >
+      <RouterLink :to="{ name: padel ? 'padel-setup' : 'tennis-setup', params: { id } }" class="muted small">{{
         t('tennis.job.setup')
       }}</RouterLink>
     </div>
@@ -117,13 +122,16 @@ const videoVersion = computed(() => Math.round(job.value?.finished_at || 0))
       <section v-else-if="job.status === 'error'" class="panel">
         <RoomError v-if="job.error_room" :room="job.error_room" style="margin-bottom: 12px" />
         <p v-else class="error-box">{{ job.error }}</p>
-        <button class="btn" @click="router.push({ name: 'tennis-setup', params: { id } })">
+        <button class="btn" @click="router.push({ name: padel ? 'padel-setup' : 'tennis-setup', params: { id } })">
           {{ t('tennis.job.retry') }}
         </button>
       </section>
       <section v-else-if="job.status === 'uploaded' || (job.status === 'cancelled' && !match)" class="panel">
         <p>{{ t('tennis.job.notStarted') }}</p>
-        <button class="btn primary" @click="router.push({ name: 'tennis-setup', params: { id } })">
+        <button
+          class="btn primary"
+          @click="router.push({ name: padel ? 'padel-setup' : 'tennis-setup', params: { id } })"
+        >
           {{ t('tennis.job.toSetup') }}
         </button>
       </section>
@@ -138,7 +146,7 @@ const videoVersion = computed(() => Math.round(job.value?.finished_at || 0))
             role="tab"
             class="btn sm"
             :class="{ active: tab === k }"
-            :to="{ name: 'tennis-job', params: { id, tab: k } }"
+            :to="{ name: padel ? 'padel-job' : 'tennis-job', params: { id, tab: k } }"
             >{{ t(`tennis.tabs.${k}`) }}</RouterLink
           >
         </nav>

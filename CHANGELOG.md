@@ -8,6 +8,12 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Padel (beta).** A new sport at `/padel`, doubles, one camera behind a back glass, with tennis's workflow: mark the
+  ends of the two service lines, name the pairs, set the HUD on your own picture, and get the points, the shots, the
+  score, statistics by pair and the drawn video. A shot played off the glass is told when the video shows it, and any
+  shot's name can be corrected as well as a point's winner. Points to check are listed apart. See `docs/padel.md` for
+  what was measured and what is weak. Results follow `schema/padel.match.schema.json`.
+
 - **Football worker: a light copy of each video, to watch the results on a web page.** A server that asks for it
   (`"watch": true`) gets `watch-<camera>.mp4` with the results: the same match at the same seconds, in H.264, 1080
   lines and 30 frames per second at most. On a line of 30 Mbit/s a 4K video stopped to load and took 1 to 4 s to

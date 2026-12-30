@@ -4,11 +4,14 @@
 // follows is computed again.
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { api, clock, type Job, type Match, type MatchPoint, type Settings, type Side } from '../lib/api'
+import { KINDS, racketApi, clock, type Job, type Match, type MatchPoint, type Settings, type Side } from '../lib/api'
+import { usePadel } from '../lib/sport'
+const padel = usePadel()
+const api = racketApi(padel)
 
 const props = defineProps<{ id: string; job: Job; match: Match; version: number }>()
 const emit = defineEmits<{ correct: [changes: Partial<Settings>] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const video = ref<HTMLVideoElement | null>(null)
 const now = ref(0)
 const src = computed(() => (props.job.has_output ? api.videoUrl(props.id, props.version) : api.analysedUrl(props.id)))
@@ -29,13 +32,13 @@ function play(p: MatchPoint) {
 const key = (p: MatchPoint) => p.t0.toFixed(1)
 function setWinner(p: MatchPoint, w: Side | null) {
   const o = { ...(props.match.settings.point_overrides || {}) }
-  if (w === null) delete o[key(p)]
-  else o[key(p)] = { winner: w }
+  if (w === null && !o[key(p)]?.shots) delete o[key(p)]
+  else o[key(p)] = { ...o[key(p)], winner: w }
   emit('correct', { point_overrides: o })
 }
 function ignore(p: MatchPoint) {
   const o = { ...(props.match.settings.point_overrides || {}) }
-  o[key(p)] = { ignore: true }
+  o[key(p)] = { ...o[key(p)], ignore: true }
   emit('correct', { point_overrides: o })
 }
 const ignoredCount = computed(
@@ -47,6 +50,24 @@ function restoreIgnored() {
 }
 const shotsOf = (p: MatchPoint) => p.rallies.flatMap((r) => r.hits)
 const sideName = (s: number) => (s >= 0 ? names.value[s] : '?')
+const review = ref(false)
+const boardAgrees = (p: MatchPoint) =>
+  padel && p.broadcast_winner_end != null && p.broadcast_winner_end === p.winner_end
+const unsure = (p: MatchPoint) =>
+  !p.corrected && (p.incomplete || p.sure < 0.7 || (p.how === 'unknown' && !boardAgrees(p)))
+const variants = ['glass', 'double_glass', 'bajada', 'bandeja', 'vibora']
+const label = (kind: string) => t(`tennis.kinds.${kind}`)
+function relabel(p: MatchPoint, time: number, event: Event) {
+  const o = { ...props.match.settings.point_overrides }
+  const old = o[key(p)]
+  const shots = { ...old?.shots }
+  const value = (event.target as HTMLSelectElement).value
+  if (value) shots[time.toFixed(2)] = value
+  else delete shots[time.toFixed(2)]
+  if (!Object.keys(shots).length && !old?.winner) delete o[key(p)]
+  else o[key(p)] = { ...old, shots }
+  emit('correct', { point_overrides: o })
+}
 </script>
 
 <template>
@@ -73,21 +94,72 @@ const sideName = (s: number) => (s >= 0 ? names.value[s] : '?')
           {{ t('tennis.points.restore', ignoredCount) }}
         </button>
       </header>
+      <label v-if="padel" class="row"
+        ><input v-model="review" type="checkbox" /> {{ locale === 'fr' ? 'Points à vérifier' : 'Points to review' }} ·
+        {{ match.points.filter(unsure).length }}
+      </label>
       <ol class="points">
-        <li v-for="(p, i) in match.points" :key="p.id" :class="{ on: i === current, corrected: p.corrected }">
+        <li
+          v-for="(p, i) in match.points"
+          v-show="!review || unsure(p)"
+          :key="p.id"
+          :class="{ on: i === current, corrected: p.corrected }"
+        >
           <button class="go-to" @click="play(p)">
             <span class="time">{{ clock(p.t0) }}</span>
             <span class="score">{{ p.score_before.text }}</span>
             <span class="who"> <i class="ball" :title="t('tennis.points.server')">●</i> {{ sideName(p.server) }} </span>
-            <span class="won" :class="{ unsure: !p.corrected && (p.how === 'unknown' || p.sure < 0.7) }">
-              → {{ sideName(p.winner) }}
-              <em>{{ t(`tennis.how.${p.how}`) }}</em>
+            <span class="won" :class="{ unsure: unsure(p) }">
+              → {{ p.incomplete && !p.corrected ? '?' : sideName(p.winner) }}
+              <em v-if="p.incomplete && !p.corrected">{{
+                locale === 'fr' ? 'Fin hors extrait' : 'End outside clip'
+              }}</em>
+              <em v-else-if="!p.corrected && boardAgrees(p)">{{ locale === 'fr' ? 'Score TV' : 'TV score' }}</em>
+              <em v-else>{{ t(`tennis.how.${p.how}`) }}</em>
             </span>
           </button>
           <div class="shots">
             <span v-for="(h, k) in shotsOf(p)" :key="k" class="shot" :class="`s${h.side}`">
-              {{ t(`tennis.kinds.${h.kind}`)
-              }}<template v-if="h.flight?.ok"> · {{ Math.round(h.flight.speed_kmh) }}</template>
+              <template v-if="padel">
+                <button class="btn sm" @click="play({ ...p, t0: h.t })">▶ {{ h.t.toFixed(2) }} s</button>
+                <button v-for="(at, idx) in h.wall_times" :key="idx" class="btn sm" @click="play({ ...p, t0: at })">
+                  {{
+                    h.wall?.split('_')[idx] === 'side'
+                      ? locale === 'fr'
+                        ? 'Latérale'
+                        : 'Side'
+                      : locale === 'fr'
+                        ? 'Fond'
+                        : 'Back'
+                  }}
+                  · {{ at.toFixed(2) }} s
+                </button>
+                <button v-if="h.wall_t != null && !h.relabelled" class="btn sm" @click="play({ ...p, t0: h.wall_t })">
+                  {{
+                    locale === 'fr'
+                      ? h.wall === 'side'
+                        ? 'Vitre latérale'
+                        : 'Vitre de fond'
+                      : h.wall === 'side'
+                        ? 'Side glass'
+                        : 'Back glass'
+                  }}
+                  · {{ h.wall_t.toFixed(2) }} s
+                </button>
+                <select
+                  :aria-label="label(h.variant || h.kind)"
+                  :value="h.variant || h.kind"
+                  @change="relabel(p, h.t, $event)"
+                >
+                  <option v-for="name in [...KINDS, ...variants]" :key="name" :value="name">{{ label(name) }}</option>
+                  <option v-if="h.relabelled" value="">
+                    {{ locale === 'fr' ? 'Détection initiale' : 'Original detection' }}
+                  </option>
+                </select>
+              </template>
+              <template v-else>{{ label(h.kind) }}</template><template v-if="h.flight?.ok">
+                · {{ Math.round(h.flight.speed_kmh) }}</template
+              >
             </span>
             <small v-if="p.missed_before" class="warn">{{ t('tennis.points.missed', p.missed_before) }}</small>
           </div>

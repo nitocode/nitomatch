@@ -5,10 +5,23 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CourtPlan from '../components/CourtPlan.vue'
 import { KINDS, pct, type Match, type PlayerStats, type Ratio } from '../lib/api'
-import { NET_Y } from '../lib/court'
+import { court } from '../lib/court'
+import { usePadel } from '../lib/sport'
+const padel = usePadel()
+const { NET_Y } = court(padel)
 
 const props = defineProps<{ match: Match }>()
 const { t } = useI18n()
+const variants = computed(() => {
+  const totals: Record<string, number[]> = {}
+  if (padel)
+    for (const point of props.match.points)
+      for (const rally of point.rallies)
+        for (const hit of rally.hits) {
+          if (hit.variant) (totals[hit.variant] ??= [0, 0])[hit.side]++
+        }
+  return totals
+})
 const s = computed(() => [props.match.stats['0'], props.match.stats['1']] as [PlayerStats, PlayerStats])
 const names = computed(() => props.match.names)
 const ratio = (r: Ratio) => (r.value == null ? '–' : `${pct(r.value)} (${r.num}/${r.n})`)
@@ -114,6 +127,11 @@ const m = computed(() => props.match.stats.match)
             <td>{{ t(`tennis.kinds.${k}`) }}</td>
             <td class="num">{{ s[0].shots[k] || 0 }}</td>
             <td class="num">{{ s[1].shots[k] || 0 }}</td>
+          </tr>
+          <tr v-for="(counts, name) in variants" :key="name">
+            <td>↳ {{ t(`tennis.kinds.${name}`) }}</td>
+            <td class="num">{{ counts[0] }}</td>
+            <td class="num">{{ counts[1] }}</td>
           </tr>
         </tbody>
       </table>

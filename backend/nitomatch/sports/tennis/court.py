@@ -12,15 +12,17 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 
-LENGTH = 23.77
-WIDTH = 10.97  # doubles
-SINGLES_WIDTH = 8.23
+SPORT = __package__.rsplit(".", 1)[-1]
+PADEL = SPORT == "padel"
+LENGTH = 20.0 if PADEL else 23.77
+WIDTH = 10.0 if PADEL else 10.97  # doubles
+SINGLES_WIDTH = WIDTH if PADEL else 8.23
 ALLEY = (WIDTH - SINGLES_WIDTH) / 2  # 1.37 m
 NET_Y = LENGTH / 2
-SERVICE_FROM_NET = 6.40
-NET_CENTRE_H = 0.914
-NET_POST_H = 1.07
-POST_OUT = 0.914  # the doubles net posts stand this far outside the doubles sidelines
+SERVICE_FROM_NET = 6.95 if PADEL else 6.40
+NET_CENTRE_H = 0.88 if PADEL else 0.914
+NET_POST_H = 0.92 if PADEL else 1.07
+POST_OUT = 0.0 if PADEL else 0.914  # the doubles net posts stand this far outside the doubles sidelines
 CENTRE_MARK = 0.10
 BALL_DIAMETER = 0.067
 

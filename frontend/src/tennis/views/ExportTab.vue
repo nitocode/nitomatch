@@ -3,7 +3,10 @@
 // take away: the video and match.json (schema/tennis.match.schema.json).
 import { onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { api, DEFAULT_HUD, type HudOptions, type Job, type Match, type Settings } from '../lib/api'
+import { racketApi, DEFAULT_HUD, type HudOptions, type Job, type Match, type Settings } from '../lib/api'
+import { usePadel } from '../lib/sport'
+const padel = usePadel()
+const api = racketApi(padel)
 
 const props = defineProps<{ id: string; job: Job; match: Match; version: number }>()
 const emit = defineEmits<{ correct: [changes: Partial<Settings>]; redraw: [] }>()

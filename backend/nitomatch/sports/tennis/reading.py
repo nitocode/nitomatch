@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import ball as ballmod
-from .court import LENGTH, NET_Y, WIDTH, Court
+from .court import PADEL, LENGTH, NET_Y, WIDTH, Court
 from .players import cuts
 from .sound import Sound, delay_of
 from .stopped import NetFoot
@@ -39,10 +39,10 @@ MIN_FLIGHT_S = 0.08
 MAX_FLIGHT_S = 2.8
 REACH_X = 2.1  # metres sideways between a hitter's feet and the ball
 REACH_Z = 3.3
-TOL_M = 0.35  # how far (metres, at the ball's distance) a right flight passes from the ball seen
-START_COST = 2.6
+TOL_M = 0.46 if PADEL else 0.35  # how far (metres, at the ball's distance) a right flight passes from the ball seen
+START_COST = 2.35 if PADEL else 2.6
 BEST_FLIGHT = 1.7  # what a flight that fits the ball seen perfectly is worth
-SKIP_COST = 0.8
+SKIP_COST = 0.52 if PADEL else 0.8
 SOUND_WORTH = 0.75  # of what the sound says, next to what the picture does
 
 HIT, BOUNCE, NET = "hit", "bounce", "net"
@@ -182,6 +182,7 @@ class Event:
     end: int = -1  # of a hit: the hitter's end; of a bounce: the half it falls in
     serve: float = 0.0  # of a hit: how much it looks like a serve (0..1)
     feet: np.ndarray | None = None
+    wall: str | None = None
 
 
 @dataclass
@@ -192,6 +193,7 @@ class Link:
     err: float  # median distance to the ball seen, in tolerances
     seen: int
     net_z: float | None
+    wall: str | None = None
 
 
 @dataclass
@@ -247,6 +249,8 @@ def _box_gap(xy: np.ndarray, box: np.ndarray) -> float:
 
 def _serving_place(pos: np.ndarray, end: int) -> bool:
     y_in = float(pos[1]) if end == 0 else LENGTH - float(pos[1])
+    if PADEL:
+        return -0.45 <= y_in <= 3.55
     return -2.8 <= y_in <= 0.9
 
 
@@ -258,6 +262,9 @@ def _looks_served(e: Event, b: Break, path: Path, players, cam, sps: float) -> f
     the arms up."""
     if e.feet is None or not _serving_place(e.feet, e.end):
         return 0.0
+    if PADEL:
+        # Underhand after a bounce. Keep a soft margin for depth errors.
+        return float(np.clip((1.55 - e.p[2]) / 0.75, 0, 1)) if e.p[2] > 0.08 else 0.0
     high = e.serve
     if b.before >= 0:
         p = path.pieces[b.before]
@@ -281,6 +288,8 @@ def _looks_served(e: Event, b: Break, path: Path, players, cam, sps: float) -> f
 
 def _hit_event(b: Break, f: float, xy: np.ndarray, s: int, players, cam) -> tuple[float, Event] | None:
     """The hit player `s` would have made at sample `f` with the ball at `xy`: (how far from likely, the event)."""
+    if PADEL and not 0 <= f < players.pos.shape[1] - 0.5:
+        return None
     i = int(np.clip(round(f), 0, players.pos.shape[1] - 1))
     pos = players.pos[s, i]
     if not np.isfinite(pos[0]):
@@ -434,6 +443,7 @@ def link_events(a: Event, b: Event, path: Path, cam, sps: float) -> tuple[float,
     share = min(1.0, len(fs) / n)
     pts, speed = flight_between(a.p, b.p, T, fs_t) if len(fs) else (np.zeros((0, 3)), v)
     err = 0.0
+    wall = None
     if len(fs):
         uvp = cam.project(pts)
         depth = np.linalg.norm(pts - cam.center, axis=1)
@@ -442,6 +452,10 @@ def link_events(a: Event, b: Event, path: Path, cam, sps: float) -> tuple[float,
         # the ends are only known to an arm's length and to a few pixels: a flight may drift by a share of its length
         r = np.linalg.norm(uvp - uv, axis=1) / tol
         err = float(np.mean(np.minimum(r, 4.0) ** 2) ** 0.5)
+        if PADEL and a.kind == BOUNCE and b.kind == HIT:
+            from .glass import reflected
+
+            err, wall = reflected(a.p, b.p, fs_t, T, cam, uv, tol, err)
         score += (BEST_FLIGHT - min(4.0, 0.75 * err**2)) * min(1.0, 0.35 + share)
     score -= 1.1 * (1.0 - share)
     if a.brk.after != b.brk.before:
@@ -454,7 +468,7 @@ def link_events(a: Event, b: Event, path: Path, cam, sps: float) -> tuple[float,
         net_z = float(q[k, 2])
         if net_z < 0.75:  # through the net
             score -= min(3.0, 2.5 * (0.75 - net_z))
-    return score, Link(speed=speed, err=err, seen=len(fs), net_z=net_z)
+    return score, Link(speed=speed, err=err, seen=len(fs), net_z=net_z, wall=wall)
 
 
 # ------------------------------------------------------------------ the best chain
@@ -551,6 +565,8 @@ def read_chain(
             lk.append(links[j])
             j = int(back[j])
         c = Chain(chain[::-1], lk[::-1])
+        for event, link in zip(c.events[1:], c.links):
+            event.wall = link.wall
         prev = int(begins[j])
         c.score = float(top - (best[prev] if prev >= 0 else 0.0))
         out.append(c)
@@ -591,7 +607,12 @@ def read_ball(cands: list[np.ndarray], players, court: Court, cam, sps: float, r
 
     brks = all_breaks(tracks, ps, sps, reach_px)
     path = Path(tracks, ps)
+    swings = Swings(players, sps)
     evs = events_of(brks, path, players, court, cam, sps)
+    if PADEL:
+        from .contacts import weigh
+
+        weigh(evs, players, swings, sps)
     chains = read_chain(evs, brks, path, cam, sps)
     sound = None
     for _ in range(2 if rise is not None else 0):
@@ -604,10 +625,11 @@ def read_ball(cands: list[np.ndarray], players, court: Court, cam, sps: float, r
             break
         sound = got
         evs = events_of(brks, path, players, court, cam, sps, sound)
+        if PADEL:
+            weigh(evs, players, swings, sps)
         chains = read_chain(evs, brks, path, cam, sps, sound)
     if sound is not None:
         _time_hits(chains, sound, cam, sps)
-    swings = Swings(players, sps)
     swings.learn([(e.slot, e.f) for c in chains if c.score >= SURE for e in c.events if e.kind == HIT])
     signs = Signs(players, swings, sound, cands, cam, sps, cuts(players, sps), net)
     return chains, _track_of(chains, path, len(cands), sps), signs

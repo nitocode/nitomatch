@@ -14,8 +14,8 @@ behind a home router works as well as a rented graphics card.
 The protocol. Every call is a POST with a JSON body under `<server>/api/worker/`, with
 the header `Authorization: Bearer <token>`:
 
-    claim/                {"sports": ["badminton", "football", "goalkeeper", "table_tennis", "tennis",
-                                      "volleyball"],
+    claim/                {"sports": ["badminton", "football", "goalkeeper", "padel", "table_tennis",
+                                      "tennis", "volleyball"],
                            "kinds": ["analysis", "motion"], "version": "..."}
                           -> {"job": null}, or {"job": {...}} now this worker's
     jobs/<id>/progress/   {"stage": "detect", "progress": 0.4}; also the sign of life
@@ -63,7 +63,7 @@ from urllib.parse import urljoin, urlsplit
 
 from .cancel import Cancelled, CancelToken, cancellable
 
-SPORTS = ("badminton", "football", "goalkeeper", "table_tennis", "tennis", "volleyball")
+SPORTS = ("badminton", "football", "goalkeeper", "padel", "table_tennis", "tennis", "volleyball")
 CHUNK = 1024 * 1024
 # what a run leaves in its folder that the server gets, with the type to announce
 OUTPUTS = {
@@ -242,6 +242,13 @@ def goalkeeper_summary(match: dict, seconds: float, device: str) -> dict:
     return {**goalkeeper(match), "processing_s": round(seconds, 1), "device": device}
 
 
+def analyse_padel(job: dict, folder: Path, fetch, progress: Callable[[str, float], None]):
+    """A padel match: as tennis, with padel's court and rules. See nitomatch/sports/padel/__init__.py."""
+    from nitomatch.sports.padel.worker import analyse
+
+    return analyse(job, folder, fetch, progress)
+
+
 def analyse_tennis(job: dict, folder: Path, fetch, progress: Callable[[str, float], None]):
     """A tennis match: its video fetched, analysed, ((name, path, type) to send, match.json).
     See nitomatch/sports/tennis/worker.py."""
@@ -300,6 +307,7 @@ def motion_summary(found: dict, seconds: float, device: str) -> dict:
 OWN = {
     "football": (analyse_football, football_summary),
     "goalkeeper": (analyse_goalkeeper, goalkeeper_summary),
+    "padel": (analyse_padel, tennis_summary),
     "table_tennis": (analyse_table_tennis, table_tennis_summary),
     "tennis": (analyse_tennis, tennis_summary),
     "volleyball": (analyse_volleyball, volleyball_summary),
@@ -435,7 +443,7 @@ def ready(sports: list[str]) -> str:
             import nitomatch.sports.football.goalkeeper.worker  # noqa: F401
         except ImportError as exc:
             raise Stop(f"goalkeeper cannot be analysed here ({exc}): leave it out with --sports") from exc
-    if "tennis" in sports:
+    if "tennis" in sports or "padel" in sports:
         try:
             import nitomatch.sports.tennis.worker  # noqa: F401
         except ImportError as exc:

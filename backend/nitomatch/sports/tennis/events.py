@@ -17,7 +17,7 @@ from math import erf
 
 import numpy as np
 
-from .court import ALLEY, LENGTH, NET_Y, WIDTH, Court, in_doubles, in_singles, service_box
+from .court import PADEL, ALLEY, LENGTH, NET_Y, WIDTH, Court, in_doubles, in_singles, service_box
 from .flight import Flight, FlightFitter
 from .reading import BOUNCE, HIT, REACH_X, REACH_Z, Chain, _at_depth, read_ball
 from .shots import Gesture, gesture
@@ -58,6 +58,7 @@ class Hit:
     landed: tuple[float, float, float] | None = None  # the bounce seen after it: sample, x, y (metres)
     gesture: Gesture | None = None  # shots.py
     rackets: list = field(default_factory=list)  # racket.py: the racket in the hitter's hands around the contact
+    high_arc: bool = False
     touch: bool = False  # not on the ball's path: told by the swing, the sound and the ball near the player (touch.py)
 
     @property
@@ -96,6 +97,10 @@ class Rally:
     twice: bool = False  # the last shot bounced twice
     stopped: bool = False  # the ball was seen to stay at the foot of the net after the last shot (stopped.py)
     trust: float = 0.0  # how well the chain explains the ball (reading.py)
+    board_end: int | None = None
+    board_cut: bool = False
+    visual_cut: int | None = None
+    incomplete: bool = False
 
     @property
     def f0(self) -> int:
@@ -124,6 +129,8 @@ class Point:
 def _is_serve(h: Hit, looks: float) -> bool:
     """The first shot of a rally, met overhead from behind the baseline, on the server's half of it."""
     x, y = h.pos
+    if PADEL:
+        return bool(looks > 0.15 and -0.5 <= x <= WIDTH + 0.5)
     behind = y < 1.2 if h.end == 0 else y > LENGTH - 1.2
     deep = y > -3.0 if h.end == 0 else y < LENGTH + 3.0
     return bool(looks > 0.15 and behind and deep and ALLEY - 1.0 <= x <= WIDTH - ALLEY + 1.0)
@@ -149,6 +156,7 @@ def rally_of(chain: Chain, n: int) -> Rally:
                     pos=e.feet.copy(),
                     img=e.xy.copy(),
                     score=e.score,
+                    detail={"wall": e.wall} if e.wall else {},
                     p=e.p.copy(),
                     bounced=None if before is None else before.landed is not None,
                 )
@@ -173,7 +181,7 @@ def _serve_of(r: Rally) -> None:
     r.deuce = _deuce(first) if first.serve else None
 
 
-READY_S = 2.5  # a server needs longer than this after the last shot of a rally
+READY_S = 3.5 if PADEL else 2.5  # a server needs longer than this after the last shot of a rally
 JOIN_S = 3.2  # two parts of a rally, the ball lost between them
 LONG_JOIN_S = 4.0  # the same, the second part long and sure: alone, it would be a point without a serve
 
@@ -197,13 +205,26 @@ def split_at_cuts(chains: list[Chain], cuts) -> list[Chain]:
     return [c if isinstance(c, Chain) else Chain(c, [], sum(share[id(e)] for e in c)) for c in out]
 
 
-def rallies_from(chains: list[Chain], court: Court, n: int, sps: float, cuts=()) -> list[Rally]:
+def rallies_from(chains: list[Chain], court: Court, n: int, sps: float, cuts=(), signs=None) -> list[Rally]:
     """The rallies of the video. A chain that does not start with a serve goes on with the rally before it when that
     one was not over (the ball was lost for a moment); else it is kept only when it is long enough to be a rally
     whose serve was not seen: between the points, balls are hit back to the server."""
     out: list[Rally] = []
     for c in chains:
         r = rally_of(c, n)
+        if PADEL and signs is not None:
+            from .contacts import active, opener
+
+            if not active(r, signs.swings):
+                continue
+            if not r.hits[0].serve:
+                serve = opener(r, signs)
+                if serve is not None:
+                    start = Rally([], serve.f)
+                    _add(start, [serve], signs)
+                    start.hits[0].serve = True
+                    r.hits[:0] = start.hits
+                _serve_of(r)
         before = out[-1] if out else None
         if before is not None and len(before.hits) > 1 and before.hits[-1].end != r.hits[0].end:
             gap = (r.f0 - before.hits[-1].f) / sps
@@ -255,6 +276,14 @@ def stop_at_faults(r: Rally) -> None:
     for i in range(len(r.hits) - 1):
         good = _landed_in(r, i, margin=0.7 if i == 0 else 1.2)
         if good is False:
+            # At the glass a projected contact can fall outside the floor.
+            # Several alternating returns outweigh this one doubtful bounce.
+            if (
+                PADEL
+                and i + 2 < len(r.hits)
+                and all(a.end != b.end for a, b in zip(r.hits[i : i + 2], r.hits[i + 1 : i + 3]))
+            ):
+                continue
             r.hits = r.hits[: i + 1]
             r.f_end = int(np.ceil(r.hits[-1].landed[0]))
             r.net = r.twice = False
@@ -269,6 +298,10 @@ def play_on(rallies: list[Rally], signs: Signs) -> None:
         until = rallies[k + 1].f0 - int(BEFORE_SERVE_S * sps) if k + 1 < len(rallies) else len(signs.cands) - 1
         until = min([until, *(int(f - BEFORE_CUT_S * sps) for f in signs.cuts if f > h.f)])
         got = signs.follow(h.f, h.end, until)
+        if PADEL and not got:
+            from .contacts import continuation
+
+            got = continuation(r, signs, until)
         if not got:
             continue
         if h.landed is not None and _landed_in(r, len(r.hits) - 1) is False:
@@ -378,6 +411,8 @@ def fit_flights(rallies: list[Rally], fitter: FlightFitter, court: Court, xy: np
     for r in rallies:
         for a, h in enumerate(r.hits):
             nxt = r.hits[a + 1] if a + 1 < len(r.hits) else None
+            if PADEL and nxt is not None and (nxt.end == h.end or nxt.f - h.f > 3.5 * fitter.fps):
+                nxt = None
             start = (h.p[:2], float(h.p[2]), 0.6, 0.35)
             stopped = r.stopped and nxt is None
             if stopped:
@@ -402,6 +437,9 @@ def fit_flights(rallies: list[Rally], fitter: FlightFitter, court: Court, xy: np
             fs, uv = _obs(xy, seen, h.f, f1)
             if f1 - h.f >= 3 and len(fs) >= 3:
                 h.flight = fitter.fit(h.f, f1, fs, uv, start, end, target)
+                if PADEL and h.flight and h.flight.speed_kmh > (130 if h.serve else 190):
+                    # A lost contact across the glass can produce an implausibly fast fit.
+                    h.flight = None
             fl = h.flight
             if fl is not None and stopped:  # it goes no farther than the net
                 fl.path = fl.path[: f1 - h.f + 1]
@@ -471,13 +509,32 @@ def judge(r: Rally, court: Court, cam, signs: Signs | None = None) -> None:
 
 def _served_again(r: Rally, nx: Rally, sps: float, cuts=()) -> bool:
     """`nx` starts with the second serve of the point `r` started: the same server, from the same side, soon after."""
+    if PADEL and (r.board_cut or nx.board_cut or r.visual_cut or nx.visual_cut):
+        return False
     if nx.server_end is None or (nx.server_end, nx.deuce) != (r.server_end, r.deuce):
         return False
     if nx.f0 - r.hits[0].f > SECOND_SERVE_S * sps:
         return False
     # a first serve sent back out of politeness looks like a return; the side served from does not change by itself
     sent_back = len(r.hits) == 2 and r.hits[1].touch and not any(r.f0 < f <= nx.f0 for f in cuts)
-    if sent_back and not r.fault:
+    if (
+        PADEL
+        and len(r.hits) <= 2
+        and r.hits[0].slot == nx.hits[0].slot
+        and nx.f0 - r.f0 <= 10 * sps
+        and np.linalg.norm(r.hits[0].pos - nx.hits[0].pos) < 1.0
+        and (
+            not any(r.f0 < f <= nx.f0 for f in cuts)
+            # A tracking reset can look like a camera cut. Require two
+            # bounces and a server still standing in the same position.
+            or (len(r.hits) == 1 and r.twice)
+        )
+    ):
+        # Keep the visible return as evidence, but count one service fault.
+        r.fault, r.outcome, r.sure = True, "out", 0.6
+        r.end_won = 1 - r.server_end
+        return True
+    if sent_back and not r.fault and (not PADEL or np.linalg.norm(r.hits[0].pos - nx.hits[0].pos) < 1.0):
         r.hits, r.outcome, r.fault, r.sure = r.hits[:1], "out", True, 0.6
         r.end_won = 1 - r.hits[0].end
     return r.fault
@@ -519,26 +576,115 @@ def point_clue(p: Point) -> dict:
     return clue
 
 
-def read(players, court: Court, fitter: FlightFitter, cands: list[np.ndarray], sps: float, rise=None, rackets=None):
+def read(
+    players,
+    court: Court,
+    fitter: FlightFitter,
+    cands: list[np.ndarray],
+    sps: float,
+    rise=None,
+    rackets=None,
+    changes=(),
+    colors=None,
+    deltas=(),
+):
     """Everything above, from the ball's candidates and the video's sound (sound.onsets): (the ball's track, rallies,
     points). `rackets(hits)`: looks for the rackets on the video (racket.look)."""
     chains, track, signs = read_ball(cands, players, court, fitter.cam, sps, rise)
     n = len(cands)
-    rallies = rallies_from(split_at_cuts(chains, signs.cuts), court, n, sps, signs.cuts)
+    rallies = rallies_from(split_at_cuts(chains, signs.cuts), court, n, sps, signs.cuts, signs)
     for r in rallies:
+        if PADEL:
+            from .contacts import deduplicate
+
+            deduplicate(r, signs.swings, sps)
         stop_at_faults(r)
     play_on(rallies, signs)
     stop_at_net(rallies, signs)
+    if PADEL and not changes:
+        from .rallies import extend, edge_return, cropped_serves
+
+        rallies = cropped_serves(extend(rallies, signs, cands), signs)
+        for r in rallies:
+            edge_return(r, signs, cands)
+    if PADEL:
+        from .broadcast import edited, visual_windows
+
+        visual = visual_windows(deltas, sps) if not changes else []
+        if not changes and not visual:
+            from .rallies import gaps
+
+            gaps(rallies, chains, signs)
+        if changes or visual:
+            rallies = edited(rallies, signs, changes, visual)
+    if PADEL:
+        from .glass import mirrored
+
+        for r in rallies:
+            for prev, h in zip(r.hits, r.hits[1:]):
+                mirrored(h, prev, cands, fitter.cam, sps)
+    if PADEL and colors:
+        from .glass import recover
+
+        recover(rallies, signs, colors)
     fit_flights(rallies, fitter, court, track.xy, track.seen)
     if rackets is not None:
         rackets([h for r in rallies for h in r.hits])
     for r in rallies:
         judge(r, court, fitter.cam, signs)
+        if PADEL and not changes:
+            from .rallies import terminal, net_return
+
+            net_return(r, signs)
+            terminal(r, fitter.cam, court, cands, sps)
+            if r.outcome == "unknown" and not r.twice and not r.stopped and len(r.hits) >= 3:
+                from .contacts import hand_height
+
+                last = r.hits[-1]
+                if (
+                    last.touch
+                    and last.f - r.hits[-2].f > 1.5 * sps
+                    and (hand_height(players, last.slot, last.f, sps) or 0) > 0.2
+                    and last.p is not None
+                    and last.p[2] == 1
+                ):
+                    r.end_won, r.sure = last.end, 0.62
+            from .contacts import high_arc
+
+            for h, nxt in zip(r.hits, r.hits[1:]):
+                h.high_arc = high_arc(h, nxt, signs)
+            if r.incomplete:
+                r.end_won, r.sure, r.outcome, r.fault = None, 0.5, "unknown", False
+            elif r.visual_cut:
+                from .highlights import verdict
+
+                verdict(r, signs)
         for h in r.hits:
             at = track.xy[h.f] if track.seen[h.f] else h.img
             h.gesture = gesture(players, h.slot, h.f, at, h.end, sps)
             if h.gesture is not None:
                 h.gesture.rackets = h.rackets
+    if PADEL:
+        from .broadcast import confirm, continuous
+        from .contacts import credible, finish, reconnect
+
+        for r in rallies:
+            confirm(r)
+        rallies = reconnect(rallies, players, signs.swings, signs.cuts, sps)
+        rallies = [
+            r for r in rallies if r.board_cut or r.visual_cut or r.incomplete or credible(r, players, signs.swings, sps)
+        ]
+        for i, r in enumerate(rallies):
+            if r.visual_cut:
+                continue
+            finish(r, signs, rallies[i + 1].f0 - 1 if i + 1 < len(rallies) else n - 1)
+        continuous(rallies, changes, sps)
+        if (changes or (not len(signs.cuts) and abs(signs.cam.center[1]) >= 6)) and not any(
+            r.board_cut or r.visual_cut for r in rallies
+        ):
+            from .rallies import follow_tail
+
+            follow_tail(rallies, signs, cands, changes)
     return track, rallies, points_from(rallies, sps, signs.cuts)
 
 

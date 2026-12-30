@@ -73,6 +73,12 @@ Tennis (singles), from one camera behind a baseline:
   (`knowledge/tennis/`), each point replayed on a plan, and a video with the score and the shots.
   First version: who won a point is often left to the owner's click (see docs/tennis.md).
 
+Padel (doubles), from one camera behind a back glass:
+
+- **Every point**: the serve, each shot with its family (volley, smash, lob...) and, when the video shows it,
+  the glass it came off, the score kept by the rules; one click corrects a winner or a shot.
+- **Statistics, advice, plan, video**: as for tennis, by pair. Beta: check the points (see docs/padel.md).
+
 Table tennis (singles), from one camera behind the table or on its side:
 
 - **Every point, stroke by stroke**: the serve, each stroke with its side, its kind and its speed, each
@@ -106,7 +112,8 @@ browser — no install, no real video.
 | Volleyball (indoor and beach, one camera) | ✅ available, first version |
 | Tennis (singles, one camera) | ✅ available, first version |
 | Table tennis (singles, one camera) | ✅ available, first version |
-| Padel, squash | 🔜 planned |
+| Padel (doubles, one camera) | ✅ available, beta |
+| Squash | 🔜 planned |
 
 Every sport shares the app, the graphics card, the match format and the bundles; racket sports
 will also share pose, tracking, court calibration and the HUD, each with its own court model,
@@ -154,6 +161,7 @@ backend/nitomatch/sports/football/  football engine, its application and its rou
 backend/nitomatch/sports/football/goalkeeper/  the goalkeeper's analysis, a part of football
 backend/nitomatch/sports/volleyball/  volleyball engine, its application and its routes
 backend/nitomatch/sports/tennis/      tennis engine, its jobs and its routes
+backend/nitomatch/sports/padel/       what padel changes of the tennis engine
 backend/nitomatch/sports/table_tennis/  table tennis engine, its jobs and its routes
 backend/nitomatch/exchange.py       match bundles, shared by every sport
 backend/tests/                      tests that run without models or GPU
@@ -161,7 +169,7 @@ frontend/                           Vue 3 + Vite + vue-i18n: website (landing, d
 frontend/src/football/              the football screens
 frontend/src/goalkeeper/            the goalkeeper screens
 frontend/src/volleyball/            the volleyball screens
-frontend/src/tennis/                the tennis screens
+frontend/src/tennis/                the tennis and padel screens
 frontend/src/table-tennis/          the table tennis screens
 knowledge/                          knowledge bases (badminton, goalkeeper, volleyball, tennis, table tennis): what to recognise, thresholds and texts
 schema/                             JSON schemas of the match format, one per sport
@@ -171,7 +179,8 @@ docs/                               install guide, architecture, engine notes, m
 
 Engine details: [docs/badminton.md](docs/badminton.md), [docs/football.md](docs/football.md),
 [docs/goalkeeper.md](docs/goalkeeper.md), [docs/volleyball.md](docs/volleyball.md),
-[docs/tennis.md](docs/tennis.md), [docs/table-tennis.md](docs/table-tennis.md).
+[docs/tennis.md](docs/tennis.md), [docs/padel.md](docs/padel.md),
+[docs/table-tennis.md](docs/table-tennis.md).
 
 ## Contributing
 
