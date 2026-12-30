@@ -384,7 +384,10 @@ class _Reading:
     def _piece(self, f: int, x0: int, y0: int, size: tuple[int, int]) -> np.ndarray | None:
         """A piece of the reference picture as frame `f` shows it, to look for the ball in (None: it does not)."""
         piece = self._cut(f, x0, y0, size)
-        return None if piece is None else self.surface.paint(piece, x0, y0)
+        if piece is None:
+            return None
+        still = np.array_equal(self.turn[f], np.eye(3))
+        return self.surface.paint(piece, x0, y0, (f, self.frames[f]) if still else None)
 
     def _cut(self, f: int, x0: int, y0: int, size: tuple[int, int]) -> np.ndarray | None:
         M = self._view(f) if f in self.frames else None

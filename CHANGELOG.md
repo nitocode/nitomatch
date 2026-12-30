@@ -433,6 +433,10 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- **Table tennis: a table washed out by the light no longer slows the detection as much.** Its surface is painted once a
+  picture instead of once for each place the ball is looked for in, and the picture of the empty table is kept up to
+  date five times quicker. The ball and the players found are the same.
+
 - **Football: a match filmed wide in 4K by a camera that follows play is analysed 1.8 times
   faster.** On the 4-minute eleven-a-side test (3840 x 2160, 60 fps, HDR) the whole analysis took
   79 minutes on a laptop RTX 4060 and now takes 44. Most of the time went into reading frames:

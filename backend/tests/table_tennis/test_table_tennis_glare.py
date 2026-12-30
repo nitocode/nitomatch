@@ -94,3 +94,25 @@ def test_the_second_look_finds_the_ball_again():
     assert not len(again.find(*cut))
     found = again.find(*[s.paint(im, x0, y0) for im in cut])
     assert len(found) and np.hypot(*(found[0, :2] - CENTRE)) < 3
+
+
+def test_a_frame_painted_once_gives_the_same_windows():
+    im, s = ball(hall(WASHED, 99)), surface(WASHED)
+    for x0, y0 in ((CENTRE[0] - 300, CENTRE[1] - 200), CENTRE, (CENTRE[0] + 40, CENTRE[1] - 20)):
+        part = im[y0 : y0 + 192, x0 : x0 + 256]
+        assert np.array_equal(s.paint(part, x0, y0, (7, im)), s.paint(part, x0, y0))
+    assert list(s.painted) == [7]
+    x0, y0, w, h = s.window
+    s.look(hall(WASHED)[y0 : y0 + h, x0 : x0 + w])
+    assert not s.painted  # the bare table is not the same any more
+
+
+@pytest.mark.parametrize("levels", [4, 256])
+def test_the_middle_of_the_last_looks_is_their_median(levels):
+    rng = np.random.default_rng(levels)
+    m, looks = glare.Middle(5), []
+    for _ in range(14):
+        looks = [*looks, rng.integers(0, levels, (6, 9, 3)).astype(np.uint8)][-5:]
+        m.add(looks[-1])
+        assert len(m) == len(looks)
+        assert np.array_equal(m.value(), np.median(np.stack(looks), axis=0))
