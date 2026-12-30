@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import type { MatchPoint } from '../api'
 import { along, hitterOf } from '../play'
 import { LENGTH, WIDTH } from '../table'
-import { free, Label } from './canvas'
+import { free, Label } from '../../../lib/figure/canvas'
 import { type Flight, RADIUS } from './flight'
 import { smooth } from './keys'
 

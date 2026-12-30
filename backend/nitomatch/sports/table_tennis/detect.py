@@ -17,6 +17,7 @@ Caches in the match folder: `ball.npz` (candidates per frame, the frames read, t
 from __future__ import annotations
 
 import copy
+import os
 import pickle
 import time
 from collections import deque
@@ -30,10 +31,12 @@ import numpy as np
 from nitobad.cancel import checkpoint
 from nitobad.config import settings
 from nitobad.detect import Detection, PoseDetector
+from nitobad.device import current
 from nitobad.outputs import whole
 from nitobad.video import iter_frames, prefetch, probe
 
 from . import ball as ballmod
+from .cores import every_core
 from .glare import Surface
 from .steady import STILL_PX, Shake, Steady, shift
 from .streaks import Streaks, merge
@@ -62,6 +65,15 @@ def work_scale(height: int, ball_px: float = BALL_PX) -> float:
     `FEWEST_LINES`: a smaller ball than the network learnt from is missed there, just where the points are decided."""
     lines = np.clip(FEWEST_LINES * BALL_PX / max(ball_px, 1e-6), FEWEST_LINES, MOST_LINES)
     return min(1.0, round(float(lines)) / height)
+
+
+def tiny(frame: np.ndarray) -> np.ndarray:
+    """The picture in 64 x 36, to tell a cut from a movement. In two steps, whole pixels first: in one, OpenCV takes
+    eight milliseconds, more than to decode the frame."""
+    h, w = frame.shape[:2]
+    k = max(1, min(w // 256, h // 144))
+    small = cv2.resize(frame[: h // k * k, : w // k * k], (w // k, h // k), interpolation=cv2.INTER_AREA)
+    return cv2.resize(small, (64, 36), interpolation=cv2.INTER_AREA).astype(np.int16)
 
 
 def people_step(fps: float) -> int:
@@ -105,8 +117,10 @@ def detect_video(video: Path, cam, corners, reference: np.ndarray, out_dir: Path
                 ball = np.split(z["cands"], z["ends"][:-1])
                 shake = Shake(z["to_cur"] if len(z["to_cur"]) else None)
                 return Seen(fps, n, W, H, ball, z["read"], z["cuts"], shake, kept["people"], kept["frames"])
+    started, busy = time.time(), others()
     run = _Reading(cam, corners, reference, fps, n)
-    run.go(video, progress)
+    with every_core():  # once the models are loaded: Ultralytics is imported with them
+        run.go(video, progress)
     seen = run.result()
     with whole(ball_cache) as new:
         np.savez_compressed(
@@ -117,10 +131,35 @@ def detect_video(video: Path, cam, corners, reference: np.ndarray, out_dir: Path
             read=seen.read,
             cuts=seen.cuts,
             to_cur=seen.shake.to_cur if seen.shake.moving else np.zeros((0, 3, 3)),
+            took_s=round(time.time() - started, 1),
+            device=f"{current().name}, {os.cpu_count()} cores",
+            busy=round((others() - busy) / (time.time() - started), 1),
         )
     with whole(people_cache) as new, open(new, "wb") as fh:
         pickle.dump({"key": people_key, "people": seen.people, "frames": seen.people_frames}, fh)
     return seen
+
+
+def others() -> float:
+    """The seconds of processor used so far by the other programs of this computer: beside a heavy one, the same
+    detection was four times as long. NaN without psutil (it comes with Ultralytics)."""
+    try:
+        import psutil
+    except ImportError:
+        return float("nan")
+    t = psutil.cpu_times()
+    return sum(t) - t.idle - getattr(t, "iowait", 0.0) - time.process_time()
+
+
+def took(out_dir: Path) -> dict:
+    """How long the detections kept in a folder took, on what, and how many cores the other programs used meanwhile:
+    {} when they do not say."""
+    try:
+        with np.load(out_dir / "ball.npz") as z:
+            out = {"detect_s": float(z["took_s"]), "device": str(z["device"])}
+            return out if np.isnan(z["busy"]) else {**out, "busy": float(z["busy"])}
+    except (OSError, KeyError, ValueError):
+        return {}
 
 
 class _Reading:
@@ -161,21 +200,22 @@ class _Reading:
 
         def small():
             for frame in iter_frames(video):
-                yield frame if k == 1.0 else cv2.resize(frame, (self.W, self.H), interpolation=cv2.INTER_AREA)
+                if k != 1.0:
+                    frame = cv2.resize(frame, (self.W, self.H), interpolation=cv2.INTER_AREA)
+                yield frame, tiny(frame)
 
         waiting: list[int] = []  # looks that need a picture not read yet
         decided = 0  # frames before this one are settled: read, or left
         block = max(self.every, int(BLOCK_S * self.fps))
         last, f = None, -1
         with closing(prefetch(small(), depth=16)) as frames:
-            for f, frame in enumerate(frames):
+            for f, (frame, seen) in enumerate(frames):
                 if f >= self.n:
                     f = self.n - 1
                     break
                 self.frames[f] = frame
-                tiny = cv2.resize(frame, (64, 36), interpolation=cv2.INTER_AREA).astype(np.int16)
-                self.diff[f] = 0.0 if last is None else float(np.abs(tiny - last).mean())
-                last = tiny
+                self.diff[f] = 0.0 if last is None else float(np.abs(seen - last).mean())
+                last = seen
                 if f % self.every == 0:
                     waiting.append(f)
                 if not waiting or f < waiting[0] + self.gap:

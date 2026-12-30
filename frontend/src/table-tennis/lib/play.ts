@@ -13,6 +13,19 @@ export function pointAt(points: MatchPoint[], t: number): number {
   for (let i = 0; i < points.length; i++) if (points[i].t0 - BEFORE_S <= t) at = i
   return at
 }
+/** how long the condensed match is: each with its moment before and after, close ones joined
+ * (backend: condensed.spans) */
+export function condensedSeconds(points: MatchPoint[], whole: number): number {
+  let sum = 0
+  let end = 0
+  for (const p of points) {
+    const from = Math.max(end, p.t0 - BEFORE_S)
+    const to = Math.min(whole, p.t1 + AFTER_S)
+    if (to > from) sum += to - from
+    end = Math.max(end, to)
+  }
+  return sum
+}
 export const inPlay = (p: MatchPoint | undefined, t: number) => !!p && t >= p.t0 - BEFORE_S && t <= p.t1 + AFTER_S
 
 export function scoreAt(match: Match, t: number): Score | null {

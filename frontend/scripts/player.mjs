@@ -1,4 +1,4 @@
-// Makes the figure of the 3D replay's players (src/table-tennis/assets/player.glb) from MakeHuman's body, clothes and
+// Makes the figure of the 3D replay's players (src/lib/figure/player.glb) from MakeHuman's body, clothes and
 // textures, all of them CC0. Only needed to change the figure: the app uses the file it leaves.
 //
 //   node scripts/player.mjs <folder>        (Node 23 or later, and ffmpeg for the pictures)
@@ -11,7 +11,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Matrix4, Quaternion, Vector3 } from 'three'
-import { BONES, HELD, HOLD, JOINTS, REST } from '../src/table-tennis/lib/replay/rig.ts'
+import { BONES, HELD, HOLD, JOINTS, REST } from '../src/lib/figure/rig.ts'
 
 const from = process.argv[2]
 const text = (...p) => readFileSync(join(from, ...p), 'utf8')
@@ -552,7 +552,7 @@ const glb = Buffer.concat([
   word(size, 0x004e4942),
   ...chunks,
 ])
-const out = join(dirname(fileURLToPath(import.meta.url)), '../src/table-tennis/assets/player.glb')
+const out = join(dirname(fileURLToPath(import.meta.url)), '../src/lib/figure/player.glb')
 mkdirSync(dirname(out), { recursive: true })
 writeFileSync(out, glb)
 console.log((glb.length / 1024).toFixed(0), 'KB')
