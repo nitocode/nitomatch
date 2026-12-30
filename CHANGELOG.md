@@ -19,6 +19,10 @@ Notable changes, newest first. The format follows
   in a few lines what gets better, worse or slower than before, and lists the mistakes with their time in the video. It
   can read the rallies again without the video: eight times, with the ball moved by a little, so that a gap due to chance
   is told as such. An analysis now keeps how long its detection took, and on what. See `docs/table-tennis.md`.
+
+- **Table tennis: a tip to film the score board.** The home page now advises keeping a score board in the picture when
+  there is one: it helps to tell who wins each point. It is not required.
+
 - **Table tennis: the umpire's board is read.** When a score board is in the picture, it is found by itself, read all
   along the match, and helps to tell who won each point: 191 winners of 197 right on three matches instead of 161,
   59 of 62 instead of 54 on the one kept aside to check. It is weighed with the rallies, the serves and the rules, so
@@ -511,6 +515,11 @@ Notable changes, newest first. The format follows
   it no longer crowds the team names on its line.
 
 ### Fixed
+
+- **Table tennis: the ball no longer jumps to something else on the video.** The trail could go from the ball to the next
+  table's one, or to a mark behind the player who had just hit it. The ball is now placed from the flights that were
+  read: where it is hidden along one of them, its place is worked out and drawn as dots, never as seen. Points, strokes
+  and statistics do not change. Analyse a match again to have it. See `docs/table-tennis.md`.
 
 - **Football: the assistant referees are no longer players.** With the referee's colour given, one person in it was
   kept at a time: the assistants, in the same shirt, went to the team whose colour was nearest, or took the place of
