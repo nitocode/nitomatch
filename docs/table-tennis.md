@@ -17,10 +17,14 @@ the pose detector, the video reader and writer, the job queue of `nitobad/jobs.p
 In the app, under **Table tennis** (`/table-tennis`):
 
 1. **Send a video.** A camera on a stand, a little high (1.80 m or more, so that the top of the table is seen on both
-   sides of the net), behind one player and a little to the side, or on the side of the table. Both players in the
+   sides of the net), behind one player and a little to the side, or on the side of the table. If there is a
+   score board, keep it in the picture, easy to read: it helps to tell who won each point. The analysis works without
+   one too. Both players in the
    picture, 50-60 frames a second if possible: at 30, a fast ball is a smear and crosses the table in five pictures.
-2. **Prepare.** On a picture of the video, click the four corners of the table, in any order: they are put on its white
-   border, and the two ends are named on the picture ("Side 1", "Side 2"). Choose the part of the video to analyse, the
+2. **Prepare.** The table is looked for by itself, and shown large with its outline and how sure the app is of it: say
+   yes, or drag a corner that is off. When no table is found surely enough, or if you would rather, click its four
+   corners on a picture of the video, in any order: they are put on its white border. The two ends are named on the
+   picture ("Side 1", "Side 2"). Choose the part of the video to analyse, the
    names (the racket hands are read from the video, or given), who plays on side 1, the level the advice compares with,
    the format, and the score when the video starts.
 3. **HUD**, if you want another one than the one given: see [The video](#the-video). The analysis can be launched
@@ -42,8 +46,9 @@ In the app, under **Table tennis** (`/table-tennis`):
 
 | Step | Code | What it does |
 |---|---|---|
+| Finding the table | `find_table.py` | Before the analysis, to propose the corners: see [Finding the table](#finding-the-table). |
 | Table and camera | `snap.py`, `camera.py`, `table.py` | The corners are put on the outer edge of the white lines. The table is small in the picture, so its corners alone say little of the focal length: the net's tape, 15.25 cm above the surface, settles it, and tells which pair of sides are the end lines. |
-| Steadying | `steady.py` | A camera that turns or zooms is measured on every frame by following the still scenery, and what is found is put back in the picture the corners were clicked on. A replay, a title or a close-up is recognised, and nothing is looked for in it. |
+| Steadying | `steady.py` | A camera that turns or zooms is measured on every frame by following the still scenery, and what is found is put back in the picture the corners were placed on. A replay, a title or a close-up is recognised, and nothing is looked for in it. |
 | Detection | `detect.py` | The video at the size the ball's network was trained for: 720 lines, up to 1080 when the table is far from the camera. A match is mostly waiting: the ball is looked for four times a second, and every frame is read where it moves around the table. It is then followed outwards from the places it was seen at, in windows as small as 256 x 192, and only looked for everywhere when it is lost. The people and their postures, ten times a second (YOLO or RF-DETR, as installed). Cached in `people.pkl` and `ball.npz`. |
 | Second look | `streaks.py` | The network misses many smashes: a pale streak ten times longer than a ball. Over the table nothing else is small and quick, so what is there in one picture and in neither of its neighbours, brighter than the table, thin and alone, is added to the candidates. An arm or a racket makes a larger patch. |
 | Players | `players.py` | One player per end: the chain of people worth the most over the whole video (close to the table, behind its end line, not sitting still), so that the umpire, the coach or the next table's player does not take the place. |
@@ -53,6 +58,7 @@ In the app, under **Table tennis** (`/table-tennis`):
 | Between points | `ready.py` | The ball knocked back to the server goes over the net like a serve. A rally of one or two strokes is left out when the two players stand straighter than they do in the long rallies of the same video; one of which little was seen counts only when they are ready to play. |
 | Points | `events.py`, `ending.py` | Whoever hit the last ball that bounced on the other half won the rally, whatever came next. But that last ball is the hardest to see, so six endings are played out from the last bounce read (left alone; given back in the net, out, or good; or that bounce was none: the ball was in the net or out) and compared with the ball seen. Their gap gives how sure the winner is. |
 | The umpire's board | `board.py` | When it is in the picture (a flip board, a lit one, a banner), it is found without a click: two numbers side by side, or one above the other, that go up as a score does. On a television's banner, a player's games and points are told apart from the score. When two places look as good as one another, none is read. They are read twice a second by a small network taught only on numbers drawn in the kind of fonts boards use, heavy and narrow, or in seven segments (`board_train.py`; without its weights no board is looked for). It is a clue, not the truth: a player hides it, the umpire is late, or gives a point to the wrong player and mends it later. |
+| Where the ball is shown | `whereabouts.py` | The track the reading starts from is a draft: it may go from our ball to another one within reach of a smash. Once the flights are read, the ball is what was seen beside them. Where nothing was, it was hidden: its place comes from the flight, and `tracks.npz` marks it `ball_guessed`, never `ball_seen`. Away from a well read flight nothing is made up: a move no ball can make, slow before and slow after, cuts the draft, and of two pieces that cannot be one ball the better one is kept, unless the other one falls as a ball in the air does (a serve's toss, say). Before a serve, the end of the toss is often hidden by the server: the fall seen is prolonged up to the stroke, and marked `ball_guessed` too. |
 | Score | `scoring.py`, `who.py` | The rules, and a search of the most likely sequence of winners from what each rally says: who won it, which end served, which outfit stands at which end. A point the video does not show can be put back where the pause was long enough for it, a let or a rally of the warm-up left out; the owner's corrections are kept. |
 | Strokes | `shots.py` | The side, from the body rather than from the ball, which is seen beside a player when it is in front of them: a forehand is prepared with the racket's shoulder drawn back and swung with the forearm pointing outwards, a backhand with that shoulder ahead and the forearm across the body. They are looked at during the quarter of a second before the contact: at the contact itself a fast forehand has already crossed the body. The racket hand is read from all the strokes. Then the kind, from the hand and the flight: the hand climbs through a topspin or a flick and stays level in a push or a block; the speed, how hard the ball dives, where and how soon after its bounce it was hit tell the rest. A stroke of which neither was seen well stays a "stroke". |
 | Statistics, advice | `stats.py`, `advice.py` | Below. |
@@ -99,10 +105,10 @@ strokes a few tenths of a second apart, so expect a few km/h either way.
 
 ## The video
 
-Drawn over the picture: the score, each player in their colour, with the games and who serves; the rally as it is
-played (number, strokes, seconds, fastest ball); the ball's trail in the colour of the player who hit it last; a ring
-lying on the table at each bounce; a small table that fills with the rally's bounces; and, when the point ends, who won
-it, how and in how many strokes.
+Drawn over the picture: the score, each player in their colour, with the games and who serves; the rally as it is played
+(number, strokes, seconds, fastest ball); the ball's trail in the colour of the player who hit it last, dotted where the
+ball was hidden and its place worked out; a ring lying on the table at each bounce; a small table that fills with the
+rally's bounces; and, when the point ends, who won it, how and in how many strokes.
 
 This HUD is set in a step of its own before the analysis, and again in the Export tab, which draws the video another
 time without analysing it again:
@@ -171,6 +177,59 @@ any more. The camera is still, so the bare table is known (the median of the las
 painted dark, and what differs from the bare table bright (`glare.py`). This is done only while the surface is that
 pale.
 
+## Finding the table
+
+A network gives, for each of thirteen places of a table (its corners, the ends of its lines and its net), where in the
+picture it could be. One place alone is often wrong; what is looked for is the table that explains them best together, a
+rectangle of 2.74 by 1.525 m with its net, seen by an upright camera at a possible distance. The heat gathered by these
+places, 13 at most, tells whether a table is there, and the corners are then put on its edges when they are seen.
+
+A player often hides a corner, and a video may open on a close-up. So the page looks at up to eight pictures, spread
+over the video, and proposes the one that shows the table best: of the table found in the most of them, the picture
+where the least seen of its four edges is seen the furthest. It stops earlier when two pictures agree and one of them
+shows at least 90 % of each edge, which takes two or three pictures when the camera does not move.
+
+- **High confidence**: enough heat, and at least 65 % of each of the table's four edges is seen where the corners say.
+- **Medium confidence**: enough heat, but the edges are partly hidden or too pale to be checked. The page asks to check
+  each corner.
+- **Too low**: nothing is proposed, the corners are clicked.
+
+The network is the one of the ball with one picture in. Its table weights (Kienzle et al., same source) know tables as
+television shows them. They were taught further by `find_table_train.py` on tables drawn in 3D over free photos, from any
+side, height and distance, with people in front, and on the 15 `settings` photos of `table_photos.json`.
+
+How far the worst corner is from where a person put it, as a share of the table's longest side; right is under 5 %.
+First the whole search, as the page does it, on videos filmed indoors:
+
+| Videos | Right on the first picture with a table | Right on the picture chosen | ... of which high confidence |
+|---|---|---|---|
+| 3 club matches from one hall | 3 of 3 | 3 of 3 | 3 |
+| 7 free videos from elsewhere | 3 of 7 | 6 of 7 | 3 |
+
+The free ones are a [league final](https://commons.wikimedia.org/wiki/File:2_tekma_finale_dr%C5%BEavne_%C5%BEenske_lige_v_namiznem_tenisu_Ravne_2015.webm)
+of 25 minutes, where the first picture gave a table at the back of the hall, a training session, amateur games and two
+newsreels, all from Wikimedia Commons. In the one missed, a tilted phone, nothing is proposed. A video of ten tables,
+none more filmed than the others, was left out, and so were two that never show the whole table: nothing is proposed
+there.
+
+Then single pictures:
+
+| Pictures | Right, high confidence | Right, medium confidence | Nothing proposed |
+|---|---|---|---|
+| 3 club matches, 20 pictures each | 57 of 57 | 3 of 3 | 0 |
+| 13 free photos taken indoors | 3 of 3 | 5 of 9 | 1 |
+| 23 free photos taken outdoors | 1 of 1 | 8 of 13 | 9 |
+
+None of these taught the network. The mistakes seen on 15 of the photos (`checked`) helped to set how a table is chosen
+among several and what "high" means, and 15 other pictures of the club matches helped to set the limits; nothing was set
+on the 8 photos of `indoors`, the 13 of `control` or the free videos. A high confidence was never wrong here, but
+outside the club hall it was only given seven times. What is still missed indoors: a corner hidden by a player when no
+other picture shows it, a table that leaves the picture, a table side on and dark. Outdoor tables without a net are
+mostly left to be clicked.
+
+On a Mac (Apple GPU) a picture takes about a second and a half. `python -m
+nitomatch.sports.table_tennis.find_table_check` measures the photos again.
+
 ## What was measured
 
 Three videos were read by eye, point by point, and compared with what the analysis finds by itself. First the rallies,
@@ -233,6 +292,94 @@ These come from 204 strokes of 40 whole rallies, labelled by eye by one person o
 second and one at 60. The rallies were drawn among those the app finds, so a rally missed whole does not show here. Of
 31 strokes, mostly short balls reached for over the table, the side could not be told, and they are left out.
 
+## Measuring a change
+
+A change of the detection, of the reading or of the score comes with its figures before and after
+([development.md](development.md)). `evaluate.py` gives them: it compares an analysis with a sheet filled in by eye. What
+it counts is said there; the comparison, the verdict and the tables are in `nitomatch/measuring.py`, for any sport.
+
+```yaml
+analysis: 49ffa71c5385        # the folder of the analysis, in data/table_tennis
+name: The hall                # optional, for the report
+complete: true                # every point is in the sheet: a point it does not have is a false one
+games: [{near: 4, far: 11}]   # the final score of each game, by end of the table
+board: true                   # an umpire's score board is in the picture
+hands: {near: right, far: left}   # the racket hand of the players, by the end where each one starts
+rallies:                      # times in seconds, in the part of the video that was analysed
+  - {start: 28.96, winner: near, server: far, ending: net}   # ending: net, out, winner (not given back), serve_fault
+  - {start: 34.88, winner: null}              # played, but no point: a let, the ball given back
+  - {start: 104.0, end: 121.9, winner: far}   # a point known to be somewhere between the two
+  - start: 146.5
+    winner: far
+    strokes:                                  # all the strokes of the rally, or none
+      - {t: 147.25, player: near, side: backhand, kinds: [serve]}
+      - {t: 147.87, player: far, side: null, kinds: [topspin, flick]}   # side not seen; either kind is right
+      - {t: 148.4, player: near, pos: [0.46, -0.76]}   # where the player stands: metres, as `pos` in match.json
+```
+
+`near` and `far` are the ends of the table seen from the camera, whoever plays there. All but `analysis`, `start` and
+`winner` (or `strokes`) can be left out: what a sheet does not say is not counted. Then, in `backend`:
+
+```bash
+python -m nitomatch.sports.table_tennis.evaluate hall.yaml --reread --save before.json   # the code before
+python -m nitomatch.sports.table_tennis.evaluate hall.yaml --reread --against before.json   # after each change
+```
+
+```text
+WORSE
+worse  winner   -6 pp, 60 % (42.1 of 70) -> 54 % (37.9 of 70)
+better kind     +20 pp, 25 % (5 of 20) -> 45 % (9 of 20)
+same   found, false, strokes, invented, side, time
+chance score    +2 pp, 47 % (29.4 of 62) -> 49 % (30.6 of 62)
+```
+
+The first line is the verdict, and so is the exit code: 0 nothing worse, 1 something worse, 2 not measured. `pp` are
+percentage points.
+
+**One measure alone is luck.** Move the ball by a third of a pixel, less than the network may be wrong by, and other
+points change winner: on three matches, the same code gave from 139 to 166 points of 211 to the right player. A setting
+chosen on one measure is chosen on that luck. So `--reread` measures 8 times, on detections moved by a little, the same
+ones before and after, and tells the average: hence the decimals. A gap that is no larger than what the average may be off
+by is told as `chance`, neither better nor worse. `--mistakes` lists those that more than half of the measures make.
+`--times 1` is for a quick look, to be measured again.
+
+1. **While working on the rallies, the strokes or the score**: `--reread`. It reads the rallies again with the code as it
+   is, from the detections kept beside the analysis: no video, no model, no graphics card, about three minutes for three
+   matches, and nothing is written in the analysis. The owner's corrections are left out, or they would hide the mistakes.
+2. **To know why**: `--mistakes` lists the new ones with their time in the video (20 at most, `--mistakes 50` for more).
+3. **Before the pull request, and for any change of the detection**: analyse the videos again in the app, and run without
+   `--reread` (there, corrections count). It is one measure: small gaps say nothing. A `CAUTION` line says when `--reread` does not see the change.
+4. **In the pull request**: `--table` prints the same figures as Markdown tables, the gain of each rate first. `--json` is
+   for a script, and `--floor winner=70` fails when a rate is lower (or higher, for `false` and `invented`).
+
+**The time counts as much as the figures.** Without `--reread`, it is that of the detection, nearly all of an analysis, in
+seconds for a minute of video. With `--reread`, it is that of the processor to read the rallies, corrected by the time a
+small work, always the same, takes at that moment: the same code took 63 s, then 246 s in the background, and 67 to 71 s
+once corrected. A quarter more is *worse*. A line that starts with `?` is a time that is not compared: one of the two is
+missing (an analysis older than this), was taken on another computer, or while other programs used two cores or more.
+One same detection took 78 s, then 340 s that way. So close the other programs while a video is analysed, above all those
+that use the graphics card: that is not seen here.
+
+| Name | What it counts |
+|---|---|
+| `found` | the points of the sheet that the analysis shows, starting within 1.5 s |
+| `winner` | those also given to the right player, **out of all the points**: a point missed counts against it |
+| `false` | the points shown that are not in the sheet, or are no point (`complete` sheets only) |
+| `score` | the points found that are shown with the right score, game included (`complete` sheets only; not when the players change ends within the last game) |
+| `games` | the games with the right final score |
+| `ends` | the points found that have each player at the right end: they change after every game (`complete` sheets of two games or more) |
+| `board` | the points found before which the umpire's board was read with the right score (`complete` sheets with `board: true`). A board hidden all along, or an umpire who is late, counts against it: `--mistakes` tells which |
+| `added` | the points the score adds for a rally that was not seen, though nobody played them (`complete` sheets only) |
+| `unwarned`, `doubted` | the points given to the wrong player that the app does not mark as doubtful, of all those not marked; and the right ones it marks for nothing |
+| `server`, `ending` | who serves, and how the point ends, of the points found |
+| `hand` | the racket hands read right. A hand said by default counts as not read, and one given by the owner does not count |
+| `strokes`, `invented` | the strokes found within 0.2 s and given to the right player; those that nobody played |
+| `place` | the players placed within 30 cm of where their feet are seen, of the strokes found |
+| `side`, `kind` | forehand or backhand, and the kind of stroke, of the strokes found, serves left out |
+
+Keep one match aside, on which no setting is chosen: it tells whether a gain holds elsewhere. Sheets stay out of the
+repository, as the videos do.
+
 
 ## Files of a job
 
@@ -243,6 +390,7 @@ In `data/table_tennis/<job>/`: `job.json`, the video (`input.*`), `trim_*.mp4` (
 ## API
 
 Under `/api/table-tennis`: `GET/POST jobs`, `PUT jobs?name=` (the video as the body of the request), `GET/DELETE jobs/<id>`, `thumbnail`, `frame?t=`, `POST table/snap`,
+`POST table/find` (`{"t"}`: the corners found on that picture, `{"found", "corners", "ends", "how", "error_px", "confidence"}`),
 `POST start` (the settings; `corners_t`: the time of the picture the corners were placed on, `hands`: only the players
 whose hand is given), `POST correct` (`point_overrides`, `names`, `score_start`, `games_to_win`, `points`,
 `end_at_start`, `level`, `hands`, `hud`, and `game_scores`: how the video's first games ended, `[[11, 7], [9, 11]]`),
@@ -253,7 +401,8 @@ made-up rally, or the end of a point with `"scene": "point"`), `bundle` (the ana
 
 `POST import/local` (`{"bundle", "video", "name", "replace"}`) makes a job of a bundle, its video read where it is, in
 the data folder or a folder given with `NITOMATCH_VIDEOS`. Run as a service, the app also puts on the table's edges the
-corners of a video lent by a link: `POST table/snap/lent` (`{"url", "t", "corners"}`), and draws the HUD on it:
+corners of a video lent by a link: `POST table/snap/lent` (`{"url", "t", "corners"}`), finds its table:
+`POST table/find/lent` (`{"url", "t"}`), and draws the HUD on it:
 `POST hud/sample/lent` (`hud/sample`'s body with `url`).
 
 `GET/POST hud/templates` and `DELETE hud/templates/<name>`, beside the jobs: the HUDs saved by name.

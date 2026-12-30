@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // The four corners of the table placed on a picture of the video, in any order (the server puts them in the engine's);
 // once in place, the lines of the table and the net are drawn over the picture, and the two ends are named. A margin
-// around the picture takes a corner the camera does not see.
-import { computed, ref } from 'vue'
+// around the picture takes a corner the camera does not see. `close` shows the table large, to check it or move a corner
+// finely.
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { apply, homography } from '../../lib/court'
 import type { Point } from '../lib/api'
@@ -14,6 +15,7 @@ const props = defineProps<{
   locked?: boolean
   /** the corners are in the engine's order: the table can be drawn, and its ends named */
   ordered: boolean
+  close?: boolean
   /** the middle of each end line, and what to write there */
   ends?: { at: Point; name: string; side: number | null }[]
 }>()
@@ -25,16 +27,43 @@ const { t } = useI18n()
 const MARGIN = 0.05
 const mx = computed(() => props.width * MARGIN)
 const my = computed(() => props.height * MARGIN)
-const whole = computed(() => ({ w: props.width + 2 * mx.value, h: props.height + 2 * my.value }))
-const share = (v: number) => `${(100 * v) / (1 + 2 * MARGIN)}%`
-const inner = { left: share(MARGIN), top: share(MARGIN), width: share(1), height: share(1) }
+const whole = computed(() => ({
+  x: -mx.value,
+  y: -my.value,
+  w: props.width + 2 * mx.value,
+  h: props.height + 2 * my.value,
+}))
+/** the part of it shown: it stays still while a corner is moved */
+const seen = ref(whole.value)
+watch(
+  () => [props.close, whole.value, corners.value.length] as const,
+  () => {
+    const xs = corners.value.map((c) => c[0])
+    const ys = corners.value.map((c) => c[1])
+    const all = whole.value
+    if (!props.close || xs.length !== 4) {
+      seen.value = all
+      return
+    }
+    const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+    const w = Math.min(all.w, 1.7 * Math.max(right - left, ((bottom - top) * all.w) / all.h))
+    const h = (w * all.h) / all.w
+    seen.value = { x: (left + right - w) / 2, y: (top + bottom - h) / 2, w, h }
+  },
+  { immediate: true },
+)
+const inner = computed(() => {
+  const { x, y, w, h } = seen.value
+  const [left, top, width, height] = [-x / w, -y / h, props.width / w, props.height / h].map((v) => `${100 * v}%`)
+  return { left, top, width, height }
+})
 
 const svg = ref<SVGSVGElement | null>(null)
 const dragging = ref<number | null>(null)
 function toImage(ev: PointerEvent): Point {
   const r = svg.value!.getBoundingClientRect()
-  const x = ((ev.clientX - r.left) / r.width) * whole.value.w - mx.value
-  const y = ((ev.clientY - r.top) / r.height) * whole.value.h - my.value
+  const x = ((ev.clientX - r.left) / r.width) * seen.value.w + seen.value.x
+  const y = ((ev.clientY - r.top) / r.height) * seen.value.h + seen.value.y
   const keep = (v: number, low: number, high: number) => Math.round(Math.min(high, Math.max(low, v)) * 10) / 10
   return [keep(x, -mx.value, props.width + mx.value), keep(y, -my.value, props.height + my.value)]
 }
@@ -77,7 +106,7 @@ const drawn = computed(() => {
     <div class="inner" :style="inner"><slot /></div>
     <svg
       ref="svg"
-      :viewBox="`${-mx} ${-my} ${whole.w} ${whole.h}`"
+      :viewBox="`${seen.x} ${seen.y} ${seen.w} ${seen.h}`"
       :class="{ locked }"
       @pointerdown="down"
       @pointermove="move"
@@ -94,7 +123,7 @@ const drawn = computed(() => {
         :class="l.net ? 'net' : 'paint'"
       />
       <g v-for="(e, i) in ordered ? ends : []" :key="`e${i}`" class="end" :class="e.side === null ? '' : `p${e.side}`">
-        <text :x="e.at[0]" :y="e.at[1]" text-anchor="middle" :font-size="height / 30">{{ e.name }}</text>
+        <text :x="e.at[0]" :y="e.at[1]" text-anchor="middle" :font-size="seen.h / 33">{{ e.name }}</text>
       </g>
       <g
         v-for="(c, i) in corners"
@@ -106,8 +135,8 @@ const drawn = computed(() => {
         @pointerdown.stop="grab(i, $event)"
         @keydown="nudge(i, $event)"
       >
-        <circle :cx="c[0]" :cy="c[1]" :r="height / 38" class="grip" />
-        <circle :cx="c[0]" :cy="c[1]" :r="height / 110" class="dot" />
+        <circle :cx="c[0]" :cy="c[1]" :r="seen.h / 42" class="grip" />
+        <circle :cx="c[0]" :cy="c[1]" :r="seen.h / (close ? 240 : 120)" class="dot" />
       </g>
     </svg>
   </div>

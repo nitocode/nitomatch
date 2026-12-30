@@ -9,7 +9,8 @@ export default {
     subtitle:
       'Pose un téléphone sur pied et joue. NitoMatch suit la balle, retrouve chaque point et le score, compte les frappes, mesure leur vitesse, montre où chaque balle est tombée sur la table, et dit à chaque joueur quoi travailler.',
     start: 'Analyser un nouveau match',
-    startHelp: 'Une vidéo suffit : un téléphone ou une caméra sur pied, derrière la table ou sur le côté.',
+    startHelp:
+      'Une vidéo suffit : un téléphone ou une caméra sur pied, derrière la table ou sur le côté, avec si possible le tableau des scores dans l’image.',
     send: 'Choisir une vidéo',
     sending: 'Envoi… {p} %',
     analyses: 'Tes analyses',
@@ -24,6 +25,8 @@ export default {
     high: 'Caméra en hauteur (1,80 m ou plus) : on voit le dessus de la table des deux côtés du filet.',
     place: 'Derrière un joueur, légèrement décalée, ou sur le côté : les deux joueurs dans l’image.',
     whole: 'Les quatre coins de la table visibles, et de la place autour pour voir jouer loin de la table.',
+    board:
+      'Si possible, un tableau des scores tenu à jour et bien lisible dans l’image : il aide à savoir qui gagne chaque point. Sans lui, l’analyse marche aussi.',
     fixed: 'Caméra fixe de préférence, sans montage. Si elle bouge un peu, l’analyse la suit.',
     fps: '50 ou 60 images par seconde, et beaucoup de lumière : la balle est petite et rapide.',
   },
@@ -130,6 +133,21 @@ export default {
   setup: {
     title: 'Préparer l’analyse',
     table: 'La table',
+    search: 'Trouver la table',
+    searching: 'Recherche de la table… image {n} sur {of}',
+    confidence: { high: 'Confiance élevée', medium: 'Confiance moyenne' },
+    found: {
+      high: 'Est-ce bien la table ? Le tracé doit suivre ses bords et son filet.',
+      medium:
+        'C’est peut-être la table, mais ses bords se voient mal. Vérifie chaque coin et fais glisser ceux qui tombent à côté.',
+    },
+    notFound: 'Table non trouvée.',
+    confirm: 'Oui, c’est la table',
+    elsewhere: 'Chercher sur une autre image',
+    byHand: 'Placer les coins à la main',
+    close: 'Zoomer sur la table',
+    whole: 'Image entière',
+    needConfirm: 'Confirme d’abord la table sur l’image.',
     click: 'Clique les quatre coins de la table, dans l’ordre que tu veux ({n} sur 4).',
     drag: 'Fais glisser un coin pour l’ajuster. Le tracé doit suivre le bord de la table et le filet.',
     cornersHelp: 'Les coins du plateau, au bord de la ligne blanche. Choisis une image où on les voit bien.',
