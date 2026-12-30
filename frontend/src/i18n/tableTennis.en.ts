@@ -401,6 +401,22 @@ export default {
     guessed: 'not seen, deduced',
     next: 'Play on',
   },
+  condensed: {
+    title: 'Condensed match',
+    help: 'The points one after the other, with the sound and the HUD, without the waiting. One second is kept before each point, two after.',
+    instead: 'instead of {whole}',
+    missing:
+      'Only the points of the list are in it: a point the analysis did not see will be missing from the video too.',
+    missed: 'From the score, {n} is missing. | From the score, {n} are missing.',
+    make: 'Make the condensed match',
+    making: 'Making the condensed match…',
+    stop: 'Stop',
+    download: 'Download ({mb} MB)',
+    watch: 'Watch',
+    close: 'Close',
+    stale: 'This video was made before your last changes (points, score or HUD).',
+    again: 'Make it again, up to date',
+  },
   export: {
     redraw: 'Draw the video again with this HUD',
     redrawHelp: 'A few minutes: the video is written again, with your corrections. The analysis is not run again.',

@@ -11,6 +11,7 @@ A sheet (docs/table-tennis.md, "Measuring a change"):
     complete: true                # every point of the video is in it: a point it does not have is a false one
     games: [{near: 4, far: 11}]   # the final score of each game, by end of the table
     board: true                   # an umpire's score board is in the picture
+    table: [[518, 542], [677, 565], [869, 509], [735, 501]]   # its corners in the video, in pixels, going round it
     hands: {near: right, far: left}   # the racket hand of the players, by the end where each one starts
     rallies:                      # times in seconds, in the part of the video that was analysed
       - {start: 28.96, winner: near, server: far, ending: net}   # who serves, and how the last stroke ends
@@ -24,7 +25,8 @@ A sheet (docs/table-tennis.md, "Measuring a change"):
           - {t: 48.4, player: near, pos: [0.46, -0.76]}   # between the player's feet: metres on the floor, from the
                                                           # corner of the near end line that the analysis starts from
 
-What is measured is what the app shows: the points once the score has chosen them, not the rallies behind.
+What is measured is what the app shows: the points once the score has chosen them, not the rallies behind. The table is
+looked for in the video again, as the setup page does: it needs the video and the model, so not with --reread.
 """
 
 from __future__ import annotations
@@ -69,6 +71,8 @@ RATES = (
     Rate("place", "place of the player right, within 30 cm", "place", "places"),
     Rate("side", "forehand or backhand right", "side", "sides"),
     Rate("kind", "kind of stroke right", "kind", "kinds"),
+    Rate("table", "table found by itself, at the right place", "table", "tables"),
+    Rate("mistable", "wrong place proposed for the table, of those proposed", "mistable", "proposed", more=False),
 )
 
 
@@ -81,6 +85,13 @@ def load_sheet(path: Path) -> dict:
     hands = sheet.get("hands") or {}
     if not isinstance(hands, dict) or any(e not in ENDS or h not in ("left", "right") for e, h in hands.items()):
         raise ValueError(f"{path}: 'hands' gives left or right, for near and for far")
+    table = sheet.get("table")
+    if table is not None and not (
+        isinstance(table, list)
+        and len(table) == 4
+        and all(isinstance(c, list) and [isinstance(v, (int, float)) for v in c] == [True] * 2 for c in table)
+    ):
+        raise ValueError(f"{path}: 'table' is four corners, of two numbers each")
     for r in sheet["rallies"]:
         where = f"{path}: the rally at {r.get('start')}"
         if not isinstance(r.get("start"), (int, float)) or r.get("end", r["start"]) < r["start"]:
@@ -251,6 +262,8 @@ def compare(sheet: dict, match: dict) -> tuple[Counter, list[str]]:
         n["games"] = len(sheet["games"])
         n["games right"] = sum(a == b for a, b in zip(sheet["games"], got)) if len(got) <= n["games"] else 0
     _hands(sheet.get("hands") or {}, match, n, wrong)
+    if "table_found" in match:
+        _table(sheet["table"], match["table_found"], n, wrong)
     hits = sorted((h for p in points for h in p["hits"]), key=lambda h: h["t"])
     for r in rallies:
         if r.get("strokes"):
@@ -290,6 +303,22 @@ def _hands(true: dict, match: dict, n: Counter, wrong: list) -> None:
         if not good:
             what = read["hand"] if read["how"] == "read" else "nothing"
             wrong.append((match["points"][0]["t0"], f"{ENDS[ends[side]]} plays with the {hand} hand, read {what}"))
+
+
+def _table(true: list, found: dict | None, n: Counter, wrong: list) -> None:
+    """What the setup page proposes. Nothing proposed is a click more; a wrong table may be confirmed without a look."""
+    from .find_table_check import RIGHT, off_by
+
+    n["tables"] += 1
+    if found is None:
+        wrong.append((0.0, "no table proposed"))
+        return
+    off = off_by(found["corners"], true)
+    n["proposed"] += 1
+    n["table"] += off < RIGHT
+    n["mistable"] += off >= RIGHT
+    if off >= RIGHT:
+        wrong.append((found["t"], f"table proposed {off:.0%} of its length away, {found['confidence']} confidence"))
 
 
 def _strokes(true: list[dict], hits: list[dict], n: Counter, wrong: list) -> None:
@@ -380,6 +409,22 @@ def beside(folder: Path) -> dict:
     return {"board": got["board"]} if "board" in got else {}
 
 
+def from_video(folder: Path, sheet: dict) -> dict:
+    """The table looked for in the video, as the setup page does when it opens, if the sheet says where it is."""
+    if not sheet.get("table"):
+        return {}
+    from nitobad.video import read_frame
+
+    from .find_table import propose
+    from .table_search import search
+
+    job = json.loads((folder / "job.json").read_text(encoding="utf-8"))
+    video = folder / str(job.get("video"))
+    if not job.get("video") or not video.is_file():
+        raise ValueError(f"{folder}: no video, the table of the sheet cannot be looked for")
+    return {"table_found": search(lambda t: propose(read_frame(video, t)), job["meta"]["duration_s"])}
+
+
 def detection_code() -> str:
     """A mark of the code that finds the ball and the players: `reread` does not run it, so a change there must be told.
     It is that of detect.py, of the modules of this folder it imports, and of the reading of a video."""
@@ -427,7 +472,9 @@ def outdated(folder: Path) -> str:
     return ""
 
 
-SPORT = measuring.Sport("table_tennis", RATES, load_sheet, compare, reread, outdated, detection_code, beside)
+SPORT = measuring.Sport(
+    "table_tennis", RATES, load_sheet, compare, reread, outdated, detection_code, beside, from_video
+)
 
 if __name__ == "__main__":
     sys.exit(measuring.main(SPORT))

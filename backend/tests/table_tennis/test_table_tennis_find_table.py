@@ -8,6 +8,7 @@ from table_tennis_rally import BEHIND, SIZE, camera
 from nitomatch.sports.table_tennis import find_table
 from nitomatch.sports.table_tennis.find_table import Found, best_table, once, pick, windows
 from nitomatch.sports.table_tennis.table import in_order
+from nitomatch.sports.table_tennis.table_search import best, search
 
 VIEW = (1280, 704)
 MIDDLE = (SIZE[0] / 2, SIZE[1] / 2)
@@ -128,18 +129,63 @@ def test_a_side_half_hidden_lowers_the_confidence(monkeypatch):
     assert find_table.propose(img)["confidence"] == "medium"
 
 
-def test_the_route_answers_without_a_table_and_without_the_model(monkeypatch):
+def seen(corners, edges, **more):
+    return {"corners": [list(map(float, c)) for c in corners], "edges": edges, **more}
+
+
+HERE, NEXT = np.array(BEHIND), np.array(BEHIND) / 3 + 40
+
+
+def test_the_picture_that_shows_the_table_best_is_proposed():
+    assert best([]) == (None, False)
+    assert best([seen(HERE, 0.0), seen(HERE + 2, 0.8), seen(HERE, 0.5)]) == (1, False)
+    assert best([seen(HERE, 0.95)]) == (0, False)  # it may be the next table: another picture has to agree
+    assert best([seen(HERE, 0.95), seen(HERE[::-1], 0.1)]) == (0, True)  # whatever corner comes first
+    assert best([seen(NEXT, 0.95), seen(HERE, 0.6), seen(HERE, 0.7)]) == (2, False)
+
+
+def test_a_table_refused_only_comes_back_when_there_is_nothing_else():
+    three = [seen(HERE, 0.9), seen(HERE, 0.8), seen(NEXT, 0.3)]
+    assert best(three, [0])[0] == 2
+    assert best(three, [0, 2])[0] == 1
+    assert best(three, [0, 1, 2])[0] is None
+
+
+def test_the_search_stops_when_two_pictures_agree_and_goes_through_all_of_them_otherwise():
+    looked = []
+
+    def look(edges):
+        def at(t):
+            looked.append(t)
+            return seen(HERE, edges) if edges is not None else None
+
+        return at
+
+    assert search(look(0.95), 100)["t"] == 5 and looked == [5, 50]
+    looked.clear()
+    assert search(look(0.5), 100)["edges"] == 0.5 and len(looked) == 8
+    looked.clear()
+    assert search(look(None), 6) is None and looked[0] == 3 and max(looked) < 6
+
+
+def test_the_route_looks_at_one_picture_at_a_time(monkeypatch):
     from fastapi import HTTPException
 
     from nitomatch.sports.table_tennis import api
 
-    monkeypatch.setattr(find_table, "propose", lambda img: None)
-    assert api._proposed(drawn()) == {"found": False}
+    monkeypatch.setattr(find_table, "_FINDER", Finder())
+    first = api._searched(lambda t: drawn(), 60.0, api.TableSearch(start=5))
+    assert first["looked"] == 1 and first["best"] == 0 and not first["done"]
+    then = api._searched(lambda t: drawn(), 60.0, api.TableSearch(start=5, looked=1, seen=first["seen"]))
+    assert then["done"] and [s["t"] for s in then["seen"]] == [5, 30] and then["seen"][0]["confidence"] == "high"
+    with pytest.raises(HTTPException) as error:
+        api._searched(lambda t: drawn(), 60.0, api.TableSearch(refused=[0]))
+    assert error.value.status_code == 422
 
     def missing(img):
         raise FileNotFoundError("table.pt is missing")
 
     monkeypatch.setattr(find_table, "propose", missing)
     with pytest.raises(HTTPException) as error:
-        api._proposed(drawn())
+        api._searched(lambda t: drawn(), 60.0, api.TableSearch())
     assert error.value.status_code == 503

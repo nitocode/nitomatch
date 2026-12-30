@@ -75,8 +75,20 @@ export interface Job {
   video_stale?: boolean
   cancelling?: boolean
   correct_error?: string | null
+  /** the run under way, or the last one, is the condensed match */
+  only_condensed?: boolean
+  condensed?: Condensed | null
   created_at: number
   finished_at?: number
+}
+
+/** the condensed match, as it was made; `stale`: the results or the HUD changed since */
+export interface Condensed {
+  points: number
+  duration_s: number
+  bytes: number
+  made_at: number
+  stale: boolean
 }
 
 export interface Score {
@@ -261,8 +273,17 @@ export interface Snapped {
 
 /** how much the corners found by themselves can be trusted: 'high' when the edges of the table were seen there */
 export type Confidence = 'high' | 'medium'
-/** the table found by itself; too low a confidence is no table; `edges`: the share seen of its least seen side */
-export type FoundTable = { found: false } | ({ found: true; confidence: Confidence; edges: number } & Snapped)
+/** the table found by itself in the picture at `t`; `edges`: the share seen of its least seen side */
+export type FoundTable = Snapped & { confidence: Confidence; edges: number; t: number }
+/** how far the search is: `best` of those `seen` is to be proposed once it is `done` (null: no table) */
+export interface TableSearch {
+  looked: number
+  of: number
+  seen: FoundTable[]
+  best: number | null
+  done: boolean
+  more: boolean
+}
 
 const NO_ANSWER = 'no answer from the server'
 const BASE = '/api/table-tennis'
@@ -300,14 +321,16 @@ export const api = {
   cancel: (id: string) => post(`${BASE}/jobs/${id}/cancel`, {}).then((r) => json<Job>(r)),
   snap: (id: string, corners: Point[], t: number) =>
     post(`${BASE}/jobs/${id}/table/snap`, { corners, t }).then((r) => json<Snapped>(r)),
-  /** the table of the picture at `t`, looked for by itself: to be confirmed */
-  findTable: (id: string, t: number, signal?: AbortSignal) =>
-    post(`${BASE}/jobs/${id}/table/find`, { t }, signal).then((r) => json<FoundTable>(r)),
+  /** the table looked for by itself in one more picture, after those of `so_far` */
+  findTable: (id: string, so_far: Partial<TableSearch> & { start: number; refused: number[] }, signal?: AbortSignal) =>
+    post(`${BASE}/jobs/${id}/table/find`, so_far, signal).then((r) => json<TableSearch>(r)),
   start: (id: string, settings: Settings) => post(`${BASE}/jobs/${id}/start`, settings).then((r) => json<Job>(r)),
   correct: (id: string, changes: Partial<Settings>) =>
     post(`${BASE}/jobs/${id}/correct`, changes).then((r) => json<Job>(r)),
   /** the video of an analysed match drawn again, with this HUD from now on */
   redraw: (id: string, hud: HudOptions) => post(`${BASE}/jobs/${id}/render`, { hud }).then((r) => json<Job>(r)),
+  /** the condensed match, made from the results as they stand */
+  makeCondensed: (id: string) => post(`${BASE}/jobs/${id}/condensed`, {}).then((r) => json<Job>(r)),
   match: (id: string) => fetch(`${BASE}/jobs/${id}/match.json`).then((r) => json<Match>(r)),
   tracks: (id: string, t0: number, t1: number, every = 1) =>
     fetch(`${BASE}/jobs/${id}/tracks?t0=${t0.toFixed(2)}&t1=${t1.toFixed(2)}&every=${every}`).then((r) =>
@@ -331,6 +354,8 @@ export const api = {
   videoUrl: (id: string, v?: number) => `${BASE}/jobs/${id}/video${v ? `?v=${v}` : ''}`,
   analysedUrl: (id: string) => `${BASE}/jobs/${id}/analysed`,
   downloadUrl: (id: string) => `${BASE}/jobs/${id}/video?download=true`,
+  condensedUrl: (id: string, v: number) => `${BASE}/jobs/${id}/condensed?v=${Math.round(v)}`,
+  downloadCondensedUrl: (id: string) => `${BASE}/jobs/${id}/condensed?download=true`,
   matchUrl: (id: string) => `${BASE}/jobs/${id}/match.json?download=true`,
   upload: (file: File, onProgress: (f: number) => void) => sendVideo<Job>(`${BASE}/jobs`, file, onProgress, NO_ANSWER),
 }

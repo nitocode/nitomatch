@@ -13,6 +13,10 @@ Notable changes, newest first. The format follows
   lines and 30 frames per second at most. On a line of 30 Mbit/s a 4K video stopped to load and took 1 to 4 s to
   jump to another action; its copy plays without a stop and jumps in 0.2 s. It is made while the analysis runs. See
   `docs/worker.md`.
+- **Table tennis: the condensed match.** The Export tab makes a video without the waiting between the points,
+  with the sound and the HUD: 5 min 30 s instead of 25 minutes on one of our matches. It follows your corrections, and
+  the page says when points are missing from it. See `docs/table-tennis.md`.
+
 - **Table tennis: the table is found by itself.** When a match is prepared, its four corners are no longer clicked: the
   app looks at several pictures of the video, keeps the one that shows the table best, draws its outline with how sure
   it is, and waits for a yes. A corner can still be dragged, and all four still be clicked. When it is not sure enough,
@@ -22,7 +26,8 @@ Notable changes, newest first. The format follows
   sheet filled in by eye (points, score, changes of ends, umpire's board, servers, endings, doubts, hands, strokes), says
   in a few lines what gets better, worse or slower than before, and lists the mistakes with their time in the video. It
   can read the rallies again without the video: eight times, with the ball moved by a little, so that a gap due to chance
-  is told as such. An analysis now keeps how long its detection took, and on what. See `docs/table-tennis.md`.
+  is told as such. An analysis now keeps how long its detection took, and on what. When the sheet gives the corners
+  of the table, it also tells whether the app finds them by itself. See `docs/table-tennis.md`.
 
 - **Table tennis: a tip to film the score board.** The home page now advises keeping a score board in the picture when
   there is one: it helps to tell who wins each point. It is not required.
@@ -438,6 +443,11 @@ Notable changes, newest first. The format follows
   match is read and while its video is drawn, and the next pictures are decoded meanwhile: an 18-minute match is drawn
   in 47 seconds instead of 2 min 43 (M5 Max). The results and the pictures are the same. The other sports do not
   change.
+
+- **Table tennis: a third less waiting on a Mac.** The network that finds the ball runs in half precision on Apple's
+  graphics cards, as it did on NVIDIA's: the detection of three whole matches went from 77 to 52 minutes (M5 Max).
+  The first pictures of each video are read both ways, and a Mac that would not find the same keeps full precision.
+  The other sports do not change. See `docs/table-tennis.md`.
 
 - **Football: a match filmed wide in 4K by a camera that follows play is analysed 1.8 times
   faster.** On the 4-minute eleven-a-side test (3840 x 2160, 60 fps, HDR) the whole analysis took

@@ -40,7 +40,7 @@ In the app, under **Table tennis** (`/table-tennis`):
    - **Advice**: what to work on first, with what was measured, what to do and a drill, and the strengths;
    - **3D replay**: any rally in space, as on television, from the video's camera, from behind a player, from the side or
      from above, slowed down as wanted and at each stroke ([below](#the-3d-replay));
-   - **Video and export**: the look of the drawing, the video and match.json.
+   - **Video and export**: the condensed match, the look of the drawing, the video and match.json.
 
 ## The steps
 
@@ -52,7 +52,7 @@ In the app, under **Table tennis** (`/table-tennis`):
 | Detection | `detect.py` | The video at the size the ball's network was trained for: 720 lines, up to 1080 when the table is far from the camera. A match is mostly waiting: the ball is looked for four times a second, and every frame is read where it moves around the table. It is then followed outwards from the places it was seen at, in windows as small as 256 x 192, and only looked for everywhere when it is lost. The people and their postures, ten times a second (YOLO or RF-DETR, as installed). Cached in `people.pkl` and `ball.npz`. |
 | Second look | `streaks.py` | The network misses many smashes: a pale streak ten times longer than a ball. Over the table nothing else is small and quick, so what is there in one picture and in neither of its neighbours, brighter than the table, thin and alone, is added to the candidates. An arm or a racket makes a larger patch. |
 | Players | `players.py` | One player per end: the chain of people worth the most over the whole video (close to the table, behind its end line, not sitting still), so that the umpire, the coach or the next table's player does not take the place. |
-| Ball | `ball.py`, `events.py` | Candidates that never move are dropped; the best track through the others is found by dynamic programming, with leaps no longer than a ball can do across, along or above the table. In a hall the next table's ball is as bright as ours: a first pass learns where in the picture balls bounce beside our table, and the second one trusts them less there. |
+| Ball | `ball.py`, `events.py` | Candidates that never move are dropped; the best track through the others is found by dynamic programming, with leaps no longer than a ball can do across, along or above the table. In a hall the next table's ball is as bright as ours: a first pass learns where in the picture balls bounce beside our table, and the second one trusts them less there. The network that finds the candidates runs in half precision on an NVIDIA, AMD or Apple card; on a Mac, the first pictures of each video are also read in full precision, which is kept if the two differ. |
 | Breaks | `arcs.py` | Between two contacts the ball flies along a smooth curve. The path is cut where a chain of short parabolas explains it best. A finer cut gives the breaks that only may be, such as a bounce hit at once: the reading may use them. |
 | Strokes and bounces | `reading.py` | What each break is cannot be told alone. The chain of events that explains the path best under the laws of the game is searched: a serve bounces on the server's half, then on the other one; then a stroke and a bounce in turn; and between two events the ball must fly as a ball does (gravity, the air, the spin) through the pixels where it was seen. It is the flights that give the third dimension: a bounce lies on the table, a stroke within the player's reach. |
 | Between points | `ready.py` | The ball knocked back to the server goes over the net like a serve. A rally of one or two strokes is left out when the two players stand straighter than they do in the long rallies of the same video; one of which little was seen counts only when they are ready to play. |
@@ -62,7 +62,7 @@ In the app, under **Table tennis** (`/table-tennis`):
 | Score | `scoring.py`, `who.py` | The rules, and a search of the most likely sequence of winners from what each rally says: who won it, which end served, which outfit stands at which end. A point the video does not show can be put back where the pause was long enough for it, a let or a rally of the warm-up left out; the owner's corrections are kept. |
 | Strokes | `shots.py` | The side, from the body rather than from the ball, which is seen beside a player when it is in front of them: a forehand is prepared with the racket's shoulder drawn back and swung with the forearm pointing outwards, a backhand with that shoulder ahead and the forearm across the body. They are looked at during the quarter of a second before the contact: at the contact itself a fast forehand has already crossed the body. The racket hand is read from all the strokes. Then the kind, from the hand and the flight: the hand climbs through a topspin or a flick and stays level in a push or a block; the speed, how hard the ball dives, where and how soon after its bounce it was hit tell the rest. A stroke of which neither was seen well stays a "stroke". |
 | Statistics, advice | `stats.py`, `advice.py` | Below. |
-| Video | `hud.py` | Below. |
+| Video | `hud.py`, `condensed.py` | Below. |
 
 ## What the figures mean
 
@@ -125,6 +125,13 @@ time without analysing it again:
 The preview is the real drawing (`hud_sample.py` calls the drawer of the video), on a picture of the video with a
 made-up rally before the analysis, on a real point after it. The settings are in `hud.DEFAULTS`; those saved before
 they were split (`summary`) are still read.
+
+**The condensed match** (`condensed.py`): the Export tab also makes a video without the waiting, each point of the list
+from one second before its serve to 2.2 seconds after its end, with its sound and the same HUD. It is drawn from the
+video analysed and the results as they stand: a rally said not to be a point is left out and the score is the corrected
+one. A correction or another HUD made afterwards does not change it; the page then says so and offers to make it again. A
+point the analysis missed is not in it, and the page says how many the score tells are missing. It is kept beside the
+whole video, as `condensed.mp4`.
 
 ## The 3D replay
 
@@ -221,7 +228,8 @@ other picture shows it, a table that leaves the picture, a table side on and dar
 mostly left to be clicked.
 
 On a Mac (Apple GPU) a picture takes about a second and a half. `python -m
-nitomatch.sports.table_tennis.find_table_check` measures the photos again.
+nitomatch.sports.table_tennis.find_table_check` measures the photos again, and a sheet with a `table` measures it on a
+match ([Measuring a change](#measuring-a-change)).
 
 ## What was measured
 
@@ -297,6 +305,7 @@ name: The hall                # optional, for the report
 complete: true                # every point is in the sheet: a point it does not have is a false one
 games: [{near: 4, far: 11}]   # the final score of each game, by end of the table
 board: true                   # an umpire's score board is in the picture
+table: [[518, 542], [677, 565], [869, 509], [735, 501]]   # its corners in the video, in pixels, going round it
 hands: {near: right, far: left}   # the racket hand of the players, by the end where each one starts
 rallies:                      # times in seconds, in the part of the video that was analysed
   - {start: 28.96, winner: near, server: far, ending: net}   # ending: net, out, winner (not given back), serve_fault
@@ -369,6 +378,7 @@ that use the graphics card: that is not seen here.
 | `strokes`, `invented` | the strokes found within 0.2 s and given to the right player; those that nobody played |
 | `place` | the players placed within 30 cm of where their feet are seen, of the strokes found |
 | `side`, `kind` | forehand or backhand, and the kind of stroke, of the strokes found, serves left out |
+| `table`, `mistable` | the tables the setup page finds by itself, no corner further off than 5 % of the longest side; and the wrong ones it proposes. It is looked for in the video with the code as it is: not with `--reread`, and only for a camera that does not move, as the sheet gives one place. Few videos say little: measure the photos too ([Finding the table](#finding-the-table)) |
 
 Keep one match aside, on which no setting is chosen: it tells whether a gain holds elsewhere. Sheets stay out of the
 repository, as the videos do.
@@ -383,7 +393,9 @@ In `data/table_tennis/<job>/`: `job.json`, the video (`input.*`), `trim_*.mp4` (
 ## API
 
 Under `/api/table-tennis`: `GET/POST jobs`, `PUT jobs?name=` (the video as the body of the request), `GET/DELETE jobs/<id>`, `thumbnail`, `frame?t=`, `POST table/snap`,
-`POST table/find` (`{"t"}`: the corners found on that picture, `{"found", "corners", "ends", "how", "error_px", "confidence"}`),
+`POST table/find` (the table looked for in one more picture: `{"start"}`, the time of the first one, then with the `looked`
+and `seen` of the last answer, and `refused`, places in `seen`; answers `{"looked", "of", "seen", "best", "done", "more"}`,
+`best` being the place in `seen` of the one to propose, or null),
 `POST start` (the settings; `corners_t`: the time of the picture the corners were placed on, `hands`: only the players
 whose hand is given), `POST correct` (`point_overrides`, `names`, `score_start`, `games_to_win`, `points`,
 `end_at_start`, `level`, `hands`, `hud`, and `game_scores`: how the video's first games ended, `[[11, 7], [9, 11]]`),
@@ -395,7 +407,7 @@ made-up rally, or the end of a point with `"scene": "point"`), `bundle` (the ana
 `POST import/local` (`{"bundle", "video", "name", "replace"}`) makes a job of a bundle, its video read where it is, in
 the data folder or a folder given with `NITOMATCH_VIDEOS`. Run as a service, the app also puts on the table's edges the
 corners of a video lent by a link: `POST table/snap/lent` (`{"url", "t", "corners"}`), finds its table:
-`POST table/find/lent` (`{"url", "t"}`), and draws the HUD on it:
+`POST table/find/lent` (`table/find`'s body with `url` and `duration`), and draws the HUD on it:
 `POST hud/sample/lent` (`hud/sample`'s body with `url`).
 
 `GET/POST hud/templates` and `DELETE hud/templates/<name>`, beside the jobs: the HUDs saved by name.
