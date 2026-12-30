@@ -28,7 +28,7 @@ In the app, under **Tennis** (`/tennis`):
    the tabs: **Points** (the video and every point, with the score before it, the server, the winner and how,
    its shots; a click says who really won it or that it was not a point, and the score that follows is
    computed again in about a second), **Statistics**, **Advice**, **Shots** (where each player's shots bounced,
-   by kind; their direction and depth; the racket hand read, which can be corrected), **Diagram** (a point replayed from above and from the side) and
+   by kind; their direction and depth; the racket hand read, which can be corrected), **3D replay** (a point rebuilt in 3D, to turn around), **Diagram** (a point replayed from above and from the side) and
    **Video and export** (the HUD's look, drawing the video again, the video and match.json).
 
 ## The steps
@@ -51,6 +51,25 @@ In the app, under **Tennis** (`/tennis`):
 | Shots | `shots.py` | Serve, return, forehand or backhand (the side of the body the ball is met on, from the racket, then the wrists, then the ball, against the racket hand; the player's own right and left, whether they face the camera or not), volley (met before the bounce), smash, lob (the flight climbs above 4.5 m), drop shot (slow, landing close to the net); direction and depth of the bounce. A side that cannot be told is called a groundstroke, not guessed. |
 | Statistics, advice | `stats.py`, `advice.py` | Serve, return, winners and errors, speeds, depth, direction, height over the net, position, distance run; each figure against the level's (`coaching.yaml`), when enough was measured. |
 | Video | `hud.py` | The scoreboard, the ball's trail, the bounces (green in, red out), the shot's name and speed over the hitter. |
+
+## The 3D replay
+
+`replay.py` gives the 3D scene of a point (`GET /api/tennis/jobs/{id}/replay/{point}`) from `match.json` and
+`tracks.npz`, when it is asked for: nothing is added to the analysis, and a match analysed before has its replay too.
+The viewer is the one of badminton (`frontend/src/lib/replay3d.ts`), with its court (`lib/tennisCourt.ts`) and its
+racket (`lib/racketPlayer.ts`).
+
+| | Where it comes from |
+|---|---|
+| Where the players stand, their gestures | measured in the picture; true as seen from the camera, their depth is estimated |
+| The ball, from a racket to its bounce | the flight fitted in 3D, where it is reliable |
+| The ball, from its bounce to the next racket, or without a reliable flight | an arc gravity allows between the two, in the time measured |
+| How the racket and the head turn, the second hand on the racket | made likely, from the forearm, the ball and the kind of shot |
+| The arm of a serve or a smash that the blur hides (often, at the far end) | stretched to the contact, which is known |
+| The toss before a serve, the ball after the last bounce | made up |
+
+Where a shot was missed, no ball is drawn. A player not seen for a second or more is not drawn either. A camera that
+turns during the point does not turn the **Video** view: it stays the reference picture's.
 
 ## Why WASB for the ball
 

@@ -3,7 +3,7 @@
 Where NitoMatch is going. Plans change with what users need; open an issue or a
 discussion to weigh in. Status: ✅ done · 🔧 in progress · 🔜 next · 💭 later.
 
-## ✅ Today: badminton and five-a-side football, on your own computer
+## ✅ Today: five sports, on your own computer
 
 - Court calibration from 4 corners, 3D camera from the net height.
 - Players: pose (YOLO11-pose), tracking, speed, distance, energy, doubles formation.
@@ -17,13 +17,15 @@ discussion to weigh in. Status: ✅ done · 🔧 in progress · 🔜 next · �
 - Website with an in-browser demo and an install guide; Docker image.
 - Runs on NVIDIA, AMD, Intel Arc and Apple graphics, or on the CPU; analysis from the
   command line as well as from the interface.
-- Football (five-a-side) from one or more fixed cameras: calibration from pitch marks, players
-  named once per match, several cameras fused, passes, shots, goals, interceptions and saves,
-  results, live top view on the video and a match report.
+- Football (five- to eleven-a-side) from one or more fixed cameras, or one camera that follows
+  play: calibration from pitch marks, players named once per match, several cameras fused,
+  passes, shots, goals, interceptions and saves, results, live top view on the video and a
+  match report. A goalkeeper's analysis of its own.
+- A first version of volleyball, tennis and table tennis: rallies, score, statistics and video.
 - `match.json`, a documented export format shared by every sport, and a match carried from one
   computer to another as one file.
 
-## 🔧 1. Open-source launch
+## ✅ 1. Open-source launch
 
 - Public repository, AGPL-3.0, trademark policy, contribution and code guidelines.
 - Website on **nitomatch.com**.
@@ -39,9 +41,10 @@ discussion to weigh in. Status: ✅ done · 🔧 in progress · 🔜 next · �
 - Engine split into a shared core and one module per sport
   ([docs/architecture.md](docs/architecture.md)), Python package renamed `nitomatch`.
 
-## 💭 3. NitoMatch Cloud: analysis without a graphics card
+## 🔧 3. NitoMatch Cloud: analysis without a graphics card
 
-For players and clubs who cannot run the analysis on their own computer:
+Online in beta at [app.nitomatch.com](https://app.nitomatch.com), for players and clubs who
+cannot run the analysis on their own computer:
 
 - account (e-mail or Google), credits bought online, video uploaded from the browser;
 - analysis on GPU servers, results in the same interface as the local app;
@@ -49,12 +52,14 @@ For players and clubs who cannot run the analysis on their own computer:
 - the same open-source engine: the service links to the source code of the version it
   runs.
 
+Next: the sports and features of the local app that the service does not offer yet.
+
 The local app stays free and complete.
 
 ## 💭 4. More sports
 
-Tennis, table tennis and volleyball have a first version; padel and squash come next, in the order users ask
-for them.
+Tennis, table tennis and volleyball have a first version, to be made sturdier on more videos;
+padel and squash come next, in the order users ask for them.
 Each sport reuses the shared core and brings its ball, court and rules
 ([docs/architecture.md](docs/architecture.md)).
 

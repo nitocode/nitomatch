@@ -428,3 +428,40 @@ def test_a_ball_is_moved_by_little_and_always_the_same_way():
 def test_an_analysis_without_its_detections_cannot_be_read_again(match, capsys):
     assert run(match, "--reread") == 2
     assert "analyse the video first" in capsys.readouterr().err
+
+
+def test_the_table_proposed_is_judged_when_the_sheet_says_where_it_is(tmp_path, monkeypatch):
+    from nitobad import video
+    from nitomatch.sports.table_tennis import find_table
+
+    true, rallies = [list(map(float, c)) for c in BEHIND], [{"start": 10.0, "winner": "near"}]
+
+    def told(found):
+        n, wrong = evaluate.compare(
+            {"analysis": "x", "rallies": rallies, "table": true}, {"points": [point(10, 0)], "table_found": found}
+        )
+        got = json.loads(json.dumps(measuring.rates(evaluate.SPORT, n)))  # as --save keeps it
+        return got["table"], got.get("mistable"), [w.split("  ")[-1] for w in wrong]
+
+    found = {"corners": true[1:] + true[:1], "t": 5.0, "confidence": "high"}  # whatever corner comes first
+    assert told(found) == ([1, 1], [0, 1], [])
+    away = told(found | {"corners": [[x + 400, y] for x, y in true]})
+    assert away[:2] == ([0, 1], [1, 1]) and "high confidence" in away[2][0]
+    assert told(None) == ([0, 1], None, ["no table proposed"])
+
+    # the video is only looked at when the sheet gives the table, and never with --reread
+    (tmp_path / "job.json").write_text(json.dumps({"video": "input.mp4", "meta": {"duration_s": 60.0}}))
+    monkeypatch.setattr(video, "read_frame", lambda path, t: t)
+    monkeypatch.setattr(find_table, "propose", lambda img: {"corners": true, "edges": 1.0, "confidence": "high"})
+    assert evaluate.from_video(tmp_path, {}) == {}
+    with pytest.raises(ValueError, match="no video"):
+        evaluate.from_video(tmp_path, {"table": true})
+    (tmp_path / "input.mp4").touch()
+    assert evaluate.from_video(tmp_path, {"table": true})["table_found"]["t"] == 5.0
+
+
+def test_the_corners_of_a_sheet_are_checked(tmp_path):
+    sheet = tmp_path / "s.yaml"
+    sheet.write_text("analysis: x\nrallies: []\ntable: [[1, 2], [3, 4], [5, 6]]")
+    with pytest.raises(ValueError, match="four corners"):
+        evaluate.load_sheet(sheet)

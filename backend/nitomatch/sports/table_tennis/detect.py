@@ -36,6 +36,7 @@ from nitobad.outputs import whole
 from nitobad.video import iter_frames, prefetch, probe
 
 from . import ball as ballmod
+from .cores import every_core
 from .glare import Surface
 from .poses import Poses
 from .steady import STILL_PX, Shake, Steady, shift
@@ -65,6 +66,15 @@ def work_scale(height: int, ball_px: float = BALL_PX) -> float:
     `FEWEST_LINES`: a smaller ball than the network learnt from is missed there, just where the points are decided."""
     lines = np.clip(FEWEST_LINES * BALL_PX / max(ball_px, 1e-6), FEWEST_LINES, MOST_LINES)
     return min(1.0, round(float(lines)) / height)
+
+
+def tiny(frame: np.ndarray) -> np.ndarray:
+    """The picture in 64 x 36, to tell a cut from a movement. In two steps, whole pixels first: in one, OpenCV takes
+    eight milliseconds, more than to decode the frame."""
+    h, w = frame.shape[:2]
+    k = max(1, min(w // 256, h // 144))
+    small = cv2.resize(frame[: h // k * k, : w // k * k], (w // k, h // k), interpolation=cv2.INTER_AREA)
+    return cv2.resize(small, (64, 36), interpolation=cv2.INTER_AREA).astype(np.int16)
 
 
 def people_step(fps: float) -> int:
@@ -110,7 +120,8 @@ def detect_video(video: Path, cam, corners, reference: np.ndarray, out_dir: Path
                 return Seen(fps, n, W, H, ball, z["read"], z["cuts"], shake, kept["people"], kept["frames"])
     started, busy = time.time(), others()
     run = _Reading(cam, corners, reference, fps, n)
-    run.go(video, progress)
+    with every_core():  # once the models are loaded: Ultralytics is imported with them
+        run.go(video, progress)
     seen = run.result()
     with whole(ball_cache) as new:
         np.savez_compressed(
@@ -190,21 +201,22 @@ class _Reading:
 
         def small():
             for frame in iter_frames(video):
-                yield frame if k == 1.0 else cv2.resize(frame, (self.W, self.H), interpolation=cv2.INTER_AREA)
+                if k != 1.0:
+                    frame = cv2.resize(frame, (self.W, self.H), interpolation=cv2.INTER_AREA)
+                yield frame, tiny(frame)
 
         waiting: list[int] = []  # looks that need a picture not read yet
         decided = 0  # frames before this one are settled: read, or left
         block = max(self.every, int(BLOCK_S * self.fps))
         last, f = None, -1
         with closing(prefetch(small(), depth=16)) as frames:
-            for f, frame in enumerate(frames):
+            for f, (frame, seen) in enumerate(frames):
                 if f >= self.n:
                     f = self.n - 1
                     break
                 self.frames[f] = frame
-                tiny = cv2.resize(frame, (64, 36), interpolation=cv2.INTER_AREA).astype(np.int16)
-                self.diff[f] = 0.0 if last is None else float(np.abs(tiny - last).mean())
-                last = tiny
+                self.diff[f] = 0.0 if last is None else float(np.abs(seen - last).mean())
+                last = seen
                 if f % self.every == 0:
                     waiting.append(f)
                 if not waiting or f < waiting[0] + self.gap:

@@ -113,6 +113,7 @@ export default {
     stats: 'Statistics',
     coach: 'Advice',
     shots: 'Shots',
+    replay3d: '3D replay',
     replay: 'Diagram',
     export: 'Video and export',
   },
@@ -200,6 +201,16 @@ export default {
   },
   direction: { cross: 'Cross-court', middle: 'Middle', line: 'Down the line', angle: 'Angle' },
   depth: { short: 'Short (service box)', middle: 'Mid-court', deep: 'Deep' },
+  replay3d: {
+    title: '3D replay',
+    help: 'Pick a point: its players and its ball are rebuilt in 3D from the video. Turn around it, switch views, step picture by picture, take captures, draw on them or record it as a video.',
+    points: 'The points',
+    loading: 'Building the 3D scene…',
+    path: 'Ball path',
+    quality: 'Players seen on {joints}% of pictures · ball in 3D measured {fit}%, estimated {est}%.',
+    qualityHow:
+      'One camera: bodies are true as seen from it, their depth is estimated. The way the racket and the head turn, the toss before a serve and what the ball does after the last bounce are made likely, not measured. The ball follows the computed flights (solid line); from a bounce to the next racket, or where no flight was reliable, an estimated arc (light line).',
+  },
   replay: {
     play: 'Play',
     pause: 'Pause',
