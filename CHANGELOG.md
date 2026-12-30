@@ -433,6 +433,10 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- **Table tennis on a Mac: the players are found faster.** Their network computes in half precision on Apple's graphics
+  cards too, once the first people of the video were found the same both ways: its share of the work is 2.5 times
+  shorter (M5 Max). The points, the winners and the strokes stay as right as before. The other sports do not change.
+
 - **Football: a match filmed wide in 4K by a camera that follows play is analysed 1.8 times
   faster.** On the 4-minute eleven-a-side test (3840 x 2160, 60 fps, HDR) the whole analysis took
   79 minutes on a laptop RTX 4060 and now takes 44. Most of the time went into reading frames:

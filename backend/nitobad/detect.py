@@ -153,7 +153,14 @@ class PoseDetector:
     _instance: "PoseDetector | None" = None
     _lock = threading.Lock()
 
-    def __init__(self, model_name: str | None = None, imgsz: int | None = None, conf: float | None = None):
+    def __init__(
+        self,
+        model_name: str | None = None,
+        imgsz: int | None = None,
+        conf: float | None = None,
+        half: bool | None = None,
+    ):
+        """`half`: half precision for YOLO, whatever the device's own choice (None)."""
         from . import device
         from .detectors import family
 
@@ -177,7 +184,7 @@ class PoseDetector:
         self.model = YOLO(str(weights))
         chosen = device.current()
         self.device = device_name(chosen)
-        self.half = chosen.half
+        self.half = chosen.half if half is None else half
         # channels-last memory: the layout the card's tensor cores read best (12 to 20 % faster
         # on an RTX 4060); only where half precision is proven (CUDA, ROCm)
         self.channels_last = chosen.half

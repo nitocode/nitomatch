@@ -30,13 +30,14 @@ import numpy as np
 
 from nitobad.cancel import checkpoint
 from nitobad.config import settings
-from nitobad.detect import Detection, PoseDetector
+from nitobad.detect import Detection
 from nitobad.device import current
 from nitobad.outputs import whole
 from nitobad.video import iter_frames, prefetch, probe
 
 from . import ball as ballmod
 from .glare import Surface
+from .poses import Poses
 from .steady import STILL_PX, Shake, Steady, shift
 from .streaks import Streaks, merge
 from .table import LENGTH, WIDTH
@@ -163,7 +164,7 @@ class _Reading:
         self.scan_eye = Steady(reference, corners)
         self.eye = copy.copy(self.scan_eye)
         self.det = ballmod.BallDetector()
-        self.pose = PoseDetector.shared()
+        self.pose = Poses()
         self.still = STILL_PX * self.H / 1080
         self.frames: dict[int, np.ndarray] = {}
         self.turn: dict[int, np.ndarray | None] = {}  # frame -> homography (None: another view)

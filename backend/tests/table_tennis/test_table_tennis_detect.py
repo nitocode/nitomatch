@@ -59,7 +59,7 @@ def reading(monkeypatch):
 
     net = Network()
     monkeypatch.setattr(ball, "BallDetector", lambda: net)
-    monkeypatch.setattr(detect.PoseDetector, "shared", staticmethod(Nobody))
+    monkeypatch.setattr(detect, "Poses", Nobody)
     monkeypatch.setattr(detect, "iter_frames", frames)
     monkeypatch.setattr(detect, "probe", lambda v: {"height": 720, "fps": FPS, "n_frames": N})
     r = detect._Reading(camera(), np.array(BEHIND), base, FPS, N)
