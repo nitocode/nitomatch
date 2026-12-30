@@ -222,6 +222,8 @@ class VideoWriter:
                 "aac",
                 "-b:a",
                 "160k",
+                "-af",
+                "apad",  # silence after a sound that ends before the pictures: ffmpeg would stop there
                 "-shortest",
             ]
         cmd += encoders.quality_args(enc, crf)

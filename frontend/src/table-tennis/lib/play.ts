@@ -1,6 +1,6 @@
 // What the match page shows at a moment of the video, and the ball in space at any moment of a rally: read from
 // match.json alone, so that the panels, the plan and the 3D replay say the same thing.
-import type { Hit, Match, MatchPoint, Score } from './api'
+import type { Hit, Match, MatchPoint, Score, Tracks } from './api'
 import { NET_Y } from './table'
 
 /** a point stays on screen this long after its last event, and opens this long before its first */
@@ -87,6 +87,44 @@ export function hitterOf(p: MatchPoint, i: number): number {
     if (s.kind !== 'bounce') return s.end === p.server_end ? p.server : 1 - p.server
   }
   return p.server
+}
+
+/** where a player stands at `t`: their track, else on the way from one of their strokes to the next */
+export function placeAt(p: MatchPoint, tracks: Tracks | null, side: number, t: number): [number, number] | null {
+  if (tracks) {
+    const row = tracks.pos[p.slots[String(side) as '0' | '1']]
+    const k = Math.round((t - tracks.t0) * tracks.fps)
+    for (let d = 0; row && d < 12; d++)
+      for (const i of [k - d, k + d]) {
+        const q = row[i]
+        if (q && q[0] != null && q[1] != null) return [q[0], q[1]]
+      }
+  }
+  const mine = p.hits.filter((h) => h.side === side && h.pos)
+  if (!mine.length) return null
+  const next = mine.findIndex((h) => h.t >= t)
+  if (next === 0) return mine[0].pos
+  if (next < 0) return mine[mine.length - 1].pos
+  const [a, b] = [mine[next - 1], mine[next]]
+  const u = (t - a.t) / Math.max(1e-3, b.t - a.t)
+  return [a.pos![0] + (b.pos![0] - a.pos![0]) * u, a.pos![1] + (b.pos![1] - a.pos![1]) * u]
+}
+
+/** the stretch of the video a replay shows: the ball tossed before a serve that was seen, and what follows the point */
+export const replaySpan = (p: MatchPoint): [number, number] => [
+  Math.max(0, p.t0 - (p.path[0]?.kind === 'serve' ? 1.4 : 0.6)),
+  p.t1 + 1.6,
+]
+
+/** how slowed down a replay is at `t`, 1 = not at all: each stroke is given the time to be seen */
+export function slowAt(p: MatchPoint, t: number): number {
+  let near = 0
+  for (const h of p.hits) {
+    // slowed from the end of the backswing to the follow-through
+    const u = t < h.t ? (h.t - t) / 0.24 : (t - h.t) / 0.16
+    if (u < 1) near = Math.max(near, (1 - u * u) ** 2)
+  }
+  return 1 - 0.78 * near
 }
 
 /** the plan is drawn lying down when the camera looks from the side of the table, so that it reads like the video */

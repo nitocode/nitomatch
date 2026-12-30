@@ -107,7 +107,7 @@ The server keeps that preparation as the match's **setup bundle** (the app's exp
 | `videos` | every camera: `[{"camera": "cam1", "url", "name", "size"}, ...]`, named as in the match file |
 | `video` | the first camera, as for badminton |
 | `setup` | `{"url", "size"}`: the bundle of the match. An `analysis` bundle also works: only what changed is computed again |
-| `settings` | `{"lang": "fr", "minimap": false}`, both optional: the language of the steps' messages, and a top-view video per camera |
+| `settings` | `{"lang": "fr", "minimap": false, "watch": false}`, all optional: the language of the steps' messages, a top-view video per camera, and a light copy of each camera's video |
 
 The worker imports the bundle into a folder of the job's own, points each camera at the
 video downloaded for it, and runs the analysis the way the app's Analysis tab does (`sync`
@@ -119,7 +119,14 @@ computer that prepared it (the cut copy stays there), and says so without a retr
 
 It sends back `analysis.zip` (the match with everything the analysis wrote, which the
 app imports to name the players and correct the actions without analysing again),
-`match.json`, `events.json`, `heatmaps.png`, and `minimap-<camera>.mp4` when asked. The
+`match.json`, `events.json`, `heatmaps.png`, and `minimap-<camera>.mp4` when asked. With
+`"watch": true` it also sends `watch-<camera>.mp4`, a copy made to be watched on a web page: a 4K
+video at 60 frames per second stops to load on an ordinary line and takes seconds to jump to
+another action. The copy has the same clock as the video, in H.264, 1080 lines and 30 frames per
+second at most, 6 Mbit/s at most, a key frame every second, ordinary colours. It is made beside
+the analysis, by the card's own video circuits where it has them (before the analysis on a card of
+less than 12 GB). There is none for a video that is light already, and one that cannot be made or
+sent is left out without failing the job: a page then plays the video itself. The
 summary holds the score (`score_end`, team A first), each team's goals, passes and shots,
 and each player's distance and top speed.
 

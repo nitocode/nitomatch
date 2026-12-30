@@ -72,6 +72,9 @@ OUTPUTS = {
     "tracks.npz": "application/octet-stream",
     "scene.npz": "application/octet-stream",
 }
+# files made to be watched on a page (sports/football/watch.py): one that does not get through is
+# left out, the hours of analysis beside it are not lost for it
+SPARE = "watch-"
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 # seconds between two reports: a tenth of the silence the server tolerates, within these
 REPORT_MIN_S, REPORT_MAX_S = 2.0, 10.0
@@ -364,7 +367,13 @@ def work(server: Server, job: dict, workdir: Path, device: str = "", run=None) -
             sent = []
             report("upload", 0.0)
             for index, (name, path, content_type) in enumerate(results):
-                server.upload(job_id, name, path, content_type)
+                try:
+                    server.upload(job_id, name, path, content_type)
+                except OSError as exc:
+                    if not name.startswith(SPARE):
+                        raise
+                    log(f"{what} {job_id}: {name} not sent, left out ({exc})")
+                    continue
                 sent.append({"name": name, "content_type": content_type})
                 report("upload", (index + 1) / len(results))
         told = (own[1] if own else summary)(found, seconds, device)
