@@ -19,6 +19,7 @@ from nitobad.video import read_frame
 
 from . import bundle as bundles
 from .jobs import TennisStore
+from .court import SPORT, PADEL
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
 Side = Literal["A", "B"]
@@ -58,6 +59,28 @@ class Hud(BaseModel):
 
 
 class Override(BaseModel):
+    shots: (
+        dict[
+            str,
+            Literal[
+                "forehand",
+                "backhand",
+                "groundstroke",
+                "volley",
+                "smash",
+                "lob",
+                "drop",
+                "bandeja",
+                "double_glass",
+                "bajada",
+                "glass",
+                "vibora",
+                "return",
+                "serve",
+            ],
+        ]
+        | None
+    ) = None
     winner: Side | None = None
     ignore: bool = False
 
@@ -99,6 +122,8 @@ def _jpeg(frame, quality: int = 88) -> Response:
 
 def _snapped(img, corners: list[list[float]]) -> dict:
     """The corners placed by hand, put exactly on the painted lines (the lines' crossings, calibrate.py)."""
+    if PADEL:
+        return {"corners": corners, "how": "manual", "score": 0.0}
     from .calibrate import fit_lines, snap_corners
 
     try:
@@ -112,7 +137,7 @@ def _snapped(img, corners: list[list[float]]) -> dict:
 
 
 def build_router(store: TennisStore) -> APIRouter:
-    r = APIRouter(prefix="/api/tennis")
+    r = APIRouter(prefix="/api/" + SPORT)
 
     def job_of(job_id: str) -> dict:
         try:
@@ -260,7 +285,7 @@ def build_router(store: TennisStore) -> APIRouter:
         job = job_of(job_id)
         doc = {**doc, "file": job.get("filename")}
         headers = (
-            {"Content-Disposition": f'attachment; filename="nitomatch-tennis-{job_id}.json"'} if download else None
+            {"Content-Disposition": f'attachment; filename="nitomatch-{SPORT}-{job_id}.json"'} if download else None
         )
         return JSONResponse(doc, headers=headers)
 
@@ -288,6 +313,8 @@ def build_router(store: TennisStore) -> APIRouter:
         """The 3D scene of a point, by its place in match.json: the players' bodies and the ball (replay.py)."""
         from . import replay as scene
 
+        if PADEL:
+            raise HTTPException(404, "the 3D replay is drawn for tennis only")
         job_of(job_id)
         folder = store.dir(job_id)
         if not (folder / "match.json").exists() or not (folder / "tracks.npz").exists():
@@ -311,7 +338,7 @@ def build_router(store: TennisStore) -> APIRouter:
         return FileResponse(
             path,
             media_type="application/zip",
-            filename=f"nitomatch-tennis-{job_id}.zip",
+            filename=f"nitomatch-{SPORT}-{job_id}.zip",
             background=BackgroundTask(path.unlink, missing_ok=True),
         )
 

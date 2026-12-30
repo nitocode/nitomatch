@@ -5,10 +5,13 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import SportIcon from '../../components/SportIcon.vue'
 import '../tennis.css'
-import { api, clock, type Job } from '../lib/api'
+import { racketApi, clock, type Job } from '../lib/api'
 import SportSwitch from '../../components/SportSwitch.vue'
+import { usePadel } from '../lib/sport'
+const padel = usePadel()
+const api = racketApi(padel)
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const jobs = ref<Job[] | null>(null)
 const error = ref('')
@@ -36,7 +39,7 @@ async function send(ev: Event) {
   sendError.value = ''
   try {
     const job = await api.upload(file, (f) => (sending.value = f))
-    router.push({ name: 'tennis-setup', params: { id: job.id } })
+    router.push({ name: padel ? 'padel-setup' : 'tennis-setup', params: { id: job.id } })
   } catch (e) {
     sendError.value = (e as Error).message
   } finally {
@@ -54,8 +57,8 @@ async function remove(job: Job) {
 function open(job: Job) {
   router.push(
     job.status === 'uploaded' || (job.status === 'cancelled' && !job.has_output) || job.status === 'error'
-      ? { name: 'tennis-setup', params: { id: job.id } }
-      : { name: 'tennis-job', params: { id: job.id } },
+      ? { name: padel ? 'padel-setup' : 'tennis-setup', params: { id: job.id } }
+      : { name: padel ? 'padel-job' : 'tennis-job', params: { id: job.id } },
   )
 }
 
@@ -66,15 +69,25 @@ const FILM = ['high', 'behind', 'whole', 'fixed', 'fps']
 
 <template>
   <main class="container tn">
-    <SportSwitch :current="'tennis'" />
+    <SportSwitch :current="padel ? 'padel' : 'tennis'" />
     <section class="hero">
-      <div class="kicker">{{ t('tennis.home.kicker') }}</div>
-      <h1>{{ t('tennis.home.title') }}</h1>
-      <p class="muted lead">{{ t('tennis.home.subtitle') }}</p>
+      <div class="kicker">{{ padel ? 'Padel · 2 × 2' : t('tennis.home.kicker') }}</div>
+      <h1>
+        {{ padel ? (locale === 'fr' ? 'Analyse de match de padel' : 'Padel match analysis') : t('tennis.home.title') }}
+      </h1>
+      <p class="muted lead">
+        {{
+          padel
+            ? locale === 'fr'
+              ? 'Retrouve tes échanges, revois les frappes et personnalise le score sur ta vidéo. Analyse bêta, à vérifier après les vitres et les changements de plan.'
+              : 'Review rallies and shots and design your scoreboard. Beta analysis, check wall rebounds and camera cuts.'
+            : t('tennis.home.subtitle')
+        }}
+      </p>
     </section>
 
     <section class="panel hud start">
-      <SportIcon id="tennis" :size="44" class="icon" />
+      <SportIcon :id="padel ? 'padel' : 'tennis'" :size="44" class="icon" />
       <div class="start-title">{{ t('tennis.home.start') }}</div>
       <div class="muted small">{{ t('tennis.home.startHelp') }}</div>
       <div class="row actions">
@@ -101,7 +114,7 @@ const FILM = ['high', 'behind', 'whole', 'fixed', 'fps']
         <b>{{ t('tennis.home.empty') }}</b>
         <small>{{ t('tennis.home.emptyHelp') }}</small>
         <ul>
-          <li v-for="k in FILM" :key="k">{{ t(`tennis.film.${k}`) }}</li>
+          <li v-for="k in padel ? FILM.filter((x) => x !== 'whole') : FILM" :key="k">{{ t(`tennis.film.${k}`) }}</li>
         </ul>
       </div>
       <div v-else class="cards">
@@ -138,7 +151,7 @@ const FILM = ['high', 'behind', 'whole', 'fixed', 'fps']
     <section class="panel">
       <h2>{{ t('tennis.home.filmTitle') }}</h2>
       <ul class="muted">
-        <li v-for="k in FILM" :key="k">{{ t(`tennis.film.${k}`) }}</li>
+        <li v-for="k in padel ? FILM.filter((x) => x !== 'whole') : FILM" :key="k">{{ t(`tennis.film.${k}`) }}</li>
       </ul>
     </section>
   </main>

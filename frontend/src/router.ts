@@ -147,6 +147,25 @@ const pages: RouteRecordRaw[] = [
     component: SITE ? localOnly : () => import('./table-tennis/views/TableTennisJob.vue'),
     meta: { app: true, sport: 'table_tennis' },
   },
+  // padel: the pages of tennis, on the padel court (tennis/lib/sport.ts)
+  {
+    path: '/padel',
+    name: 'padel-home',
+    component: SITE ? localOnly : () => import('./tennis/views/TennisHome.vue'),
+    meta: { app: true, sport: 'padel' },
+  },
+  {
+    path: '/padel/jobs/:id/setup',
+    name: 'padel-setup',
+    component: SITE ? localOnly : () => import('./tennis/views/TennisSetup.vue'),
+    meta: { app: true, sport: 'padel' },
+  },
+  {
+    path: '/padel/jobs/:id/:tab?',
+    name: 'padel-job',
+    component: SITE ? localOnly : () => import('./tennis/views/TennisJob.vue'),
+    meta: { app: true, sport: 'padel' },
+  },
   // where the videos sent and the analyses are kept on this computer (every sport)
   {
     path: '/storage',

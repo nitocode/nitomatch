@@ -4,11 +4,12 @@ The video is brought to the size the ball's network was trained for: 720 lines, 
 camera (`work_scale`). Every pixel of the analysis is one of this "work" picture, in the view the table's corners were
 clicked on (steady.py).
 
-A match is mostly waiting: towels, balls picked up, titles, replays. The ball is first looked for four times a second;
-where it is seen moving around the table, every frame is read, from a little before to a little after (a serve starts
-with a toss, a point ends with a ball that falls). The network costs what its window measures: the ball is followed from
-the places it was seen at, in windows ten to twenty times smaller than the space around the table. People are found on
-those stretches only, about ten times a second.
+A match is mostly waiting: towels, balls picked up, titles, replays. The ball is first looked for four times a second,
+close over the table, where every ball of a rally comes by; where it is seen moving, every frame is read, from a little
+before to a little after (a serve starts with a toss, a point ends with a ball that falls). The network costs what its
+window measures: the ball is followed from the places it was seen at, as far as the players hit it, in windows ten to
+twenty times smaller than that space, and where it is lost it is looked for once further around the table, then close
+over it again. People are found on those stretches only, about ten times a second.
 
 Caches in the match folder: `ball.npz` (candidates per frame, the frames read, the camera's movement, the cuts) and
 `people.pkl`, each with the key it was computed for (the table, the models).
@@ -30,7 +31,7 @@ import numpy as np
 
 from nitobad.cancel import checkpoint
 from nitobad.config import settings
-from nitobad.detect import Detection, PoseDetector
+from nitobad.detect import Detection
 from nitobad.device import current
 from nitobad.outputs import whole
 from nitobad.video import iter_frames, prefetch, probe
@@ -38,6 +39,7 @@ from nitobad.video import iter_frames, prefetch, probe
 from . import ball as ballmod
 from .cores import every_core
 from .glare import Surface
+from .poses import Poses
 from .steady import STILL_PX, Shake, Steady, shift
 from .streaks import Streaks, merge
 from .table import LENGTH, WIDTH
@@ -57,7 +59,10 @@ STATIC_S = 12.0  # a mark on the floor is known from the looks of the last secon
 BATCH_PX = 1.5e6
 PEOPLE_FPS = 10.0
 PEOPLE_IMGSZ = 960  # the players are the largest people of the picture: half the detector's size is enough
-VERSION = 5
+ROOM = (2.2, 2.6, -0.45, 1.5)  # metres: beside the table, behind it, and the heights over it, where the ball may be
+AROUND = (1.0, 1.6, -0.3, 1.2)  # the same, closer: where a lost ball is looked for first
+CROSSING = (0.5, 0.9, -0.1, 0.9)  # closer still: every ball of a rally goes by here at each stroke
+VERSION = 6
 
 
 def work_scale(height: int, ball_px: float = BALL_PX) -> float:
@@ -80,9 +85,12 @@ def people_step(fps: float) -> int:
     return max(1, int(round(fps / PEOPLE_FPS)))
 
 
-def ball_window(cam, width: int, height: int, spare: int = 0) -> ballmod.Window:
-    """Where the ball can be seen: over the table, and as far around it as players hit it."""
-    box = np.array([[x, y, z] for x in (-2.2, WIDTH + 2.2) for y in (-2.6, LENGTH + 2.6) for z in (-0.45, 1.5)])
+def ball_window(cam, width: int, height: int, spare: int = 0, room=ROOM) -> ballmod.Window:
+    """Where the ball can be seen: over the table, and as far around it as players hit it (`room`)."""
+    aside, behind, low, high = room
+    box = np.array(
+        [[x, y, z] for x in (-aside, WIDTH + aside) for y in (-behind, LENGTH + behind) for z in (low, high)]
+    )
     p = cam.project(box)
     return ballmod.Window.around((*p.min(axis=0), *p.max(axis=0)), width, height, spare)
 
@@ -167,14 +175,15 @@ class _Reading:
         self.fps, self.n = fps, n
         self.H, self.W = reference.shape[:2]
         self.win = ball_window(cam, self.W, self.H, spare=self.W // 8)  # all a turning camera may show
-        self.whole = ball_window(cam, self.W, self.H)  # what one picture shows of it
+        self.near = ball_window(cam, self.W, self.H, room=CROSSING)  # where a ball not seen yet is looked for
+        self.around = ball_window(cam, self.W, self.H, room=AROUND)  # where a lost one is, first
         self.gap = ballmod.spread(fps)
         self.every = max(1, int(round(SCAN_S * fps)))
         self.step = people_step(fps)
         self.scan_eye = Steady(reference, corners)
         self.eye = copy.copy(self.scan_eye)
         self.det = ballmod.BallDetector()
-        self.pose = PoseDetector.shared()
+        self.pose = Poses()
         self.still = STILL_PX * self.H / 1080
         self.frames: dict[int, np.ndarray] = {}
         self.turn: dict[int, np.ndarray | None] = {}  # frame -> homography (None: another view)
@@ -187,7 +196,8 @@ class _Reading:
         self.people: list[list[Detection]] = []
         self.people_frames: list[int] = []
         self.moved = False
-        self.sizes = [s for s in SMALL if s[0] <= self.whole.w and s[1] <= self.whole.h]
+        room = ball_window(cam, self.W, self.H)  # what one picture shows of it
+        self.sizes = [s for s in SMALL if s[0] <= room.w and s[1] <= room.h]
         self.wait_people: list[tuple[int, np.ndarray]] = []
         self.streaks = Streaks(cam, self.W, self.H)
         self.surface = Surface(corners, self.W, self.H)
@@ -239,7 +249,7 @@ class _Reading:
             progress("detect", 1.0)
 
     def _look(self, f: int) -> None:
-        """Looks for the ball everywhere in frame `f`."""
+        """Looks for the ball close over the table in frame `f`."""
         M = self.scan_eye.find(self.frames[f])
         moving = M is not None and shift(M, self.W, self.H) > self.still
         self.scan[f] = (M, moving, None)
@@ -249,7 +259,7 @@ class _Reading:
         self.moved |= moving
         x0, y0, *size = self.surface.window
         self.surface.look(self._cut(f, x0, y0, size))
-        self._ask((self.whole.w, self.whole.h), [self._everywhere(f)])
+        self._ask((self.near.w, self.near.h), [self._zone(f, self.near)])
         c = self.cands[f]
         self.spots.append(c[c[:, 2] >= SURE, :2])
         self.scan[f] = (M, moving, self.at.get(f))
@@ -303,7 +313,7 @@ class _Reading:
 
     def _read(self, frames: list[int]) -> None:
         """The people of these frames, then the ball. It is followed from where it was seen, one or two frames at a
-        time on both sides, in small windows; where it gets lost, the whole window is searched in the middle of the
+        time on both sides, in small windows; where it gets lost, it is looked for around the table in the middle of the
         hole, which gives a place to start again from."""
         todo = []
         for f in frames:
@@ -312,14 +322,14 @@ class _Reading:
                 continue
             self.read[f] = True
             self.to_cur[f] = M
-            if f not in self.scan:
+            if f not in self.at:
                 todo.append(f)
             if f % self.step == 0:
                 frame = self.frames[f]
                 self.wait_people.append((f, frame if np.array_equal(M, np.eye(3)) else self.eye.warp(frame, M)))
                 self._find_people(False)
         left = np.array(todo, int)
-        tried: set[tuple[int, int]] = set()  # (frame, the one it was looked for from; -1: searched everywhere)
+        tried: set[tuple[int, int]] = set()  # (frame, the one it was looked for from; -1: searched around the table)
         while len(left):
             asked = self._plan(left, tried)
             if not asked:
@@ -364,13 +374,14 @@ class _Reading:
                 out.setdefault(size, []).append((f, *self._put(f, p, size)))
             if some:
                 continue
+            zone = self.near if any(h == -1 and a < g < b for g, h in tried) else self.around
             free = [f for f in part.tolist() if (f, -1) not in tried]
             runs = np.split(np.array(free, int), np.flatnonzero(np.diff(free) != 1) + 1) if free else []
             for run in runs:
                 if len(run) >= hole:
                     f = int(run[len(run) // 2])
                     tried.add((f, -1))
-                    out.setdefault((self.whole.w, self.whole.h), []).append(self._everywhere(f))
+                    out.setdefault((zone.w, zone.h), []).append(self._zone(f, zone))
         return out
 
     def _speed(self, f: int, way: int) -> np.ndarray:
@@ -386,17 +397,20 @@ class _Reading:
         x0 = int(np.clip(p[0] - size[0] / 2, self.win.x0, self.win.x0 + self.win.w - size[0]))
         return x0, int(np.clip(p[1] - size[1] / 2, self.win.y0, self.win.y0 + self.win.h - size[1]))
 
-    def _everywhere(self, f: int) -> tuple[int, int, int]:
-        """The window of all that frame `f` shows of the space around the table."""
+    def _zone(self, f: int, zone: ballmod.Window) -> tuple[int, int, int]:
+        """The window `zone`, moved to where frame `f` shows it when the camera turned."""
         mid = np.array([self.W / 2, self.H / 2, 1.0])
         q = np.linalg.solve(self.turn[f], mid)
-        x0 = self.whole.x0 + q[0] / q[2] - mid[0]
-        return f, int(np.clip(x0, self.win.x0, self.win.x0 + self.win.w - self.whole.w)), self.whole.y0
+        x0 = zone.x0 + q[0] / q[2] - mid[0]
+        return f, int(np.clip(x0, self.win.x0, self.win.x0 + self.win.w - zone.w)), zone.y0
 
     def _piece(self, f: int, x0: int, y0: int, size: tuple[int, int]) -> np.ndarray | None:
         """A piece of the reference picture as frame `f` shows it, to look for the ball in (None: it does not)."""
         piece = self._cut(f, x0, y0, size)
-        return None if piece is None else self.surface.paint(piece, x0, y0)
+        if piece is None:
+            return None
+        still = np.array_equal(self.turn[f], np.eye(3))
+        return self.surface.paint(piece, x0, y0, (f, self.frames[f]) if still else None)
 
     def _cut(self, f: int, x0: int, y0: int, size: tuple[int, int]) -> np.ndarray | None:
         M = self._view(f) if f in self.frames else None

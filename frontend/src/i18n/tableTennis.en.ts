@@ -171,7 +171,8 @@ export default {
     right: 'Right-handed',
     left: 'Left-handed',
     end: 'Who plays at end 1 at the start?',
-    endHelp: 'End 1 is marked on the picture. With this answer, the score goes to the right player.',
+    endHelp:
+      'End 1 is marked on the picture. With this answer, the score goes to the right player. Without it, player A is put at end 1.',
     endAuto: 'I don’t know',
     side: 'End {n}',
     level: 'Level',
@@ -193,6 +194,17 @@ export default {
     start: 'Start the analysis',
     starting: 'Starting…',
     needCorners: 'Place the four corners of the table first.',
+  },
+  faces: {
+    waiting: 'Confirm the table: the two players will show here, to write each name under the right face.',
+    searching: 'Looking for the two players…',
+    found: 'Write each name under the right player.',
+    unsure: 'Are these the two players? If so, write their names.',
+    swap: 'Swap the names',
+    turning: 'Looking for pictures of their faces…',
+    next: 'Another picture',
+    without: 'Answer without a picture',
+    again: 'See the players in a picture',
   },
   levels: { beginner: 'Beginner', club: 'Club', regional: 'Regional', national: 'National' },
   job: {

@@ -2,7 +2,10 @@
 // A tennis court seen from above, end A (the camera's) at the bottom, in metres; what is drawn on it comes in the
 // default slot, given `x` and `y` to place court metres in the drawing.
 import { computed } from 'vue'
-import { LENGTH, WIDTH, lines } from '../lib/court'
+import { court } from '../lib/court'
+import { usePadel } from '../lib/sport'
+const padel = usePadel()
+const { LENGTH, WIDTH, lines } = court(padel)
 
 const props = withDefaults(defineProps<{ margin?: number; back?: number; half?: 'A' | 'B' | null }>(), {
   margin: 3,

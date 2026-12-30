@@ -99,6 +99,28 @@ def read_frame(path: str | Path, t: float) -> np.ndarray:
     return frame
 
 
+def read_frames(path: str | Path, times: list[float]):
+    """The pictures at these times (seconds, in order), the same as `read_frame`'s. Read in one go: for pictures a few
+    seconds apart, several times faster than looking each one up."""
+    if not times:
+        return
+    cap = Capture(path)
+    try:
+        half = 500 / (cap.get(cv2.CAP_PROP_FPS) or 30.0)
+        cap.set(cv2.CAP_PROP_POS_MSEC, max(0.0, times[0]) * 1000)
+        for k, t in enumerate(times):
+            ok = cap.grab()
+            while ok and cap.get(cv2.CAP_PROP_POS_MSEC) < t * 1000 - half:
+                ok = cap.grab()
+            ok, frame = cap.retrieve() if ok else (False, None)
+            if not ok:  # a file whose clock is wrong: each picture is looked up
+                yield from (read_frame(path, late) for late in times[k:])
+                return
+            yield frame
+    finally:
+        cap.release()
+
+
 def iter_frames(path: str | Path):
     cap = Capture(path)
     try:

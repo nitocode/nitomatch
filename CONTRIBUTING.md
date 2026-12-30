@@ -18,7 +18,8 @@ French; code, comments and documentation are in English.
 
 1. **Fork** the repository and create a branch from `main` (`fix/…`, `feat/…`).
 2. Make the change, with tests when it touches logic that can be tested without a GPU.
-3. Open a **pull request** against `main` and fill in the template.
+3. Open a **pull request** against `main` and fill in the template. If users see the change, add a
+   file to [changelog.d/](changelog.d/README.md); do not edit `CHANGELOG.md`.
 4. CI must pass (formatting, frontend type-check and build, Python lint, backend tests). A maintainer (see
    `.github/CODEOWNERS`) reviews it; `main` is protected: nobody pushes to it directly.
 5. PRs are **squash-merged**: the PR title becomes the commit message, so it follows the

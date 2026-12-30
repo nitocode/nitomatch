@@ -75,7 +75,7 @@ class Hud:
         for p in self.points:
             for r in p["rallies"]:
                 for h in r["hits"]:
-                    label = tr(h["kind"], lang) if h.get("kind") else ""
+                    label = tr(h.get("variant") or h["kind"], lang) if h.get("kind") else ""
                     sp = h.get("flight", {}).get("speed_kmh") if h.get("flight", {}).get("ok") else None
                     if sp:
                         label += f"  {round(sp)} km/h"

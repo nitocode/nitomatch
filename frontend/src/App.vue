@@ -115,7 +115,7 @@ onBeforeUnmount(() => clearTimeout(retry))
       </div>
     </div>
   </header>
-  <RouterView />
+  <RouterView :key="route.meta.sport === 'padel' ? 'padel' : undefined" />
   <SiteFooter v-if="!inApp" />
 </template>
 

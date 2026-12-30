@@ -4,7 +4,9 @@
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ReplayScene } from '../../lib/replay'
-import { api, clock, type Match } from '../lib/api'
+import { racketApi, clock, type Match } from '../lib/api'
+
+const api = racketApi(false) // tennis only
 
 const Replay3D = defineAsyncComponent(() => import('../../components/Replay3D.vue'))
 

@@ -43,21 +43,25 @@ class Surface:
         # the white line around the table is left out: it moves with the least shake of the camera
         self.inside = cv2.erode(inside, np.ones((3, 3), np.uint8), borderValue=0) > 0
         self.share = cv2.GaussianBlur(self.inside.astype(np.float32), (5, 5), 0)[..., None]
-        self.looks: deque[np.ndarray] = deque(maxlen=KEPT_LOOKS)
+        self.looks = Middle(KEPT_LOOKS)
+        self.painted: dict[int, np.ndarray] = {}  # frame -> its surface painted, with the bare table known now
         self.bare: np.ndarray | None = None  # the table with nobody over it, None while it needs no painting
 
     def look(self, piece: np.ndarray) -> None:
         """Another picture of the surface, cut at `window`."""
-        self.looks.append(piece.copy())
+        self.looks.add(piece)
         self.bare = None
+        self.painted.clear()
         if len(self.looks) < FEWEST or not self.inside.any():
             return
-        bare = np.median(np.stack(self.looks), axis=0).astype(np.float32)
+        bare = self.looks.value()
         if np.median(warm(bare)[self.inside]) > PALE:
             self.bare = bare
 
-    def paint(self, piece: np.ndarray, x0: int, y0: int) -> np.ndarray:
-        """`piece`, cut from the reference picture at (x0, y0), with its part of the surface painted."""
+    def paint(self, piece: np.ndarray, x0: int, y0: int, of: tuple[int, np.ndarray] | None = None) -> np.ndarray:
+        """`piece`, cut from the reference picture at (x0, y0), with its part of the surface painted. `of`: the number
+        and the picture of the frame it comes from, when the frame is the reference picture as it is. A frame is cut
+        many times around the ball: its surface is then painted once."""
         if self.bare is None:
             return piece
         sx, sy, sw, sh = self.window
@@ -67,10 +71,51 @@ class Surface:
             return piece
         mine = np.s_[top - sy : bottom - sy, left - sx : right - sx]
         theirs = np.s_[top - y0 : bottom - y0, left - x0 : right - x0]
-        now = piece[theirs].astype(np.float32)
-        differs = np.abs(now - self.bare[mine]).max(axis=2, keepdims=True)
-        dark = np.minimum(np.array(DARK, np.float32) + GAIN * np.maximum(differs - NOISE, 0.0), 255.0)
-        share = self.share[mine]
         out = piece.copy()
-        out[theirs] = (now * (1.0 - share) + dark * share).astype(np.uint8)
+        if of is None:
+            out[theirs] = self._dark(piece[theirs], mine)
+            return out
+        f, frame = of
+        if f not in self.painted:
+            self.painted[f] = self._dark(frame[sy : sy + sh, sx : sx + sw], np.s_[:, :])
+        out[theirs] = self.painted[f][mine]
         return out
+
+    def _dark(self, now: np.ndarray, part) -> np.ndarray:
+        """This `part` of the surface, as `now` shows it, painted."""
+        now = now.astype(np.float32)
+        differs = np.abs(now - self.bare[part]).max(axis=2, keepdims=True)
+        dark = np.minimum(np.array(DARK, np.float32) + GAIN * np.maximum(differs - NOISE, 0.0), 255.0)
+        share = self.share[part]
+        return (now * (1.0 - share) + dark * share).astype(np.uint8)
+
+
+class Middle:
+    """The median of the last `most` pictures, pixel by pixel. They are kept sorted: a new one takes its place among
+    them, five times quicker than sorting them all again."""
+
+    def __init__(self, most: int):
+        self.most = most
+        self.last: deque[np.ndarray] = deque()
+        self.sorted: list[np.ndarray] = []
+
+    def __len__(self) -> int:
+        return len(self.last)
+
+    def add(self, picture: np.ndarray) -> None:
+        if len(self.last) == self.most:
+            old = self.last.popleft()
+            past = np.zeros(old.shape, bool)  # where the old one is among those before: the next ones move down
+            for k in range(len(self.sorted) - 1):
+                past |= self.sorted[k] == old
+                np.copyto(self.sorted[k], self.sorted[k + 1], where=past)
+            self.sorted.pop()
+        self.last.append(picture.copy())
+        up = self.last[-1].copy()
+        for k, low in enumerate(self.sorted):
+            self.sorted[k], up = np.minimum(low, up), np.maximum(low, up)
+        self.sorted.append(up)
+
+    def value(self) -> np.ndarray:
+        n = len(self.sorted)
+        return (self.sorted[(n - 1) // 2].astype(np.float32) + self.sorted[n // 2]) / 2

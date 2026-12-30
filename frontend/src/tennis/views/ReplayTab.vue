@@ -4,8 +4,12 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CourtPlan from '../components/CourtPlan.vue'
-import { api, clock, type Match, type Tracks } from '../lib/api'
-import { LENGTH, NET_Y } from '../lib/court'
+import { racketApi, clock, type Match, type Tracks } from '../lib/api'
+import { court } from '../lib/court'
+import { usePadel } from '../lib/sport'
+const padel = usePadel()
+const api = racketApi(padel)
+const { LENGTH, NET_Y } = court(padel)
 
 const props = defineProps<{ id: string; match: Match }>()
 const { t } = useI18n()
@@ -139,7 +143,7 @@ const label = (i: number) => {
       <h2>{{ t('tennis.replay.side') }}</h2>
       <svg :viewBox="`-3 0 ${LENGTH + 6} ${SIDE_H}`" class="side" preserveAspectRatio="xMidYMid meet">
         <rect x="-3" :y="SIDE_H - 0.02" :width="LENGTH + 6" height="0.05" class="ground" />
-        <line :x1="NET_Y" :x2="NET_Y" :y1="SIDE_H" :y2="SIDE_H - 0.914" class="netline" />
+        <line :x1="NET_Y" :x2="NET_Y" :y1="SIDE_H" :y2="SIDE_H - (padel ? 0.88 : 0.914)" class="netline" />
         <polyline v-for="(pts, i) in profile" :key="i" :points="pts" class="arc" />
         <circle v-if="ball" :cx="ball.y" :cy="SIDE_H - Math.min(ball.z, SIDE_H)" r="0.12" class="ball" />
       </svg>

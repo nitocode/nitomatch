@@ -24,7 +24,7 @@ from nitobad.video import read_frame
 
 from ... import exchange
 
-SPORT = "tennis"
+SPORT = __package__.rsplit(".", 1)[-1]
 PREFIX = "match"
 FILES = ("match.json", "events.pkl", "tracks.npz")
 IDENT = re.compile(r"[0-9a-f]{8,64}")

@@ -21,7 +21,7 @@ def scene():
 
 def where(f):
     """The ball: still in nobody's hand but from frame 60 to 200, where it goes from one side to the other."""
-    return (620 + 260 * np.sin((f - 60) / 9), 380 + 60 * np.cos((f - 60) / 5)) if 60 <= f < 200 else None
+    return (620 + 460 * np.sin((f - 60) / 9), 380 + 60 * np.cos((f - 60) / 5)) if 60 <= f < 200 else None
 
 
 class Network:
@@ -59,7 +59,7 @@ def reading(monkeypatch):
 
     net = Network()
     monkeypatch.setattr(ball, "BallDetector", lambda: net)
-    monkeypatch.setattr(detect.PoseDetector, "shared", staticmethod(Nobody))
+    monkeypatch.setattr(detect, "Poses", Nobody)
     monkeypatch.setattr(detect, "iter_frames", frames)
     monkeypatch.setattr(detect, "probe", lambda v: {"height": 720, "fps": FPS, "n_frames": N})
     r = detect._Reading(camera(), np.array(BEHIND), base, FPS, N)
@@ -75,8 +75,33 @@ def test_the_ball_is_followed_in_small_windows(reading):
     for f in range(62, 198):
         assert seen.read[f] and len(seen.ball[f]), f
         assert np.hypot(*(seen.ball[f][0, :2] - where(f))) < 1.5
-    whole = [s for s in net.asked if s == (r.whole.h, r.whole.w)]
-    assert len(whole) < 0.4 * len(net.asked)
+    near = [s for s in net.asked if s == (r.near.h, r.near.w)]
+    assert len(near) < 0.4 * len(net.asked)
+
+
+def test_a_ball_not_seen_yet_is_looked_for_close_over_the_table(reading):
+    r, net, _ = reading
+    room = detect.ball_window(camera(), 1280, 720)
+    assert r.near.w * r.near.h < 0.6 * room.w * room.h
+    assert net.asked[:5] == [(r.near.h, r.near.w)] * 5  # nothing moves yet
+
+
+def test_the_ball_is_followed_away_from_the_table(reading):
+    r, seen = reading[0], reading[0].result()
+    z = r.near
+    away = [f for f in range(62, 198) if not (z.x0 < where(f)[0] < z.x0 + z.w and z.y0 < where(f)[1] < z.y0 + z.h)]
+    assert len(away) > 5
+    for f in away:
+        assert len(seen.ball[f]) and np.hypot(*(seen.ball[f][0, :2] - where(f))) < 1.5, f
+
+
+def test_a_lost_ball_is_looked_for_once_further_then_close(reading):
+    r = reading[0]
+    r.at, r.turn = {0: np.zeros(2), 100: np.zeros(2)}, {f: np.eye(3) for f in range(101)}
+    tried, left, asked = set(), np.arange(1, 100), []
+    while more := r._plan(left, tried):
+        asked += [size for size, part in more.items() for _ in part if size not in r.sizes]
+    assert asked[0] == (r.around.w, r.around.h) and set(asked[1:]) == {(r.near.w, r.near.h)}
 
 
 def test_a_wait_costs_a_few_looks_and_no_reading(reading):

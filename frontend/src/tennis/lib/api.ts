@@ -49,6 +49,7 @@ export interface ScoreStart {
 }
 
 export interface Override {
+  shots?: Record<string, string>
   winner?: Side | null
   ignore?: boolean
 }
@@ -119,6 +120,11 @@ export interface Flight {
 }
 
 export interface Hit {
+  wall?: 'side' | 'back' | 'unknown' | 'side_back' | 'back_side'
+  wall_times?: number[]
+  wall_t?: number
+  variant?: string
+  relabelled?: boolean
   t: number
   slot: number
   end: number
@@ -155,6 +161,8 @@ export interface MatchPoint {
   first_fault: boolean
   winner: number
   winner_end: number | null
+  broadcast_winner_end?: number
+  incomplete?: boolean
   how: 'ace' | 'winner' | 'error' | 'double_fault' | 'corrected' | 'unknown'
   outcome: string
   sure: number
@@ -208,7 +216,7 @@ export interface Advice {
 
 export interface Match {
   format: 'nitomatch.match'
-  sport: 'tennis'
+  sport: 'tennis' | 'padel'
   version: string
   video: { fps: number; samples_per_s: number; width: number; height: number; duration_s: number; offset_s?: number }
   court: { corners: Point[] }
@@ -238,7 +246,6 @@ export interface Tracks {
 }
 
 const NO_ANSWER = 'no answer from the server'
-const BASE = '/api/tennis'
 
 async function json<T>(r: Response): Promise<T> {
   if (!r.ok) {
@@ -258,38 +265,43 @@ async function json<T>(r: Response): Promise<T> {
 const post = (url: string, body: unknown) =>
   fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
-export const api = {
-  jobs: () => fetch(`${BASE}/jobs`).then((r) => json<Job[]>(r)),
-  job: (id: string) => fetch(`${BASE}/jobs/${id}`).then((r) => json<Job>(r)),
-  remove: (id: string) => fetch(`${BASE}/jobs/${id}`, { method: 'DELETE' }).then((r) => json<{ ok: boolean }>(r)),
-  cancel: (id: string) => post(`${BASE}/jobs/${id}/cancel`, {}).then((r) => json<Job>(r)),
-  snap: (id: string, corners: Point[], t: number) =>
-    post(`${BASE}/jobs/${id}/court/snap`, { corners, t }).then((r) =>
-      json<{ corners: Point[]; how: string; error_px?: number }>(r),
-    ),
-  start: (id: string, settings: Settings) => post(`${BASE}/jobs/${id}/start`, settings).then((r) => json<Job>(r)),
-  correct: (id: string, changes: Partial<Settings>) =>
-    post(`${BASE}/jobs/${id}/correct`, changes).then((r) => json<Job>(r)),
-  redraw: (id: string) => post(`${BASE}/jobs/${id}/render`, {}).then((r) => json<Job>(r)),
-  match: (id: string) => fetch(`${BASE}/jobs/${id}/match.json`).then((r) => json<Match>(r)),
-  tracks: (id: string, t0: number, t1: number, every = 1) =>
-    fetch(`${BASE}/jobs/${id}/tracks?t0=${t0.toFixed(2)}&t1=${t1.toFixed(2)}&every=${every}`).then((r) =>
-      json<Tracks>(r),
-    ),
-  /** the 3D scene of a point, by its place in the match */
-  replay: (id: string, point: number) => fetch(`${BASE}/jobs/${id}/replay/${point}`).then((r) => json<ReplayScene>(r)),
-  hudPreview: async (id: string, hud: HudOptions, t: number) => {
-    const r = await post(`${BASE}/jobs/${id}/hud/preview?t=${t.toFixed(2)}`, hud)
-    if (!r.ok) throw new Error(`${r.status}`)
-    return URL.createObjectURL(await r.blob())
-  },
-  frameUrl: (id: string, t: number) => `${BASE}/jobs/${id}/frame?t=${t.toFixed(2)}`,
-  thumbUrl: (id: string) => `${BASE}/jobs/${id}/thumbnail`,
-  videoUrl: (id: string, v?: number) => `${BASE}/jobs/${id}/video${v ? `?v=${v}` : ''}`,
-  analysedUrl: (id: string) => `${BASE}/jobs/${id}/analysed`,
-  downloadUrl: (id: string) => `${BASE}/jobs/${id}/video?download=true`,
-  matchUrl: (id: string) => `${BASE}/jobs/${id}/match.json?download=true`,
-  upload: (file: File, onProgress: (f: number) => void) => sendVideo<Job>(`${BASE}/jobs`, file, onProgress, NO_ANSWER),
+export function racketApi(padel: boolean) {
+  const BASE = padel ? '/api/padel' : '/api/tennis'
+  return {
+    jobs: () => fetch(`${BASE}/jobs`).then((r) => json<Job[]>(r)),
+    job: (id: string) => fetch(`${BASE}/jobs/${id}`).then((r) => json<Job>(r)),
+    remove: (id: string) => fetch(`${BASE}/jobs/${id}`, { method: 'DELETE' }).then((r) => json<{ ok: boolean }>(r)),
+    cancel: (id: string) => post(`${BASE}/jobs/${id}/cancel`, {}).then((r) => json<Job>(r)),
+    snap: (id: string, corners: Point[], t: number) =>
+      post(`${BASE}/jobs/${id}/court/snap`, { corners, t }).then((r) =>
+        json<{ corners: Point[]; how: string; error_px?: number }>(r),
+      ),
+    start: (id: string, settings: Settings) => post(`${BASE}/jobs/${id}/start`, settings).then((r) => json<Job>(r)),
+    correct: (id: string, changes: Partial<Settings>) =>
+      post(`${BASE}/jobs/${id}/correct`, changes).then((r) => json<Job>(r)),
+    redraw: (id: string) => post(`${BASE}/jobs/${id}/render`, {}).then((r) => json<Job>(r)),
+    match: (id: string) => fetch(`${BASE}/jobs/${id}/match.json`).then((r) => json<Match>(r)),
+    tracks: (id: string, t0: number, t1: number, every = 1) =>
+      fetch(`${BASE}/jobs/${id}/tracks?t0=${t0.toFixed(2)}&t1=${t1.toFixed(2)}&every=${every}`).then((r) =>
+        json<Tracks>(r),
+      ),
+    /** the 3D scene of a point, by its place in the match (tennis only) */
+    replay: (id: string, point: number) =>
+      fetch(`${BASE}/jobs/${id}/replay/${point}`).then((r) => json<ReplayScene>(r)),
+    hudPreview: async (id: string, hud: HudOptions, t: number) => {
+      const r = await post(`${BASE}/jobs/${id}/hud/preview?t=${t.toFixed(2)}`, hud)
+      if (!r.ok) throw new Error(`${r.status}`)
+      return URL.createObjectURL(await r.blob())
+    },
+    frameUrl: (id: string, t: number) => `${BASE}/jobs/${id}/frame?t=${t.toFixed(2)}`,
+    thumbUrl: (id: string) => `${BASE}/jobs/${id}/thumbnail`,
+    videoUrl: (id: string, v?: number) => `${BASE}/jobs/${id}/video${v ? `?v=${v}` : ''}`,
+    analysedUrl: (id: string) => `${BASE}/jobs/${id}/analysed`,
+    downloadUrl: (id: string) => `${BASE}/jobs/${id}/video?download=true`,
+    matchUrl: (id: string) => `${BASE}/jobs/${id}/match.json?download=true`,
+    upload: (file: File, onProgress: (f: number) => void) =>
+      sendVideo<Job>(`${BASE}/jobs`, file, onProgress, NO_ANSWER),
+  }
 }
 
 export const DEFAULT_HUD: HudOptions = {

@@ -4,7 +4,9 @@
  * baselines, the net between its posts with its strap.
  */
 import * as THREE from 'three'
-import { ALLEY, LENGTH, NET_Y, SERVICE_FROM_NET, WIDTH } from '../tennis/lib/court'
+import { court } from '../tennis/lib/court'
+
+const { ALLEY, LENGTH, NET_Y, SERVICE_FROM_NET, WIDTH } = court(false)
 
 const POST_OUT = 0.914
 const POST_H = 1.07

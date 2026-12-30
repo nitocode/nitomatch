@@ -27,7 +27,7 @@ from nitobad.video import drop_cuts, probe, read_frame
 
 from . import advice, cache, events, racket, shots, sound, stats, who
 from .camera import Camera, background_image
-from .court import Court
+from .court import PADEL, SPORT, Court
 from .detect import detect_video
 from .flight import FlightFitter
 from .players import follow
@@ -67,6 +67,8 @@ class TennisSettings:
     def from_dict(cls, d: dict) -> TennisSettings:
         known = {k: d[k] for k in cls.__dataclass_fields__ if k in d}
         s = cls(**known)
+        if PADEL:
+            s.mode = "doubles"
         if not isinstance(s.corners, list) or len(s.corners) != 4:
             raise ValueError("corners: four [x, y] points are needed")
         if s.mode not in ("singles", "doubles"):
@@ -150,7 +152,7 @@ def _doubted(p: events.Point, won: int | None) -> bool:
 
 def _events_key(job: TennisSettings) -> dict:
     """What the points read depend on: the rest (names, score, corrections, level) only changes match.json."""
-    return {"v": VERSION, "corners": job.corners, "mode": job.mode, "init_time": job.init_time, "focal": job.focal,
+    return {"v": VERSION + 6 * int(PADEL), "corners": job.corners, "mode": job.mode, "init_time": job.init_time, "focal": job.focal,
             "corners_t": job.corners_t, "trim": job.trim}  # fmt: skip
 
 
@@ -179,7 +181,12 @@ def read_video(
         return got
     meta = probe(video)
     W, H = int(meta["width"]), int(meta["height"])
-    court = Court(np.asarray(job.corners, dtype=np.float64))
+    corners = np.asarray(job.corners, dtype=np.float64)
+    if PADEL:
+        from .anchors import outer
+
+        corners = outer(corners)
+    court = Court(corners)
     reference = _reference(Path(source or video), job)
     det = detect_video(video, court, out_dir, progress, ball=True, players_per_side=job.pps, reference=reference)
     sps = det["fps"] / det["step"]
@@ -198,7 +205,23 @@ def read_video(
             video, hits, pl, det["shake"], sps, det["step"], progress=lambda x: progress("track", 0.45 + x * 0.3)
         )
 
-    track, rallies, points = events.read(pl, court, FlightFitter(cam, sps), cands, sps, sound.onsets(video), rackets)
+    changes, colors, deltas = (), [], []
+    if PADEL:
+        from .broadcast import samples, updates
+
+        changes = list(updates(samples(video, colors, det["step"], deltas)))
+    track, rallies, points = events.read(
+        pl,
+        court,
+        FlightFitter(cam, sps),
+        cands,
+        sps,
+        sound.onsets(video),
+        rackets,
+        changes=changes,
+        colors=colors,
+        deltas=deltas,
+    )
     with whole(out_dir / "tracks.npz") as new:
         np.savez_compressed(new, **pl.arrays(), **track.to_arrays(), sps=sps, step=det["step"])
     progress("track", 0.78)
@@ -300,12 +323,17 @@ def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta
     statistics and the advice."""
     fmt = job.fmt()
     clues, kept = [], []
+    open_score = PADEL and not job.score_start and not any(p.last.board_end is not None for p in points)
     for p in points:
         t0 = p.f0 / sps
         ov = _override(job.point_overrides, t0) or {}
         if ov.get("ignore"):
             continue
         c = Clue(**events.point_clue(p))
+        if open_score:
+            # Unknown initial game score. A change of ends or an unexpected
+            # serving box should not reverse observed point winners.
+            c.server_sure, c.deuce_sure = 0.52, 0.51
         if ov.get("winner") in SIDES:
             c.fixed = SIDES.index(ov["winner"])
         clues.append(c)
@@ -313,6 +341,8 @@ def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta
     for c, s in zip(clues, who.swapped(pl, [(p.f0, p.f1) for p, _ in kept])):
         if s is not None:
             c.swapped, c.swapped_sure = s
+            if open_score:
+                c.swapped_sure = min(c.swapped_sure, 0.53)
     dec = decode(clues, fmt, job.start())
     hands = _hands(kept, dec, pl, job, sps)
     pts_json, hits_by_point = [], []
@@ -334,6 +364,10 @@ def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta
         by_slot = {s: hands[SIDES[side_at_end[int(pl.side[s])]]]["hand"] for s in range(k)}
         for r in p.rallies:
             shots.classify(r, pl, by_slot, sps)
+            if PADEL:
+                from .corrections import relabel
+
+                relabel(r.hits, ov.get("shots") or {}, sps)
         first = p.rallies[0]
         won = bef.end_of(w) if w >= 0 else None
         pts_json.append(
@@ -348,10 +382,12 @@ def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta
                 "first_fault": len(p.rallies) == 2,
                 "winner": w,
                 "winner_end": won,
+                **({"incomplete": True} if PADEL and p.last.incomplete else {}),
+                **({"broadcast_winner_end": p.last.board_end} if PADEL and p.last.board_end is not None else {}),
                 "how": "corrected" if ov.get("winner") else _how(p, won),
                 "outcome": p.last.outcome,
                 "sure": 0.5 if _doubted(p, won) else round(float(p.last.sure), 2),
-                "corrected": bool(ov),
+                "corrected": bool(ov.get("winner")),
                 "missed_before": miss,
                 "score_before": bef.to_json(),
                 "score_after": aft.to_json(),
@@ -374,7 +410,7 @@ def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta
     names = [job.names[i] if i < len(job.names) and job.names[i] else f"{SIDES[i]}" for i in (0, 1)]
     return {
         "format": "nitomatch.match",
-        "sport": "tennis",
+        "sport": SPORT,
         "version": FORMAT_VERSION,
         "generator": {"name": "nitomatch"},
         "video": {

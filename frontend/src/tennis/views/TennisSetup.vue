@@ -6,8 +6,48 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { apply, homography } from '../../lib/court'
 import '../tennis.css'
-import { api, clock, DEFAULT_HUD, LEVELS, type Hand, type Job, type Point, type Settings, type Side } from '../lib/api'
-import { CORNERS, lines } from '../lib/court'
+import {
+  racketApi,
+  clock,
+  DEFAULT_HUD,
+  LEVELS,
+  type Hand,
+  type Job,
+  type Point,
+  type Settings,
+  type Side,
+} from '../lib/api'
+import { court } from '../lib/court'
+import { usePadel } from '../lib/sport'
+import PadelHud from '../components/PadelHud.vue'
+import type { HudOptions } from '../lib/api'
+const padel = usePadel()
+const design = ref<HudOptions>({
+  lang: 'fr',
+  corner: 'BL',
+  accent: '#36e4bd',
+  scoreboard: true,
+  trail: true,
+  bounces: true,
+  shots: true,
+})
+const marks = computed(() =>
+  locale.value === 'fr'
+    ? [
+        'ligne de service proche · gauche',
+        'ligne proche · droite',
+        'ligne de service opposée · droite',
+        'ligne opposée · gauche',
+      ]
+    : ['near service line · left', 'near line · right', 'far service line · right', 'far line · left'],
+)
+const hint = computed(() =>
+  locale.value === 'fr'
+    ? 'Place les quatre extrémités des deux lignes de service, au pied des vitres latérales. Évite les ralentis et vérifie le score après chaque coupe.'
+    : 'Mark both ends of each service line at the side walls. Skip slow motion and check the score after cuts.',
+)
+const api = racketApi(padel)
+const { CORNERS, lines } = court(padel)
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -24,7 +64,7 @@ const snapping = ref(false)
 const snapNote = ref('')
 
 const form = reactive({
-  mode: 'singles' as 'singles' | 'doubles',
+  mode: (padel ? 'doubles' : 'singles') as 'singles' | 'doubles',
   nameA: '',
   nameB: '',
   near: '' as '' | Side,
@@ -55,7 +95,8 @@ onMounted(async () => {
       corners.value = s.corners
       cornersT.value = s.corners_t ?? null
       if (cornersT.value !== null) time.value = cornersT.value
-      form.mode = s.mode
+      if (padel && s.hud) Object.assign(design.value, s.hud)
+      form.mode = padel ? 'doubles' : s.mode
       form.nameA = s.names?.[0] || ''
       form.nameB = s.names?.[1] || ''
       form.near = s.near_at_start || ''
@@ -138,7 +179,9 @@ const drawn = computed(() => {
     return { a, b, net: !!l.net }
   })
 })
-const LABELS = computed(() => [t('tennis.setup.c1'), t('tennis.setup.c2'), t('tennis.setup.c3'), t('tennis.setup.c4')])
+const LABELS = computed(() =>
+  padel ? marks.value : [t('tennis.setup.c1'), t('tennis.setup.c2'), t('tennis.setup.c3'), t('tennis.setup.c4')],
+)
 const nextCorner = computed(() => (corners.value.length < 4 ? LABELS.value[corners.value.length] : ''))
 
 watch(
@@ -157,7 +200,7 @@ async function start() {
   const settings: Settings = {
     corners: corners.value,
     corners_t: cornersT.value,
-    mode: form.mode,
+    mode: padel ? 'doubles' : form.mode,
     names: [form.nameA.trim(), form.nameB.trim()],
     near_at_start: form.near,
     format: form.format,
@@ -168,11 +211,15 @@ async function start() {
     init_time: form.trimOn ? 0 : 0,
     focal: null,
     point_overrides: {},
-    hud: { ...DEFAULT_HUD, ...(job.value.settings?.hud || {}), lang: locale.value === 'en' ? 'en' : 'fr' },
+    hud: {
+      ...DEFAULT_HUD,
+      ...(padel ? design.value : job.value.settings?.hud || {}),
+      lang: locale.value === 'en' ? 'en' : 'fr',
+    },
   }
   try {
     await api.start(id.value, settings)
-    router.push({ name: 'tennis-job', params: { id: id.value } })
+    router.push({ name: padel ? 'padel-job' : 'tennis-job', params: { id: id.value } })
   } catch (e) {
     error.value = (e as Error).message
   } finally {
@@ -184,18 +231,24 @@ const POINTS = ['0', '15', '30', '40', 'AD']
 
 <template>
   <main class="container tn wide">
-    <RouterLink :to="{ name: 'tennis-home' }" class="muted small">← {{ t('tennis.back') }}</RouterLink>
+    <RouterLink :to="{ name: padel ? 'padel-home' : 'tennis-home' }" class="muted small"
+      >← {{ t('tennis.back') }}</RouterLink
+    >
     <h1>{{ t('tennis.setup.title') }}</h1>
     <p v-if="error" class="error-box">{{ error }}</p>
     <div v-if="job" class="layout">
       <section class="panel">
         <header>
           <div class="stack tight">
-            <h2>{{ t('tennis.setup.court') }}</h2>
-            <small>{{ nextCorner ? t('tennis.setup.click', { corner: nextCorner }) : t('tennis.setup.drag') }}</small>
+            <h2>{{ padel ? (locale === 'fr' ? 'Piste de padel' : 'Padel court') : t('tennis.setup.court') }}</h2>
+            <small>{{
+              nextCorner
+                ? t('tennis.setup.click', { corner: nextCorner })
+                : t(padel ? 'tennis.setup.dragPadel' : 'tennis.setup.drag')
+            }}</small>
           </div>
           <div class="row">
-            <button class="btn sm" :disabled="corners.length !== 4 || snapping" @click="snap">
+            <button class="btn sm" :disabled="corners.length !== 4 || snapping" v-if="!padel" @click="snap">
               {{ snapping ? t('tennis.setup.snapping') : t('tennis.setup.snap') }}
             </button>
             <button class="btn sm ghost" :disabled="!corners.length" @click="clearCorners">
@@ -233,7 +286,7 @@ const POINTS = ['0', '15', '30', '40', 'AD']
           <input v-model.number="time" type="range" min="0" :max="duration" step="0.1" class="grow" />
           <span class="mono">{{ clock(time) }}</span>
         </div>
-        <small>{{ t('tennis.setup.cornersHelp') }}</small>
+        <small>{{ padel ? hint : t('tennis.setup.cornersHelp') }}</small>
       </section>
 
       <section class="panel">
@@ -262,7 +315,7 @@ const POINTS = ['0', '15', '30', '40', 'AD']
           <legend>{{ t('tennis.setup.players') }}</legend>
           <label class="field">
             {{ t('tennis.setup.mode') }}
-            <select v-model="form.mode">
+            <select :disabled="padel" v-model="form.mode">
               <option value="singles">{{ t('tennis.setup.singles') }}</option>
               <option value="doubles">{{ t('tennis.setup.doubles') }}</option>
             </select>
@@ -344,6 +397,7 @@ const POINTS = ['0', '15', '30', '40', 'AD']
           </label>
         </fieldset>
 
+        <PadelHud v-if="padel" v-model="design" :image="frameUrl" :names="[form.nameA, form.nameB]" />
         <button class="btn primary" :disabled="!ready" @click="start">
           {{ busy ? t('tennis.setup.starting') : t('tennis.setup.start') }}
         </button>

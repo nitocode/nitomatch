@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .court import LENGTH, NET_Y, SERVICE_FROM_NET, WIDTH
+from .court import PADEL, LENGTH, NET_Y, SERVICE_FROM_NET, WIDTH
 
 L_SHO, R_SHO, L_WR, R_WR, L_HIP, R_HIP = 5, 6, 9, 10, 11, 12
 KINDS = ("serve", "return", "forehand", "backhand", "groundstroke", "volley", "smash", "lob", "drop")
@@ -128,6 +128,10 @@ def two_handed(g: Gesture) -> bool:
 def _overhead(g: Gesture | None) -> bool:
     if g is None:
         return False
+    if PADEL:
+        # The hand can already be descending at the estimated contact frame.
+        window = _around(g, -0.18, 0.12)
+        return bool(window.any() and max(g.left[window, 1].max(), g.right[window, 1].max()) > 0.32)
     now = _around(g, -0.07, 0.07)
     return bool(now.any() and max(g.left[now, 1].max(), g.right[now, 1].max()) > 0.42)
 
@@ -194,7 +198,9 @@ def classify(rally, players, hands: dict[int, str], sps: float) -> None:
         near_net = abs(float(h.pos[1]) - NET_Y) < SERVICE_FROM_NET + 1.5
         if h.serve:
             kind = "serve"
-        elif i == 1 and rally.hits[0].serve:
+        elif (
+            i == 1 and rally.hits[0].serve and (not PADEL or (h.end != rally.hits[0].end and h.f - rally.f0 < 3 * sps))
+        ):
             kind = "return"
         elif not bounced_before and contact_z is not None and contact_z > OVERHEAD_Z - 0.3 and _overhead(g):
             kind = "smash"
@@ -202,13 +208,19 @@ def classify(rally, players, hands: dict[int, str], sps: float) -> None:
             kind = "volley"
         else:
             kind = stroke or "groundstroke"
-        if fl is not None and fl.ok and kind not in ("serve", "smash"):
+        if PADEL and kind not in ("serve", "return"):
+            from .contacts import technique
+
+            kind = technique(h, rally.hits[i - 1] if i else None, players, sps) or kind
+        if fl is not None and fl.ok and kind not in ("serve", "smash") and not (PADEL and kind == "return"):
             if fl.apex > LOB_APEX:
                 kind = "lob"
             elif fl.bounce is not None and fl.speed_kmh < DROP_KMH:
                 from_net = abs(fl.bounce[1] - NET_Y)
                 if from_net < DROP_NET_M and abs(h.pos[1] - NET_Y) > SERVICE_FROM_NET:
                     kind = "drop"
+        if PADEL and h.high_arc and kind not in ("serve", "return", "smash"):
+            kind = "lob"
         if stroke and kind in ("return", "volley", "lob", "drop"):
             detail["stroke"] = stroke
         if fl is not None and fl.ok:
@@ -219,6 +231,24 @@ def classify(rally, players, hands: dict[int, str], sps: float) -> None:
             detail["contact_z"] = round(contact_z if contact_z is not None else float(fl.p0[2]), 2)
             if fl.net_clearance is not None:
                 detail["net_clearance"] = round(fl.net_clearance, 2)
+        if PADEL:
+            if h.detail.get("wall"):
+                detail["wall"] = h.detail["wall"]
+                if "wall_t" in h.detail:
+                    detail["wall_t"] = h.detail["wall_t"]
+                detail["variant"] = "bajada" if contact_z and contact_z >= 1.55 else "glass"
+                if detail["wall"] in ("side_back", "back_side"):
+                    detail["variant"] = "double_glass"
+                    if "wall_times" in h.detail:
+                        detail["wall_times"] = h.detail["wall_times"]
+            elif (
+                kind == "smash"
+                and fl
+                and fl.ok
+                and 35 <= fl.speed_kmh <= 90
+                and abs(float(h.pos[1]) - NET_Y) < SERVICE_FROM_NET
+            ):
+                detail["variant"] = "bandeja"
         h.kind = kind
         h.detail = {**{k: v for k, v in h.detail.items() if k == "second"}, **detail}
 

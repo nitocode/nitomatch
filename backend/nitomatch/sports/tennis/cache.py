@@ -19,7 +19,7 @@ NUMPY = {
     *((f"numpy.{core}.multiarray", name) for core in ("core", "_core") for name in ("_reconstruct", "scalar")),
     *((f"numpy.{core}.numeric", "_frombuffer") for core in ("core", "_core")),
 }
-OURS = "nitomatch.sports.tennis."
+OURS = __package__ + "."
 
 
 class _Reader(pickle.Unpickler):

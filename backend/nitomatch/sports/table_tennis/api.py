@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.background import BackgroundTask
 
 from nitobad import service
-from nitobad.video import read_frame
+from nitobad.video import read_frame, read_frames
 
 from . import bundle as bundles
 from .jobs import TableTennisStore
@@ -52,6 +52,23 @@ class TableSearch(BaseModel):
 
 
 class LentTableSearch(TableSearch):
+    url: str = Field(min_length=10, max_length=4096)
+    duration: float = Field(gt=0)
+
+
+class PlayerSearch(BaseModel):
+    """Who stands at which end at the start of the part to analyse: looked for around the table confirmed."""
+
+    corners: list[tuple[float, float]] = Field(min_length=4, max_length=4)
+    corners_t: float = Field(0.0, ge=0)  # the picture they were placed on
+    start: float = Field(0.0, ge=0)
+    end: float | None = Field(None, gt=0)  # the end of the video when not given
+    refused: list[Annotated[float, Field(ge=0)]] = Field([], max_length=60)  # the pictures (their time) refused
+    # the picture they were found in: their faces are then looked for in the next ones
+    found_t: float | None = Field(None, ge=0)
+
+
+class LentPlayerSearch(PlayerSearch):
     url: str = Field(min_length=10, max_length=4096)
     duration: float = Field(gt=0)
 
@@ -210,6 +227,30 @@ def _searched(picture, duration: float, req: TableSearch) -> dict:
         raise HTTPException(503, str(exc))
 
 
+def _players(picture, pictures, duration: float, req: PlayerSearch) -> dict:
+    """The two players at the start, to be named (portraits.py). `picture(t)`: that of the video at `t`;
+    `pictures(times)`: several of them."""
+    from nitobad.detect import PoseDetector
+
+    from .detect import PEOPLE_IMGSZ
+    from .portraits import faces, search
+
+    end = min(req.end or duration, duration)
+    if req.start >= end:
+        raise HTTPException(422, "start: after the end of the part to analyse")
+
+    def find(img):
+        return PoseDetector.shared().detect([img], imgsz=PEOPLE_IMGSZ)[0]
+
+    at = req.corners, req.corners_t, req.start, end
+    try:
+        if req.found_t is not None:
+            return {"found": faces(picture, pictures, find, *at, req.found_t, req.refused)}
+        return {"found": search(picture, find, *at, req.refused)}
+    except ValueError as exc:  # corners that make no table
+        raise HTTPException(400, str(exc))
+
+
 def _lent_frame(url: str, t: float):
     """A picture of a video that stays on the server that lends it: for the app run as a service (nitobad/service.py)."""
     if not service.token():
@@ -313,6 +354,18 @@ def build_router(store: TableTennisStore) -> APIRouter:
     @r.post("/table/find/lent")
     def lent_table_find(req: LentTableSearch) -> dict:
         return _searched(lambda t: _lent_frame(req.url, t), req.duration, req)
+
+    @r.post("/jobs/{job_id}/players/find")
+    def players_find(job_id: str, req: PlayerSearch) -> dict:
+        duration, video = job_of(job_id)["meta"]["duration_s"], store.video_path(job_id)
+        return _players(lambda t: read_frame(video, t), lambda times: read_frames(video, times), duration, req)
+
+    @r.post("/players/find/lent")
+    def lent_players_find(req: LentPlayerSearch) -> dict:
+        def pictures(times):
+            return (_lent_frame(req.url, t) for t in times)
+
+        return _players(lambda t: _lent_frame(req.url, t), pictures, req.duration, req)
 
     @r.post("/jobs/{job_id}/start")
     def start(job_id: str, req: StartRequest) -> dict:

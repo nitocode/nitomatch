@@ -12,6 +12,8 @@ spreadsheet, another app. It is NitoMatch's public format, the same envelope for
 
 - Volleyball: written with the results of a match (`data/volleyball/matches/<match>/match.json`),
   also given by its **Export** tab. Schema: [`schema/volleyball.match.schema.json`](../schema/volleyball.match.schema.json).
+- Padel: tennis's file, on a padel court, given by the **Export** tab.
+  Schema: [`schema/padel.match.schema.json`](../schema/padel.match.schema.json).
 
 `stats.json` (badminton) and the other files of a results folder are what the app itself reads:
 they follow the engine and change with it. Build on `match.json`.

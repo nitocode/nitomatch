@@ -4,10 +4,11 @@ sound of a video written again."""
 import shutil
 import subprocess
 
+import cv2
 import numpy as np
 import pytest
 
-from nitobad.video import Capture, VideoWriter, ffmpeg_bin, iter_frames, probe, read_frame, shown_width
+from nitobad.video import Capture, VideoWriter, ffmpeg_bin, iter_frames, probe, read_frame, read_frames, shown_width
 
 pytestmark = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
 W, H, FPS = 320, 180, 25
@@ -56,6 +57,16 @@ def test_frames_have_square_pixels(film, sar, width):
         assert frame.shape == (H, width, 3)
         w, h = sides(frame)
         assert abs(w - h) <= 3
+
+
+def test_pictures_read_in_one_go_are_those_looked_up(film, monkeypatch):
+    path, times = film("3/4"), [0.0, 0.08, 0.2]
+    one_by_one = [read_frame(path, t) for t in times]
+    assert all((a == b).all() for a, b in zip(read_frames(path, times), one_by_one, strict=True))
+    assert list(read_frames(path, [])) == []
+    get = Capture.get
+    monkeypatch.setattr(Capture, "get", lambda self, prop: 0.0 if prop == cv2.CAP_PROP_POS_MSEC else get(self, prop))
+    assert all((a == b).all() for a, b in zip(read_frames(path, times), one_by_one, strict=True))  # no clock
 
 
 def test_a_turned_video(film):
