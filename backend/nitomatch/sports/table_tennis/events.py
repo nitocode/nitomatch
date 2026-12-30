@@ -22,8 +22,9 @@ from .table import BALL_R, LENGTH, NET_Y, WIDTH
 JOIN_S = 0.25  # stretches of video read this close are one
 FOLLOWED = 3  # strokes seen after one that nobody saw, for the rally to have gone on
 GLUE_S = 1.6  # two chains this close are one rally, unless the second one starts with a serve
-HIDDEN_S = 4.0  # ... and this close, when nobody stopped playing in between: a player hid the ball
-SERVE_WORTH = 2.0  # what a serve explains better than any other stroke, at least, when the players never stopped
+HIDDEN_S = 4.0  # ... and this close, when a player hid the ball and nobody stopped playing in between
+HIDING = 0.45  # of the table, for a second: a player stood in front of it, and may have hidden the ball
+SERVE_WORTH = 0.6  # what a serve explains better than any other stroke, at least, when the players never stopped
 PACE_S = 0.55  # between two strokes, in a rally too short to tell its own
 NEXT_S = 0.6  # what is seen this long before a serve is about the next point
 ALONE, READ = 0.5, 0.2  # what the judge of the endings is worth, and the last bounce read, in log odds
@@ -249,9 +250,9 @@ def _same(r: Rally, c: Chain, fps: float) -> bool:
 
 
 def _went_on(r: Rally, c: Chain, going: Going, s: Stretch, players, cam, fps: float, reach: float) -> Chain | None:
-    """`c` when it is the same point as `r` although the ball was lost for a while: the players never stopped, and no
-    serve opens it. None when it is another point."""
-    if c.f0 - r.f1 > HIDDEN_S * fps or not going.through(r.f1, c.f0):
+    """`c` when it is the same point as `r` although the ball was lost for a while: a player stood in front of it, none
+    of them stopped, and no serve opens it. None when it is another point."""
+    if c.f0 - r.f1 > HIDDEN_S * fps or not going.through(r.f1, c.f0) or going.hiding(r.f1, c.f0) < HIDING:
         return None
     if c.events[0].kind not in (SERVE, SERVED):
         return c
