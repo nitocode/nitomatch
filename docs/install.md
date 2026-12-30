@@ -260,6 +260,7 @@ downloaded on first start. Logs: `docker compose logs -f`.
 | RF-DETR Nano / Medium / Large (Roboflow), with `rfdetr` | football: players and ball (the size follows the graphics card); volleyball: Large, people and ball; tennis: Large, the rackets | Apache-2.0 | downloaded on first analysis to `backend/models/`, checked against its MD5 |
 | YOLO11m and YOLO11m-pose (Ultralytics) | volleyball: people, ball candidates and postures; tennis: the rackets (YOLO11m) | AGPL-3.0 | downloaded on first analysis to `backend/models/` |
 | WASB, table tennis weights (University of Augsburg) | table tennis: ball | GPL-3.0 | `scripts/download_models.py` → `backend/models/wasb-table-tennis/` |
+| Table finder: the weights of the University of Augsburg, taught further for NitoMatch | table tennis: the corners of the table, proposed (optional) | GPL-3.0 | `scripts/download_models.py` → `backend/models/wasb-table-tennis/table.pt` |
 | Reader of the umpire's board, taught for NitoMatch on drawn numbers | table tennis: the score on the board (optional) | AGPL-3.0 | `scripts/download_models.py` → `backend/models/table-tennis-board/` |
 
 If the TrackNetV3 download fails (Google Drive quota), get `TrackNetV3_ckpts.zip` from

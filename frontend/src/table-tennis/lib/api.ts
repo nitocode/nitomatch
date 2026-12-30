@@ -259,6 +259,11 @@ export interface Snapped {
   ends: [Point, Point]
 }
 
+/** how much the corners found by themselves can be trusted: 'high' when the edges of the table were seen there */
+export type Confidence = 'high' | 'medium'
+/** the table found by itself; too low a confidence is no table; `edges`: the share seen of its least seen side */
+export type FoundTable = { found: false } | ({ found: true; confidence: Confidence; edges: number } & Snapped)
+
 const NO_ANSWER = 'no answer from the server'
 const BASE = '/api/table-tennis'
 
@@ -295,6 +300,9 @@ export const api = {
   cancel: (id: string) => post(`${BASE}/jobs/${id}/cancel`, {}).then((r) => json<Job>(r)),
   snap: (id: string, corners: Point[], t: number) =>
     post(`${BASE}/jobs/${id}/table/snap`, { corners, t }).then((r) => json<Snapped>(r)),
+  /** the table of the picture at `t`, looked for by itself: to be confirmed */
+  findTable: (id: string, t: number, signal?: AbortSignal) =>
+    post(`${BASE}/jobs/${id}/table/find`, { t }, signal).then((r) => json<FoundTable>(r)),
   start: (id: string, settings: Settings) => post(`${BASE}/jobs/${id}/start`, settings).then((r) => json<Job>(r)),
   correct: (id: string, changes: Partial<Settings>) =>
     post(`${BASE}/jobs/${id}/correct`, changes).then((r) => json<Job>(r)),

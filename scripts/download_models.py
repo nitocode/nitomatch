@@ -48,6 +48,9 @@ INDOOR_SHA256 = "7a60bce17ea743f6417d9b0ae18f766252196f77e2af8bff476a77a19a87ae2
 
 BOARD_URL = "https://github.com/yluom/nitomatch/releases/download/table-tennis-board-v1/board.npz"
 BOARD_SHA256 = "1d9bd92def2c986ed9774799f8b34883368c337b84fcccd23d617295c67ee768"
+# the weights that find the table, taught further by backend/nitomatch/sports/table_tennis/find_table_train.py
+TABLE_URL = "https://github.com/yluom/nitomatch/releases/download/table-tennis-table-v1/table.pt"
+TABLE_SHA256 = "03df65bb8a0dbd89b4d83b70139bb1c29b4049340b2889751ab3940b3962078f"
 
 
 def tracknet() -> bool:
@@ -218,11 +221,17 @@ def table_tennis_board() -> bool:
     return _checked("Table tennis score board", BOARD_URL, BOARD_SHA256, dest, "~140 kB")
 
 
+def table_tennis_table() -> bool:
+    dest = MODELS / "wasb-table-tennis" / "table.pt"
+    return _checked("Table tennis table finder", TABLE_URL, TABLE_SHA256, dest, "~6 MB")
+
+
 if __name__ == "__main__":
     ok = tracknet()
     ok = tennis() and ok
     ok = table_tennis() and ok
-    table_tennis_board()  # a help only: the analysis does without it
+    table_tennis_board()  # helps only: the analysis does without them
+    table_tennis_table()
     if "--beach-volleyball" in sys.argv:
         ok = beach_volleyball() and ok
     if "--indoor-volleyball" in sys.argv:

@@ -34,12 +34,12 @@ def snap(img: np.ndarray, corners) -> dict:
     }
 
 
-def on_lines(img: np.ndarray, p: np.ndarray, near: float) -> tuple[np.ndarray, float] | None:
-    """(the corners where the table's border is, in the order of `p`; the error in pixels), None when it is not seen
-    within `near` pixels of `p`."""
+def on_lines(img: np.ndarray, p: np.ndarray, near: float) -> tuple[np.ndarray, float, float] | None:
+    """(the corners where the table's border is, in the order of `p`; the error in pixels, the share of the side least
+    seen that is), None when it is not seen within `near` pixels of `p`."""
     gray = cv2.GaussianBlur(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.float32), (3, 3), 0)
     middle = p.mean(axis=0)
-    lines, rest = [], []
+    lines, rest, seen = [], [], []
     for i in range(4):
         a, b = p[i], p[(i + 1) % 4]
         along = b - a
@@ -72,6 +72,7 @@ def on_lines(img: np.ndarray, p: np.ndarray, near: float) -> tuple[np.ndarray, f
             return None
         vx, vy, x0, y0 = cv2.fitLine(pts[best[1]], cv2.DIST_L2, 0, 0.01, 0.01).ravel()
         lines.append(np.array([vy, -vx, vx * y0 - vy * x0], float))
+        seen.append(float(best[1].sum()) / len(s))
         rest.append(float(np.abs(pts[best[1]] @ lines[-1][:2] + lines[-1][2]).mean()))
     out = []
     for i in range(4):
@@ -82,4 +83,4 @@ def on_lines(img: np.ndarray, p: np.ndarray, near: float) -> tuple[np.ndarray, f
     out = np.array(out)
     if np.hypot(*(out - p).T).max() > 1.6 * near:
         return None
-    return out, float(np.mean(rest))
+    return out, float(np.mean(rest)), min(seen)

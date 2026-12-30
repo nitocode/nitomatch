@@ -17,6 +17,7 @@ Caches in the match folder: `ball.npz` (candidates per frame, the frames read, t
 from __future__ import annotations
 
 import copy
+import os
 import pickle
 import time
 from collections import deque
@@ -30,6 +31,7 @@ import numpy as np
 from nitobad.cancel import checkpoint
 from nitobad.config import settings
 from nitobad.detect import Detection, PoseDetector
+from nitobad.device import current
 from nitobad.outputs import whole
 from nitobad.video import iter_frames, prefetch, probe
 
@@ -105,6 +107,7 @@ def detect_video(video: Path, cam, corners, reference: np.ndarray, out_dir: Path
                 ball = np.split(z["cands"], z["ends"][:-1])
                 shake = Shake(z["to_cur"] if len(z["to_cur"]) else None)
                 return Seen(fps, n, W, H, ball, z["read"], z["cuts"], shake, kept["people"], kept["frames"])
+    started, busy = time.time(), others()
     run = _Reading(cam, corners, reference, fps, n)
     run.go(video, progress)
     seen = run.result()
@@ -117,10 +120,35 @@ def detect_video(video: Path, cam, corners, reference: np.ndarray, out_dir: Path
             read=seen.read,
             cuts=seen.cuts,
             to_cur=seen.shake.to_cur if seen.shake.moving else np.zeros((0, 3, 3)),
+            took_s=round(time.time() - started, 1),
+            device=f"{current().name}, {os.cpu_count()} cores",
+            busy=round((others() - busy) / (time.time() - started), 1),
         )
     with whole(people_cache) as new, open(new, "wb") as fh:
         pickle.dump({"key": people_key, "people": seen.people, "frames": seen.people_frames}, fh)
     return seen
+
+
+def others() -> float:
+    """The seconds of processor used so far by the other programs of this computer: beside a heavy one, the same
+    detection was four times as long. NaN without psutil (it comes with Ultralytics)."""
+    try:
+        import psutil
+    except ImportError:
+        return float("nan")
+    t = psutil.cpu_times()
+    return sum(t) - t.idle - getattr(t, "iowait", 0.0) - time.process_time()
+
+
+def took(out_dir: Path) -> dict:
+    """How long the detections kept in a folder took, on what, and how many cores the other programs used meanwhile:
+    {} when they do not say."""
+    try:
+        with np.load(out_dir / "ball.npz") as z:
+            out = {"detect_s": float(z["took_s"]), "device": str(z["device"])}
+            return out if np.isnan(z["busy"]) else {**out, "busy": float(z["busy"])}
+    except (OSError, KeyError, ValueError):
+        return {}
 
 
 class _Reading:

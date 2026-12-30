@@ -14,7 +14,8 @@ A job is the server's usual job (see nitobad/worker.py) with:
     "setup":  {"url", "size"}                                     the bundle of the match
     "settings": {"lang": "fr", "minimap": false, "video_lang": "en"}   all optional: video_lang, the
                                                                   language of the top view videos, is lang's
-                                                                  when not given
+                                                                  when not given; "watch": true, a light copy of
+                                                                  each camera's video too, for a web page (watch.py)
 
 The bundle may also be an `analysis` one: only what changed since is computed again.
 
@@ -54,6 +55,8 @@ WEIGHTS = {
     "stats": 1,
     "minimap": 15,
 }
+# a graphics card with less memory than this makes the light copies before the analysis, not beside it
+ROOMY_CARD_GB = 12.0
 STOP_WAIT_S = 30.0  # a stopped analysis: how long its last command is given to end
 MOVEMENT = "drift.json"  # what a motion job sends back (drift.FILE)
 LOG_LINES = 12  # of a failed step's log, in the error the server is told
@@ -197,10 +200,45 @@ def run(
         raise RuntimeError(f"{job.error or 'the analysis failed'}\n{tail}")
 
 
+def light_copies(videos: dict[str, Path], folder: Path) -> list[tuple[str, Path, str]]:
+    """The light copy of each camera's video that is worth one, as (name, path, type). One that cannot be made is
+    left out: it is there to watch the match, the analysis does without it."""
+    from nitobad.cancel import Cancelled
+
+    from .watch import make
+
+    made = []
+    for camera, video in sorted(videos.items()):
+        name, began = f"watch-{camera}.mp4", time.time()
+        try:
+            if make(video, folder / name) is None:
+                log(f"{camera}: light already, no copy to watch")
+                continue
+        except Cancelled:
+            raise
+        except (Exception, SystemExit) as error:  # SystemExit: no ffmpeg here (video._need)
+            log(f"{camera}: no light copy ({error})")
+            (folder / name).unlink(missing_ok=True)
+            continue
+        log(f"{camera}: light copy, {(folder / name).stat().st_size / 1e6:.0f} MB in {time.time() - began:.0f} s")
+        made.append((name, folder / name, "video/mp4"))
+    return made
+
+
+def _roomy_card() -> bool:
+    """Whether the analysis leaves the card enough memory to read and write a video beside it."""
+    from .hardware import system_info
+
+    memory = system_info().get("vram_gb")
+    return memory is None or memory >= ROOMY_CARD_GB
+
+
 def analyse(
     job: dict, folder: Path, fetch: Callable, progress: Callable[[str, float], None]
 ) -> tuple[list[tuple[str, Path, str]], dict]:
     """The whole job: (the files to send, as (name, path, type), and the match's results, match.json)."""
+    from nitobad.cancel import Background
+
     from .exchange import export_match
     from .i18n import set_lang, video_lang
 
@@ -209,12 +247,25 @@ def analyse(
     bundle, videos = fetch_all(job, folder, fetch, progress)
     app, match = prepare(folder / "football", bundle, videos)
     indoor = settings.get("football_profile") == "indoor-v2"
+    copies, beside = [], None
+    if settings.get("watch"):
+        if _roomy_card():
+            beside = Background(light_copies, videos, folder)
+        else:
+            progress("watch", 0.0)
+            copies = light_copies(videos, folder)
     try:
         extra = {"indoor_v2": True} if indoor else {}
         run(app, match, bool(settings.get("minimap")), progress, video_lang(settings.get("video_lang")), **extra)
+        if beside:
+            progress("watch", 1.0)
+            copies = beside.result()
     except Exception as error:
         error.kept = kept_movements(app, match)  # sent back before the server is told (nitobad.worker.work)
         raise
+    finally:
+        if beside:
+            beside.stop()  # over already, unless the analysis stopped: its folder is about to go
     config = app.config(match)
     results = app.run_dir(config)
     if not (results / "match.json").exists():
@@ -230,6 +281,7 @@ def analyse(
         for c in config.cameras
         if (results / c.id / "minimap.mp4").is_file()
     ]
+    sent += copies
     return sent, json.loads((results / "match.json").read_text(encoding="utf-8"))
 
 

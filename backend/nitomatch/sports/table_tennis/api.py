@@ -34,6 +34,14 @@ class LentCorners(Corners):
     url: str = Field(min_length=10, max_length=4096)  # the video, lent through a link
 
 
+class Moment(BaseModel):
+    t: float = 0.0
+
+
+class LentMoment(Moment):
+    url: str = Field(min_length=10, max_length=4096)
+
+
 class LocalBundle(BaseModel):
     bundle: str = Field(min_length=1, max_length=4096)  # in the data folder or a folder given with NITOMATCH_VIDEOS
     video: str = Field(min_length=1, max_length=4096)  # the match's video, there too
@@ -173,6 +181,29 @@ def _snapped(img, corners: list[list[float]]) -> dict:
     return snap(img, corners)
 
 
+def _proposed(img) -> dict:
+    """The table's corners found in the picture by itself (find_table.py), to be confirmed."""
+    from .find_table import propose
+
+    try:
+        got = propose(img)
+    except FileNotFoundError as exc:  # its weights are optional: the corners are then placed by hand
+        raise HTTPException(503, str(exc))
+    return {"found": got is not None, **(got or {})}
+
+
+def _lent_frame(url: str, t: float):
+    """A picture of a video that stays on the server that lends it: for the app run as a service (nitobad/service.py)."""
+    if not service.token():
+        raise HTTPException(404, "not found")
+    if not service.link_ok(url):
+        raise HTTPException(400, "not a web link")
+    try:
+        return read_frame(url, t)
+    except Exception as exc:
+        raise HTTPException(409, f"the picture could not be read: {exc}")
+
+
 def _sampled(video, req: SampleRequest) -> Response:
     from .hud_sample import sample
 
@@ -254,17 +285,16 @@ def build_router(store: TableTennisStore) -> APIRouter:
 
     @r.post("/table/snap/lent")
     def lent_table_snap(req: LentCorners) -> dict:
-        """The same on a video that stays on the server that lends it: for the app run as a service
-        (nitobad/service.py)."""
-        if not service.token():
-            raise HTTPException(404, "not found")
-        if not service.link_ok(req.url):
-            raise HTTPException(400, "not a web link")
-        try:
-            img = read_frame(req.url, req.t)
-        except Exception as exc:
-            raise HTTPException(409, f"the picture could not be read: {exc}")
-        return _snapped(img, req.corners)
+        return _snapped(_lent_frame(req.url, req.t), req.corners)
+
+    @r.post("/jobs/{job_id}/table/find")
+    def table_find(job_id: str, req: Moment) -> dict:
+        job_of(job_id)
+        return _proposed(read_frame(store.video_path(job_id), req.t))
+
+    @r.post("/table/find/lent")
+    def lent_table_find(req: LentMoment) -> dict:
+        return _proposed(_lent_frame(req.url, req.t))
 
     @r.post("/jobs/{job_id}/start")
     def start(job_id: str, req: StartRequest) -> dict:
