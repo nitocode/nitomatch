@@ -484,5 +484,5 @@ class HRNet(nn.Module):
         return y_out
 
 
-def build() -> HRNet:
-    return HRNet(CONFIG)
+def build(frames_in: int = 3, heat_maps: int = 3) -> HRNet:
+    return HRNet({**CONFIG, "frames_in": frames_in, "frames_out": heat_maps})

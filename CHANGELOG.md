@@ -8,11 +8,31 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Tennis: 3D replay.** A new **3D replay** tab plays any point again in 3D: the players with their measured
+  gestures, a tennis racket held in one or two hands, the court, the ball and where it bounced. Turn around it, change
+  views, step picture by picture, capture, draw or record. Matches already analysed have it too, without a new
+  analysis. What is measured and what is only made likely is said under the replay. See `docs/tennis.md`.
+
 - **Football worker: a light copy of each video, to watch the results on a web page.** A server that asks for it
   (`"watch": true`) gets `watch-<camera>.mp4` with the results: the same match at the same seconds, in H.264, 1080
   lines and 30 frames per second at most. On a line of 30 Mbit/s a 4K video stopped to load and took 1 to 4 s to
   jump to another action; its copy plays without a stop and jumps in 0.2 s. It is made while the analysis runs. See
   `docs/worker.md`.
+- **Table tennis: the condensed match.** The Export tab makes a video without the waiting between the points,
+  with the sound and the HUD: 5 min 30 s instead of 25 minutes on one of our matches. It follows your corrections, and
+  the page says when points are missing from it. See `docs/table-tennis.md`.
+
+- **Table tennis: the table is found by itself.** When a match is prepared, its four corners are no longer clicked: the
+  app looks at several pictures of the video, keeps the one that shows the table best, draws its outline with how sure
+  it is, and waits for a yes. A corner can still be dragged, and all four still be clicked. When it is not sure enough,
+  it proposes nothing. See `docs/table-tennis.md`.
+
+- **Table tennis: measure a change.** `python -m nitomatch.sports.table_tennis.evaluate` compares an analysis with a
+  sheet filled in by eye (points, score, changes of ends, umpire's board, servers, endings, doubts, hands, strokes), says
+  in a few lines what gets better, worse or slower than before, and lists the mistakes with their time in the video. It
+  can read the rallies again without the video: eight times, with the ball moved by a little, so that a gap due to chance
+  is told as such. An analysis now keeps how long its detection took, and on what. When the sheet gives the corners
+  of the table, it also tells whether the app finds them by itself. See `docs/table-tennis.md`.
 
 - **Table tennis: a tip to film the score board.** The home page now advises keeping a score board in the picture when
   there is one: it helps to tell who wins each point. It is not required.
@@ -23,11 +43,6 @@ Notable changes, newest first. The format follows
   an umpire who is late or wrong for a point does not carry the score away. A television's banner with a row for each
   player is read too, by its points and not by its games. Without a board nothing changes. A match
   already analysed reads its board when it is analysed again. See `docs/table-tennis.md`.
-
-- **Table tennis: lets on the serve are pointed out.** A serve that touches the net, a good return that the server
-  leaves, a ball sent to a receiver who is not ready: the list of points marks such a point as one that may be a let,
-  and "Not a point" takes it out. The score itself does not change until then. A light touch of the net may still go
-  unseen. Analyse a match again to have it (`points[].let` in `match.json`). See `docs/table-tennis.md`.
 
 - **Table tennis: a HUD of your own.** A new step before the analysis, as in badminton: five ready-made
   HUDs, your own saved by name, three styles, the colours, the size, a switch for each thing shown, the
@@ -41,6 +56,10 @@ Notable changes, newest first. The format follows
   (`hits[].spin` and `stats[].spins` in `match.json`). A ball hit flat may be told lifted. No number of turns
   per second. A slow stroke whose ball dives is no longer called a push: a push cuts the ball. See
   `docs/table-tennis.md`.
+
+- **Table tennis: the time left.** While a match is analysed, its page and its card on the home page say how long it
+  still takes, from the speed the computer really goes at. On a computer's first analysis the last steps are not known
+  yet, and the app says "at least". See `docs/table-tennis.md`.
 
 - **Choose where the videos and analyses go.** A Storage page in the app (the disk icon) shows the
   folder in use and the room left, and takes another one, on any disk, from the next start; the setup
@@ -89,6 +108,11 @@ Notable changes, newest first. The format follows
   the network WASB with the table tennis weights of the University of Augsburg (GPL-3.0,
   `scripts/download_models.py` fetches them). See `docs/table-tennis.md`. Results follow
   `schema/table_tennis.match.schema.json`.
+
+- **Badminton: real players in the 3D replay.** The mannequins give way to the figure of table tennis, with a racket
+  and the player's name on the back. It is posed on the postures read in the video, so it does what the player did:
+  the lunges, the jumps, the arm of a smash. Left-handers hold the racket in the left hand. How the racket and the
+  head turn is not measured, only made likely. Matches already analysed have it too. See `docs/badminton.md`.
 
 - **Table tennis: a new 3D replay.** Players with a real body (a MakeHuman figure, CC0), a racket held as it should be, footwork and a gesture
   for each kind of stroke, that meet the ball where and when the video saw it; a hall, a table and a net of true
@@ -428,6 +452,21 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- **Table tennis: the umpire's board no longer adds to the wait.** It is read while the ball and the players are looked
+  for, on processor cores that were idle, instead of after them: about 40 seconds less for an 18-minute match (M5 Max).
+  What is read is the same. See `docs/table-tennis.md`.
+
+- **Table tennis: the video is drawn three times faster, the detection takes an eighth less.** Loading the library
+  that finds the players left OpenCV on one core for everything that came after it. It gets them all back while a
+  match is read and while its video is drawn, and the next pictures are decoded meanwhile: an 18-minute match is drawn
+  in 47 seconds instead of 2 min 43 (M5 Max). The results and the pictures are the same. The other sports do not
+  change.
+
+- **Table tennis: a third less waiting on a Mac.** The network that finds the ball runs in half precision on Apple's
+  graphics cards, as it did on NVIDIA's: the detection of three whole matches went from 77 to 52 minutes (M5 Max).
+  The first pictures of each video are read both ways, and a Mac that would not find the same keeps full precision.
+  The other sports do not change. See `docs/table-tennis.md`.
+
 - **Football: a match filmed wide in 4K by a camera that follows play is analysed 1.8 times
   faster.** On the 4-minute eleven-a-side test (3840 x 2160, 60 fps, HDR) the whole analysis took
   79 minutes on a laptop RTX 4060 and now takes 44. Most of the time went into reading frames:
@@ -514,12 +553,6 @@ Notable changes, newest first. The format follows
   it no longer crowds the team names on its line.
 
 ### Fixed
-
-- **Table tennis: a ball hidden by a player no longer ends the point.** When the ball was lost for more than a second and
-  a half, the rally was closed and a point given, even with both players still playing. It is now the same point, up to
-  four seconds without the ball, when a player stands in front of the table, neither of them stops and no serve comes
-  next. The strokes nobody saw are counted from the pace of the rally. Analyse a match again to have it. A correction
-  made on a match analysed by an older version no longer needs its video. See `docs/table-tennis.md`.
 
 - **Table tennis: the ball no longer jumps to something else on the video.** The trail could go from the ball to the next
   table's one, or to a mark behind the player who had just hit it. The ball is now placed from the flights that were

@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 import SportIcon from '../../components/SportIcon.vue'
 import '../table-tennis.css'
 import { api, clock, type Job } from '../lib/api'
+import { timeLeft } from '../lib/left'
 import SportSwitch from '../../components/SportSwitch.vue'
 
 const { t } = useI18n()
@@ -125,6 +126,7 @@ const FILM = ['high', 'place', 'whole', 'board', 'fixed', 'fps']
           <div v-if="j.status === 'processing' || j.status === 'queued'" class="bar">
             <i :style="{ width: `${Math.round((j.progress || 0) * 100)}%` }"></i>
           </div>
+          <small v-if="timeLeft(j, t)">{{ timeLeft(j, t) }}</small>
           <div class="spread">
             <span class="go">{{ t(j.status === 'done' ? 'tt.home.goResults' : 'tt.home.goSetup') }} →</span>
             <button class="btn sm ghost danger" :disabled="j.status === 'processing'" @click.stop="remove(j)">
