@@ -94,3 +94,11 @@ def test_another_view_is_not_read(reading):
     seen = reading[0].result()
     assert not seen.read[216:234].any()
     assert not seen.shake.ok(225) and seen.shake.ok(100)
+
+
+@pytest.mark.parametrize("size", [(1440, 1080), (1280, 720), (1918, 1078), (640, 360), (200, 120)])
+def test_the_tiny_picture_is_the_one_opencv_gives(size):
+    im = cv2.GaussianBlur(np.random.default_rng(3).integers(0, 255, (size[1], size[0], 3), np.uint8), (31, 31), 0)
+    im = cv2.convertScaleAbs(im, alpha=8.0, beta=-900)
+    at_once = cv2.resize(im, (64, 36), interpolation=cv2.INTER_AREA).astype(int)
+    assert np.abs(detect.tiny(im) - at_once).mean() < 1.0

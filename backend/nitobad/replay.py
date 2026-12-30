@@ -359,6 +359,8 @@ def build(job_dir: Path, stats: dict, t0: float, t1: float) -> dict:
     pad = int(round(1.0 * fps))
     lo, hi = (max(0, int(frames[0]) - pad), min(n, int(frames[-1]) + pad + 1)) if len(frames) else (0, 0)
 
+    ev = stats.get("events") or {}
+    found = ev.get("players") or {}  # by pid, as text once read from stats.json
     players = []
     observed = 0
     for p in stats["players"]:
@@ -373,6 +375,8 @@ def build(job_dir: Path, stats: dict, t0: float, t1: float) -> dict:
                 "name": p["name"],
                 "side": p["side"],
                 "color": p["color"],
+                # the racket hand
+                "hand": (found.get(str(pid)) or found.get(pid) or {}).get("handed", "right"),
                 "pos": [_r(v, 2) for v in pos],
                 # 17 x 3 values per frame; null when the player was never seen in this moment
                 "joints": [_flat(j) if np.isfinite(j).all() else None for j in joints],
@@ -381,7 +385,6 @@ def build(job_dir: Path, stats: dict, t0: float, t1: float) -> dict:
     sh = scene["shuttle"][frames]
     src = scene["shuttle_src"][frames]
 
-    ev = stats.get("events") or {}
     rallies, hits = [], []
     prev_score = list(ev.get("score_start") or [0, 0])
     for r in ev.get("rallies", []):
@@ -409,7 +412,9 @@ def build(job_dir: Path, stats: dict, t0: float, t1: float) -> dict:
         )
         for h in r["hits"]:
             if t0 - 1 <= h["t"] <= t1 + 1:
-                hits.append({k: h.get(k) for k in ("t", "pid", "side", "shot", "speed_kmh", "inferred", "contact_z")})
+                hits.append(
+                    {k: h.get(k) for k in ("t", "pid", "side", "shot", "stroke", "speed_kmh", "inferred", "contact_z")}
+                )
     coach = {pt["rally"]: pt for pt in (stats.get("coach") or {}).get("points", [])}
     for r in rallies:
         pt = coach.get(r["index"])

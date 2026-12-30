@@ -6,7 +6,6 @@
 import { Quaternion, Vector3 } from 'three'
 import { clamp } from './keys'
 import {
-  BLADE,
   capOf,
   FOREARM,
   frame,
@@ -19,7 +18,8 @@ import {
   THUMB_UP,
   TWIST,
   UPPER_ARM,
-} from './rig'
+} from '../../../lib/figure/rig'
+import { BLADE } from './racket'
 
 /** The numbers of a posture. Angles in radians, lengths in metres.
  *  - hips, chest: turned to the left above 0; lean: forward; roll: to the right;

@@ -13,6 +13,7 @@ flight moves smoothly; its speed changes only at a bounce or a stroke. Short gap
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,6 +26,7 @@ WEIGHTS = MODELS_DIR / "wasb-table-tennis" / "model.pt"
 MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 LOW = 0.12  # candidates kept for the tracker down to this peak: a faint ball on a smooth path is still the ball
 KEEP = 5  # candidates per frame
+SAME = 0.02  # the most half precision may move the heat map: where it works, by less than 0.005
 
 
 def spread(fps: float) -> int:
@@ -81,12 +83,15 @@ class BallDetector:
                 f"the table tennis ball model is missing ({weights}): run `python scripts/download_models.py` once"
             )
         device = current()
-        self.device, self.half = device.spec, bool(device.half)
+        # Apple's cards halve the time too. `Device.half` leaves them out: it speaks for every network of the app
+        self.device, self.half = device.spec, bool(device.half) or device.kind == "mps"
         net = build()
         state = torch.load(weights, map_location="cpu", weights_only=True)["model_state_dict"]
         net.load_state_dict({k.removeprefix("model."): v for k, v in state.items()})
         _fuse(torch, net.eval())
         net.to(self.device).to(memory_format=torch.channels_last)
+        # kept until the first pictures have shown that this Mac finds the same in half precision (`_heat`)
+        self.full = copy.deepcopy(net) if self.half and not device.half else None
         self.net = net.half() if self.half else net
         self.torch = torch
         self.mean = self._t(MEAN)
@@ -106,9 +111,24 @@ class BallDetector:
             x = ((x.half() if self.half else x.float()) - self.mean) / self.std
             idx = torch.tensor(triples, device=self.device)
             x = torch.cat([x[idx[:, k]] for k in range(3)], 1).to(memory_format=torch.channels_last)
-            hm = self.net(x)
-            hm = (hm[0] if isinstance(hm, dict) else hm)[:, 1].float()
+            hm = self._heat(x)
             return [(p + np.array([*at, 0.0])).astype(np.float32) for p, at in zip(_peaks(torch, hm), corners)]
+
+    def _heat(self, x):
+        """Where the ball is in the middle picture of each triple: (n, h, w), in full precision."""
+        hm = _middle(self.net(x))
+        if self.full is not None:
+            full, self.full = self.full, None
+            sure = _middle(full(x.float()))
+            if not bool((hm - sure).abs().max() < SAME):  # not a number: not the same either
+                print("[table tennis] half precision goes wrong on this graphics card: full precision instead")
+                self.net, self.half, hm = full, False, sure
+                self.mean, self.std = self._t(MEAN), self._t(STD)
+        return hm
+
+
+def _middle(out):
+    return (out[0] if isinstance(out, dict) else out)[:, 1].float()
 
 
 def _fuse(torch, module) -> None:
