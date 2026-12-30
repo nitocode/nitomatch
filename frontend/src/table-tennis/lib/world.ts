@@ -11,8 +11,8 @@ import { hitterOf, type V3 } from './play'
 import { HEIGHT, NET_Y, WIDTH } from './table'
 import { Athlete } from './replay/athlete'
 import { Ball } from './replay/ball'
-import { free, spot } from './replay/canvas'
-import { figure, release } from './replay/figure'
+import { free, spot } from '../../lib/figure/canvas'
+import { figure, release } from '../../lib/figure/figure'
 import { Flight, TOSS_S } from './replay/flight'
 import { hall, lamps, sides } from './replay/hall'
 import { Motion } from './replay/motion'
@@ -113,7 +113,7 @@ export class World {
     this.players = ([0, 1] as const).map((s) => {
       const end = s === point.server ? point.server_end : 1 - point.server_end
       const motion = new Motion(point, flight, end, hands[s], (t) => where(s, t), span)
-      return new Athlete(motion, colors[s], names[s], hands[s], this.spot)
+      return new Athlete(motion, colors[s], names[s], this.spot)
     })
     this.scene.add(...this.players.map((p) => p.group))
     if (point.path[0]?.kind === 'serve') {

@@ -1,13 +1,16 @@
 /**
- * three.js world of the 3D replay: court, net, players as mannequins driven by their
- * 3D keypoints, rackets, shuttle with its trail and path, landings and shot labels.
+ * three.js world of the 3D replay: court, net, players driven by their 3D keypoints (badminton, tennis:
+ * lib/racketPlayer.ts; volleyball: the mannequins below), rackets, shuttle with its trail and path, landings and shot labels.
  * Court metres with z up (see lib/replay.ts). Kept free of Vue: Replay3D.vue drives it.
  *
- * The world is a badminton hall unless it is given another venue: a volleyball court (its size, its net with
+ * The world is a badminton hall unless it is given another venue: a tennis court (lib/tennisCourt.ts), a volleyball court (its size, its net with
  * the antennas, a ball, players without a racket) is drawn from the same data (`WorldScene`).
  */
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { RacketPlayer } from './racketPlayer'
+import { release } from './figure/figure'
+import { buildTennisCourt, TENNIS_BALL, tennisView } from './tennisCourt'
 import { lerpArr, resolveJoints, SRC, standingJoints, type ReplayPlayer, type V3 } from './replay'
 
 export type ViewKey = 'video' | 'tvA' | 'tvB' | 'side' | 'top'
@@ -22,7 +25,7 @@ export interface Toggles {
 
 /** Where the replay is played. Metres: `width` across (x), `length` along (y), the net in the middle. */
 export interface Venue {
-  sport: 'badminton' | 'volleyball'
+  sport: 'badminton' | 'tennis' | 'volleyball'
   width: number
   length: number
   /** volleyball: the top of the net */
@@ -33,11 +36,14 @@ export interface Venue {
   beach?: boolean
 }
 const BADMINTON: Venue = { sport: 'badminton', width: 6.1, length: 13.4 }
+export const TENNIS: Venue = { sport: 'tennis', width: 10.97, length: 23.77 }
 
 export interface WorldHit {
   t: number
   pid: number
   shot: string
+  stroke?: string | null
+  both?: boolean
   speed_kmh: number | null
   inferred: boolean
   /** where the ball was hit: the label is shown there (else over the player) and the place is marked */
@@ -51,11 +57,13 @@ export interface WorldScene {
   n: number
   /** the camera that filmed the video */
   camera: { position: V3; target: V3; fov: number } | null
+  simulated?: boolean
   players: ReplayPlayer[]
   /** the shuttle, or the ball */
   shuttle: (V3 | null)[]
   shuttle_src: number[]
   hits: WorldHit[]
+  bounces?: { t: number; at: [number, number] }[]
   rallies: {
     landing: [number, number] | null
     landing_in: boolean | null
@@ -319,7 +327,7 @@ export class ReplayWorld {
   toggles: Toggles = { names: true, path: false, trails: true, height: true }
   private data: WorldScene | null = null
   private dyn = new THREE.Group()
-  private rigs: PlayerRig[] = []
+  private rigs: (PlayerRig | RacketPlayer)[] = []
   private joints: (Float32Array | null)[][] = []
   private tmp: Float32Array[] = []
   private shuttle = new THREE.Group()
@@ -328,7 +336,7 @@ export class ReplayWorld {
   private shadow: THREE.Mesh
   private trail: THREE.InstancedMesh
   private paths = new THREE.Group()
-  private landings: { mesh: THREE.Group; t: number }[] = []
+  private landings: { mesh: THREE.Group; t: number; until?: number }[] = []
   private hits: { sprite: THREE.Sprite; t: number; pid: number; at?: V3 }[] = []
   private marks: { mesh: THREE.Mesh; t: number }[] = []
   /** sizes of what flies: a shuttle, or a volleyball */
@@ -351,6 +359,8 @@ export class ReplayWorld {
     private venue: Venue = BADMINTON,
   ) {
     const volleyball = venue.sport === 'volleyball'
+    const tennis = venue.sport === 'tennis'
+    if (tennis) this.size = { halo: 0.42, shadow: 0.07, trail: 0.034, tube: 0.02, tubeLight: 0.014 }
     if (volleyball) {
       this.size = { halo: 0.62, shadow: 0.12, trail: 0.06, tube: 0.022, tubeLight: 0.016 }
       this.tint = BALL
@@ -369,6 +379,7 @@ export class ReplayWorld {
     this.scene.background = new THREE.Color('#0c141c')
     this.scene.fog = new THREE.Fog('#0c141c', 35, 80)
     if (volleyball) this.buildVolleyballHall()
+    else if (tennis) buildTennisCourt(this.scene)
     else this.buildHall()
     this.scene.add(this.dyn)
 
@@ -384,6 +395,13 @@ export class ReplayWorld {
         }),
       )
       ball.rotation.set(0.6, 0.3, 0)
+      ball.castShadow = true
+      this.shuttle.add(ball)
+    } else if (tennis) {
+      const ball = new THREE.Mesh(
+        new THREE.SphereGeometry(TENNIS_BALL, 20, 14),
+        new THREE.MeshStandardMaterial({ color: '#d9f03a', roughness: 0.9, emissive: '#4a5410' }),
+      )
       ball.castShadow = true
       this.shuttle.add(ball)
     } else {
@@ -656,16 +674,29 @@ export class ReplayWorld {
   // -------------------------------------------------------------- data
   load(data: WorldScene) {
     this.data = data
-    this.dyn.clear()
-    const volleyball = this.venue.sport === 'volleyball'
-    this.rigs = data.players.map((p) => {
-      const rig = volleyball
-        ? new PlayerRig(p.name, p.color, { racket: false, ink: inkOn(p.color) })
-        : new PlayerRig(p.name, p.color)
+    this.clearMoment()
+    const { sport } = this.venue
+    const volleyball = sport === 'volleyball'
+    this.joints = data.players.map((p) => resolveJoints(p, data.fps))
+    this.rigs = data.players.map((p, k) => {
+      const rig =
+        sport === 'volleyball'
+          ? new PlayerRig(p.name, p.color, { racket: false, ink: inkOn(p.color) })
+          : new RacketPlayer(p, this.joints[k], data, textSprite(p.name, '#ffffff', { bg: `${p.color}cc` }), sport)
       this.dyn.add(rig.group)
       return rig
     })
-    this.joints = data.players.map((p) => resolveJoints(p, data.fps))
+    this.rigs.forEach((rig, k) => {
+      // the figure could not be fetched: a mannequin plays instead
+      if (rig instanceof RacketPlayer)
+        rig.ready.catch(() => {
+          if (this.rigs[k] !== rig) return
+          this.free(rig.group)
+          this.dyn.remove(rig.group)
+          this.rigs[k] = new PlayerRig(data.players[k].name, data.players[k].color)
+          this.dyn.add(this.rigs[k].group)
+        })
+    })
     this.tmp = data.players.map(() => new Float32Array(51))
     // shuttle path: measured parts solid, estimated parts lighter
     this.paths.clear()
@@ -729,6 +760,17 @@ export class ReplayWorld {
       this.dyn.add(g)
       this.landings.push({ mesh: g, t: (r.landing_t ?? r.end_t) - data.t0 })
     }
+    for (const b of data.bounces ?? []) {
+      const g = new THREE.Group()
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.1, 0.15, 32),
+        new THREE.MeshBasicMaterial({ color: this.tint, transparent: true, opacity: 0.75, depthWrite: false }),
+      )
+      g.add(ring)
+      g.position.set(b.at[0], b.at[1], 0.01)
+      this.dyn.add(g)
+      this.landings.push({ mesh: g, t: b.t - data.t0, until: b.t - data.t0 + 4 })
+    }
     // shot labels
     this.hits = []
     this.marks = []
@@ -755,6 +797,14 @@ export class ReplayWorld {
     }
   }
 
+  /** what the last moment put in the scene, given back */
+  private clearMoment() {
+    for (const rig of this.rigs) if (rig instanceof RacketPlayer) rig.dispose()
+    this.rigs = []
+    this.free(this.dyn)
+    this.dyn.clear()
+  }
+
   get duration() {
     return this.data ? (this.data.n - 1) / this.data.fps : 0
   }
@@ -769,18 +819,22 @@ export class ReplayWorld {
     const u = fi - i0
     d.players.forEach((p, k) => {
       const rig = this.rigs[k]
+      rig.label.visible = this.toggles.names
       const a = this.joints[k][i0]
       const b = this.joints[k][i1]
       const pa = p.pos[i0]
       const pb = p.pos[i1] ?? pa
       const ground: [number, number] | null = pa && pb ? [pa[0] + (pb[0] - pa[0]) * u, pa[1] + (pb[1] - pa[1]) * u] : pa
+      if (rig instanceof RacketPlayer) {
+        rig.show(fi, ground)
+        return
+      }
       let j: Float32Array | null = null
       if (a && b) j = lerpArr(a, b, u, this.tmp[k])
       else if (a || b) j = (a ?? b) as Float32Array
-      else if (ground) j = standingJoints(ground[0], ground[1], p.side === 0 ? 1 : -1)
+      else if (ground) j = standingJoints(ground[0], ground[1], (p.end ?? p.side) === 0 ? 1 : -1)
       rig.group.visible = !!j
       if (j) rig.set(j, ground)
-      rig.label.visible = this.toggles.names
     })
     // shuttle
     const s0 = d.shuttle[i0]
@@ -824,7 +878,8 @@ export class ReplayWorld {
     this.trail.count = count
     this.trail.instanceMatrix.needsUpdate = true
     this.paths.visible = this.toggles.path
-    for (const l of this.landings) l.mesh.visible = t >= l.t - 0.02
+    // a long rally has many bounces: all of them are left with the ball's path, else the last few
+    for (const l of this.landings) l.mesh.visible = t >= l.t - 0.02 && (this.toggles.path || t < (l.until ?? Infinity))
     for (const mark of this.marks) mark.mesh.visible = this.toggles.touches !== false && t >= mark.t - 0.02
     for (const h of this.hits) {
       const age = t - h.t
@@ -851,6 +906,7 @@ export class ReplayWorld {
     if (key === 'video' && c) {
       return { pos: new THREE.Vector3(...c.position), target: new THREE.Vector3(...c.target), fov: c.fov }
     }
+    if (this.venue.sport === 'tennis') return tennisView(key === 'video' ? 'tvA' : key)
     if (this.venue.sport === 'volleyball') {
       // the same four views, placed from the size of the court
       const { width: W, length: L } = this.venue
@@ -965,8 +1021,15 @@ export class ReplayWorld {
 
   dispose() {
     this.controls.dispose()
-    this.scene.traverse((o) => {
+    this.clearMoment()
+    void release()
+    this.free(this.scene)
+    this.renderer.dispose()
+  }
+  private free(root: THREE.Object3D) {
+    root.traverse((o) => {
       const m = o as THREE.Mesh
+      if (m.userData.shared) return // the figure: its shapes are every player's, the rest is given back by the player
       if (m.geometry && m.geometry !== CYL && m.geometry !== SPH) m.geometry.dispose()
       const mat = m.material as THREE.Material | THREE.Material[] | undefined
       for (const x of Array.isArray(mat) ? mat : mat ? [mat] : []) {
@@ -974,6 +1037,5 @@ export class ReplayWorld {
         x.dispose()
       }
     })
-    this.renderer.dispose()
   }
 }
