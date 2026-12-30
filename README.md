@@ -2,7 +2,7 @@
 
 # NitoMatch
 
-**Open-source, local video analysis for racket sports and five-a-side football.**
+**Open-source, local video analysis for racket sports, volleyball and football.**
 Film your match from a fixed spot: NitoMatch tracks the players and the shuttle or the ball,
 keeps score, measures speeds, explains points and renders a video-game style HUD —
 all on your own PC.
@@ -31,8 +31,10 @@ Badminton:
   orbit the camera, switch to TV / side / top views, step frame by frame and save captures
   for coaching notes.
 - **HUD video**: themes, colours, ~20 elements, club name and logo, live preview, templates.
+- **Real match videos**: a camera that moves a little is followed, the change of ends between
+  games is found, and who serves is also read from the way the players stand.
 
-Football (five-a-side), from one or more fixed cameras:
+Football (five- to eleven-a-side), from one or more fixed cameras, or one camera that follows play:
 
 - **Players**: found and followed on every camera, named once per match (on their pictures or on
   the video), with or without bibs; distance, top speed, sprints, heat maps.
@@ -41,7 +43,9 @@ Football (five-a-side), from one or more fixed cameras:
 - **Actions**: passes, shots, goals and assists, interceptions and saves, from the ball and the
   players on the pitch; the score shown by a venue's camera is read; you can review every action.
 - **Results and report**: rankings, speed profile, pass map, player cards, the top view drawn
-  live on the video, and a report as a web page, a PDF, images or spreadsheet tables.
+  live on the video, and a report as a web page, a PDF, images or spreadsheet tables. For an
+  eleven-a-side match, see [docs/football.md](docs/football.md): it is newer and less measured
+  than five-a-side.
 
 Goalkeeper (five-a-side and futsal to the full-size goal), from one camera behind or in the goal:
 
@@ -81,8 +85,11 @@ Table tennis (singles), from one camera behind the table or on its side:
 - **The statistics coaches use**: points won on serve and on receive, the three phases (serve and third
   ball, receive and fourth ball, rally), length of the rallies, where serves and rally balls land,
   forehand and backhand; advice by level with a drill (`knowledge/table_tennis/`).
-- **3D replay and video**: any rally in 3D, seen as on television or from behind a player, and a video with
-  the score, the ball's trail and the bounces drawn on it. First version (see docs/table-tennis.md).
+- **Less to click**: the table is found by itself and you confirm it; a score board in the picture
+  is read to help tell who won each point; each stroke says whether the ball was lifted or cut.
+- **3D replay and video**: any rally in 3D with players who make the gestures, seen as on television
+  or from behind a player; a video with a HUD of your own, the ball's trail and the bounces; and the
+  condensed match, without the waiting between points. First version (see docs/table-tennis.md).
 
 All:
 
@@ -101,7 +108,7 @@ browser — no install, no real video.
 | Sport | Status |
 |---|---|
 | Badminton (singles, doubles) | ✅ available |
-| Football (five-a-side, 1 to N cameras) | ✅ available |
+| Football (five- to eleven-a-side, 1 to N cameras) | ✅ available |
 | Goalkeeper (a part of football: one goalkeeper filmed in their goal) | ✅ available |
 | Volleyball (indoor and beach, one camera) | ✅ available, first version |
 | Tennis (singles, one camera) | ✅ available, first version |
@@ -137,7 +144,16 @@ page of the app, or with `.\setup.ps1 -DataDir E:\NitoMatch`.
 
 Full guide, graphics cards, command line and troubleshooting: [docs/install.md](docs/install.md).
 
+## No graphics card?
+
+[app.nitomatch.com](https://app.nitomatch.com) is a hosted service built on this engine, in beta:
+you send the video from your browser and the analysis runs on a server. It offers part of the
+sports above, and it is paid (credits). The app in this repository stays free and complete.
+
 ## How it works
+
+The badminton pipeline, the first one written; the other engines are described in their notes
+below.
 
 ```
 video ─► court calibration (4 corners → homography → 3D camera from the net height)

@@ -66,7 +66,7 @@ const { state: looking, at: lookedAt, of: toLookAt, more } = search
 onBeforeUnmount(search.stop)
 function searchAgain() {
   clear()
-  void search.start(time.value, duration.value)
+  void search.start(time.value)
 }
 function searchElsewhere() {
   clear()
@@ -95,7 +95,7 @@ onMounted(async () => {
     time.value = Math.min(5, duration.value / 2)
     const s = job.value.settings || job.value.cancelled_settings
     if (!s) {
-      void search.start(time.value, duration.value)
+      void search.start(time.value)
       return
     }
     corners.value = s.corners

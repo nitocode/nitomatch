@@ -6,12 +6,18 @@ import { useI18n } from 'vue-i18n'
 import HudDesigner from '../components/HudDesigner.vue'
 import HudPreview from '../components/HudPreview.vue'
 import MatchFields from '../components/MatchFields.vue'
+import CondensedMatch from '../components/CondensedMatch.vue'
 import { api, hudStore, type Job, type Match, type Settings } from '../lib/api'
 import { toForm, toSaidAgain } from '../lib/form'
 import { withDefaults, type HudOptions, type Scene } from '../lib/hud'
 
 const props = defineProps<{ id: string; job: Job; match: Match; busy: boolean }>()
-const emit = defineEmits<{ correct: [changes: Partial<Settings>]; redraw: [hud: HudOptions] }>()
+const emit = defineEmits<{
+  correct: [changes: Partial<Settings>]
+  redraw: [hud: HudOptions]
+  condensed: []
+  cancel: []
+}>()
 const { t } = useI18n()
 const hud = ref(withDefaults(props.match.settings.hud))
 const form = ref(toForm(props.match.settings))
@@ -26,6 +32,14 @@ const draw = (look: HudOptions, s: Scene, signal: AbortSignal) => api.hudPreview
 
 <template>
   <div class="stack big">
+    <CondensedMatch
+      :id="id"
+      :job="job"
+      :match="match"
+      :busy="busy"
+      @make="emit('condensed')"
+      @cancel="emit('cancel')"
+    />
     <section class="panel">
       <header>
         <div class="stack tight">

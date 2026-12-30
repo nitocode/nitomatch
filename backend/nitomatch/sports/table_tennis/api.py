@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 import cv2
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.background import BackgroundTask
 
 from nitobad import service
@@ -34,12 +34,26 @@ class LentCorners(Corners):
     url: str = Field(min_length=10, max_length=4096)  # the video, lent through a link
 
 
-class Moment(BaseModel):
-    t: float = 0.0
+class SeenTable(BaseModel):
+    model_config = ConfigDict(extra="allow")  # the rest of what was answered comes back as it is
+
+    corners: list[tuple[float, float]] = Field(min_length=4, max_length=4)
+    edges: float
+    t: float
 
 
-class LentMoment(Moment):
+class TableSearch(BaseModel):
+    """How far the search is: what the last answer said, and what the user refused, by its place in `seen`."""
+
+    start: float = 0.0
+    looked: int = Field(0, ge=0)
+    seen: list[SeenTable] = Field([], max_length=20)
+    refused: list[Annotated[int, Field(ge=0)]] = Field([], max_length=20)
+
+
+class LentTableSearch(TableSearch):
     url: str = Field(min_length=10, max_length=4096)
+    duration: float = Field(gt=0)
 
 
 class PlayerSearch(BaseModel):
@@ -198,15 +212,19 @@ def _snapped(img, corners: list[list[float]]) -> dict:
     return snap(img, corners)
 
 
-def _proposed(img) -> dict:
-    """The table's corners found in the picture by itself (find_table.py), to be confirmed."""
+def _searched(picture, duration: float, req: TableSearch) -> dict:
+    """The table looked for by itself in one more picture of the video (table_search.py), to be confirmed.
+    `picture(t)`: that of the video at `t`."""
     from .find_table import propose
+    from .table_search import step
 
+    seen = [s.model_dump() for s in req.seen]
+    if any(i >= len(seen) for i in req.refused):
+        raise HTTPException(422, "refused: not one of those seen")
     try:
-        got = propose(img)
+        return step(lambda t: propose(picture(t)), duration, req.start, req.looked, seen, req.refused)
     except FileNotFoundError as exc:  # its weights are optional: the corners are then placed by hand
         raise HTTPException(503, str(exc))
-    return {"found": got is not None, **(got or {})}
 
 
 def _players(picture, pictures, duration: float, req: PlayerSearch) -> dict:
@@ -272,7 +290,7 @@ def build_router(store: TableTennisStore) -> APIRouter:
 
     @r.get("/jobs")
     def list_jobs() -> list[dict]:
-        return store.list()
+        return [store.with_left(job) for job in store.list()]
 
     @r.put("/jobs", status_code=201)
     async def receive_job(request: Request, name: str = "video.mp4") -> dict:
@@ -298,7 +316,7 @@ def build_router(store: TableTennisStore) -> APIRouter:
 
     @r.get("/jobs/{job_id}")
     def get_job(job_id: str) -> dict:
-        return job_of(job_id)
+        return store.with_left(job_of(job_id))
 
     @r.delete("/jobs/{job_id}")
     def delete_job(job_id: str) -> dict:
@@ -329,13 +347,13 @@ def build_router(store: TableTennisStore) -> APIRouter:
         return _snapped(_lent_frame(req.url, req.t), req.corners)
 
     @r.post("/jobs/{job_id}/table/find")
-    def table_find(job_id: str, req: Moment) -> dict:
-        job_of(job_id)
-        return _proposed(read_frame(store.video_path(job_id), req.t))
+    def table_find(job_id: str, req: TableSearch) -> dict:
+        duration, video = job_of(job_id)["meta"]["duration_s"], store.video_path(job_id)
+        return _searched(lambda t: read_frame(video, t), duration, req)
 
     @r.post("/table/find/lent")
-    def lent_table_find(req: LentMoment) -> dict:
-        return _proposed(_lent_frame(req.url, req.t))
+    def lent_table_find(req: LentTableSearch) -> dict:
+        return _searched(lambda t: _lent_frame(req.url, t), req.duration, req)
 
     @r.post("/jobs/{job_id}/players/find")
     def players_find(job_id: str, req: PlayerSearch) -> dict:
@@ -373,6 +391,26 @@ def build_router(store: TableTennisStore) -> APIRouter:
             return store.redraw(job_id, req.hud.model_dump() if req and req.hud else None)
         except RuntimeError as exc:
             raise HTTPException(409, str(exc))
+
+    @r.post("/jobs/{job_id}/condensed")
+    def make_condensed(job_id: str) -> dict:
+        """The condensed match (condensed.py), made from the results as they stand."""
+        job_of(job_id)
+        try:
+            return store.draw_condensed(job_id)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc))
+
+    @r.get("/jobs/{job_id}/condensed")
+    def condensed(job_id: str, download: bool = False):
+        job = job_of(job_id)
+        path = store.dir(job_id) / "condensed.mp4"
+        if not path.exists():
+            raise HTTPException(404, "no condensed match yet")
+        name = f"{Path(job['filename']).stem}-condensed.mp4" if download else None
+        return FileResponse(path, media_type="video/mp4", filename=name)
 
     @r.post("/jobs/{job_id}/cancel")
     def cancel(job_id: str) -> dict:

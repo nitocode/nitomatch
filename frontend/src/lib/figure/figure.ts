@@ -2,7 +2,7 @@
 // made from MakeHuman's by scripts/player.mjs, at rest, with the bones every point follows (rig.ts).
 import type { BufferGeometry, Mesh, MeshStandardMaterial } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import file from '../../assets/player.glb?url'
+import file from './player.glb?url'
 
 export const PARTS = ['skin', 'eyes', 'brows', 'lashes', 'hair', 'shirt', 'shorts', 'shoes'] as const
 export type Part = (typeof PARTS)[number]
