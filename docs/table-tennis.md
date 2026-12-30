@@ -36,7 +36,7 @@ In the app, under **Table tennis** (`/table-tennis`):
    - **Advice**: what to work on first, with what was measured, what to do and a drill, and the strengths;
    - **3D replay**: any rally in space, as on television, from the video's camera, from behind a player, from the side or
      from above, slowed down as wanted and at each stroke ([below](#the-3d-replay));
-   - **Video and export**: the look of the drawing, the video and match.json.
+   - **Video and export**: the condensed match, the look of the drawing, the video and match.json.
 
 ## The steps
 
@@ -56,7 +56,7 @@ In the app, under **Table tennis** (`/table-tennis`):
 | Score | `scoring.py`, `who.py` | The rules, and a search of the most likely sequence of winners from what each rally says: who won it, which end served, which outfit stands at which end. A point the video does not show can be put back where the pause was long enough for it, a let or a rally of the warm-up left out; the owner's corrections are kept. |
 | Strokes | `shots.py` | The side, from the body rather than from the ball, which is seen beside a player when it is in front of them: a forehand is prepared with the racket's shoulder drawn back and swung with the forearm pointing outwards, a backhand with that shoulder ahead and the forearm across the body. They are looked at during the quarter of a second before the contact: at the contact itself a fast forehand has already crossed the body. The racket hand is read from all the strokes. Then the kind, from the hand and the flight: the hand climbs through a topspin or a flick and stays level in a push or a block; the speed, how hard the ball dives, where and how soon after its bounce it was hit tell the rest. A stroke of which neither was seen well stays a "stroke". |
 | Statistics, advice | `stats.py`, `advice.py` | Below. |
-| Video | `hud.py` | Below. |
+| Video | `hud.py`, `condensed.py` | Below. |
 
 ## What the figures mean
 
@@ -119,6 +119,13 @@ time without analysing it again:
 The preview is the real drawing (`hud_sample.py` calls the drawer of the video), on a picture of the video with a
 made-up rally before the analysis, on a real point after it. The settings are in `hud.DEFAULTS`; those saved before
 they were split (`summary`) are still read.
+
+**The condensed match** (`condensed.py`): the Export tab also makes a video without the waiting, each point of the list
+from one second before its serve to 2.2 seconds after its end, with its sound and the same HUD. It is drawn from the
+video analysed and the results as they stand: a rally said not to be a point is left out and the score is the corrected
+one. A correction or another HUD made afterwards does not change it; the page then says so and offers to make it again. A
+point the analysis missed is not in it, and the page says how many the score tells are missing. It is kept beside the
+whole video, as `condensed.mp4`.
 
 ## The 3D replay
 

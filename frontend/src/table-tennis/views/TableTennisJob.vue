@@ -65,6 +65,14 @@ async function redraw(hud: HudOptions) {
     alert((e as Error).message)
   }
 }
+async function condensed() {
+  try {
+    job.value = await api.makeCondensed(id.value)
+    refresh()
+  } catch (e) {
+    alert((e as Error).message)
+  }
+}
 async function cancel() {
   job.value = await api.cancel(id.value).catch(() => job.value)
   refresh()
@@ -153,7 +161,9 @@ const tracks = (t0: number, t1: number, every: number) => api.tracks(id.value, M
       </section>
 
       <template v-if="match">
-        <p v-if="running" class="notice" role="status">{{ t('tt.job.updating') }}</p>
+        <p v-if="running && !(job.only_condensed && tab === 'export')" class="notice" role="status">
+          {{ job.only_condensed ? t('tt.condensed.making') : t('tt.job.updating') }}
+        </p>
         <p v-if="job.correct_error" class="error-box">{{ job.correct_error }}</p>
         <nav class="tabs" role="tablist">
           <RouterLink
@@ -181,7 +191,17 @@ const tracks = (t0: number, t1: number, every: number) => api.tracks(id.value, M
         <PlacementTab v-else-if="tab === 'placement'" :match="match" @watch="watchAt" />
         <CoachTab v-else-if="tab === 'coach'" :match="match" :editable="!running" @correct="correct" />
         <ReplayTab v-else-if="tab === 'replay'" :match="match" :point="point" :tracks="tracks" />
-        <ExportTab v-else :id="id" :job="job" :match="match" :busy="running" @correct="correct" @redraw="redraw" />
+        <ExportTab
+          v-else
+          :id="id"
+          :job="job"
+          :match="match"
+          :busy="running"
+          @correct="correct"
+          @redraw="redraw"
+          @condensed="condensed"
+          @cancel="cancel"
+        />
       </template>
     </template>
     <p v-else-if="!error" class="muted">{{ t('tt.loading') }}</p>

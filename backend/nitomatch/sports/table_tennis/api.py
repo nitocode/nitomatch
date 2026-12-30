@@ -291,6 +291,26 @@ def build_router(store: TableTennisStore) -> APIRouter:
         except RuntimeError as exc:
             raise HTTPException(409, str(exc))
 
+    @r.post("/jobs/{job_id}/condensed")
+    def make_condensed(job_id: str) -> dict:
+        """The condensed match (condensed.py), made from the results as they stand."""
+        job_of(job_id)
+        try:
+            return store.draw_condensed(job_id)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc))
+
+    @r.get("/jobs/{job_id}/condensed")
+    def condensed(job_id: str, download: bool = False):
+        job = job_of(job_id)
+        path = store.dir(job_id) / "condensed.mp4"
+        if not path.exists():
+            raise HTTPException(404, "no condensed match yet")
+        name = f"{Path(job['filename']).stem}-condensed.mp4" if download else None
+        return FileResponse(path, media_type="video/mp4", filename=name)
+
     @r.post("/jobs/{job_id}/cancel")
     def cancel(job_id: str) -> dict:
         job_of(job_id)

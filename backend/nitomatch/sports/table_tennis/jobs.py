@@ -3,8 +3,11 @@ cancelling, corrections without a new analysis) with the table tennis engine, in
 
 from __future__ import annotations
 
+import json
+import time
 from pathlib import Path
 
+from nitobad import room
 from nitobad.jobs import Engine, JobStore
 
 # what the owner may change once the analysis is done, without analysing the video again (analyse.build)
@@ -24,6 +27,13 @@ class TableTennisEngine(Engine):
         from .analyse import run
 
         run(Path(video) if not str(video).startswith("http") else video, out_dir, settings, progress, render=render)
+
+    def condensed(self, video: Path, out_dir: Path, settings: dict, match: dict, progress) -> dict:
+        from . import condensed
+        from .analyse import TableTennisSettings, part_analysed
+
+        part, _ = part_analysed(video, out_dir, TableTennisSettings.from_dict(settings), progress)
+        return condensed.render(part, out_dir, match, settings.get("hud"), progress)
 
 
 class TableTennisStore(JobStore):
@@ -60,3 +70,44 @@ class TableTennisStore(JobStore):
             if unknown:
                 raise ValueError(f"cannot be corrected without a new analysis: {', '.join(unknown)}")
             return self.enqueue(job_id, {**job["settings"], **changes}, render=False)
+
+    def enqueue(
+        self, job_id: str, settings: dict, render: bool = True, redraw: bool = False, only_condensed=False
+    ) -> dict:
+        with self.lock:
+            super().enqueue(job_id, settings, render, redraw)
+            return self.update(job_id, only_condensed=only_condensed)
+
+    def draw_condensed(self, job_id: str) -> dict:
+        """The condensed match (condensed.py), from the results as they stand; they and the whole video
+        are left as they are."""
+        from . import condensed
+
+        with self.lock:
+            job = self.get(job_id)
+            if job["status"] != "done" or not job.get("settings"):
+                raise RuntimeError("the analysis is not finished: no video to draw yet")
+            match = self._match(job_id)
+            if not match["points"]:
+                raise ValueError("no point to show")
+            room.check(self.root, room.analysis_bytes(job["meta"], None, condensed.seconds(match), False))
+            return self.enqueue(job_id, job["settings"], render=False, only_condensed=True)
+
+    def _match(self, job_id: str) -> dict:
+        return json.loads((self.dir(job_id) / "match.json").read_text(encoding="utf-8"))
+
+    def _run(self, job_id: str, settings: dict, progress, render: bool) -> None:
+        job = self.get(job_id)
+        if job.get("only_condensed"):
+            made = self.engine.condensed(
+                self.video_path(job_id), self.dir(job_id), settings, self._match(job_id), progress
+            )
+            self.update(job_id, condensed={**made, "made_at": time.time(), "stale": False})
+            return
+        super()._run(job_id, settings, progress, render)
+        if job.get("condensed"):
+            from .condensed import stamp
+
+            kept = job["condensed"]
+            stale = stamp(self._match(job_id)) != kept["stamp"]
+            self.update(job_id, condensed={**kept, "stale": stale})

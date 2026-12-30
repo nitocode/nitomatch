@@ -199,6 +199,17 @@ def _write(out_dir: Path, match: dict) -> None:
         new.write_text(json.dumps(match, ensure_ascii=False), encoding="utf-8")
 
 
+def part_analysed(video: Path, out_dir: Path, job: TableTennisSettings, progress: Progress = _noop):
+    """The part of the video chosen, cut once then kept (the video itself when it is all of it), and the second of the
+    whole video it starts at."""
+    from nitobad.pipeline import trim_bounds, trimmed_video
+
+    bounds = trim_bounds(job, probe(video)["duration_s"])  # type: ignore[arg-type]
+    if bounds is None:
+        return video, 0.0
+    return trimmed_video(Path(video), out_dir, *bounds, progress), bounds[0]
+
+
 def run(video: Path, out_dir: Path, settings: dict, progress: Progress = _noop, render: bool = True) -> dict:
     """The job's analysis (jobs.py): the part of the video chosen, match.json, and the drawn video unless `render` is
     False (a correction: the results again from the caches, in about a second)."""
@@ -217,13 +228,9 @@ def run(video: Path, out_dir: Path, settings: dict, progress: Progress = _noop, 
         match["video"]["offset_s"] = before["video"].get("offset_s", 0.0)
         match["video"]["source"] = before["video"].get("source")
     else:
-        from nitobad.pipeline import trim_bounds, trimmed_video
-
-        bounds = trim_bounds(job, probe(video)["duration_s"])  # type: ignore[arg-type]
-        if bounds is not None:
-            video = trimmed_video(Path(video), out_dir, *bounds, progress)
+        video, offset = part_analysed(video, out_dir, job, progress)
         match = analyse(Path(video), out_dir, job, progress, source)
-        match["video"]["offset_s"] = bounds[0] if bounds else 0.0
+        match["video"]["offset_s"] = offset
         match["video"]["source"] = Path(source).name if not str(source).startswith("http") else None
     drawn = (before.get("timings") or {}).get("render_s")
     if not render and drawn is not None:

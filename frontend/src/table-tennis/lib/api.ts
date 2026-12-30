@@ -75,8 +75,20 @@ export interface Job {
   video_stale?: boolean
   cancelling?: boolean
   correct_error?: string | null
+  /** the run under way, or the last one, is the condensed match */
+  only_condensed?: boolean
+  condensed?: Condensed | null
   created_at: number
   finished_at?: number
+}
+
+/** the condensed match, as it was made; `stale`: the results or the HUD changed since */
+export interface Condensed {
+  points: number
+  duration_s: number
+  bytes: number
+  made_at: number
+  stale: boolean
 }
 
 export interface Score {
@@ -300,6 +312,8 @@ export const api = {
     post(`${BASE}/jobs/${id}/correct`, changes).then((r) => json<Job>(r)),
   /** the video of an analysed match drawn again, with this HUD from now on */
   redraw: (id: string, hud: HudOptions) => post(`${BASE}/jobs/${id}/render`, { hud }).then((r) => json<Job>(r)),
+  /** the condensed match, made from the results as they stand */
+  makeCondensed: (id: string) => post(`${BASE}/jobs/${id}/condensed`, {}).then((r) => json<Job>(r)),
   match: (id: string) => fetch(`${BASE}/jobs/${id}/match.json`).then((r) => json<Match>(r)),
   tracks: (id: string, t0: number, t1: number, every = 1) =>
     fetch(`${BASE}/jobs/${id}/tracks?t0=${t0.toFixed(2)}&t1=${t1.toFixed(2)}&every=${every}`).then((r) =>
@@ -323,6 +337,8 @@ export const api = {
   videoUrl: (id: string, v?: number) => `${BASE}/jobs/${id}/video${v ? `?v=${v}` : ''}`,
   analysedUrl: (id: string) => `${BASE}/jobs/${id}/analysed`,
   downloadUrl: (id: string) => `${BASE}/jobs/${id}/video?download=true`,
+  condensedUrl: (id: string, v: number) => `${BASE}/jobs/${id}/condensed?v=${Math.round(v)}`,
+  downloadCondensedUrl: (id: string) => `${BASE}/jobs/${id}/condensed?download=true`,
   matchUrl: (id: string) => `${BASE}/jobs/${id}/match.json?download=true`,
   upload: (file: File, onProgress: (f: number) => void) => sendVideo<Job>(`${BASE}/jobs`, file, onProgress, NO_ANSWER),
 }
