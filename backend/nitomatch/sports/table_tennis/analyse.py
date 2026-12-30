@@ -4,7 +4,8 @@ statistics and advice -> match.json (and the video with the drawings, hud.py).
 Files written in the job's folder:
     ball.npz, people.pkl  detection caches (detect.py): what takes the minutes, computed once
     events.pkl            the rallies read (cache.py): what a correction starts from, without the video
-    tracks.npz            the players (table metres, picture boxes) and the ball in the picture, every frame
+    tracks.npz            the players (table metres, picture boxes) and the ball in the picture, every frame:
+                          seen, or worked out from its flight (whereabouts.py)
     match.json            the results (schema/table_tennis.match.schema.json)
     output.mp4            the video with the drawings (hud.py)
 
@@ -33,7 +34,8 @@ from .detect import detect_video, work_scale
 from .players import follow
 from .reading import BOUNCE, HIT, SERVE, SERVED, Eye
 from .scoring import Clue, Format, Score, decode, started
-from .table import BALL_R, LENGTH, NET_H, WIDTH, Table, zone
+from .table import BALL_R, LENGTH, NET_H, NET_Y, WIDTH, Table, zone
+from .whereabouts import whereabouts
 
 Progress = Callable[[str, float], None]
 VERSION = 6  # of the events cache
@@ -119,6 +121,15 @@ def _kept(out_dir: Path, job: TableTennisSettings, older: bool = False) -> dict 
     return got if got and got["key"] == key else None
 
 
+def _placed(out_dir: Path) -> bool:
+    """Whether the ball's places are those the rallies tell (whereabouts.py): older analyses kept the draft."""
+    try:
+        with np.load(out_dir / "tracks.npz") as z:
+            return "ball_guessed" in z
+    except (OSError, ValueError):
+        return False
+
+
 def at_work_size(source, job: TableTennisSettings) -> tuple[np.ndarray, np.ndarray, Table, Camera]:
     """(the picture the corners were clicked on, at the size of the analysis; its corners; the table; the camera)."""
     ref = read_frame(source, job.corners_t or 0.0)
@@ -146,7 +157,7 @@ def _at_scale(ref: np.ndarray, k: float, job: TableTennisSettings) -> tuple[np.n
 def read_video(video: Path, out_dir: Path, job: TableTennisSettings, progress: Progress = _noop, source=None) -> dict:
     """Detections (cached by detect.py), players, ball and rallies (cached in events.pkl): what build() needs."""
     got = _kept(out_dir, job)
-    if got is not None:
+    if got is not None and _placed(out_dir):
         progress("detect", 1.0)
         if "board" not in got and board.WEIGHTS.exists():  # not looked for the first time
             got["board"] = board.looks(video)
@@ -163,15 +174,16 @@ def read_video(video: Path, out_dir: Path, job: TableTennisSettings, progress: P
     reach = events.reach_px(cam, seen.fps)
     parts, zone = events.follow_ball(seen, cam, reach)
     got_rallies = events.rallies(parts, zone, seen.ball, pl, cam, seen.fps, reach)
-    ball, ok = np.full((seen.n, 2), np.nan, np.float32), np.zeros(seen.n, bool)
-    for s in parts:
-        ball[s.f0 : s.f1], ok[s.f0 : s.f1] = s.track.xy, s.track.seen
+    eye = Eye(cam)
+    metre = eye.scale(np.array([WIDTH / 2, NET_Y, 0.0]))
+    ball = whereabouts(parts, got_rallies, seen.ball, eye, seen.fps, metre)
     with whole(out_dir / "tracks.npz") as new:
         np.savez_compressed(
             new,
             **pl.arrays(),
-            ball_xy=ball,
-            ball_seen=ok,
+            ball_xy=ball.xy.astype(np.float32),
+            ball_seen=ball.seen,
+            ball_guessed=ball.guessed,
             to_cur=seen.shake.to_cur if seen.shake.moving else np.zeros((0, 3, 3)),
             fps=seen.fps,
             size=np.array([seen.width, seen.height]),

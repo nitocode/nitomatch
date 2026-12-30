@@ -9,7 +9,8 @@ export default {
     subtitle:
       'Pose un téléphone sur pied et joue. NitoMatch suit la balle, retrouve chaque point et le score, compte les frappes, mesure leur vitesse, montre où chaque balle est tombée sur la table, et dit à chaque joueur quoi travailler.',
     start: 'Analyser un nouveau match',
-    startHelp: 'Une vidéo suffit : un téléphone ou une caméra sur pied, derrière la table ou sur le côté.',
+    startHelp:
+      'Une vidéo suffit : un téléphone ou une caméra sur pied, derrière la table ou sur le côté, avec si possible le tableau des scores dans l’image.',
     send: 'Choisir une vidéo',
     sending: 'Envoi… {p} %',
     analyses: 'Tes analyses',
@@ -24,6 +25,8 @@ export default {
     high: 'Caméra en hauteur (1,80 m ou plus) : on voit le dessus de la table des deux côtés du filet.',
     place: 'Derrière un joueur, légèrement décalée, ou sur le côté : les deux joueurs dans l’image.',
     whole: 'Les quatre coins de la table visibles, et de la place autour pour voir jouer loin de la table.',
+    board:
+      'Si possible, un tableau des scores tenu à jour et bien lisible dans l’image : il aide à savoir qui gagne chaque point. Sans lui, l’analyse marche aussi.',
     fixed: 'Caméra fixe de préférence, sans montage. Si elle bouge un peu, l’analyse la suit.',
     fps: '50 ou 60 images par seconde, et beaucoup de lumière : la balle est petite et rapide.',
   },
@@ -371,8 +374,11 @@ export default {
     point: 'Le point',
     speed: 'Vitesse',
     view: 'Vue',
-    views: { video: 'Caméra', a: 'Derrière {name}', side: 'Côté', top: 'Dessus' },
+    views: { tv: 'Télé', video: 'Caméra', a: 'Derrière {name}', side: 'Côté', top: 'Dessus' },
     help: 'La balle suit la trajectoire calculée de chaque frappe. Tourne la scène à la souris ou au doigt.',
+    gestures:
+      'Placements, frappes et balle viennent de la vidéo ; les gestes, les pas, le lancer du service et la balle après le point sont une animation, pas une mesure.',
+    slow: 'Ralenti aux frappes',
     noWebgl: 'Ce navigateur n’affiche pas la 3D : active l’accélération graphique, ou essaie un autre navigateur.',
     strokes: 'Les frappes du point',
     full: 'Plein écran',
