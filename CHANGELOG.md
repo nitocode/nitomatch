@@ -8,6 +8,11 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Tennis: 3D replay.** A new **3D replay** tab plays any point again in 3D: the players with their measured
+  gestures, a tennis racket held in one or two hands, the court, the ball and where it bounced. Turn around it, change
+  views, step picture by picture, capture, draw or record. Matches already analysed have it too, without a new
+  analysis. What is measured and what is only made likely is said under the replay. See `docs/tennis.md`.
+
 - **Football worker: a light copy of each video, to watch the results on a web page.** A server that asks for it
   (`"watch": true`) gets `watch-<camera>.mp4` with the results: the same match at the same seconds, in H.264, 1080
   lines and 30 frames per second at most. On a line of 30 Mbit/s a 4K video stopped to load and took 1 to 4 s to

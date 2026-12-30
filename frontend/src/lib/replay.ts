@@ -12,6 +12,8 @@ export interface ReplayPlayer {
   name: string
   side: number
   color: string
+  /** tennis: the end of the court they play from (0: up the court); `side` says who they are, whatever the end */
+  end?: number
   /** the racket hand (not told by an older server: the right one) */
   hand?: 'left' | 'right'
   /** ground position per frame */
@@ -27,7 +29,9 @@ export interface ReplayHit {
   shot: string
   /** the side of the body it was taken on; empty or missing when it is not known */
   stroke?: string | null
-  speed_kmh: number
+  /** tennis: struck with both hands on the racket */
+  both?: boolean
+  speed_kmh: number | null
   inferred: boolean
 }
 
@@ -41,8 +45,12 @@ export interface ReplayRally {
   landing: [number, number] | null
   landing_in: boolean | null
   landing_t: number | null
-  score_before: [number, number]
-  score_after: [number, number]
+  /** points, or what tennis calls them ("40") */
+  score_before: [number | string, number | string]
+  score_after: [number | string, number | string]
+  /** tennis: the sets and the games, "6-4 3-2" */
+  sets_before?: string
+  sets_after?: string
   headline: Text | null
 }
 
@@ -51,7 +59,7 @@ export const SRC = { none: 0, fit: 1, plane: 2, rough: 3, interp: 4 } as const
 
 export interface ReplayScene {
   version: number
-  sport: 'badminton'
+  sport: 'badminton' | 'tennis'
   /** frames per second of the arrays */
   fps: number
   /** video time of frame 0 (s) */
@@ -66,6 +74,8 @@ export interface ReplayScene {
   shuttle: (V3 | null)[]
   shuttle_src: number[]
   hits: ReplayHit[]
+  /** tennis: where the ball bounced in play (the last one of a point is its `landing`) */
+  bounces?: { t: number; at: [number, number] }[]
   rallies: ReplayRally[]
   quality: { joints_pct: number; shuttle_fit_pct: number; shuttle_est_pct: number }
   /** demo: built from the synthetic match */
