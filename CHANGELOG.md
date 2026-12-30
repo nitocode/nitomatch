@@ -452,8 +452,10 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
-- **The project's website moves to open.nitomatch.com**, and the hosted service to
-  nitomatch.com: the worker's examples use `--server https://nitomatch.com`.
+- **Table tennis: the umpire's board no longer adds to the wait.** It is read while the ball and the players are looked
+  for, on processor cores that were idle, instead of after them: about 40 seconds less for an 18-minute match (M5 Max).
+  What is read is the same. See `docs/table-tennis.md`.
+
 - **Table tennis: the video is drawn three times faster, the detection takes an eighth less.** Loading the library
   that finds the players left OpenCV on one core for everything that came after it. It gets them all back while a
   match is read and while its video is drawn, and the next pictures are decoded meanwhile: an 18-minute match is drawn
