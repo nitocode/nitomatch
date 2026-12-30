@@ -60,7 +60,7 @@ def _nothing(*_) -> str:
     return ""
 
 
-def _no_more(_) -> dict:
+def _no_more(*_) -> dict:
     return {}
 
 
@@ -81,6 +81,9 @@ class Sport:
     detection_code: Callable[[], str] = _nothing
     # what an analysis keeps in its folder and does not say in match.json, to be compared too
     beside: Callable[[Path], dict] = _no_more
+    # (folder, sheet) -> what the code of today finds in the video itself, to be compared too: not with --reread, which
+    # needs neither the video nor a model
+    from_video: Callable[[Path, dict], dict] = _no_more
 
     def __post_init__(self) -> None:
         names = [r.name for r in self.rates]
@@ -141,6 +144,7 @@ def measure(sport: Sport, sheet_path: Path, data: Path, again: bool, k: int = 0)
         if "detect_s" in timings and video.get("duration_s"):
             spent = {k: timings[k] for k in ("detect_s", "device", "busy") if k in timings}
             spent["video_s"] = video["duration_s"]
+        match |= sport.from_video(folder, sheet)
     n, wrong = sport.compare(sheet, match | sport.beside(folder))
     name = str(sheet.get("name") or sheet_path.stem)
     return {"name": name, "n": n, "wrong": wrong, "time": spent, "outdated": old}
