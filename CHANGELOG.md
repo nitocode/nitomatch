@@ -433,6 +433,12 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- **Table tennis: half the waiting.** Between two rallies, or where the ball is lost, it was looked for in the whole
+  playing area. It is now looked for close over the table, where the ball of a rally goes by at each stroke, and once
+  further around it when it is lost: about five times fewer pixels go through the network. The detection of three whole
+  matches went from 77 to 37 minutes (M5 Max), with as many points found and as many right winners. A video analysed
+  before keeps its results until it is analysed again. See `docs/table-tennis.md`.
+
 - **Football: a match filmed wide in 4K by a camera that follows play is analysed 1.8 times
   faster.** On the 4-minute eleven-a-side test (3840 x 2160, 60 fps, HDR) the whole analysis took
   79 minutes on a laptop RTX 4060 and now takes 44. Most of the time went into reading frames:
