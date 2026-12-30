@@ -433,6 +433,10 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- **Table tennis: the umpire's board no longer adds to the wait.** It is read while the ball and the players are looked
+  for, on processor cores that were idle, instead of after them: about 40 seconds less for an 18-minute match (M5 Max).
+  What is read is the same. See `docs/table-tennis.md`.
+
 - **Football: a match filmed wide in 4K by a camera that follows play is analysed 1.8 times
   faster.** On the 4-minute eleven-a-side test (3840 x 2160, 60 fps, HDR) the whole analysis took
   79 minutes on a laptop RTX 4060 and now takes 44. Most of the time went into reading frames:

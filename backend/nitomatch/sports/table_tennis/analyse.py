@@ -24,7 +24,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from nitobad.cancel import checkpoint
+from nitobad.cancel import Background, checkpoint
 from nitobad.outputs import whole
 from nitobad.video import drop_cuts, probe, read_frame
 
@@ -159,6 +159,21 @@ def read_video(video: Path, out_dir: Path, job: TableTennisSettings, progress: P
             got["board"] = board.looks(video)
             cache.save(out_dir, got)
         return got
+    # the umpire's board is read meanwhile: it asks nothing of the graphics card, which the detection waits for
+    reads = Background(board.looks, video) if board.WEIGHTS.exists() else None
+    try:
+        got = _rallies(video, out_dir, job, progress, source)
+        if reads:
+            got["board"] = reads.result()
+    finally:
+        if reads:
+            reads.stop()
+    cache.save(out_dir, got)
+    return got
+
+
+def _rallies(video: Path, out_dir: Path, job: TableTennisSettings, progress: Progress, source) -> dict:
+    """What `read_video` keeps, but for the umpire's board."""
     meta = probe(video)
     ref, _, table, cam = at_work_size(source or video, job)
     seen = detect_video(video, cam, table.image_corners, ref, out_dir, progress)
@@ -186,11 +201,8 @@ def read_video(video: Path, out_dir: Path, job: TableTennisSettings, progress: P
         )
     progress("track", 0.8)
     checkpoint()
-    got = {"key": _events_key(job), "meta": meta, "table": table, "cam": cam, "players": pl, "fps": seen.fps,
-           "size": [seen.width, seen.height], "rallies": got_rallies,
-           **({"board": board.looks(video)} if board.WEIGHTS.exists() else {})}  # fmt: skip
-    cache.save(out_dir, got)
-    return got
+    return {"key": _events_key(job), "meta": meta, "table": table, "cam": cam, "players": pl, "fps": seen.fps,
+           "size": [seen.width, seen.height], "rallies": got_rallies}  # fmt: skip
 
 
 def analyse(video: Path, out_dir: Path, job: TableTennisSettings, progress: Progress = _noop, source=None, got=None):
