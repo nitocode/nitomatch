@@ -26,6 +26,8 @@ import numpy as np
 from .cancel import checkpoint
 from .court import COURT_LENGTH, COURT_WIDTH
 from .detect import L_ANK, L_SHO, R_ANK, R_SHO
+from .outputs import whole
+from .video import Capture
 
 THUMB = (160, 90)  # the picture is compared at this size (grey levels)
 BLUR = 6.0  # ... after taking out what is wider than this (px): lines and edges remain
@@ -69,7 +71,7 @@ def scan(video: str | Path, background: np.ndarray, cache: Path | None = None) -
     ref = _structure(_thumb(background))
     sim, diff = [], []
     prev = None
-    cap = cv2.VideoCapture(str(video))
+    cap = Capture(video)
     try:
         while True:
             ok, frame = cap.read()
@@ -84,7 +86,8 @@ def scan(video: str | Path, background: np.ndarray, cache: Path | None = None) -
         cap.release()
     out = np.array(sim, np.float32), np.array(diff, np.float32)
     if cache:
-        np.savez_compressed(cache, sim=out[0], diff=out[1], version=SCAN_VERSION)
+        with whole(cache) as new:
+            np.savez_compressed(new, sim=out[0], diff=out[1], version=SCAN_VERSION)
     return out
 
 
@@ -157,6 +160,13 @@ class Takes:
     def pad_frames(self, by_frame: dict[int, list]) -> dict[int, list]:
         return {self.padded(f): v for f, v in by_frame.items() if 0 <= f < len(self.index) and self.on_air[f]}
 
+    def pad_sounds(self, times: np.ndarray, db: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Sounds of the video (s) as frames of the padded timeline, those of other cameras left out."""
+        frames = np.asarray(times) * self.fps
+        whole = np.clip(frames.astype(int), 0, len(self.index) - 1)
+        keep = self.on_air[whole] & (frames < len(self.index))
+        return (self.index[whole] + frames - whole)[keep], np.asarray(db)[keep]
+
     # ----------------------------------------------------------- unpadding
     def unpad(self, analysis, ev) -> None:
         """Bring an analysis made on the padded timeline (and its event analyzer) back to the
@@ -180,6 +190,8 @@ class Takes:
                 arr = getattr(p, name)
                 if arr is not None:
                     setattr(p, name, arr[idx])
+        if getattr(analysis, "ends", None) is not None:
+            analysis.ends = analysis.ends[idx]
         analysis.n_frames = len(idx)
         analysis.init_frame = self.frame(analysis.init_frame)
         if analysis.formations is not None:
@@ -266,14 +278,17 @@ def _stature(p, cam, f0: int, f1: int) -> float:
     return float(np.percentile(rise / np.maximum(ppm, 1.0), 85))
 
 
-def find_takes(sim: np.ndarray, diff: np.ndarray, all_dets: list[list], fps: float) -> Takes:
+def find_takes(sim: np.ndarray, diff: np.ndarray, all_dets: list[list], fps: float, jumps: list[int] = ()) -> Takes:
     """The takes of a video, from the scan of its picture and the (projected) detections.
 
     Another camera: the picture no longer looks like the background of the video. A jump
     cut of the main camera: the picture changes much more than on the frames around it and
     at least half of the people on the court are, from one frame to the next, somewhere
     else (a bumped camera moves the whole picture but leaves everybody on his box; players
-    cannot all jump a body width in a frame)."""
+    cannot all jump a body width in a frame).
+    `jumps`: frames where the camera itself was suddenly elsewhere, for a video put back on one
+    view (steady.py). The movement is no longer in that picture: when it still changes that much,
+    time was cut out there, wherever the players are."""
     n = min(len(sim), len(all_dets))
     air = np.asarray(sim[:n]) >= ON_AIR_SIM
     for a, b in _runs(~air):  # a frame or two that look odd (a flash): still the main camera
@@ -284,16 +299,18 @@ def find_takes(sim: np.ndarray, diff: np.ndarray, all_dets: list[list], fps: flo
         if b - a < short and not (a == 0 and b == n):
             air[a:b] = False
     cuts = [a for a, _ in _runs(air) if a > 0]
+    jumped = set(jumps)
     w = max(3, int(round(0.5 * fps)))
     for a, b in _runs(air):
         prev = _on_court(all_dets[a])
         for f in range(a + 1, b):
             cur = _on_court(all_dets[f])
-            if diff[f] > CUT_DIFF and len(cur) >= 2 and len(prev) >= 2:
+            people = len(cur) >= 2 and len(prev) >= 2
+            if diff[f] > CUT_DIFF and (people or f in jumped):
                 around = np.delete(diff[max(a + 1, f - w) : min(b, f + w + 1)], min(f - a - 1, w))
                 if len(around) and diff[f] > CUT_RATIO * max(float(np.median(around)), 0.1):
-                    moved = sum(1 for box in cur if max(_iou(box, o) for o in prev) < CUT_IOU)
-                    if moved >= 2 and moved >= len(cur) / 2:
+                    moved = sum(1 for box in cur if max((_iou(box, o) for o in prev), default=0.0) < CUT_IOU)
+                    if f in jumped or (moved >= 2 and moved >= len(cur) / 2):
                         cuts.append(f)
             prev = cur
     full = np.ones(len(all_dets), bool)

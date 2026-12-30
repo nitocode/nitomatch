@@ -8,6 +8,136 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Tennis: 3D replay.** A new **3D replay** tab plays any point again in 3D: the players with their measured
+  gestures, a tennis racket held in one or two hands, the court, the ball and where it bounced. Turn around it, change
+  views, step picture by picture, capture, draw or record. Matches already analysed have it too, without a new
+  analysis. What is measured and what is only made likely is said under the replay. See `docs/tennis.md`.
+
+- **Football worker: a light copy of each video, to watch the results on a web page.** A server that asks for it
+  (`"watch": true`) gets `watch-<camera>.mp4` with the results: the same match at the same seconds, in H.264, 1080
+  lines and 30 frames per second at most. On a line of 30 Mbit/s a 4K video stopped to load and took 1 to 4 s to
+  jump to another action; its copy plays without a stop and jumps in 0.2 s. It is made while the analysis runs. See
+  `docs/worker.md`.
+- **Table tennis: the condensed match.** The Export tab makes a video without the waiting between the points,
+  with the sound and the HUD: 5 min 30 s instead of 25 minutes on one of our matches. It follows your corrections, and
+  the page says when points are missing from it. See `docs/table-tennis.md`.
+
+- **Table tennis: the table is found by itself.** When a match is prepared, its four corners are no longer clicked: the
+  app looks at several pictures of the video, keeps the one that shows the table best, draws its outline with how sure
+  it is, and waits for a yes. A corner can still be dragged, and all four still be clicked. When it is not sure enough,
+  it proposes nothing. See `docs/table-tennis.md`.
+
+- **Table tennis: measure a change.** `python -m nitomatch.sports.table_tennis.evaluate` compares an analysis with a
+  sheet filled in by eye (points, score, changes of ends, umpire's board, servers, endings, doubts, hands, strokes), says
+  in a few lines what gets better, worse or slower than before, and lists the mistakes with their time in the video. It
+  can read the rallies again without the video: eight times, with the ball moved by a little, so that a gap due to chance
+  is told as such. An analysis now keeps how long its detection took, and on what. When the sheet gives the corners
+  of the table, it also tells whether the app finds them by itself. See `docs/table-tennis.md`.
+
+- **Table tennis: a tip to film the score board.** The home page now advises keeping a score board in the picture when
+  there is one: it helps to tell who wins each point. It is not required.
+
+- **Table tennis: the umpire's board is read.** When a score board is in the picture, it is found by itself, read all
+  along the match, and helps to tell who won each point: 191 winners of 197 right on three matches instead of 161,
+  59 of 62 instead of 54 on the one kept aside to check. It is weighed with the rallies, the serves and the rules, so
+  an umpire who is late or wrong for a point does not carry the score away. A television's banner with a row for each
+  player is read too, by its points and not by its games. Without a board nothing changes. A match
+  already analysed reads its board when it is analysed again. See `docs/table-tennis.md`.
+
+- **Table tennis: a HUD of your own.** A new step before the analysis, as in badminton: five ready-made
+  HUDs, your own saved by name, three styles, the colours, the size, a switch for each thing shown, the
+  place of each panel, a club name and a logo, with a live preview on your video. The Export tab has the
+  same settings and draws the video again without a new analysis. By default the HUD shows what it did
+  before, but for a thin line of colour at the top of its panels. See `docs/table-tennis.md`.
+
+- **Table tennis: lifted or cut.** Each stroke but the serve now says whether the ball was lifted (topspin) or cut
+  (backspin), read from the way it dives or floats, and nothing when its flight does not tell. It is shown beside
+  the video, in the 3D replay, on the placement plan, in the statistics and on the exported video
+  (`hits[].spin` and `stats[].spins` in `match.json`). A ball hit flat may be told lifted. No number of turns
+  per second. A slow stroke whose ball dives is no longer called a push: a push cuts the ball. See
+  `docs/table-tennis.md`.
+
+- **Table tennis: the time left.** While a match is analysed, its page and its card on the home page say how long it
+  still takes, from the speed the computer really goes at. On a computer's first analysis the last steps are not known
+  yet, and the app says "at least". See `docs/table-tennis.md`.
+
+- **Choose where the videos and analyses go.** A Storage page in the app (the disk icon) shows the
+  folder in use and the room left, and takes another one, on any disk, from the next start; the setup
+  takes it too (`-DataDir`, `--data-dir`), and Docker Compose reads the same `.env` file. See
+  `docs/install.md`.
+
+- **Large videos no longer fill the disk.** A badminton or tennis video being sent took twice its size,
+  partly on the system disk; it is now written once, in its place. The room is checked before a video is
+  sent and before an analysis starts, with the room needed and where to change folder. An upload or an
+  analysis that fails leaves nothing half written behind, and the copies left by earlier failures are
+  deleted when NitoMatch starts.
+
+- **Badminton: a camera that moves a little.** Before the analysis, the court is looked for on frames
+  spread over the video. When it is not where it was clicked (a phone that slides, a tripod bumped
+  into), every frame is placed on the floor of the court and the video is written again on one still
+  view, which the whole analysis then uses. A still camera is analysed as before, on its own video.
+  See `docs/badminton.md`.
+
+- **Badminton: who serves, read from the way the players stand.** A side stands the same way every
+  time it serves from a court. The serve setups of a match are now compared with one another, and
+  with the rules of the game they tell who served when the serve itself is not seen, hence who won
+  the rally before. On 119 serves checked by eye or on a TV scoreboard, 110 servers are right
+  instead of 78. See `docs/badminton.md`.
+
+- **Badminton: players who change ends.** The analysis finds when the two sides change ends (from
+  what they wear); names, score, shots and statistics then follow the people, and the score starts
+  again. A match of several games no longer has to be cut into games, unless both sides dress alike.
+  `stats.json` gives the times (`ends_changed`).
+
+- **Badminton: shots that are heard.** On a video whose shots can be heard, a shot the camera did
+  not see is put at the time of its sound instead of half way between its neighbours. The sound is
+  only used when it agrees with the shots that are seen (not in a hall full of other matches).
+
+- **Badminton: the score is worked out in a fraction of a second** instead of up to a few minutes,
+  and no longer gives up on a final score typed in the setup because the clues make it unlikely.
+
+- **Table tennis.** A new sport at `/table-tennis`, singles, one camera behind the table or on its side (a
+  television camera that turns is followed): send a video, click the table's four corners in any order (put on
+  its edges, the two ends named on the picture), who plays, the format and the starting score. The analysis reads
+  the ball, every bounce and every stroke (side, kind, speed, height over the net), the points and the score, the
+  statistics of the three-phase method, the placement of serves and rally balls, and advice by level
+  (`knowledge/table_tennis/coaching.yaml`). The match is watched with a live panel beside the video, any rally is
+  replayed in 3D, and the video is drawn with the score, the ball's trail and the bounces. On the matches checked
+  by eye about four winners in five are right: a click corrects a point, and the final score of a game can be
+  given, which the analysis then follows. The ball is found by
+  the network WASB with the table tennis weights of the University of Augsburg (GPL-3.0,
+  `scripts/download_models.py` fetches them). See `docs/table-tennis.md`. Results follow
+  `schema/table_tennis.match.schema.json`.
+
+- **Badminton: real players in the 3D replay.** The mannequins give way to the figure of table tennis, with a racket
+  and the player's name on the back. It is posed on the postures read in the video, so it does what the player did:
+  the lunges, the jumps, the arm of a smash. Left-handers hold the racket in the left hand. How the racket and the
+  head turn is not measured, only made likely. Matches already analysed have it too. See `docs/badminton.md`.
+
+- **Table tennis: a new 3D replay.** Players with a real body (a MakeHuman figure, CC0), a racket held as it should be, footwork and a gesture
+  for each kind of stroke, that meet the ball where and when the video saw it; a hall, a table and a net of true
+  size; the ball with its trail and its bounces; a television view that follows the rally, slow motion at each
+  stroke, and smooth changes of view. The gestures are an animation, not a measurement: `docs/table-tennis.md`
+  says what comes from the video.
+
+- **Tennis.** A new sport at `/tennis`, with the badminton workflow: send a video, mark the court's four corners
+  (snapped onto the painted lines), choose the part to analyse, the players, the format (FFT formats 1–7) and the
+  starting score; the analysis finds the points, keeps the score by the rules (deuce or deciding point,
+  tie-breaks, match tie-breaks, changes of ends), names every shot (serve, return, forehand, backhand, volley,
+  smash, lob, drop shot) with its speed, bounce, direction, depth and height over the net, and gives statistics,
+  advice by level (`knowledge/tennis/coaching.yaml`), a plan of each point and a video with the score and the
+  shots drawn. A point's winner is corrected with one click and the score that follows is computed again. The
+  ball is found by WASB-SBDT's tennis model (MIT, `scripts/download_models.py` fetches it), chosen against
+  RF-DETR, YOLO and TOTNet (`docs/tennis.md`). Each player's racket hand is read from the video (the racket is
+  looked for in the hitter's hands) and can be corrected; a forehand or a backhand that cannot be told is said so.
+  The sound of the strings times the contacts, and a camera that turns a little is followed. Who won a point is
+  read from who touched the ball last: the swing, the sound and the ball near the player tell the shots its path
+  loses, a ball that stays at the foot of the net ends the point, and no rally goes on over a cut of the film.
+  Results follow `schema/tennis.match.schema.json`.
+- **A sport menu in the header.** Inside the app, the sport of the page is a button that opens the list of
+  every sport (the tags no longer fit with six sports), and each sport's upload screen shows all the sports
+  at the top, the current one highlighted.
+
 - **Football: each team as a whole.** `stats` adds `team_reading` to `match.json` (format 0.11 for
   football): heat maps of each team over the match, with the ball and without it; the possession by
   period and where the ball was while each team had it (three lanes by three thirds); the zones each
@@ -324,6 +454,17 @@ Notable changes, newest first. The format follows
 
 - **The project's website moves to open.nitomatch.com**, and the hosted service to
   nitomatch.com: the worker's examples use `--server https://nitomatch.com`.
+- **Table tennis: the video is drawn three times faster, the detection takes an eighth less.** Loading the library
+  that finds the players left OpenCV on one core for everything that came after it. It gets them all back while a
+  match is read and while its video is drawn, and the next pictures are decoded meanwhile: an 18-minute match is drawn
+  in 47 seconds instead of 2 min 43 (M5 Max). The results and the pictures are the same. The other sports do not
+  change.
+
+- **Table tennis: a third less waiting on a Mac.** The network that finds the ball runs in half precision on Apple's
+  graphics cards, as it did on NVIDIA's: the detection of three whole matches went from 77 to 52 minutes (M5 Max).
+  The first pictures of each video are read both ways, and a Mac that would not find the same keeps full precision.
+  The other sports do not change. See `docs/table-tennis.md`.
+
 - **Football: a match filmed wide in 4K by a camera that follows play is analysed 1.8 times
   faster.** On the 4-minute eleven-a-side test (3840 x 2160, 60 fps, HDR) the whole analysis took
   79 minutes on a laptop RTX 4060 and now takes 44. Most of the time went into reading frames:
@@ -410,6 +551,85 @@ Notable changes, newest first. The format follows
   it no longer crowds the team names on its line.
 
 ### Fixed
+
+- **Table tennis: the ball no longer jumps to something else on the video.** The trail could go from the ball to the next
+  table's one, or to a mark behind the player who had just hit it. The ball is now placed from the flights that were
+  read: where it is hidden along one of them, its place is worked out and drawn as dots, never as seen. Points, strokes
+  and statistics do not change. Analyse a match again to have it. See `docs/table-tennis.md`.
+
+- **Football: the assistant referees are no longer players.** With the referee's colour given, one person in it was
+  kept at a time: the assistants, in the same shirt, went to the team whose colour was nearest, or took the place of
+  the referee, who then became a player. On a full-size pitch one assistant is now set aside along each touchline,
+  besides the referee. On an eleven-a-side match, the "blue player" who was an assistant for three minutes is gone. A
+  match already analysed gets it when its teams are computed again. See `docs/football.md`.
+
+- **Football: a team in navy called "blue" no longer vanishes into the referee's colour.** When every shirt of a team
+  was nearer to the referee's colour than to the team's own name, the referee's colour took the whole team, and its
+  players then went to the other one. The two teams are now found first, and the referee after them.
+
+- **Football: a goalkeeper in black is no longer an outfield player.** When no goalkeeper colour is given, a dark kit
+  reads as the colour of a team in blue or black, and a goalkeeper was only recognised inside his goal area: further
+  out, he was mixed with an outfield player or left out. Who stands alone at the back in a kit no outfield player
+  wears is now the goalkeeper of that end, on a full-size or reduced pitch. A match already analysed gets it when its
+  teams are computed again. See `docs/football.md`.
+
+- **A video whose sound ends before its pictures no longer fails at the end of the analysis.** The writing of the
+  video stopped with the sound, and the analysis with it ("Broken pipe"). The rest is now silent. This concerns the
+  videos drawn for badminton, tennis, table tennis and volleyball.
+- **macOS: no more empty squares on the video.** The font used on a Mac had no "·", which separates what is written on
+  the badminton and table tennis videos. Another one, of nearly the same width, takes its place.
+
+- **Windows: an analysis no longer stops because its page is open.** The page reads a video's record while the
+  analysis writes its progress there, which Windows may refuse: it is now tried again.
+- **Videos whose pixels are not square** (a 4:3 picture stored as 1920x1080, as some converters write them)
+  are read with the proportions a player shows, in badminton, tennis and table tennis. The court or the
+  table was seen a third too wide: the camera found was wrong, and the video with the drawings came out
+  stretched. Such a match set up before has to be added again.
+- **Table tennis: the ball over a table washed out by daylight.** A table that mirrors a window is as pale
+  as the ball, which was then lost just where it bounces, and most rallies with it. What passes over such a
+  table is now brought out before the ball is looked for. Other tables are read as before. See
+  `docs/table-tennis.md`.
+- **Table tennis: the ball of a table filmed from afar.** Every video was reduced to 720 lines, where the ball of a
+  distant table is smaller than its network can see. The size now follows the table: up to 1080 lines when the video
+  has them. Such a match takes longer to analyse; the others are read as before.
+- **Table tennis: forehands are no longer taken for backhands, and topspins are recognised.** The side is read from
+  the swing before the contact, and the kind from how far the hand climbs as well as from the ball's flight, so the
+  last stroke of a rally has a kind too. On 137 strokes labelled by eye, 116 kinds are right instead of 73. See
+  `docs/table-tennis.md`.
+- **Table tennis: fewer serves read during the toss, and fewer strokes after the point.** The toss was sometimes taken
+  for the serve, a quarter of a second early, and the ball given back once the point was over for more strokes.
+- **Table tennis: a point the video missed is put back where there was time for it.** The score's search now looks at
+  the seconds between two points: a missing one needs a long pause, and of two serves in a hurry the short rally is
+  the let. It also supposes that a video stops when its match is over. On three matches compared with the umpire's
+  board, 10 games of 11 have the right score instead of 6, and all of them when the board is read. See
+  `docs/table-tennis.md`.
+- **Table tennis: the ball given back between two points is no longer a rally.** It goes over the net
+  like a serve, but nobody is ready to play: a rally of one or two strokes is left out when the players
+  stand straighter than in the long rallies of the same video. The other way round, a rally of which
+  little was seen now counts when they are ready.
+
+- **Table tennis: more of the rallies are read when the ball is seen imprecisely.** A ball placed a pixel
+  or two aside looked like a stroke or a bounce that nothing explained, and the whole rally was given up.
+
+- **Table tennis: a stroke played right after the bounce no longer hides the rally.** At 30 frames a
+  second two or three pictures separate them, too few for the bounce to be found.
+
+- **Volleyball: fewer rallies read in dead time.** A ball passed back after the point, bounced by the
+  server or rolling was taken for a rally. A rally is now kept only when its ball is seen going over the
+  net: above the tape between the posts on the picture, or, from a camera that looks along the net,
+  from one side of it to the other. On six indoor venues (194 points read on the scoreboard), the
+  rallies with no point fall from 129 to 64, for 135 points found instead of 153. Warm-up is not told
+  apart: its balls do go over the net.
+
+- **Badminton: only the people playing are followed.** A player who walked out past a spectator could
+  leave their name on them for the rest of the match: it now goes back to the player as soon as they
+  are in the lines again, and what the spectator did meanwhile is forgotten. A player lost for
+  more than 1.5 s, or after a cut in the video, is only looked for in the lines, no longer among the
+  people standing next to them. Partners in the same kit no longer exchange their names when they
+  cross or after a cut: their shoes tell them apart.
+
+- **Badminton: rallies of an edited video are no longer dropped from the score.** When the pauses were
+  cut out of the video, the main rally between two cuts is counted as a point.
 
 - The automatic marks search of a football camera that follows play, when the detector looked at
   1 frame out of 2 (`detect --stride 2`), sampled frames without people boxes: the people were not
@@ -541,6 +761,11 @@ Notable changes, newest first. The format follows
 - The server no longer answers every request with an error (and the app no longer shows "Server
   offline") on an install made with OpenTelemetry 1.46.0, a library FastAPI uses: FastAPI is
   updated to 0.165.2, which works with it.
+
+- **Table tennis: a television camera that moves between two games no longer loses the table.** When the camera
+  zoomed or changed its place after the picture the corners were set on, nothing more was read: on a match in three
+  games, the last two were lost. The table is now found again by its white border, and the match is followed from there.
+  Close-ups and replays are still left out.
 
 ## [0.1.0-beta] - 2026-12-02
 

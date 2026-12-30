@@ -3,7 +3,7 @@
 import numpy as np
 
 from nitobad.camera import Camera
-from nitobad.replay import DEFAULT_REL, body_3d, bridge, lift_keypoints
+from nitobad.replay import DEFAULT_REL, body_3d, bridge, build, lift_keypoints
 
 
 def look_at(centre, target, f=1400.0, w=1920, h=1080) -> Camera:
@@ -113,3 +113,28 @@ def test_bridge_is_a_free_flight_between_two_contacts():
     assert (np.diff(steps[:10]) < 0).all()  # the shuttle slows down from the racket on
     # nobody sends a shuttle 8.8 m in a tenth of a second
     assert bridge(p0, p1, 3, 30.0) is None
+
+
+# ------------------------------------------------------------------ what the viewer gets
+def test_the_viewer_is_told_the_racket_hand_and_the_side_of_a_shot(tmp_path):
+    n = 30
+    kpts, _ = standing(CAM, (3.05, 3.0), n)
+    np.savez(tmp_path / "tracks.npz", pos=np.full((2, n, 2), (3.05, 3.0)), kpts=np.stack([kpts, kpts]))
+    np.savez(
+        tmp_path / "scene.npz",
+        **{"K": CAM.K, "R": CAM.R, "t": CAM.t, "width": CAM.width, "height": CAM.height},
+        shuttle=np.full((n, 3), np.nan),
+        shuttle_src=np.zeros(n, np.int8),
+    )
+    hit = {"t": 0.5, "pid": 1, "side": 1, "shot": "drive", "stroke": "backhand", "speed_kmh": 90, "inferred": False}
+    rally = {"index": 0, "start_t": 0.2, "end_t": 0.9, "score_after": [1, 0], "hits": [hit]}
+    stats = {
+        "fps": 30,
+        "n_frames": n,
+        "players": [{"pid": k, "name": f"P{k}", "side": k, "color": "#fff"} for k in (0, 1)],
+        "events": {"players": {"1": {"handed": "left"}}, "rallies": [rally]},
+    }
+    scene = build(tmp_path, stats, 0.0, 1.0)
+    # not told by an older analysis: right-handed
+    assert [p["hand"] for p in scene["players"]] == ["right", "left"]
+    assert scene["hits"][0]["stroke"] == "backhand"

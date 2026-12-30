@@ -224,7 +224,10 @@ held under an arm, logos and floor marks are set aside). A flight is fitted in 3
 to the next, anchored on the player who touched.
 
 A rally is a stretch where the ball is in play, cut at the video's own cuts, at a wait (the
-players stand still, no ball in the air) and at a serve. Its touches are given to the nearest
+players stand still, no ball in the air) and at a serve. It is kept only when its ball is seen
+going over the net, above the tape between the posts on the picture, or from one side of the net to
+the other when the camera looks along it: a ball passed back after the point or bounced by the server
+stays low. A view whose court was not clicked keeps its rallies. A rally's touches are given to the nearest
 player in reach, then read against the rules: a team touches three times at most after a block,
 nobody twice in a third of a second. The kinds follow the order of play (serve, reception, set,
 attack, block, dig, free ball). Who won comes, in order of trust, from the team that serves next,

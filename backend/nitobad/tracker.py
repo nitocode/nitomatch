@@ -47,6 +47,17 @@ class TrackerConfig:
     # who walked there. None: anywhere the tracker looks (see _on_side)
     play_margin: float | None = 0.75
     keep_outside_s: float = 0.25
+    # a slot that has held somebody out of the lines, or nobody, for this long goes back to a
+    # person no slot holds who stands in its side's lines and wears what its player wears: a
+    # player who walked out past a spectator can leave the slot on them (see _take_back).
+    # None: never
+    take_back_s: float | None = None
+    # only the people playing. A player lost for longer than reacquire_after_s (after a cut in the
+    # video, for instance) is only taken back in the lines, wherever they stand there: by then
+    # nothing says that the person by the lines, within play_margin, is the player rather than an
+    # umpire or a spectator. And a player followed farther out than play_margin is the box that
+    # carries on their last one, not somebody who stands where they were running to
+    only_players: bool = False
     # players are numbered left to right as the corners were clicked (court.mirrored)
     flip_x: bool = False
     # ignore the people who stand still just outside the lines for most of the video (line
@@ -83,6 +94,9 @@ class _Slot:
         self.vel = np.zeros(2)
         self.app = None if det.app is None else det.app.copy()
         self.missed = 0
+        self.away = 0  # frames since the slot last held somebody in the lines
+        self.outfit = self.app  # `app` as it was then
+        self.box = det.bbox  # where they were last seen in the picture
 
     def predict(self) -> np.ndarray:
         return self.pos + self.vel * min(self.missed + 1, 6)
@@ -105,6 +119,7 @@ class _Slot:
         if speed > cap:
             self.vel *= cap / speed
         self.pos = new.copy()
+        self.box = det.bbox
         self.missed = 0
         if update_app and det.app is not None:
             self.app = det.app.copy() if self.app is None else 0.93 * self.app + 0.07 * det.app
@@ -375,6 +390,69 @@ def find_init_frame(
     return best
 
 
+SAME_BOX = 0.3  # overlap of the boxes of one person from one frame to the next
+BACK_IN_S = 0.4  # take_back_s: the person stands in the lines this long first,
+BACK_IN_APP = 0.45  # and their outfit is at most this far from the player's (appearance_distance)
+
+
+def _take_back(
+    dets: list[Detection],
+    f: int,
+    slots: list[_Slot],
+    cfg: TrackerConfig,
+    assign: np.ndarray,
+    waiting: list[dict],
+    step: int,
+) -> list[dict]:
+    """After frame f was assigned: give a slot whose holder has been out of the lines (or unseen) for
+    cfg.take_back_s back to its player, when somebody no slot holds stands in the side's lines.
+
+    Whoever the slot held meanwhile was not its player, who cannot be in two places: those frames
+    are emptied. `waiting`: who no slot holds in the lines, one dict per person (side, pos, count),
+    kept from one frame to the next; the new list is returned. `step`: 1 forward in time, -1 back."""
+    held = [int(i) for i in assign[[s.pid for s in slots], f] if i >= 0]
+    for s in slots:
+        i = assign[s.pid, f]
+        if i >= 0 and _in_lines(dets[i], s.side, cfg.court_width, cfg.court_length, cfg.net_y):
+            s.away, s.outfit = 0, s.app
+        else:
+            s.away += 1
+    now: list[dict] = []
+    for i, d in enumerate(dets):
+        if i in held or any(_iou(d.bbox, dets[j].bbox) > 0.3 for j in held):
+            continue
+        for side in (0, 1):
+            if not _in_lines(d, side, cfg.court_width, cfg.court_length, cfg.net_y):
+                continue
+            near = [w for w in waiting if w["side"] == side and np.linalg.norm(w["pos"] - d.court) < TAKE_UP_STEP_M]
+            w = min(near, key=lambda w: np.linalg.norm(w["pos"] - d.court), default=None)
+            if w is not None:
+                waiting = [o for o in waiting if o is not w]
+            now.append({"side": side, "pos": d.court.copy(), "count": (w["count"] if w else 0) + 1, "det": i})
+            break
+    need_in, need_out = BACK_IN_S * cfg.fps, cfg.take_back_s * cfg.fps
+    for w in sorted(now, key=lambda w: -w["count"]):
+        if w["count"] < need_in:
+            continue
+        d = dets[w["det"]]
+        free = [s for s in slots if s.side == w["side"] and s.away >= need_out]
+        s = min(free, key=lambda s: appearance_distance(s.outfit, d.app), default=None)
+        if s is None:
+            continue
+        unlike = appearance_distance(s.outfit, d.app)
+        i = assign[s.pid, f]
+        if d.app is not None and s.outfit is not None:
+            if unlike > BACK_IN_APP or (i >= 0 and unlike >= appearance_distance(s.outfit, dets[i].app)):
+                continue
+        held_since = [f - step * k for k in range(s.away)]
+        assign[s.pid, held_since] = -1
+        s.app = s.outfit
+        s.pos, s.vel, s.box, s.missed, s.away = d.court.copy(), np.zeros(2), d.bbox, 0, 0
+        assign[s.pid, f] = w["det"]
+        now = [o for o in now if o is not w]
+    return now
+
+
 TAKE_UP_S = 0.5  # partial_start: an empty slot is given to somebody seen this long in its side's lines,
 TAKE_UP_STEP_M = 0.6  # moving at most this much from one frame to the next,
 TAKE_UP_AWAY_M = 1.0  # and farther than this from every player the side's slots hold
@@ -472,6 +550,7 @@ def _run(
     on_side = _on_side if on_side is None else on_side
     reacquire = int(cfg.reacquire_after_s * cfg.fps)
     keep_outside = int(round(cfg.keep_outside_s * cfg.fps))
+    waiting: list[dict] = []
     for f in order:
         dets = all_dets[f]
         # both sides in one assignment: a detection within the net tolerance is a candidate
@@ -481,6 +560,8 @@ def _run(
         if not cand:
             for s in slots:
                 s.miss()
+                s.away += 1
+            waiting = []
             continue
         in_play = {(i, side): _in_play(dets[i], side, cfg) for i in cand for side in (0, 1) if sides[i][side]}
         cost = np.full((len(slots), len(cand)), INF)
@@ -494,11 +575,16 @@ def _run(
                 d = dets[i]
                 dist = float(np.linalg.norm(d.court - pred))
                 app = appearance_distance(s.app, d.app)
-                if dist > gate and not (lost and app < 0.45):
+                back_in = lost and cfg.only_players
+                if back_in and not _in_lines(d, s.side, cfg.court_width, cfg.court_length, cfg.net_y):
+                    continue
+                if dist > gate and not back_in and not (lost and app < 0.45):
                     continue
                 # somebody standing away from the lines: only the player who was just
                 # there, never a spectator taken for a player the detector lost
                 if not in_play[i, s.side] and (s.missed > keep_outside or dist > cfg.gate_base):
+                    continue
+                if cfg.only_players and not in_play[i, s.side] and _iou(s.box, d.bbox) < SAME_BOX:
                     continue
                 cost[a, b] = dist + cfg.app_weight * app + (1.0 - d.conf) * 0.5
         rows, cols = linear_sum_assignment(cost)
@@ -514,6 +600,8 @@ def _run(
         for a, s in enumerate(slots):
             if a not in matched:
                 s.miss()
+        if cfg.take_back_s is not None:
+            waiting = _take_back(dets, f, slots, cfg, assign, waiting, order.step)
 
 
 MIN_OUTFIT_GAP = 0.3  # Hellinger distance between two partners' outfits below which they look alike
@@ -528,6 +616,69 @@ def _hellinger(x: np.ndarray, c: np.ndarray) -> np.ndarray:
     return np.sqrt(np.clip(1.0 - bc, 0.0, None))
 
 
+@dataclass
+class _Evidence:
+    """What one thing two partners wear (`cue`: a colour histogram of the detections) says of who is
+    who on every frame: > 0 when the tracks wear what they should."""
+
+    sig: np.ndarray  # (n,)
+    near: np.ndarray  # (n,) bool: frames where a swap is physically possible
+    gap: float  # how different the two partners are
+
+
+def _evidence(all_dets, assign: np.ndarray, a: int, b: int, cue: str, fps: float, init_frame: int) -> _Evidence | None:
+    """The two partners in slots `a` and `b`, learnt from the frames where both are clearly apart,
+    against what every box that touches no other one shows; None when they are too seldom seen."""
+    n = assign.shape[1]
+    frames, da, db = [], [], []  # both partners clearly apart: their outfits are learnt here
+    lone: list[tuple[int, int, np.ndarray]] = []  # (frame, 0 = track a / 1 = track b, outfit seen)
+    near = np.ones(n, bool)
+    for f in range(n):
+        i, j = assign[a, f], assign[b, f]
+        dets = all_dets[f]
+        if i >= 0 and j >= 0:
+            di, dj = dets[i], dets[j]
+            apart = np.linalg.norm(di.court - dj.court) > MEET_M and _iou(di.bbox, dj.bbox) == 0.0
+            near[f] = not apart
+            wi, wj = getattr(di, cue), getattr(dj, cue)
+            if apart and wi is not None and wj is not None:
+                frames.append(f)
+                da.append(wi)
+                db.append(wj)
+                continue
+        # one partner hidden or the two close together: a box that touches no other
+        # one still shows who it is
+        for which, k in ((0, i), (1, j)):
+            if (
+                k >= 0
+                and getattr(dets[k], cue) is not None
+                and all(_iou(dets[k].bbox, d.bbox) == 0.0 for m, d in enumerate(dets) if m != k)
+            ):
+                lone.append((f, which, getattr(dets[k], cue)))
+    if len(frames) < 20:
+        return None
+    frames = np.array(frames)
+    da, db = np.array(da, dtype=np.float64), np.array(db, dtype=np.float64)
+    # each partner's outfit: from the frames around the initialisation frame (where the
+    # names are right by definition), then refined on the whole video
+    order = np.argsort(np.abs(frames - init_frame))[: max(20, int(2 * fps))]
+    ca, cb = da[order].mean(axis=0), db[order].mean(axis=0)
+    x = np.concatenate([da, db])
+    for _ in range(5):
+        is_a = _hellinger(x, ca) <= _hellinger(x, cb)
+        if is_a.all() or not is_a.any():
+            break
+        ca, cb = x[is_a].mean(axis=0), x[~is_a].mean(axis=0)
+    sig = np.zeros(n)
+    sig[frames] = (_hellinger(da, cb) - _hellinger(da, ca)) - (_hellinger(db, cb) - _hellinger(db, ca))
+    if lone:
+        lf = np.array([f for f, _, _ in lone])
+        sign = np.array([1.0 if which == 0 else -1.0 for _, which, _ in lone])
+        la = np.array([seen for _, _, seen in lone], dtype=np.float64)
+        np.add.at(sig, lf, sign * (_hellinger(la, cb) - _hellinger(la, ca)))
+    return _Evidence(sig, near, float(_hellinger(ca[None], cb)[0]))
+
+
 def fix_swaps(all_dets: list[list[Detection]], assign: np.ndarray, cfg: TrackerConfig, init_frame: int) -> int:
     """Undo identity swaps between the two partners of a side, from what they wear.
 
@@ -538,8 +689,9 @@ def fix_swaps(all_dets: list[list[Detection]], assign: np.ndarray, cfg: TrackerC
     clearly apart, then the most likely sequence of "straight / swapped" is decoded
     (Viterbi) from what every box that touches no other one shows, changing only
     where the partners meet or one of them was lost.
-    The names given on the initialisation frame are the truth. Returns the number of
-    frames relabelled; nothing is touched when both partners are dressed alike.
+    The names given on the initialisation frame are the truth. Two partners in the same
+    kit are told apart by their shoes. Returns the number of frames relabelled; nothing is
+    touched when the shoes are alike too.
     """
     if cfg.players_per_side != 2:
         return 0
@@ -547,55 +699,13 @@ def fix_swaps(all_dets: list[list[Detection]], assign: np.ndarray, cfg: TrackerC
     fixed = 0
     for side in (0, 1):
         a, b = 2 * side, 2 * side + 1
-        frames, da, db = [], [], []  # both partners clearly apart: their outfits are learnt here
-        lone: list[tuple[int, int, np.ndarray]] = []  # (frame, 0 = track a / 1 = track b, outfit seen)
-        near = np.ones(n, bool)  # frames where a swap is physically possible
-        for f in range(n):
-            i, j = assign[a, f], assign[b, f]
-            dets = all_dets[f]
-            if i >= 0 and j >= 0:
-                di, dj = dets[i], dets[j]
-                apart = np.linalg.norm(di.court - dj.court) > MEET_M and _iou(di.bbox, dj.bbox) == 0.0
-                near[f] = not apart
-                if apart and di.app is not None and dj.app is not None:
-                    frames.append(f)
-                    da.append(di.app)
-                    db.append(dj.app)
-                    continue
-            # one partner hidden or the two close together: a box that touches no other
-            # one still shows who it is
-            for which, k in ((0, i), (1, j)):
-                if (
-                    k >= 0
-                    and dets[k].app is not None
-                    and all(_iou(dets[k].bbox, d.bbox) == 0.0 for m, d in enumerate(dets) if m != k)
-                ):
-                    lone.append((f, which, dets[k].app))
-        if len(frames) < 20:
+        seen = _evidence(all_dets, assign, a, b, "app", cfg.fps, init_frame)
+        if seen is not None and seen.gap < MIN_OUTFIT_GAP:
+            seen = _evidence(all_dets, assign, a, b, "shoes", cfg.fps, init_frame)
+        if seen is None or seen.gap < MIN_OUTFIT_GAP:
             continue
-        frames = np.array(frames)
-        da, db = np.array(da, dtype=np.float64), np.array(db, dtype=np.float64)
-        # each partner's outfit: from the frames around the initialisation frame (where the
-        # names are right by definition), then refined on the whole video
-        order = np.argsort(np.abs(frames - init_frame))[: max(20, int(2 * cfg.fps))]
-        ca, cb = da[order].mean(axis=0), db[order].mean(axis=0)
-        x = np.concatenate([da, db])
-        for _ in range(5):
-            is_a = _hellinger(x, ca) <= _hellinger(x, cb)
-            if is_a.all() or not is_a.any():
-                break
-            ca, cb = x[is_a].mean(axis=0), x[~is_a].mean(axis=0)
-        if float(_hellinger(ca[None], cb)[0]) < MIN_OUTFIT_GAP:
-            continue
-        # evidence per frame, > 0 when the tracks wear what they should
-        sig = np.zeros(n)
-        sig[frames] = (_hellinger(da, cb) - _hellinger(da, ca)) - (_hellinger(db, cb) - _hellinger(db, ca))
-        if lone:
-            lf = np.array([f for f, _, _ in lone])
-            sign = np.array([1.0 if which == 0 else -1.0 for _, which, _ in lone])
-            la = np.array([app for _, _, app in lone], dtype=np.float64)
-            np.add.at(sig, lf, sign * (_hellinger(la, cb) - _hellinger(la, ca)))
-        switch = np.where(near | np.roll(near, 1), SWAP_NEAR, SWAP_FAR)
+        sig = seen.sig
+        switch = np.where(seen.near | np.roll(seen.near, 1), SWAP_NEAR, SWAP_FAR)
         # Viterbi over two states: 0 = straight, 1 = swapped
         cost = np.zeros((n, 2))
         back = np.zeros((n, 2), dtype=np.int8)

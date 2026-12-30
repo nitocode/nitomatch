@@ -76,6 +76,16 @@ def test_partners_dressed_alike_are_left_alone():
     assert (assign == before).all()
 
 
+def test_partners_dressed_alike_are_told_apart_by_their_shoes():
+    n = 120
+    all_dets, assign = two_partners(n, swapped=range(n // 2, n), same_outfit=True)
+    for dets in all_dets:
+        dets[0].shoes, dets[1].shoes = outfit(4)[:72], outfit(50)[:72]
+    fixed = fix_swaps(all_dets, assign, TrackerConfig(players_per_side=2), init_frame=0)
+    assert abs(fixed - n // 2) <= 6
+    assert (assign[0, n // 2 + 6 :] == 0).all() and (assign[1, n // 2 + 6 :] == 1).all()
+
+
 def test_a_right_tracking_is_not_touched():
     all_dets, assign = two_partners(120, swapped=range(0))
     assert fix_swaps(all_dets, assign, TrackerConfig(players_per_side=2), init_frame=0) == 0
@@ -318,6 +328,108 @@ def test_a_player_who_walks_out_of_the_lines_is_still_followed():
         all_dets.append([det(3.0, 3.0, outfit(5), px=100), det(3.0, y, outfit(20), px=300)])
     assign = track(all_dets, TrackerConfig(players_per_side=1, fps=30), init_frame=0)
     assert (assign[1] == 1).all()
+
+
+def left_on_a_spectator(n: int = 260, back: int = 100, spectator_app=40, intruder: bool = False):
+    """Singles: B's player walks out behind their baseline to a spectator standing there, is hidden
+    by them, then plays again from frame `back` while the spectator stays."""
+    all_dets = []
+    for f in range(n):
+        y = 12.9 + 2.0 * min(f, 40) / 40  # out to 14.9 m, where the spectator stands
+        spectator = det(3.0, 14.9, outfit(spectator_app), px=600)
+        dets = [det(3.0, 3.0, outfit(5), px=100), spectator]
+        if f < 38:
+            dets.append(det(3.0, y, outfit(20), px=300))
+        elif f >= back:
+            dets.append(det(2.0, 10.0, outfit(20), px=300))
+        if intruder and 45 <= f:
+            dets.append(det(5.0, 9.0, outfit(77), px=900))  # somebody else walks on the court
+        all_dets.append(dets)
+    return all_dets
+
+
+def test_a_player_back_on_the_court_is_taken_back_from_a_spectator():
+    all_dets = left_on_a_spectator()
+    cfg = TrackerConfig(players_per_side=1, fps=30, fix_swaps=False)
+    assert (track(all_dets, cfg, init_frame=0)[1, 60:] == 1).all()  # on the spectator, for good
+    cfg.take_back_s = 1.0
+    assign = track(all_dets, cfg, init_frame=0)
+    assert (assign[1, :15] == 2).all() and (assign[1, 115:] == 2).all()  # the player, soon after they are back
+    assert not (assign[1, 40:] == 1).any()  # what the spectator did is not the player's
+    assert (assign[0] == 0).all()
+
+
+def test_somebody_else_on_the_court_does_not_take_the_place_of_a_player():
+    """They do not wear what the player wears: the slot waits."""
+    cfg = TrackerConfig(players_per_side=1, fps=30, take_back_s=1.0)
+    all_dets = left_on_a_spectator(back=170, intruder=True)
+    assign = track(all_dets, cfg, init_frame=0)
+    apps = [int(np.argmax(all_dets[f][i].app)) for f, i in enumerate(assign[1]) if i >= 0]
+    assert 77 not in apps
+    assert (np.array([np.argmax(all_dets[f][assign[1, f]].app) for f in range(185, 260)]) == 20).all()
+
+
+def test_a_player_out_of_the_lines_keeps_their_slot_while_the_court_is_empty():
+    """Nobody in the lines to give the slot to: a player fetching the shuttle stays followed."""
+    n = 150
+    all_dets = [
+        [det(3.0, 3.0, outfit(5), px=100), det(3.0, 12.0 + 4.0 * min(f, n - f) / (n // 2), outfit(20), px=300)]
+        for f in range(n)
+    ]
+    assign = track(all_dets, TrackerConfig(players_per_side=1, fps=30, take_back_s=1.0), init_frame=0)
+    assert (assign[1] == 1).all()
+
+
+def test_after_a_cut_a_player_is_looked_for_in_the_lines_only():
+    """The video skips a pause: B's player is suddenly 3 m away from where they were, in the lines,
+    and somebody dressed about the same stands half a metre behind the baseline, closer to it."""
+    n = 120
+    all_dets = []
+    for f in range(n):
+        dets = [det(3.0, 3.0, outfit(5), px=100)]
+        if f < 20:
+            dets.append(det(3.0, 13.0, outfit(20), px=300))
+        elif f >= 70:
+            dets += [det(3.0, 13.9, outfit(20), px=600), det(2.0, 10.0, outfit(20), px=300)]
+        all_dets.append(dets)
+    cfg = TrackerConfig(players_per_side=1, fps=30)
+    assert (track(all_dets, cfg, init_frame=0)[1, 70:] == 1).all()  # the closest one
+    cfg.only_players = True
+    assert (track(all_dets, cfg, init_frame=0)[1, 70:] == 2).all()
+
+
+def test_after_a_cut_a_player_is_found_again_at_the_other_end_of_his_half():
+    """B's player left for the wall, the video is cut there; he serves from the other corner, farther
+    than any move the tracker allows, and the light changed how his outfit looks."""
+    n = 120
+    all_dets = []
+    for f in range(n):
+        dets = [det(3.0, 3.0, outfit(5), px=100)]
+        if f < 20:
+            dets.append(det(0.5 - 0.06 * f, 13.0, outfit(20), px=300))
+        elif f >= 70:
+            dets.append(det(4.6, 8.8, outfit(40), px=600))
+        all_dets.append(dets)
+    cfg = TrackerConfig(players_per_side=1, fps=30, only_players=True)
+    assert (track(all_dets, cfg, init_frame=0)[1, 70:] == 1).all()
+
+
+def test_a_player_who_jumps_does_not_leave_his_place_to_the_spectator_behind():
+    """B's player jumps at the baseline and is not detected for some frames; somebody stands 2 m
+    behind it, in another part of the picture."""
+    n = 120
+    all_dets = []
+    for f in range(n):
+        dets = [det(3.0, 3.0, outfit(5), px=100), det(3.0, 15.2, outfit(24), px=360)]
+        y = min(12.0 + 0.15 * max(f - 30, 0), 14.3)
+        if not 45 <= f < 60:
+            dets.append(det(3.0, y if f < 60 else 12.5, outfit(20), px=300 + (y - 12) * 4 if f < 60 else 310))
+        all_dets.append(dets)
+    cfg = TrackerConfig(players_per_side=1, fps=30)
+    assert (track(all_dets, cfg, init_frame=0)[1, 45:60] == 1).any()
+    cfg.only_players = True
+    held = track(all_dets, cfg, init_frame=0)[1]
+    assert not (held[45:60] == 1).any() and (held[:45] == 2).all() and (held[65:] == 2).all()
 
 
 def test_a_player_jumping_at_the_net_stays_with_his_team_when_outfits_tell_the_sides():

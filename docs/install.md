@@ -89,6 +89,54 @@ cd nitomatch
 `setup.sh` looks at your graphics card and installs the PyTorch build that matches it:
 NVIDIA, AMD, Intel Arc or Apple silicon, the CPU build otherwise.
 
+## Where the videos and analyses go
+
+The videos you send to NitoMatch and their analyses are kept in `data/`, in the project's
+folder. They can be large: choose another folder, for example on a disk with more room.
+
+- **In the app**: the disk icon at the top right (**Storage**) shows the folder in use and
+  the room left on its disk. Type the full path of another folder, then restart NitoMatch.
+- **With the setup**: `.\setup.ps1 -DataDir E:\NitoMatch`, or
+  `./setup.sh --data-dir=/mnt/videos/nitomatch`.
+- **By hand**: the choice is one line of a file named `.env` at the root of the project,
+  `NITOMATCH_DATA_DIR=E:/NitoMatch`. It is the only setting NitoMatch reads there; an
+  environment variable of the same name wins over it.
+
+A video being sent is written once, straight in this folder, not in the system's temporary
+folder. The model weights stay in the project (`NITOMATCH_MODELS_DIR` moves them), and
+`analyse.ps1` / `analyse.sh` write next to the video, or in this folder with `--library`.
+
+**Nothing is moved** when you change folder: the analyses you have stay in the former one
+and come back if you choose it again. To take badminton and tennis along, close NitoMatch
+and copy the `jobs` and `tennis` folders into the new one. Football, goalkeeper and
+volleyball matches remember the full path of their video: export them, then import them
+after the change.
+
+### How much room
+
+NitoMatch keeps a copy of each video you send, and adds the video with the HUD. When you
+analyse only a part of a badminton or tennis video, that part is also written apart. For
+**10 GB of video** (2.7K at 60 frames per second, about 13 minutes at 100 Mb/s):
+
+| | Room |
+|---|---|
+| The copy of the video | 10 GB |
+| The video with the HUD (badminton, tennis) | about 5 GB |
+| The part analysed, when it is not the whole video | up to 9 GB |
+| Detections and statistics | well under 1 GB |
+| **To plan for** | **about 15 GB, up to 25 GB when a long part is chosen, plus 1 GB kept free** |
+
+These come from one minute of tennis enlarged to 2.7K, with added noise; the room taken by
+your videos depends on their picture and their bitrate. A video compressed a lot (from the
+web, or already edited) is smaller to begin with, and what is made from it can be larger
+than it is. Football draws its top view live and adds much less.
+
+NitoMatch checks the room before a video is sent and before an analysis starts, and says how
+much is needed. If the disk fills up on the way, what was being written is deleted.
+
+If the disk is not plugged in, the server says so in its window and stops, instead of
+starting an empty library.
+
 ## The detector family
 
 The players, the ball and the poses are found by **Ultralytics YOLO** (AGPL-3.0) by
@@ -194,7 +242,9 @@ The detector family is chosen when the image is built (YOLO by default):
 RF-DETR and nothing of Ultralytics.
 
 Open <http://localhost:8000> (the server also serves the interface). Analyses are stored
-in `./data` (same layout as a direct install), model weights in the `models` volume,
+in `./data` (same layout as a direct install; to keep them elsewhere, write
+`NITOMATCH_DATA_DIR=/mnt/videos/nitomatch` in a file named `.env` next to
+`docker-compose.yml`, then run the command again), model weights in the `models` volume,
 downloaded on first start. Logs: `docker compose logs -f`.
 
 ## Models
@@ -207,8 +257,11 @@ downloaded on first start. Logs: `docker compose logs -f`.
 | TrackNetV3 taught further on indoor volleyball (12 venues, Creative Commons BY videos) | volleyball vA: ball on an indoor court | MIT | `scripts/download_models.py --indoor-volleyball` → `backend/models/tracknetv3-indoor-volleyball/` |
 | YOLO11n / s / m (Ultralytics) | football: players and ball (the size follows the graphics card) | AGPL-3.0 | downloaded on first analysis to `backend/models/` |
 | RF-DETR Keypoint (Roboflow), with `rfdetr` | players + 17 keypoints (badminton, goalkeeper, shirt numbers, volleyball) | Apache-2.0 | downloaded on first analysis to `backend/models/`, checked against its MD5 |
-| RF-DETR Nano / Medium / Large (Roboflow), with `rfdetr` | football: players and ball (the size follows the graphics card); volleyball: Large, people and ball | Apache-2.0 | downloaded on first analysis to `backend/models/`, checked against its MD5 |
-| YOLO11m and YOLO11m-pose (Ultralytics) | volleyball: people, ball candidates and postures | AGPL-3.0 | downloaded on first analysis to `backend/models/` |
+| RF-DETR Nano / Medium / Large (Roboflow), with `rfdetr` | football: players and ball (the size follows the graphics card); volleyball: Large, people and ball; tennis: Large, the rackets | Apache-2.0 | downloaded on first analysis to `backend/models/`, checked against its MD5 |
+| YOLO11m and YOLO11m-pose (Ultralytics) | volleyball: people, ball candidates and postures; tennis: the rackets (YOLO11m) | AGPL-3.0 | downloaded on first analysis to `backend/models/` |
+| WASB, table tennis weights (University of Augsburg) | table tennis: ball | GPL-3.0 | `scripts/download_models.py` → `backend/models/wasb-table-tennis/` |
+| Table finder: the weights of the University of Augsburg, taught further for NitoMatch | table tennis: the corners of the table, proposed (optional) | GPL-3.0 | `scripts/download_models.py` → `backend/models/wasb-table-tennis/table.pt` |
+| Reader of the umpire's board, taught for NitoMatch on drawn numbers | table tennis: the score on the board (optional) | AGPL-3.0 | `scripts/download_models.py` → `backend/models/table-tennis-board/` |
 
 If the TrackNetV3 download fails (Google Drive quota), get `TrackNetV3_ckpts.zip` from
 [qaz812345/TrackNetV3](https://github.com/qaz812345/TrackNetV3) and put
@@ -230,7 +283,7 @@ Environment variables:
 | `NITOMATCH_ENCODER` | `auto` | `h264_nvenc`, `h264_amf`, `h264_qsv`, `h264_videotoolbox` or `libx264` |
 | `NITOMATCH_PARALLEL_JOBS` | `1` | football: jobs of different matches computed together (a match has one at a time). Keep `1` on a computer, whose graphics card they share; a server whose jobs run on its processors (corrections, imports, clips) can take more, as its cores and memory allow |
 | `NITOMATCH_RENDER_WORKERS` | `0` | processes drawing the result video: `0` = one per free core, at most 4; `1` = none |
-| `NITOMATCH_DATA_DIR` | `data/` | where analyses are stored (football: `data/football/`) |
+| `NITOMATCH_DATA_DIR` | `data/` | where the videos sent and the analyses are stored (football: `data/football/`), see [Where the videos and analyses go](#where-the-videos-and-analyses-go) |
 | `NITOMATCH_VIDEOS` | (none) | football: folders of videos on other disks, offered in the app without being copied (several: separated like `PATH` entries) |
 | `NITOMATCH_VIDEOS_READONLY` | (none) | football: set when those folders cannot be written (a storage mounted read-only): the results and cuts of their matches stay in the data folder instead of going next to the videos |
 | `NITOMATCH_MODELS_DIR` | `backend/models/` | model weights |
@@ -275,6 +328,9 @@ are offered without being copied. Filming and the rest: [football.md](football.m
 | "git" is not recognized | Close and reopen PowerShell after step 1 of the Windows install (PATH), or run `winget install Git.Git` again and then reopen PowerShell. |
 | The header badge says CPU | PyTorch does not see your graphics card: update its driver, run `setup` again (see [Graphics cards](#graphics-cards)). |
 | "ffmpeg not found" | Install ffmpeg, reopen the terminal (PATH). |
+| "The data folder … cannot be opened" in the server window | The disk you chose for the analyses is not plugged in, or the folder was renamed: see [Where the videos and analyses go](#where-the-videos-and-analyses-go). |
+| "Not enough room on the disk", or `No space left on device` with an older version | Free some space, take a shorter part, or choose a folder on another disk: see [How much room](#how-much-room). Older versions left a hidden copy of the video behind; it is deleted when NitoMatch starts. |
+| The processor works hard and the graphics card little | Expected at times, above all in 2.7K or 4K: the processor decodes the video, and cuts the part to analyse. The header must show your graphics card, not CPU; a 1080p video is much lighter. |
 | No shuttle tracking | TrackNetV3 weights missing: `python scripts/download_models.py`. |
 | Port 8000 / 5173 in use | Close the other app or change the port in `start.ps1` / `start.sh`. |
 | "Server offline" in the header, or a video that cannot be sent | The analysis server is not answering. It takes a few seconds to start, and the page notices by itself when it is ready. If it stays offline, look at the server window (the one with "uvicorn"): it shows the error. Run `setup` again if the install was interrupted. |

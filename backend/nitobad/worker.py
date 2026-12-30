@@ -14,7 +14,8 @@ behind a home router works as well as a rented graphics card.
 The protocol. Every call is a POST with a JSON body under `<server>/api/worker/`, with
 the header `Authorization: Bearer <token>`:
 
-    claim/                {"sports": ["badminton", "football", "goalkeeper", "volleyball"],
+    claim/                {"sports": ["badminton", "football", "goalkeeper", "table_tennis", "tennis",
+                                      "volleyball"],
                            "kinds": ["analysis", "motion"], "version": "..."}
                           -> {"job": null}, or {"job": {...}} now this worker's
     jobs/<id>/progress/   {"stage": "detect", "progress": 0.4}; also the sign of life
@@ -33,6 +34,9 @@ goal, a part of football) has the session's `settings`: see
 nitomatch/sports/football/goalkeeper/worker.py.
 A volleyball job (one video of a match) has the match's `settings`, with the court marked on
 its first picture when the owner did it before sending: see nitomatch/sports/volleyball/worker.py.
+A tennis job (one video of a match) has the app's own `settings`, with the court's corners: see
+nitomatch/sports/tennis/worker.py. A table tennis job is the same with the table's corners: see
+nitomatch/sports/table_tennis/worker.py.
 
 A worker that takes football also says it can do `motion` jobs (`kinds`; a server that is
 not told hands out analyses only): `{"id", "sport": "football", "kind": "motion", "camera",
@@ -59,7 +63,7 @@ from urllib.parse import urljoin, urlsplit
 
 from .cancel import Cancelled, CancelToken, cancellable
 
-SPORTS = ("badminton", "football", "goalkeeper", "volleyball")
+SPORTS = ("badminton", "football", "goalkeeper", "table_tennis", "tennis", "volleyball")
 CHUNK = 1024 * 1024
 # what a run leaves in its folder that the server gets, with the type to announce
 OUTPUTS = {
@@ -68,6 +72,9 @@ OUTPUTS = {
     "tracks.npz": "application/octet-stream",
     "scene.npz": "application/octet-stream",
 }
+# files made to be watched on a page (sports/football/watch.py): one that does not get through is
+# left out, the hours of analysis beside it are not lost for it
+SPARE = "watch-"
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 # seconds between two reports: a tenth of the silence the server tolerates, within these
 REPORT_MIN_S, REPORT_MAX_S = 2.0, 10.0
@@ -235,6 +242,34 @@ def goalkeeper_summary(match: dict, seconds: float, device: str) -> dict:
     return {**goalkeeper(match), "processing_s": round(seconds, 1), "device": device}
 
 
+def analyse_tennis(job: dict, folder: Path, fetch, progress: Callable[[str, float], None]):
+    """A tennis match: its video fetched, analysed, ((name, path, type) to send, match.json).
+    See nitomatch/sports/tennis/worker.py."""
+    from nitomatch.sports.tennis.worker import analyse as tennis
+
+    return tennis(job, folder, fetch, progress)
+
+
+def tennis_summary(match: dict, seconds: float, device: str) -> dict:
+    from nitomatch.sports.tennis.worker import summary as tennis
+
+    return {**tennis(match), "processing_s": round(seconds, 1), "device": device}
+
+
+def analyse_table_tennis(job: dict, folder: Path, fetch, progress: Callable[[str, float], None]):
+    """A table tennis match: its video fetched, analysed, ((name, path, type) to send, match.json).
+    See nitomatch/sports/table_tennis/worker.py."""
+    from nitomatch.sports.table_tennis.worker import analyse as table_tennis
+
+    return table_tennis(job, folder, fetch, progress)
+
+
+def table_tennis_summary(match: dict, seconds: float, device: str) -> dict:
+    from nitomatch.sports.table_tennis.worker import summary as table_tennis
+
+    return {**table_tennis(match), "processing_s": round(seconds, 1), "device": device}
+
+
 def analyse_volleyball(job: dict, folder: Path, fetch, progress: Callable[[str, float], None]):
     """A volleyball match: its video fetched, analysed, ((name, path, type) to send, match.json).
     See nitomatch/sports/volleyball/worker.py."""
@@ -265,6 +300,8 @@ def motion_summary(found: dict, seconds: float, device: str) -> dict:
 OWN = {
     "football": (analyse_football, football_summary),
     "goalkeeper": (analyse_goalkeeper, goalkeeper_summary),
+    "table_tennis": (analyse_table_tennis, table_tennis_summary),
+    "tennis": (analyse_tennis, tennis_summary),
     "volleyball": (analyse_volleyball, volleyball_summary),
 }
 # jobs that are not analyses, by kind then sport: the same (the whole job, its summary)
@@ -330,7 +367,13 @@ def work(server: Server, job: dict, workdir: Path, device: str = "", run=None) -
             sent = []
             report("upload", 0.0)
             for index, (name, path, content_type) in enumerate(results):
-                server.upload(job_id, name, path, content_type)
+                try:
+                    server.upload(job_id, name, path, content_type)
+                except OSError as exc:
+                    if not name.startswith(SPARE):
+                        raise
+                    log(f"{what} {job_id}: {name} not sent, left out ({exc})")
+                    continue
                 sent.append({"name": name, "content_type": content_type})
                 report("upload", (index + 1) / len(results))
         told = (own[1] if own else summary)(found, seconds, device)
@@ -392,6 +435,30 @@ def ready(sports: list[str]) -> str:
             import nitomatch.sports.football.goalkeeper.worker  # noqa: F401
         except ImportError as exc:
             raise Stop(f"goalkeeper cannot be analysed here ({exc}): leave it out with --sports") from exc
+    if "tennis" in sports:
+        try:
+            import nitomatch.sports.tennis.worker  # noqa: F401
+        except ImportError as exc:
+            raise Stop(f"tennis cannot be analysed here ({exc}): leave it out with --sports") from exc
+        from nitomatch.sports.tennis.detect import WASB_WEIGHTS
+
+        if not WASB_WEIGHTS.is_file():
+            raise Stop(
+                "tennis ball weights not found: run python scripts/download_models.py first"
+                " (or leave tennis out with --sports)"
+            )
+    if "table_tennis" in sports:
+        try:
+            import nitomatch.sports.table_tennis.worker  # noqa: F401
+        except ImportError as exc:
+            raise Stop(f"table tennis cannot be analysed here ({exc}): leave it out with --sports") from exc
+        from nitomatch.sports.table_tennis.ball import WEIGHTS
+
+        if not WEIGHTS.is_file():
+            raise Stop(
+                "table tennis ball weights not found: run python scripts/download_models.py first"
+                " (or leave table_tennis out with --sports)"
+            )
     if "volleyball" in sports:
         try:
             import nitomatch.sports.volleyball.worker  # noqa: F401

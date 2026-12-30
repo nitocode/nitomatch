@@ -29,7 +29,8 @@ Everything here is rule based and explainable on purpose (see knowledge/):
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from bisect import bisect_right
+from dataclasses import asdict, dataclass, field, replace
 
 import numpy as np
 
@@ -38,6 +39,8 @@ from .camera import Camera
 from .court import COURT_LENGTH, COURT_WIDTH, NET_Y, SINGLES_INSET
 from .detect import L_ANK, L_HIP, L_SHO, NOSE, R_ANK, R_HIP, R_SHO
 from .scoring import Candidate, decode, game_over
+from .serving import stance, who_serves, with_servers
+from .sound import Heard
 from .trajectory import CONTACT_Z, Flight, FlightFitter, simulate
 
 L_WR, R_WR = 9, 10  # COCO wrists
@@ -103,6 +106,14 @@ MAX_SHUTTLE_KMH = 350  # above this the estimate is a timing / position error
 SERVE_Z = (1.0, 0.25)  # m: the whole shuttle must be below 1.15 m at the serve
 MIN_SERVE_GAP_S = 4.0  # a new rally never starts (serve) sooner than this after a point
 MIN_POINT_GAP_S = 5.0  # two points are never given less than this apart
+SAME_ENDS_P = 0.002  # a game has ended, and the next rally is played with everybody at the same ends
+LONG_PAUSE_S = 60.0  # ... after a pause this long it may be: players who do not bother to change ends
+TAKE_POINT_P = 0.9995  # the main rally of a take of an edited video is a point (see _points_of_takes)
+STANCE_MARGIN = 1.0  # the servers read from the stances are kept when this much likelier (log) than any others
+STANCE_RALLIES = 5  # ... and when this many rallies start with a stance seen at another one
+FLIGHT_BEFORE_S = 2.0  # the first flight of a rally is looked for from this long before the serve
+FLIGHT_AFTER_S = 0.5  # ... to this long after the first shot seen
+STANCE_S = 0.3  # how long the players are looked at, up to the serve
 GAME_BREAK_S = 30.0  # between two games players rest and change ends: no play this soon after
 SINGLES_SETUP_DEPTH_M = (1.2, 5.6)  # from the net: a singles receiver waits in the middle of his court
 SINGLES_SETUP_STILL_S = 1.0  # both players still this long before a singles serve
@@ -131,6 +142,7 @@ class Hit:
     target_depth: float = -1.0
     serve: bool = False
     inferred: bool = False  # not seen: deduced from the alternation of sides
+    heard: bool = False  # not seen, but heard: its time is that of the sound (sound.py)
     # from the 3D flight fit (when reliable)
     flight_ok: bool = False
     contact_z: float = -1.0  # m, height of the shuttle at contact
@@ -187,6 +199,7 @@ class Rally:
     floor_seen: bool = False  # the landing is the first touch of the floor (not where the shuttle came to rest)
     server_side: int = -1  # who served, from the rules (winner of the previous point)
     setup_seen: bool = False  # a point whose shuttle was never seen, only the serve setup
+    new_game: bool = False  # the players have changed ends before it: the score starts again
 
     def to_json(self, fps: float) -> dict:
         return {
@@ -270,6 +283,14 @@ def initial_speed(dist_m: float, dt: float) -> float:
 
 # ----------------------------------------------------------------- analyser
 class EventAnalyzer:
+    # (n,) bool: where the players have changed ends (None when what they wear does not tell the sides
+    # apart). The analysis goes on by halves of the court (side 0: whoever plays in the first one); the
+    # score, the names and the corrections are those of the people
+    ends: np.ndarray | None = None
+    takes: list[int] = []  # edited video: first frame of every take that follows a cut
+    sounds: tuple[np.ndarray, np.ndarray] | None = None  # sharp sounds (frames, dB), see sound.py
+    heard: Heard | None = None  # ... when the shots seen are heard
+
     def __init__(
         self,
         analysis: Analysis,
@@ -281,8 +302,12 @@ class EventAnalyzer:
         score_sequence: list | None = None,
         hit_overrides: dict | None = None,
         handed: dict | None = None,
+        takes: list[int] | None = None,
+        sounds: tuple[np.ndarray, np.ndarray] | None = None,
     ):
         self.a = analysis
+        self.sounds = sounds
+        self.takes = sorted(takes or [])
         # racket hand chosen by the user for some players: {pid: "left" | "right"}
         self.chosen_hands = {int(k): v for k, v in (handed or {}).items() if v in ("left", "right")}
         self.cam = camera
@@ -316,6 +341,7 @@ class EventAnalyzer:
         cb = analysis.court.to_image(np.array([COURT_WIDTH / 2, NET_Y + 3.0]))
         self.toward_b = (cb - ca) / max(np.linalg.norm(cb - ca), 1e-6)
         self.foreign_frames = self._drop_foreign_shuttles()
+        self.ends = getattr(analysis, "ends", None)
         # is court +x the right-hand side of a side-A player facing the net? (the
         # corners can be clicked in either direction; the image is a view from above)
         p0, pf, pr = analysis.court.to_image(np.array([[3.05, 3.0], [3.05, 4.0], [4.05, 3.0]]))
@@ -424,6 +450,45 @@ class EventAnalyzer:
                 self.xy[idx] = np.nan
                 dropped += len(idx)
         return dropped
+
+    # ------------------------------------------------------ change of ends
+    def _swapped(self, f: int) -> bool:
+        """Do the sides play at the ends they changed for, at frame f?"""
+        return self.ends is not None and bool(self.ends[min(max(int(f), 0), len(self.ends) - 1)])
+
+    def _team(self, side: int, f: int) -> int:
+        """The team that plays in a half of the court at frame f, or the half a team plays in."""
+        return 1 - side if side in (0, 1) and self._swapped(f) else side
+
+    def _person(self, pid: int, f: int) -> int:
+        """The player a slot of the court holds at frame f, or the slot that holds a player."""
+        k = len(self.a.players)
+        return (pid + k // 2) % k if pid >= 0 and self._swapped(f) else pid
+
+    def _by_teams(self, r: Rally, c: Candidate) -> Candidate:
+        """What was seen of a rally, by teams instead of by halves of the court (the score is theirs)."""
+        if not self._swapped(r.start):
+            return c
+        other = {None: None, 0: 1, 1: 0}
+        return replace(
+            c,
+            first_side=other[c.first_side],
+            win_p=c.win_p[::-1],
+            pass_to=other[c.pass_to],
+            right_obs=c.right_obs[::-1],
+            holder=other[c.holder],
+            flight=other[c.flight],
+        )
+
+    def _name_people(self, rallies: list[Rally]) -> None:
+        """The rallies by teams and players instead of by halves of the court and slots."""
+        for r in rallies:
+            if not self._swapped(r.start):
+                continue
+            r.winner_side, r.auto_winner = self._team(r.winner_side, r.start), self._team(r.auto_winner, r.start)
+            r.server_side = self._team(r.server_side, r.start)
+            for h in r.hits:
+                h.pid, h.side = self._person(h.pid, r.start), 1 - h.side
 
     # ------------------------------------------------------------ helpers
     def _player_box(self, p, f: int) -> tuple[np.ndarray, float]:
@@ -789,6 +854,9 @@ class EventAnalyzer:
     def build(self) -> list[Rally]:
         hits = self.detect_hits()
         fps = self.fps
+        if self.sounds is not None:
+            times = (np.asarray(self.sounds[0]) / fps, np.asarray(self.sounds[1]))
+            self.heard = Heard.trusted(times, np.array([h.frame / fps for h in hits]))
         max_gap = int(MAX_RALLY_GAP_S * fps)
         groups: list[list[Hit]] = []
         for h in hits:
@@ -816,9 +884,12 @@ class EventAnalyzer:
             key = str(r.start)
             r.auto_winner, r.auto_reason = r.winner_side, r.reason
             if key in self.overrides:
-                r.winner_side, r.reason, r.confident = int(self.overrides[key]), "manual", True
+                r.winner_side = self._team(int(self.overrides[key]), r.start)
+                r.reason, r.confident = "manual", True
+            if r.new_game:
+                score = [0, 0]
             if r.winner_side >= 0:
-                score[r.winner_side] += 1
+                score[self._team(r.winner_side, r.start)] += 1
                 if game_over(*score):
                     r.score_after = (score[0], score[1])
                     score = [0, 0]
@@ -827,13 +898,14 @@ class EventAnalyzer:
         prev_winner = None
         for r in rallies:
             if prev_winner is not None:
-                r.server_side = prev_winner
+                r.server_side = self._team(prev_winner, r.start)
             if r.winner_side >= 0:
-                prev_winner = r.winner_side
+                prev_winner = self._team(r.winner_side, r.start)
         self.handed = self._handedness(rallies)
         for r in rallies:
             self._classify(r)
         self._variants(rallies)
+        self._name_people(rallies)
         self._review(rallies)
         return rallies
 
@@ -926,10 +998,13 @@ class EventAnalyzer:
                 h = Hit(frame=h.frame, pid=pid, side=sj, score=h.score)
             if out and out[-1].side == h.side:
                 prev = out[-1]
-                mid = (prev.frame + h.frame) // 2
+                mid, heard = (prev.frame + h.frame) // 2, None
+                if self.heard is not None:
+                    heard = self.heard.between(prev.frame / self.fps, h.frame / self.fps)
+                    mid = mid if heard is None else int(round(heard * self.fps))
                 opp = [p for p in self.a.players if p.side != h.side]
                 who = max(opp, key=lambda p: float(p.motion[max(0, mid - 5) : mid + 6].mean()))
-                out.append(Hit(frame=mid, pid=who.pid, side=who.side, score=0.0, inferred=True))
+                out.append(Hit(mid, who.pid, who.side, score=0.0, inferred=True, heard=heard is not None))
             out.append(h)
         return out
 
@@ -1301,6 +1376,37 @@ class EventAnalyzer:
             return None
         return 0 if near[0] > near[1] else 1
 
+    def _first_flight(self, r: Rally) -> int | None:
+        """Side the shuttle first flies from once the players have taken their places: the server's, unless the
+        serve itself was not seen (then the receiver's). Read on the raw detections: a serve leaves a hand, or
+        comes out from behind a player, without the sharp turn that makes a hit."""
+        f0 = self._serve_frame(r)
+        setup = next((s for s in self._serve_setups() if s[0] <= f0 <= s[1] + 1), None)
+        lo = max(setup[0] if setup is not None else 0, f0 - int(FLIGHT_BEFORE_S * self.fps), self._take_start(r))
+        hi = min(self.n, (r.hits[0].frame if r.hits else f0) + int(FLIGHT_AFTER_S * self.fps))
+        height, unit = self.a.height, 30.0 / self.fps
+        piece: list[int] = []
+        for f in [*(int(f) for f in lo + np.flatnonzero(self.raw[lo:hi, 2] > 0)), None]:
+            if piece and f is not None and f - piece[-1] <= 3:
+                if np.hypot(*(self.raw[f, :2] - self.raw[piece[-1], :2])) <= 0.08 * height * unit * (f - piece[-1]):
+                    piece.append(f)
+                    continue
+            if len(piece) >= 4:
+                xy = self.raw[piece, :2]
+                step = np.hypot(*np.diff(xy, axis=0).T) / np.diff(piece)
+                moving = [i for i in range(len(step) - 2) if step[i : i + 3].mean() > 0.004 * height * unit]
+                if moving and float(np.hypot(*np.diff(xy[moving[0] :], axis=0).T).sum()) >= 0.05 * height:
+                    near = self._near(piece[moving[0]], xy[moving[0]], REACH)
+                    if near:
+                        return self.a.players[min(near, key=lambda v: v[1])[0]].side
+            piece = [f] if f is not None else []
+        return None
+
+    def _take_start(self, r: Rally) -> int:
+        """First frame of the take of an edited video a rally belongs to: before it is another moment."""
+        k = bisect_right(self.takes, (r.hits[0].frame if r.hits else r.start) + int(0.3 * self.fps))
+        return self.takes[k - 1] if k else 0
+
     def _candidate(self, r: Rally, prev: Rally | None) -> Candidate:
         fps = self.fps
         if not r.hits:  # a serve setup with no rally seen after it: a point whose shuttle was not seen?
@@ -1369,6 +1475,45 @@ class EventAnalyzer:
             holder=holder,
         )
 
+    def _points_of_takes(self, rallies: list[Rally], cands: list[Candidate]) -> None:
+        """Whoever cut the video took the pauses out: what is left between two cuts is play. The likeliest
+        rally of a take is then a point, though the players' courts or the shots seen do not agree with
+        the score (measured on two edited matches: 32 -> 40 of their 42 rallies kept, 23 -> 26 winners right)."""
+        best: dict[int, int] = {}
+        for k, (r, c) in enumerate(zip(rallies, cands)):
+            take = bisect_right(self.takes, r.hits[0].frame) if r.hits else 0
+            if take == 0 or c.real_p < 0.9:  # before the first cut, or hardly a rally
+                continue
+            rank = (c.real_p, sum(not h.inferred for h in r.hits))
+            j = best.get(take)
+            if j is None or rank > (cands[j].real_p, sum(not h.inferred for h in rallies[j].hits)):
+                best[take] = k
+        for k in best.values():
+            cands[k].real_p = max(cands[k].real_p, TAKE_POINT_P)
+
+    def _servers_from_stances(self, rallies: list[Rally], cands: list[Candidate]) -> list[Candidate]:
+        """A side stands the same way every time it serves from a court: the serve setups compared with one
+        another tell who served, also when the serve was not seen (see serving.py). Used when it leaves no doubt:
+        the rallies are given back as they were otherwise, and when the user typed every score."""
+        if self.score_sequence:
+            return cands
+        n = max(3, int(round(STANCE_S * self.fps)))
+        sides = [[p for p in self.a.players if p.side == side] for side in (0, 1)]
+        stances = []
+        for r in rallies:
+            f0 = self._serve_frame(r)
+            # not before the cut the rally follows: that is another moment, or a pause of the padded timeline
+            lo = max(0, f0 - n, self._take_start(r))
+            seen = [stance(side, lo, min(self.n, max(f0 + 1, lo + n))) for side in sides]
+            # the same half, but not the same people, before and after a change of ends
+            stances.append([[], [], *seen] if self._swapped(r.start) else [*seen, [], []])
+        who = who_serves(cands, stances, self.score_start)
+        if who is None or who.margin < STANCE_MARGIN:
+            return cands
+        if sum(bool(k) and c.real_p >= 0.5 for k, c in zip(who.known, cands)) < STANCE_RALLIES:
+            return cands
+        return with_servers(cands, who)
+
     def _decode_points(self, rallies: list[Rally]) -> list[Rally]:
         """Which rallies are points and who won them, decoded over the whole match
         (see scoring.py); points that were not detected at all are added as rallies
@@ -1387,25 +1532,44 @@ class EventAnalyzer:
         ]
         rallies = sorted(rallies + lonely, key=lambda r: r.start)
         cands = [self._candidate(r, self._prev_with_hits(rallies, k)) for k, r in enumerate(rallies)]
+        for r, c in zip(rallies, cands):
+            c.flight = self._first_flight(r)
+        self._points_of_takes(rallies, cands)
+        cands = [self._by_teams(r, c) for r, c in zip(rallies, cands)]
+        for before, r, c in zip(rallies, rallies[1:], cands[1:]):
+            c.new_ends = self._swapped(before.start) != self._swapped(r.start)
+        if self.ends is not None:  # a change of ends would have been seen
+            for k, (c, after) in enumerate(zip(cands, cands[1:])):
+                paused = not self.takes and rallies[k + 1].start - rallies[k].end > LONG_PAUSE_S * self.fps
+                if not after.new_ends and not paused:
+                    c.game_end_p = after.break_before_p = SAME_ENDS_P
         # a game never ends with play going on right after it (players change ends, rest)
         played = [k for k, (r, c) in enumerate(zip(rallies, cands)) if r.hits and c.real_p >= 0.4]
         brk = int(GAME_BREAK_S * self.fps)
         for k, (r, c) in enumerate(zip(rallies, cands)):
             if any(j > k and 0 <= rallies[j].hits[0].frame - r.end < brk for j in played):
-                c.game_end_p = 0.02
+                c.game_end_p = min(c.game_end_p, 0.02)
             if r.hits and any(j < k and 0 <= r.hits[0].frame - rallies[j].end < brk for j in played):
-                c.break_before_p = 0.02
+                c.break_before_p = min(c.break_before_p, 0.02)
+        cands = self._servers_from_stances(rallies, cands)
         dec = decode(cands, start=self.score_start, final=self.score_final, sequence=self.score_sequence)
         self.decoded = dec
         out: list[Rally] = []
         fps = self.fps
+        new_game = False
         for k, r in enumerate(rallies):
             prev_end = out[-1].end if out else max(0, r.start - int(10 * fps))
+            fresh = bool(dec.fresh and dec.fresh[k])  # the first point after it, seen or not, starts the new game
             for j, w in enumerate(dec.missed_before[k]):
                 f = int(prev_end + (r.start - prev_end) * (j + 1) / (len(dec.missed_before[k]) + 1))
+                w = self._team(w, f)
                 out.append(Rally(index=0, start=f, end=f, hits=[], winner_side=w, reason="missed", confident=False))
+                out[-1].new_game, new_game = new_game or fresh, False
+                fresh = False
+            new_game = new_game or fresh
             if not dec.real[k]:
                 continue
+            r.new_game, new_game = new_game, False
             if not r.hits:  # a point seen only through its serve setup
                 end = r.start + int(4 * fps)
                 out.append(
@@ -1414,19 +1578,21 @@ class EventAnalyzer:
                         start=r.start,
                         end=min(self.n - 1, end),
                         hits=[],
-                        winner_side=dec.winner[k],
+                        winner_side=self._team(dec.winner[k], r.start),
                         reason="missed",
                         confident=False,
                         setup_seen=True,
+                        new_game=r.new_game,
                     )
                 )
                 continue
-            self._set_winner(r, dec.winner[k])
-            r.server_side = int(dec.server[k])
+            self._set_winner(r, self._team(dec.winner[k], r.start))
+            r.server_side = self._team(int(dec.server[k]), r.start)
             out.append(r)
         if dec.missed_after:
             f = min(self.n - 1, out[-1].end + int(5 * fps)) if out else 0
             for w in dec.missed_after:
+                w = self._team(w, f)
                 out.append(Rally(index=0, start=f, end=f, hits=[], winner_side=w, reason="missed", confident=False))
         return out
 
@@ -1641,7 +1807,7 @@ class EventAnalyzer:
                 if not h.inferred:
                     w = self._racket_wrist(h)
                     if w is not None:
-                        votes[h.pid][0 if w == L_WR else 1] += 1
+                        votes[self._person(h.pid, h.frame)][0 if w == L_WR else 1] += 1
         self.hand_votes = votes
         return racket_hands(votes, self.chosen_hands)
 
@@ -1706,7 +1872,7 @@ class EventAnalyzer:
         lat = self._lateral(h, fl)
         if lat is None:
             return ""
-        if self.handed.get(h.pid) == "left":
+        if self.handed.get(self._person(h.pid, h.frame)) == "left":
             lat = -lat
         # above the head only when the contact was not measured below the net tape (the
         # posture alone sometimes says "overhead" for a shuttle taken at arm's length)
@@ -1783,13 +1949,14 @@ class EventAnalyzer:
         hits = [h for r in rallies for h in r.hits if not h.inferred]
         best: dict[int, float] = {}
         for p in self.a.players:
-            v = sorted(h.speed_kmh for h in hits if h.pid == p.pid and h.shot == "smash" and h.speed_kmh > 0)
+            mine = [h for h in hits if self._person(h.pid, h.frame) == p.pid]
+            v = sorted(h.speed_kmh for h in mine if h.shot == "smash" and h.speed_kmh > 0)
             if len(v) >= 3:
                 best[p.pid] = float(np.mean(v[-2:]))  # the fastest two: one reading alone may be an error
         for h in hits:
             f = self._feat.get(h.frame, {})
             if h.shot == "smash" and h.speed_kmh > 0:
-                if h.speed_kmh < max(HALF_SMASH_KMH, HALF_SMASH_SHARE * best.get(h.pid, 0.0)):
+                if h.speed_kmh < max(HALF_SMASH_KMH, HALF_SMASH_SHARE * best.get(self._person(h.pid, h.frame), 0.0)):
                     h.variant = "half"
             elif h.shot == "drop" and h.contact == "overhead" and h.course == "cross":
                 if h.stroke == "forehand":
@@ -1963,8 +2130,8 @@ class EventAnalyzer:
                 f_end = r.landing_frame
             else:
                 target, dt = None, 0.0
-            # the time of an unseen hit is a guess: no speed or flight time from it
-            timed = target is not None and not (nxt is not None and nxt.inferred)
+            # the time of an unseen hit is a guess, unless it was heard: no speed or flight time from it
+            timed = target is not None and not (nxt is not None and nxt.inferred and not nxt.heard)
             feat: dict = {"dt": dt if timed else None, "reply": nxt is not None and not nxt.inferred}
             if target is not None:
                 h.target_depth = float(abs(target[1] - NET_Y))
@@ -2184,6 +2351,8 @@ class EventAnalyzer:
         f_prev = 0
         for r in rallies:
             score[f_prev : r.start] = cur
+            if r.new_game or game_over(*cur):  # its first rally is played at 0-0
+                cur = [0, 0]
             for f in range(r.start, min(n, r.end + 1)):
                 rally_idx[f] = r.index
             for h in r.hits:
@@ -2252,9 +2421,21 @@ def analyze_events(
     score_sequence=None,
     hit_overrides: dict | None = None,
     handed: dict | None = None,
+    takes: list[int] | None = None,
+    sounds: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> tuple[EventAnalyzer, list[Rally], dict]:
     ev = EventAnalyzer(
-        analysis, shuttle_raw, score_start, overrides, camera, score_final, score_sequence, hit_overrides, handed
+        analysis,
+        shuttle_raw,
+        score_start,
+        overrides,
+        camera,
+        score_final,
+        score_sequence,
+        hit_overrides,
+        handed,
+        takes,
+        sounds,
     )
     rallies = ev.build()
     return ev, rallies, ev.timeline(rallies)
@@ -2313,6 +2494,7 @@ def events_stats(analysis: Analysis, ev: EventAnalyzer, rallies: list[Rally]) ->
         "flights_3d_pct": round(100.0 * len(ok3d) / len(real_hits), 1) if real_hits else 0.0,
         "landings_3d": sum(1 for r in rallies if r.landing_source == "3d"),
         "landings_seen": sum(1 for r in rallies if r.landing_source == "seen"),
+        "shots_heard_pct": round(100.0 * ev.heard.share, 1) if ev.heard is not None else None,
         "shuttle_visible_pct": round(float(ev.vis.mean() * 100), 1),
         "score_start": list(ev.score_start),
         "score_end": list(rallies[-1].score_after) if rallies else list(ev.score_start),

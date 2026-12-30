@@ -323,6 +323,33 @@ def test_a_football_job_sends_back_what_the_football_engine_made(fake, tmp_path)
     assert list(tmp_path.iterdir()) == []
 
 
+def test_a_light_copy_that_does_not_get_through_is_left_out(fake, tmp_path, monkeypatch):
+    def run(job, folder, fetch, progress):
+        for name in ("match.json", "watch-cam1.mp4", "watch-cam2.mp4"):
+            (folder / name).write_bytes(b"{}")
+        return [
+            ("match.json", folder / "match.json", "application/json"),
+            ("watch-cam1.mp4", folder / "watch-cam1.mp4", "video/mp4"),
+            ("watch-cam2.mp4", folder / "watch-cam2.mp4", "video/mp4"),
+        ], MATCH
+
+    upload = worker.Server.upload
+
+    def cut(self, job_id, name, path, content_type):
+        if name in broken:
+            raise OSError("the connection was cut")
+        upload(self, job_id, name, path, content_type)
+
+    monkeypatch.setattr(worker.Server, "upload", cut)
+    broken = {"watch-cam1.mp4"}
+    assert worker.work(server(fake), football_job(), tmp_path, run=run) == "done"
+    assert [o["name"] for o in fake.named("/done/")[0]["outputs"]] == ["match.json", "watch-cam2.mp4"]
+    # a result itself is not spared: the job goes back to the server
+    broken = {"match.json"}
+    assert worker.work(server(fake), football_job(), tmp_path, run=run) == "failed"
+    assert fake.named("/failed/")[0]["retry"] is True
+
+
 def test_a_football_job_the_server_sent_wrong_is_not_tried_again(fake, tmp_path):
     from nitomatch.sports.football.worker import JobError
 
@@ -470,7 +497,7 @@ def test_once_without_work_asks_and_stops(fake, monkeypatch, tmp_path):
         (
             "claim/",
             {
-                "sports": ["badminton", "football", "goalkeeper", "volleyball"],
+                "sports": ["badminton", "football", "goalkeeper", "table_tennis", "tennis", "volleyball"],
                 "kinds": ["analysis", "motion"],
                 "version": "nitomatch worker, Test GPU",
             },
@@ -484,8 +511,8 @@ def test_a_worker_takes_only_the_sports_it_is_told(fake, monkeypatch, tmp_path, 
     # the movement of a camera that follows play is football's: a worker without it says so
     assert main(fake, monkeypatch, tmp_path, "--sports", "badminton") == 0
     assert fake.calls[-1][1]["kinds"] == ["analysis"]
-    assert main(fake, monkeypatch, tmp_path, "--sports", "tennis") == 2
-    assert "tennis" in capsys.readouterr().err
+    assert main(fake, monkeypatch, tmp_path, "--sports", "padel") == 2
+    assert "padel" in capsys.readouterr().err
 
 
 def test_once_with_work_does_it(fake, monkeypatch, tmp_path):

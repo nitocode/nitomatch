@@ -21,7 +21,7 @@ a command line can be read by the other users of the machine.
 | `--workdir` | where a video is kept while it is analysed (default: the temporary folder) |
 | `--poll` | seconds between two questions when there is no work (default 10) |
 | `--once` | stop after one analysis, or at once when there is none |
-| `--sports` | the sports to take, e.g. `badminton` (default: `badminton,football,goalkeeper,volleyball`; or `NITOMATCH_WORKER_SPORTS`) |
+| `--sports` | the sports to take, e.g. `badminton` (default: `badminton,football,goalkeeper,table_tennis,tennis,volleyball`; or `NITOMATCH_WORKER_SPORTS`) |
 
 What to know before leaving it running:
 
@@ -107,7 +107,7 @@ The server keeps that preparation as the match's **setup bundle** (the app's exp
 | `videos` | every camera: `[{"camera": "cam1", "url", "name", "size"}, ...]`, named as in the match file |
 | `video` | the first camera, as for badminton |
 | `setup` | `{"url", "size"}`: the bundle of the match. An `analysis` bundle also works: only what changed is computed again |
-| `settings` | `{"lang": "fr", "minimap": false}`, both optional: the language of the steps' messages, and a top-view video per camera |
+| `settings` | `{"lang": "fr", "minimap": false, "watch": false}`, all optional: the language of the steps' messages, a top-view video per camera, and a light copy of each camera's video |
 
 The worker imports the bundle into a folder of the job's own, points each camera at the
 video downloaded for it, and runs the analysis the way the app's Analysis tab does (`sync`
@@ -119,7 +119,14 @@ computer that prepared it (the cut copy stays there), and says so without a retr
 
 It sends back `analysis.zip` (the match with everything the analysis wrote, which the
 app imports to name the players and correct the actions without analysing again),
-`match.json`, `events.json`, `heatmaps.png`, and `minimap-<camera>.mp4` when asked. The
+`match.json`, `events.json`, `heatmaps.png`, and `minimap-<camera>.mp4` when asked. With
+`"watch": true` it also sends `watch-<camera>.mp4`, a copy made to be watched on a web page: a 4K
+video at 60 frames per second stops to load on an ordinary line and takes seconds to jump to
+another action. The copy has the same clock as the video, in H.264, 1080 lines and 30 frames per
+second at most, 6 Mbit/s at most, a key frame every second, ordinary colours. It is made beside
+the analysis, by the card's own video circuits where it has them (before the analysis on a card of
+less than 12 GB). There is none for a video that is light already, and one that cannot be made or
+sent is left out without failing the job: a page then plays the video itself. The
 summary holds the score (`score_end`, team A first), each team's goals, passes and shots,
 and each player's distance and top speed.
 
@@ -178,6 +185,40 @@ corrections, marks its goal and computes the results again in seconds, without a
 The summary holds the goalkeeper's name and the counts of the session: `actions`, `shots`,
 `saves`, `goals`, `unknown` (shots whose end was not seen), `save_rate`, `dives`,
 `distributions`, and `seconds` of video analysed.
+
+## Tennis
+
+A tennis match ([tennis.md](tennis.md)) is one video and the settings of the app.
+
+| Field | What |
+|---|---|
+| `sport` | `"tennis"`: only given to a worker that claims it |
+| `video` | `{"url", "name", "size"}`: the match's one video |
+| `settings` | `corners` (needed: the court's four corners in the picture at `corners_t` seconds); optional: `mode`, `names`, `hands` (`{"A": "left"}`; a player left out is read from the video), `near_at_start`, `format` (1 to 7), `score_start`, `level`, `trim`, `init_time`, `focal`, `point_overrides`, `hud`, and the match's `name` |
+
+The worker runs the analysis the way the app does; the stages it reports after `download` are
+`detect` (the players and the ball), `track` (the shots, the points, the score) and `render`. Missing
+corners or a format that does not exist are refused without a retry.
+
+It sends back `output.mp4` (the part analysed, with the HUD), `match.json` and `analysis.zip`, the
+analysis's bundle: the settings, the results, the points read and the players' places, never a video.
+The app (`POST /api/tennis/import/local`) opens it, and takes corrections (names, hands, score, points)
+in about a second, without a graphics card. The summary holds the `players` (`name`, `hand`,
+`points_won`, `aces`, `winners`), the count of `points`, the `longest_rally` in shots and the `score`.
+
+## Table tennis
+
+A table tennis match ([table-tennis.md](table-tennis.md)) is one video and the settings of the app.
+
+| Field | What |
+|---|---|
+| `sport` | `"table_tennis"`: only given to a worker that claims it |
+| `video` | `{"url", "name", "size"}`: the match's one video |
+| `settings` | `corners` (needed: the table's four corners in the picture at `corners_t` seconds, in any order); optional: `names`, `hands` (`{"A": "left"}`; a player left out is read from the video), `end_at_start` (who plays from end 0, the nearest to the camera or on the left of the picture), `games_to_win` (1 to 4), `points` (11 or 21), `score_start`, `level`, `trim`, `point_overrides`, `hud` (the HUD's settings, [table-tennis.md](table-tennis.md#the-video)), and the match's `name` |
+
+Its stages, its files and the way the app opens it (`POST /api/table-tennis/import/local`) are tennis's. The
+summary holds the `players` (`name`, `hand`, `points_won`, `serve_won`, `receive_won`), the count of `points`, the `longest_rally` in
+strokes and the `score`.
 
 ## Volleyball
 

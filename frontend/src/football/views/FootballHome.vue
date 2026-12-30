@@ -8,6 +8,7 @@ import ImportMatch from '../components/ImportMatch.vue'
 import MatchList from '../components/MatchList.vue'
 import { api, isRunning, type MatchInfo } from '../lib/api'
 import '../football.css'
+import SportSwitch from '../../components/SportSwitch.vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -49,6 +50,7 @@ const STEPS = ['film', 'create', 'calibrate', 'analyse', 'name', 'share']
 
 <template>
   <main class="container fb">
+    <SportSwitch :current="'football'" />
     <section class="hero">
       <div class="kicker">{{ t('football.home.kicker') }}</div>
       <h1>{{ t('football.home.title') }}</h1>

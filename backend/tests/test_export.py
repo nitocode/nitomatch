@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from nitobad import exchange
+from nitobad import exchange, steady
 from nitobad.export import STAT_KEYS, match_document
 from nitobad.jobs import JobStore
 from nitomatch.exchange import BundleError
@@ -280,8 +280,16 @@ def test_results_come_with_the_hud_video_and_an_analysis_with_its_caches(tmp_pat
     full = exchange.export_job(here, mine, "analysis")
     assert "run/detections.pkl" in zipfile.ZipFile(full).namelist()
     assert not any(n.endswith("input.mp4") for n in zipfile.ZipFile(full).namelist())  # never the match video
-    job = exchange.import_into(there, theirs, full)
+    # the video of a moving camera put back on one view is the match video too: only how it was found travels
+    (here.dir(mine) / "steady.json").write_text('{"moves": true}', encoding="utf-8")
+    (here.dir(mine) / "steady.mp4").write_bytes(b"the match, on one view")
+    full = exchange.export_job(here, mine, "analysis")
+    names = zipfile.ZipFile(full).namelist()
+    assert "run/steady.json" in names and "run/steady.mp4" not in names
     folder = there.dir(theirs)
+    (folder / "steady.mp4").write_bytes(b"of an earlier analysis there")
+    job = exchange.import_into(there, theirs, full)
+    assert steady.lost(folder)  # to be made again from the video there
     assert job["status"] == "done" and job["has_output"] and job["settings"] == SETTINGS
     assert (folder / "output.mp4").read_bytes() == b"the HUD video" and (folder / "detections.pkl").exists()
     assert not list(folder.glob("import*"))  # nothing left of the unpacking

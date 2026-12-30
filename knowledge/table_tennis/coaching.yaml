@@ -1,0 +1,345 @@
+# Table tennis coaching: thresholds by level and texts, FR / EN.
+#
+# Loaded by backend/nitomatch/sports/table_tennis/advice.py on every analysis: edit freely, the next analysis (or a
+# correction of a point) uses the new values.
+#
+# A rule compares one figure of a player's statistics (`figure`, see advice.py) with the limit of their level
+# (`limits`: beginner, club, regional, national; null: no rule at that level) and fires `when` it is above or below.
+# It needs `min` points or strokes to speak: with 20 serves, half the points won is known to about 20 points.
+# `scale`: what counts as a big gap, to sort the advice; `phase`: where the interface files it.
+# Placeholders in {braces} are filled by the engine, already written for each language.
+#
+# Sources: the three-phase method (Wu Huanqun 1988; review in Frontiers in Sports and Active Living 2025), elite serve
+# and receive figures (Djokic, International Journal of Racket Sports Science 2020; Pradas, Frontiers in Psychology
+# 2023), coaching notes (Larry Hodges, Butterfly, Ligue des Pays de la Loire).
+# No study gives these figures for club players: the limits below are OURS, working values to refine on real matches.
+
+words:
+  forehand: {en: "forehand", fr: "coup droit"}
+  backhand: {en: "backhand", fr: "revers"}
+  net: {en: "in the net", fr: "dans le filet"}
+  out: {en: "off the table", fr: "en dehors de la table"}
+  short: {en: "short", fr: "court"}
+  half_long: {en: "half-long", fr: "mi-long"}
+  long: {en: "long", fr: "long"}
+  left: {en: "to the receiver's left", fr: "à gauche du receveur"}
+  middle: {en: "in the middle", fr: "au milieu"}
+  right: {en: "to the receiver's right", fr: "à droite du receveur"}
+
+rules:
+  serve_faults_high:
+    figure: serve_faults
+    kind: work
+    phase: serve
+    when: above
+    limits: [0.05, 0.04, 0.03, 0.02]
+    min: 15
+    min_num: 2
+    scale: 0.05
+    en:
+      finding: "{num} serves missed out of {n} ({value})."
+      advice: "A missed serve is a free point. Keep the same serve, with a little less spin or speed, until it no longer misses."
+      drill: "10 good serves in a row before adding spin; start again from zero at each miss."
+    fr:
+      finding: "{num} services ratés sur {n} ({value})."
+      advice: "Un service raté est un point offert. Gardez le même service, avec un peu moins d'effet ou de vitesse, jusqu'à ne plus le rater."
+      drill: "10 services réussis de suite avant de remettre de l'effet ; repartez de zéro à chaque raté."
+  serve_won_low:
+    figure: serve_won
+    kind: work
+    phase: serve
+    when: below
+    limits: [0.45, 0.45, 0.47, 0.48]
+    min: 15
+    scale: 0.15
+    en:
+      finding: "{value} of the points won on your serve ({num} of {n})."
+      advice: "Your serve gives you no advantage yet. Choose two serves and decide beforehand which third ball follows each of them."
+      drill: "10 minutes per session: serve, free return, third ball already chosen; 10 points with each of the two serves."
+    fr:
+      finding: "{value} des points gagnés sur votre service ({num} sur {n})."
+      advice: "Votre service ne vous avantage pas encore. Choisissez deux services et décidez à l'avance quelle troisième balle suit chacun d'eux."
+      drill: "10 minutes par séance : service, remise libre, troisième balle déjà choisie ; 10 points avec chacun des deux services."
+  serves_too_long:
+    figure: serve_short
+    kind: work
+    phase: serve
+    when: below
+    limits: [null, 0.30, 0.50, 0.65]
+    min: 12
+    scale: 0.4
+    weight: 0.8
+    en:
+      finding: "Only {value} of your serves land short or half-long ({num} of {n})."
+      advice: "Long serves are the ones that get attacked. Keep the ball near the net, low, so that it would bounce twice, and keep the long serve as a surprise."
+      drill: "Put a towel across the far third of the table: 20 serves must land before it; every fifth one goes long and fast."
+    fr:
+      finding: "Seulement {value} de vos services sont courts ou mi-longs ({num} sur {n})."
+      advice: "Ce sont les services longs qui se font attaquer. Gardez la balle basse et près du filet, pour qu'elle rebondisse deux fois, et réservez le long à la surprise."
+      drill: "Posez une serviette sur le dernier tiers de la table : 20 services doivent tomber avant ; un sur cinq part long et rapide."
+  serves_predictable:
+    figure: serve_same
+    kind: work
+    phase: serve
+    when: above
+    limits: [0.60, 0.55, 0.50, 0.45]
+    min: 12
+    scale: 0.35
+    weight: 0.9
+    en:
+      finding: "{value} of your serves go to the same place: {zone}."
+      advice: "Your opponent knows where the ball is going. In each pair of serves, change the length or the side with the same motion."
+      drill: "Series of two: the partner calls short or long only once your toss is up."
+    fr:
+      finding: "{value} de vos services vont au même endroit : {zone}."
+      advice: "L'adversaire sait où la balle arrive. Dans chaque série de deux services, changez la longueur ou le côté avec le même geste."
+      drill: "Séries de deux : le partenaire annonce court ou long seulement quand la balle est lancée."
+  receive_errors_high:
+    figure: receive_errors
+    kind: work
+    phase: receive
+    when: above
+    limits: [0.30, 0.25, 0.20, 0.15]
+    min: 15
+    scale: 0.15
+    weight: 1.1
+    en:
+      finding: "{num} serves not put back on the table out of {n} ({value})."
+      advice: "This is the fastest gain: put the ball back first, deep in the middle, before looking for a good return."
+      drill: "5 minutes of returns against varied serves: aim at the middle, and only then at the corners."
+    fr:
+      finding: "{num} services non remis sur la table sur {n} ({value})."
+      advice: "C'est le gain le plus rapide : remettez d'abord la balle, longue et au milieu, avant de chercher la belle remise."
+      drill: "5 minutes de remises sur services variés : visez d'abord le milieu de la table, ensuite seulement les coins."
+  long_serves_not_attacked:
+    figure: long_serves_attacked
+    kind: work
+    phase: receive
+    when: below
+    limits: [0.20, 0.40, 0.60, 0.75]
+    min: 8
+    scale: 0.5
+    weight: 0.7
+    en:
+      finding: "You attack {value} of the long serves you receive ({num} of {n})."
+      advice: "A long serve is an invitation: it comes out of the table, so open on it instead of pushing it back."
+      drill: "The partner mixes short and long serves; push or flick the short ones, topspin every long one."
+    fr:
+      finding: "Vous attaquez {value} des services longs reçus ({num} sur {n})."
+      advice: "Un service long est une invitation : la balle sort de la table, démarrez dessus au lieu de la pousser."
+      drill: "Le partenaire alterne services courts et longs ; poussette ou flip sur les courts, topspin sur chaque long."
+  serve_attack_low:
+    figure: serve_attack
+    kind: work
+    phase: serve
+    when: below
+    limits: [0.45, 0.50, 0.52, 0.55]
+    min: 12
+    scale: 0.2
+    en:
+      finding: "{value} of the points settled on your serve or your third ball are yours ({num} of {n})."
+      advice: "The third ball does not pay off enough. Serve for the return you want, then attack it at 70 % of your power, placed rather than hard."
+      drill: "Short serve, free long return, opening topspin at 70 % power, then back to the ready position; 5 sets of 10."
+    fr:
+      finding: "{value} des points conclus sur votre service ou votre troisième balle sont pour vous ({num} sur {n})."
+      advice: "La troisième balle ne paie pas assez. Servez pour obtenir la remise voulue, puis attaquez-la à 70 % de votre puissance, placée plutôt que forte."
+      drill: "Service court, remise longue libre, démarrage à 70 % de puissance, puis replacement ; 5 séries de 10."
+  receive_attack_low:
+    figure: receive_attack
+    kind: work
+    phase: receive
+    when: below
+    limits: [0.30, 0.35, 0.40, 0.45]
+    min: 12
+    scale: 0.2
+    en:
+      finding: "{value} of the points settled on your return or your fourth ball are yours ({num} of {n})."
+      advice: "You are under pressure right after your return. Mix the short push, the long push and the flick, and be ready to block or counter the next ball."
+      drill: "The partner serves and attacks the third ball: you win the point only by putting back the fourth."
+    fr:
+      finding: "{value} des points conclus sur votre remise ou votre quatrième balle sont pour vous ({num} sur {n})."
+      advice: "Vous subissez juste après la remise. Variez poussette courte, poussette longue et flip, et préparez-vous à bloquer ou contrer la balle suivante."
+      drill: "Le partenaire sert et attaque la troisième balle : vous ne marquez qu'en remettant la quatrième."
+  rally_low:
+    figure: rally
+    kind: work
+    phase: rally
+    when: below
+    limits: [0.40, 0.40, 0.42, 0.42]
+    min: 12
+    scale: 0.2
+    en:
+      finding: "{value} of the long rallies (your fifth ball and after) are yours ({num} of {n})."
+      advice: "Long rallies cost you points. Work on consistency, change direction only on a ball you control, and try to finish earlier."
+      drill: "20 balls cross-court, then change direction on the 21st and play the point out."
+    fr:
+      finding: "{value} des échanges longs (à partir de la cinquième balle) sont pour vous ({num} sur {n})."
+      advice: "Les longs échanges vous coûtent des points. Travaillez la régularité, ne changez de direction que sur une balle maîtrisée, et cherchez à conclure plus tôt."
+      drill: "20 balles en diagonale, puis changement de direction sur la 21e et point libre."
+  balls_too_short:
+    figure: rally_long
+    kind: work
+    phase: rally
+    when: below
+    limits: [0.40, 0.50, 0.60, 0.70]
+    min: 25
+    scale: 0.3
+    weight: 0.8
+    en:
+      finding: "{value} of your balls land deep ({num} of {n})."
+      advice: "A ball in the middle of the table is easy to attack. Aim for the last third: it keeps the opponent back."
+      drill: "Put a target in the last 30 cm of the table and count the hits out of 20."
+    fr:
+      finding: "{value} de vos balles sont longues ({num} sur {n})."
+      advice: "Une balle au milieu de la table s'attaque facilement. Visez le dernier tiers : l'adversaire recule."
+      drill: "Posez une cible dans les 30 derniers centimètres de la table et comptez les réussites sur 20."
+  elbow_forgotten:
+    figure: rally_middle
+    kind: work
+    phase: rally
+    when: below
+    limits: [0.05, 0.10, 0.15, 0.20]
+    min: 25
+    scale: 0.2
+    weight: 0.5
+    en:
+      finding: "{value} of your balls go to the middle of the table ({num} of {n})."
+      advice: "You forget your opponent's elbow, where they must choose between forehand and backhand. A ball there often comes back weak."
+      drill: "First attack at the elbow, second one to a wide corner."
+    fr:
+      finding: "{value} de vos balles vont au milieu de la table ({num} sur {n})."
+      advice: "Vous oubliez le coude de l'adversaire, là où il faut choisir entre coup droit et revers. Une balle à cet endroit revient souvent faible."
+      drill: "Première attaque au coude, deuxième dans un angle."
+  errors_high:
+    figure: errors_per_game
+    kind: work
+    phase: rally
+    when: above
+    limits: [7, 6, 5, 4]
+    min: 15
+    scale: 4
+    unit: number
+    en:
+      finding: "{value} balls in the net or off the table per game."
+      advice: "You give away too many points. Hit hard only when you are well placed; otherwise, one more ball on the table."
+      drill: "Practice games where a ball in the net or off the table costs two points."
+    fr:
+      finding: "{value} balles dans le filet ou en dehors par manche."
+      advice: "Vous donnez trop de points. Ne frappez fort que bien placé ; sinon, une balle de plus sur la table."
+      drill: "Manches d'entraînement où une balle dans le filet ou en dehors coûte deux points."
+  one_kind_of_error:
+    figure: one_error
+    kind: work
+    phase: rally
+    when: above
+    limits: [0.75, 0.70, 0.70, 0.65]
+    min: 10
+    scale: 0.4
+    weight: 0.7
+    en:
+      finding: "{value} of your errors go {main} ({num} of {n})."
+      advice: "In the net: aim higher and brush upwards more. Off the table: brush more, hit less hard and close the racket a little."
+      drill: "20 topspins over a string stretched 15 cm above the net, landing in the last third."
+    fr:
+      finding: "{value} de vos fautes finissent {main} ({num} sur {n})."
+      advice: "Dans le filet : visez plus haut et frottez davantage vers le haut. En dehors : frottez plus, frappez moins fort et fermez un peu la raquette."
+      drill: "20 topspins au-dessus d'un fil tendu 15 cm plus haut que le filet, à poser dans le dernier tiers."
+  weaker_side:
+    figure: stroke_gap
+    kind: work
+    phase: rally
+    when: above
+    limits: [0.20, 0.15, 0.12, 0.10]
+    min: 15
+    scale: 0.2
+    en:
+      finding: "{weak_rate} errors on the {weak}, {strong_rate} on the {strong}."
+      advice: "Your {weak} is the side a good opponent will play on. Give it a third of each session."
+      drill: "Regular {weak} exchange, 5 sets of 20 balls, then one ball in two on the other side."
+    fr:
+      finding: "{weak_rate} de fautes en {weak}, {strong_rate} en {strong}."
+      advice: "Le {weak} est le côté qu'un bon adversaire ira chercher. Consacrez-lui un tiers de chaque séance."
+      drill: "Régularité en {weak}, 5 séries de 20 balles, puis une balle sur deux de l'autre côté."
+  tight_points:
+    figure: tight_drop
+    kind: work
+    phase: mind
+    when: above
+    limits: [0.15, 0.15, 0.15, 0.15]
+    min: 10
+    scale: 0.3
+    en:
+      finding: "From 8-8 on, you win {tight} of the points, against {everyday} over the match."
+      advice: "Decide your next two serves before the end of the game, and play your safest pattern rather than a new idea."
+      drill: "Practice games starting at 8-8, saying aloud the serve you are going to play."
+    fr:
+      finding: "À partir de 8-8, vous gagnez {tight} des points, contre {everyday} sur le match."
+      advice: "Choisissez vos deux prochains services avant la fin de la manche, et jouez votre schéma le plus sûr plutôt qu'une idée nouvelle."
+      drill: "Manches qui commencent à 8-8, en annonçant à voix haute le service que vous allez jouer."
+  long_bad_run:
+    figure: worst_run
+    kind: work
+    phase: mind
+    when: above
+    limits: [6, 5, 5, 5]
+    min: 15
+    scale: 5
+    unit: count
+    weight: 0.6
+    en:
+      finding: "{num} points lost in a row."
+      advice: "Break the rhythm: towel, time-out taken early and preferably before your own serve, then change one thing only."
+      drill: "In practice, after 3 points lost in a row, stop for 10 seconds and name the change you are going to make."
+    fr:
+      finding: "{num} points perdus de suite."
+      advice: "Cassez le rythme : serviette, temps mort pris tôt et de préférence avant votre service, puis changez une seule chose."
+      drill: "À l'entraînement, après 3 points perdus de suite, arrêtez-vous 10 secondes et nommez ce que vous allez changer."
+
+  serve_won_good:
+    figure: serve_won
+    kind: strength
+    phase: serve
+    when: above
+    limits: [0.57, 0.57, 0.57, 0.57]
+    min: 15
+    scale: 0.15
+    en:
+      finding: "{value} of the points won on your serve ({num} of {n})."
+      advice: "Your serve is a weapon: keep your best one for the important points."
+      drill: "Note which serve brings the weakest return, and prepare a variation with the same motion."
+    fr:
+      finding: "{value} des points gagnés sur votre service ({num} sur {n})."
+      advice: "Votre service est une arme : gardez le meilleur pour les points importants."
+      drill: "Notez le service qui amène la remise la plus faible, et préparez une variante avec le même geste."
+  receive_won_good:
+    figure: receive_won
+    kind: strength
+    phase: receive
+    when: above
+    limits: [0.52, 0.52, 0.52, 0.52]
+    min: 15
+    scale: 0.15
+    en:
+      finding: "{value} of the points won on the opponent's serve ({num} of {n})."
+      advice: "You take the serve away from your opponent, which is rare: keep varying your returns."
+      drill: "Keep 5 minutes of returns per session, asking the partner for their most awkward serves."
+    fr:
+      finding: "{value} des points gagnés sur le service adverse ({num} sur {n})."
+      advice: "Vous neutralisez le service adverse, ce qui est rare : continuez à varier vos remises."
+      drill: "Gardez 5 minutes de remises par séance, en demandant au partenaire ses services les plus gênants."
+  rally_good:
+    figure: rally
+    kind: strength
+    phase: rally
+    when: above
+    limits: [0.57, 0.57, 0.57, 0.57]
+    min: 12
+    scale: 0.2
+    en:
+      finding: "{value} of the long rallies are yours ({num} of {n})."
+      advice: "Time is on your side: put the ball back on the first strokes rather than forcing."
+      drill: "Points where nobody may attack before the fifth ball."
+    fr:
+      finding: "{value} des échanges longs sont pour vous ({num} sur {n})."
+      advice: "La durée joue pour vous : assurez les premières balles plutôt que de forcer."
+      drill: "Points où personne n'attaque avant la cinquième balle."

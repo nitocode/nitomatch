@@ -53,6 +53,31 @@ def test_decode_fixes_one_wrong_clue_with_the_next_serve():
     assert [w for w in out.winner if w >= 0] == WINNERS
 
 
+def test_the_score_starts_again_when_the_players_change_ends():
+    cands = _candidates(WINNERS)
+    cands[5].new_ends = True  # far from the end of a game: the video skipped points
+    out = decode(cands, start_known=True, first_server=0)
+    assert [w for w in out.winner if w >= 0] == WINNERS
+    assert out.scores[4] == (3, 2) and out.scores[5] == (0, 1) and out.scores[-1] == (4, 3)
+    assert out.fresh == [k == 5 for k in range(len(WINNERS))]
+
+
+def test_a_final_score_that_the_clues_do_not_expect_is_reached():
+    """Points nobody saw are added until the score typed by the user is there, however unlikely."""
+    cands = [Candidate(real_p=0.97, win_p=(0.9, 0.1), missed_p=0.02) for _ in range(6)]
+    out = decode(cands, final=(6, 6))
+    assert out.scores[-1][0] + out.missed_after.count(0) == 6 and out.scores[-1][1] + out.missed_after.count(1) == 6
+
+
+def test_the_stance_of_the_players_tells_the_server():
+    cands = _candidates(WINNERS, strength=0.5)
+    for c in cands:
+        c.stance = ((0.48, 0.48), (0.02, 0.02)) if c.holder == 0 else ((0.02, 0.02), (0.48, 0.48))
+        c.holder = None
+    out = decode(cands, start_known=True)
+    assert [w for w in out.winner if w >= 0][:-1] == WINNERS[:-1]  # nobody serves after the last point
+
+
 def test_decode_with_final_score():
     final = (WINNERS.count(0), WINNERS.count(1))
     out = decode(_candidates(WINNERS, strength=0.7), start_known=True, first_server=0, final=final)

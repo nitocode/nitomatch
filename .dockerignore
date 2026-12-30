@@ -2,6 +2,7 @@
 .github
 .claude
 data
+.env
 backend/.venv
 backend/models
 **/__pycache__

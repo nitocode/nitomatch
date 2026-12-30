@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { api, fmtDuration, NO_ANSWER, type Job } from '../lib/api'
+import SportSwitch from '../components/SportSwitch.vue'
 
 const { t, d } = useI18n()
 const router = useRouter()
@@ -78,6 +79,7 @@ onUnmounted(() => {
 
 <template>
   <main class="container">
+    <SportSwitch :current="'badminton'" />
     <section class="hero">
       <div class="kicker">BADMINTON · HUD · STATS</div>
       <h1>{{ t('home.title') }}</h1>

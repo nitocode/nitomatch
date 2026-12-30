@@ -6,7 +6,9 @@ import hashlib
 import io
 import json
 import os
+import tempfile
 import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -25,20 +27,41 @@ from nitomatch.sports.football.api import build_router as football_router
 from nitomatch.sports.football.app import App as FootballApp
 from nitomatch.sports.football.goalkeeper.api import build_router as goalkeeper_router
 from nitomatch.sports.football.goalkeeper.app import App as GoalkeeperApp
+from nitomatch.sports.table_tennis.api import build_router as table_tennis_router
+from nitomatch.sports.table_tennis.jobs import TableTennisStore
+from nitomatch.sports.tennis.api import build_router as tennis_router
+from nitomatch.sports.tennis.jobs import TennisStore
 from nitomatch.sports.volleyball.api import build_router as volleyball_router
 from nitomatch.sports.volleyball.app import App as VolleyballApp
 
-from . import exchange, hud_preview, replay, service
-from .config import DATA_DIR, ROOT_DIR, env_raw, settings
+from . import data_folder, exchange, hud_preview, replay, room, service
+from .config import DATA_DIR, DATA_SOURCE, ROOT_DIR, env_raw, settings
 from .export import match_document
 from .court_detect import snap_corners
 from .jobs import JobStore
 from .pipeline import JobSettings, calibrate_camera, ensure_scene, preview_players
 from .scoring import check_sequence, parse_scores
 from .shuttle import ShuttleTracker
+from .storage_api import build_router as storage_router
 from .video import read_frame
 
-app = FastAPI(title="NitoMatch", version="0.1.0-beta")
+data_folder.open_or_exit(DATA_DIR, DATA_SOURCE)
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    """When the server starts (not when the tests import this module)."""
+    # The steps run as other processes keep this folder even if another one is chosen meanwhile
+    os.environ[data_folder.VARIABLE] = str(DATA_DIR)
+    # What a form sends (POST) is first written whole in the temporary folder: keep it on the chosen disk,
+    # not on the system one, which may not have the room
+    temporary = DATA_DIR / "tmp"
+    temporary.mkdir(parents=True, exist_ok=True)
+    tempfile.tempdir = str(temporary)
+    yield
+
+
+app = FastAPI(title="NitoMatch", version="0.1.0-beta", lifespan=_lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -64,6 +87,11 @@ async def service_only(request: Request, call_next):
     return await call_next(request)
 
 
+@app.exception_handler(room.NoRoom)
+async def no_room(_request: Request, exc: room.NoRoom) -> JSONResponse:
+    return JSONResponse({"detail": exc.told()}, status_code=507)
+
+
 # ---------------------------------------------------------------- other sports
 # Football has its own engine and its own routes (/api/football/...). Its videos are used
 # where they are: folders given in NITOMATCH_VIDEOS (several: separated like PATH entries). With
@@ -79,14 +107,38 @@ goalkeeper = GoalkeeperApp(DATA_DIR / "goalkeeper", football)
 # Volleyball has its own engine, matches and routes (/api/volleyball/...), and its own videos: those sent to it,
 # and the same folders of NITOMATCH_VIDEOS, used where they are.
 volleyball = VolleyballApp(DATA_DIR / "volleyball", football.video_folders, videos_read_only=football.videos_read_only)
-# one analysis at a time on the graphics card, whatever the sport
-football.busy = lambda: store.running is not None or goalkeeper.computing() or volleyball.computing()
-goalkeeper.busy = lambda: store.running is not None or football.computing() or volleyball.computing()
-volleyball.busy = lambda: store.running is not None or football.computing() or goalkeeper.computing()
-store.hold = lambda: football.computing() or goalkeeper.computing() or volleyball.computing()
+# Tennis works like badminton (a job per video, the same queue and corrections) in its own folder and routes
+# (/api/tennis/...).
+tennis = TennisStore(DATA_DIR / "tennis", football.video_folders)
+# and so does table tennis (/api/table-tennis/...)
+table_tennis = TableTennisStore(DATA_DIR / "table_tennis", football.video_folders)
+# one analysis at a time on the graphics card, whatever the sport: each asks whether one of the others computes
+_computing = {
+    "badminton": lambda: store.running is not None,
+    "tennis": lambda: tennis.running is not None,
+    "table_tennis": lambda: table_tennis.running is not None,
+    "football": lambda: football.computing(),
+    "goalkeeper": lambda: goalkeeper.computing(),
+    "volleyball": lambda: volleyball.computing(),
+}
+
+
+def _others(sport: str):
+    return lambda: any(busy() for name, busy in _computing.items() if name != sport)
+
+
+football.busy = _others("football")
+goalkeeper.busy = _others("goalkeeper")
+volleyball.busy = _others("volleyball")
+store.hold = _others("badminton")
+tennis.hold = _others("tennis")
+table_tennis.hold = _others("table_tennis")
 app.include_router(football_router(football))
 app.include_router(goalkeeper_router(goalkeeper))
 app.include_router(volleyball_router(volleyball))
+app.include_router(tennis_router(tennis))
+app.include_router(table_tennis_router(table_tennis))
+app.include_router(storage_router(DATA_DIR, DATA_SOURCE, service=bool(SERVICE_TOKEN)))
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
 
@@ -276,6 +328,19 @@ def health() -> dict:
 @app.get("/api/jobs")
 def list_jobs() -> list[dict]:
     return store.list()
+
+
+@app.put("/api/jobs", status_code=201)
+async def receive_job(request: Request, name: str = "video.mp4") -> dict:
+    """A video sent as the raw body of the request, written once and straight in its place (the form of POST is
+    first written whole in the temporary folder: twice its size on the disk)."""
+    name = Path(name).name
+    if Path(name).suffix.lower() not in VIDEO_EXT:
+        raise HTTPException(400, "unsupported file type")
+    try:
+        return await store.receive(name, request.stream(), int(request.headers.get("content-length") or 0))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
 
 
 @app.post("/api/jobs")

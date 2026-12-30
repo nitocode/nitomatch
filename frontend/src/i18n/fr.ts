@@ -1,10 +1,14 @@
 import football from './football.fr'
 import goalkeeper from './goalkeeper.fr'
+import tableTennis from './tableTennis.fr'
+import tennis from './tennis.fr'
 import volleyball from './volleyball.fr'
 
 export default {
   football,
   goalkeeper,
+  tennis,
+  tt: tableTennis,
   volleyball,
   app: {
     tagline: 'Analyse vidéo de sport',
@@ -16,10 +20,46 @@ export default {
     analyses: 'Analyses',
     language: 'Langue',
   },
+  room: {
+    short: 'Pas assez de place sur le disque de {folder} : il faut environ {needed} Go, il en reste {free}.',
+    full: 'Le disque de {folder} est plein : il reste {free} Go.',
+    fix: 'Libère de la place, prends une vidéo ou une partie plus courte, ou choisis un dossier sur un autre disque dans Stockage.',
+    open: 'Ouvrir Stockage',
+  },
+  storage: {
+    title: 'Stockage',
+    lead: 'Choisis le dossier où NitoMatch garde les vidéos que tu lui envoies et leurs analyses, par exemple sur un disque qui a plus de place.',
+    current: 'Dossier utilisé',
+    free: '{size} Go libres',
+    label: 'Nouveau dossier',
+    placeholder: 'E:\\NitoMatch ou /mnt/videos/nitomatch',
+    hint: 'Donne le chemin complet, sur le PC où tourne NitoMatch. Le dossier est créé s’il n’existe pas.',
+    save: 'Utiliser ce dossier',
+    reset: 'Revenir au dossier d’origine',
+    saved:
+      'C’est enregistré. Redémarre NitoMatch pour l’utiliser : ferme la fenêtre du serveur, puis relance « start ».',
+    next: 'Au prochain démarrage',
+    moveTitle: 'Et mes analyses actuelles ?',
+    move: 'Rien n’est déplacé ni supprimé : elles restent dans l’ancien dossier, et reviennent si tu le choisis à nouveau.',
+    moveCopy:
+      'Pour emporter le badminton et le tennis, copie les dossiers « jobs » et « tennis » dans le nouveau dossier, NitoMatch fermé. Pour le football, le gardien et le volley, exporte chaque match puis importe-le après le changement.',
+    locked:
+      'Ce dossier est fixé par la variable NITOMATCH_DATA_DIR (c’est toujours le cas avec Docker) : change-le là où elle est définie. Le guide d’installation explique comment.',
+    errors: {
+      empty: 'Indique un dossier.',
+      not_absolute: 'Donne le chemin complet du dossier, par exemple E:\\NitoMatch.',
+      bad_name: 'Ce nom de dossier n’est pas accepté par cet ordinateur.',
+      no_disk: 'Ce disque est introuvable. Est-il bien branché ?',
+      not_a_folder: 'C’est un fichier, pas un dossier.',
+      not_writable: 'NitoMatch ne peut pas écrire dans ce dossier.',
+      not_saved: 'Le choix n’a pas pu être enregistré dans le fichier .env du projet.',
+    },
+  },
   nav: {
     home: 'Accueil NitoMatch',
     main: 'Navigation principale',
     sports: 'Sports',
+    chooseSport: 'Choisir le sport',
     demo: 'Démo',
     docs: 'Installation',
     github: 'Code source sur GitHub',
@@ -32,16 +72,22 @@ export default {
     },
     football: {
       name: 'Football',
-      desc: 'Foot à 5 avec une ou plusieurs caméras : joueurs nommés une fois, passes, tirs, buts, distance, vitesse, cartes de chaleur et rapport de match.',
+      desc: 'De 5 à 11, avec une ou plusieurs caméras fixes ou une caméra qui suit le jeu : joueurs nommés une fois, passes, tirs, buts, distance, vitesse, cartes de chaleur et rapport de match.',
     },
     goalkeeper: {
       name: 'Gardien de but',
       desc: 'Le gardien filmé dans ses cages : plongeons, duels, prises de balle et relances retrouvés, placement et temps mesurés, arrêts par zone du but, conseils chiffrés.',
     },
-    tennis: { name: 'Tennis', desc: 'Balle et rebonds, jeux, sets et tie-break.' },
+    tennis: {
+      name: 'Tennis',
+      desc: 'Chaque point : service, coups nommés avec leur vitesse, rebonds, score par les règles, statistiques et conseils.',
+    },
     padel: { name: 'Padel', desc: 'Rebonds sur les vitres, double, score du tennis.' },
     squash: { name: 'Squash', desc: 'Balle rapide sur quatre murs, score en 11 points.' },
-    table_tennis: { name: 'Tennis de table', desc: 'Balle très rapide, échanges courts, manches de 11 points.' },
+    table_tennis: {
+      name: 'Tennis de table',
+      desc: 'Chaque coup, lifté ou coupé, table trouvée toute seule, score, statistiques, replay 3D et match condensé.',
+    },
     volleyball_va: {
       name: 'Volley-ball vA',
       desc: 'La même analyse avec le travail de bokc : son suivi des joueurs et son modèle de ballon entraîné sur le beach-volley.',
@@ -55,11 +101,11 @@ export default {
     pill: 'Open source · 100 % local · GPU',
     title1: 'Ton match,',
     title2: 'version broadcast.',
-    lead: "Filme ton match d'un point fixe. NitoMatch suit chaque joueur et le volant, compte les points, mesure les vitesses et ajoute un HUD façon jeu vidéo. Tout tourne sur ton PC : aucune vidéo n'est envoyée en ligne.",
+    lead: "Filme ton match d'un point fixe. NitoMatch suit les joueurs et la balle ou le volant, retrouve les actions et le score, mesure tes performances et habille ta vidéo façon télé. Tout tourne sur ton PC : aucune vidéo n'est envoyée en ligne.",
     ctaDemo: 'Essayer la démo',
     ctaInstall: 'Installer sur mon PC',
     fact1: 'points du corps suivis par joueur',
-    fact2: 'trajectoire du volant reconstruite',
+    fact2: 'replay des échanges au volant, au tennis de table et au volley',
     fact3: 'vidéo envoyée sur internet',
     live: 'HUD EN DIRECT',
     caption: "Match et HUD simulés dans ton navigateur : aucune vraie vidéo n'est utilisée.",
@@ -93,13 +139,13 @@ export default {
     sportsKicker: 'Sports',
     sportsTitle: 'Un moteur, plusieurs sports',
     sportsLead:
-      'Le badminton, le foot à 5 et le volley-ball sont prêts. Les autres sports arrivent, chacun avec ses règles, sa balle et ses coups, dans la même appli.',
+      'Le badminton, le foot de 5 à 11, le volley-ball, le tennis et le tennis de table sont prêts. Les autres sports arrivent, chacun avec ses règles, sa balle et ses coups, dans la même appli.',
     available: 'Disponible',
     soon: 'Bientôt',
     sportsHelp: 'Envie d’aider à ajouter un sport ?',
     sportsHelpLink: "Lire l'architecture multi-sport",
     howKicker: 'Comment ça marche',
-    howTitle: 'De la vidéo brute au HUD en quatre étapes',
+    howTitle: 'De la vidéo brute aux résultats en quatre étapes',
     how: {
       film: {
         title: 'Filme',
@@ -107,15 +153,15 @@ export default {
       },
       calibrate: {
         title: 'Calibre',
-        text: 'Clique les 4 coins du terrain : NitoMatch les ajuste aux lignes et en déduit la caméra 3D.',
+        text: 'Montre le terrain en quelques clics : les coins, ou des repères au football. Au tennis de table, la table est trouvée toute seule.',
       },
       analyse: {
         title: 'Analyse',
-        text: 'Postures des joueurs (YOLO11), volant (TrackNetV3), frappes, échanges et score, sur ta carte graphique.',
+        text: 'Joueurs, balle ou volant, actions et score, sur ta carte graphique.',
       },
       share: {
         title: 'Partage',
-        text: 'Vidéo avec un HUD à tes couleurs, stats par joueur et conseils, corrigeables à la main.',
+        text: 'Vidéo avec le score et les joueurs, statistiques et conseils, corrigeables à la main.',
       },
     },
     featKicker: 'Fonctions',
@@ -123,33 +169,33 @@ export default {
     feat: {
       players: {
         title: 'Joueurs et postures',
-        text: 'Chaque joueur suivi avec son squelette : déplacements, vitesse, distance, flexion des jambes, formations en double.',
+        text: 'Chaque joueur suivi : déplacements, vitesse, distance, zones occupées, et ses postures dans les sports de raquette.',
       },
       shuttle: {
-        title: 'Volant en 3D',
-        text: "Trajectoire reconstruite avec la gravité et la traînée : vitesse, passage au-dessus du filet, impact même quand il n'est pas vu.",
+        title: 'La balle ou le volant',
+        text: 'Suivi image par image : trajectoires, vitesse des frappes et des tirs, rebonds et points de chute.',
       },
       score: {
-        title: 'Score automatique',
-        text: 'Le match entier est décodé avec les règles du jeu : le gagnant sert, case de service, rotation en double.',
+        title: 'Actions et score',
+        text: 'Échanges et coups, passes, tirs et buts retrouvés, et le score suivi avec les règles du sport. Tu corriges en un clic.',
       },
       stats: {
         title: 'Statistiques',
-        text: 'Quinze types de coups avec la vitesse de chaque frappe et la façon dont elle est jouée, cartes de chaleur, durée des échanges, par joueur et par équipe.',
+        text: 'Coups et vitesses, cartes de chaleur, durée des échanges, possession : par joueur et par équipe, selon le sport.',
       },
       coach: {
         title: 'Conseils',
-        text: 'Pourquoi chaque point a été gagné ou perdu, priorités par équipe, renvois vers les moments de la vidéo.',
+        text: 'En badminton, tennis, tennis de table, volley-ball et pour le gardien : des conseils tirés de tes chiffres, avec renvois vers la vidéo.',
       },
       hud: {
-        title: 'HUD personnalisable',
-        text: "Thèmes, couleurs, éléments affichés, logo du club, carte du terrain avec le parcours de l'échange, aperçu en direct et modèles prêts à l'emploi.",
+        title: 'Ta vidéo habillée',
+        text: 'Score, joueurs et terrain incrustés dans ta vidéo. En badminton et au tennis de table : couleurs, éléments, logo du club et aperçu en direct.',
       },
     },
     replayKicker: 'Replay 3D',
     replayTitle: 'Rejoue chaque point en 3D',
     replayText:
-      "Après l'analyse, n'importe quel point est reconstruit en 3D à partir de la vidéo : positions et postures des joueurs, trajectoire du volant, impact. Le coach tourne autour de la scène, se place derrière un joueur et fait des captures.",
+      'En badminton, au tennis de table, au volley-ball et pour le gardien, un moment du match est reconstruit en 3D à partir de la vidéo : joueurs, trajectoire, impact. Le coach tourne autour de la scène, se place derrière un joueur et fait des captures.',
     replayList: [
       'Vue de la caméra d’origine, vue TV, de côté ou de dessus, ou caméra libre',
       'Lecture au ralenti et image par image',
@@ -171,7 +217,7 @@ export default {
     installNote: 'Prérequis : Python 3.12, Node 20+, ffmpeg et Git. Docker est aussi possible, surtout sous Linux.',
     installDocs: "Guide d'installation",
     license: 'Licence AGPL-3.0',
-    credits: 'Postures : Ultralytics YOLO11 · Volant : TrackNetV3',
+    credits: 'Postures : YOLO11 ou RF-DETR · Volant : TrackNetV3',
   },
   demo: {
     kicker: 'Démo · rien à installer',
@@ -731,7 +777,7 @@ export default {
     toggle: { names: 'Noms', path: 'Trajectoire du volant', trails: 'Traînée', height: 'Hauteur et ombre' },
     quality: 'Joueurs vus sur {joints} % des images · volant en 3D mesuré {fit} %, estimé {est} %.',
     qualityHow:
-      "Une seule caméra : les corps sont fidèles vus de la caméra ; ce qu'elle voit de profil (épaules, hanches) est remis en profondeur comme pour un joueur face au filet, et la pose est prolongée quand un joueur est masqué. Le volant suit les vols 3D ajustés (trait plein) ; ailleurs, un vol libre calculé entre deux frappes (trait clair).",
+      "Une seule caméra : les corps sont fidèles vus de la caméra ; ce qu'elle voit de profil (épaules, hanches) est remis en profondeur comme pour un joueur face au filet, et la pose est prolongée quand un joueur est masqué. L'orientation de la raquette et de la tête est rendue vraisemblable, pas mesurée. Le volant suit les vols 3D ajustés (trait plein) ; ailleurs, un vol libre calculé entre deux frappes (trait clair).",
     qualitySim: 'Démo : scène générée à partir du match simulé.',
     simulated: 'Démo simulée',
   },

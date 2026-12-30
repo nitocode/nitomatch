@@ -1,0 +1,249 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nitocode/nitomatch/schema/tennis.match.schema.json",
+  "title": "NitoMatch match stats: tennis",
+  "description": "One file per tennis video (match.json). Times are seconds of the analysed part of the video (video.offset_s gives where it starts in the file sent), lengths metres, speeds km/h measured over the whole flight. The court plan: x across (0 to 10.97, the doubles court; singles lines at 1.37 and 9.60), y along (0 at the baseline of end 0, the camera's end, 23.77 at the far one), z up. Sides: 0 is player (team) A, 1 is player B; ends: 0 the camera's, 1 the far one. Ratios come with what they are out of (num / n) and are null when nothing was measured.",
+  "type": "object",
+  "required": ["format", "sport", "version", "video", "court", "scoring", "mode", "names", "points", "score", "stats", "advice"],
+  "$defs": {
+    "score": {
+      "type": "object",
+      "required": ["sets", "games", "points", "labels", "server", "tiebreak", "done", "history", "ends", "text"],
+      "properties": {
+        "sets": { "$ref": "#/$defs/pair" },
+        "games": { "$ref": "#/$defs/pair", "description": "Games of the current set" },
+        "points": { "$ref": "#/$defs/pair", "description": "Points of the current game, or of the tie-break" },
+        "labels": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2, "description": "As a scoreboard shows them: 0 15 30 40 AD, or tie-break points" },
+        "server": { "enum": [0, 1] },
+        "tiebreak": { "type": "boolean" },
+        "done": { "type": "boolean" },
+        "history": { "type": "array", "items": { "$ref": "#/$defs/pair" }, "description": "Games of each finished set" },
+        "ends": { "$ref": "#/$defs/pair", "description": "The end each side plays from: [end of A, end of B]" },
+        "text": { "type": "string", "description": "e.g. '6-3 2-1 30-15'" }
+      }
+    },
+    "pair": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
+    "ratio": {
+      "type": "object",
+      "required": ["value", "num", "n"],
+      "properties": {
+        "value": { "type": ["number", "null"] },
+        "num": { "type": "integer" },
+        "n": { "type": "integer" }
+      }
+    },
+    "mean": {
+      "type": "object",
+      "required": ["value", "n"],
+      "properties": { "value": { "type": ["number", "null"] }, "n": { "type": "integer" } }
+    },
+    "kind": { "enum": ["serve", "return", "forehand", "backhand", "groundstroke", "volley", "smash", "lob", "drop"], "description": "groundstroke: a forehand or a backhand, the video does not tell which" },
+    "flight": {
+      "type": "object",
+      "description": "The ball's flight after a hit, fitted in 3D to what the camera saw (gravity, air drag, bounce)",
+      "properties": {
+        "speed_kmh": { "type": "number", "description": "Speed leaving the racket" },
+        "speed_bounce_kmh": { "type": "number" },
+        "elevation_deg": { "type": "number" },
+        "contact_z": { "type": "number", "description": "Height of the contact" },
+        "apex_m": { "type": "number" },
+        "net_clearance_m": { "type": ["number", "null"], "description": "Height over the net's tape where it crossed" },
+        "bounce": { "type": ["array", "null"], "items": { "type": "number" }, "description": "First bounce [x, y]" },
+        "bounce_t": { "type": ["number", "null"] },
+        "bounce_seen": { "type": "boolean", "description": "The ball was seen around the bounce: a measured landing, not an extrapolated one" },
+        "lift": { "type": "number", "description": "The spin's effect on the flight: below 0 it dives (topspin), above 0 it floats (slice)" },
+        "n_obs": { "type": "integer" },
+        "rms_px": { "type": "number" },
+        "ok": { "type": "boolean", "description": "The fit is good enough to be used" },
+        "path": { "type": "array", "items": { "type": "array", "items": { "type": "number" } }, "description": "[x, y, z] every path_dt seconds from the hit" },
+        "path_dt": { "type": "number" }
+      }
+    },
+    "hit": {
+      "type": "object",
+      "required": ["t", "side", "end", "pos", "serve", "kind"],
+      "properties": {
+        "t": { "type": "number" },
+        "slot": { "type": "integer", "description": "The tracked player who hit (see tracks)" },
+        "side": { "enum": [0, 1, -1] },
+        "end": { "enum": [0, 1] },
+        "pos": { "type": "array", "items": { "type": "number" }, "description": "The hitter's feet [x, y]" },
+        "serve": { "type": "boolean" },
+        "kind": { "$ref": "#/$defs/kind" },
+        "second": { "type": "boolean", "description": "A second serve" },
+        "stroke": { "enum": ["forehand", "backhand"], "description": "The side a return, volley, lob or drop was played on" },
+        "two_handed": { "type": "boolean" },
+        "speed_kmh": { "type": "number" },
+        "direction": { "enum": ["cross", "middle", "line", "angle"] },
+        "depth": { "enum": ["short", "middle", "deep"], "description": "short: in the service boxes; deep: the last 2.5 m" },
+        "contact_z": { "type": "number" },
+        "net_clearance": { "type": "number" },
+        "flight": { "$ref": "#/$defs/flight" }
+      }
+    },
+    "player": {
+      "type": "object",
+      "properties": {
+        "points_won": { "type": "integer" },
+        "points": { "type": "integer" },
+        "first_serve_in": { "$ref": "#/$defs/ratio" },
+        "double_faults": { "$ref": "#/$defs/ratio", "description": "Of the service points" },
+        "aces": { "type": "integer" },
+        "won_on_first": { "$ref": "#/$defs/ratio" },
+        "won_on_second": { "$ref": "#/$defs/ratio" },
+        "return_won": { "$ref": "#/$defs/ratio" },
+        "winners": { "type": "integer" },
+        "errors": { "type": "integer" },
+        "shots": { "type": "object", "additionalProperties": { "type": "integer" } },
+        "speed": {
+          "type": "object",
+          "description": "By kind (serve_first, serve_second for serves): mean and max km/h, n measured",
+          "additionalProperties": {
+            "type": "object",
+            "properties": { "mean": { "type": "number" }, "max": { "type": "number" }, "n": { "type": "integer" } }
+          }
+        },
+        "depth": { "type": "object" },
+        "direction": { "type": "object" },
+        "return_depth": { "type": "object" },
+        "net_clearance": { "$ref": "#/$defs/mean" },
+        "behind_baseline": { "$ref": "#/$defs/mean", "description": "Metres behind the baseline at contact (negative: inside the court)" },
+        "off_centre": { "$ref": "#/$defs/mean", "description": "Metres from the court's middle line when the opponent hits" },
+        "at_net": { "$ref": "#/$defs/ratio", "description": "Points with a shot inside 5 m of the net" },
+        "run_per_point": { "$ref": "#/$defs/mean" }
+      }
+    },
+    "advice": {
+      "type": "object",
+      "required": ["id", "kind", "weight", "fr", "en"],
+      "properties": {
+        "id": { "type": "string", "description": "The rule of knowledge/tennis/coaching.yaml" },
+        "kind": { "enum": ["work", "strength"] },
+        "weight": { "type": "number" },
+        "fr": { "$ref": "#/$defs/words" },
+        "en": { "$ref": "#/$defs/words" }
+      }
+    },
+    "words": {
+      "type": "object",
+      "properties": { "finding": { "type": "string" }, "advice": { "type": "string" }, "drill": { "type": "string" } }
+    }
+  },
+  "properties": {
+    "format": { "const": "nitomatch.match" },
+    "sport": { "const": "tennis" },
+    "version": { "type": "string", "description": "Format version (major.minor). Minor changes only add fields." },
+    "generator": { "type": "object" },
+    "file": { "type": ["string", "null"], "description": "The video's file name" },
+    "video": {
+      "type": "object",
+      "properties": {
+        "fps": { "type": "number" },
+        "samples_per_s": { "type": "number" },
+        "step": { "type": "integer" },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "duration_s": { "type": "number" },
+        "offset_s": { "type": "number" },
+        "trim": { "type": ["array", "null"] }
+      }
+    },
+    "court": {
+      "type": "object",
+      "properties": {
+        "corners": { "type": "array", "description": "The doubles court's corners in the picture: end 0 left, end 0 right, end 1 right, end 1 left" },
+        "mirrored": { "type": "boolean" }
+      }
+    },
+    "camera": { "type": "object", "description": "The camera found from the court and the net: focal length (px), position (m)" },
+    "scoring": {
+      "type": "object",
+      "description": "The match format",
+      "properties": {
+        "sets_to_win": { "type": "integer" },
+        "games": { "type": "integer" },
+        "tiebreak_at": { "type": "integer" },
+        "tiebreak_points": { "type": "integer" },
+        "final_tiebreak": { "type": "integer", "description": "Points of a match tie-break played instead of the deciding set (0: none)" },
+        "no_ad": { "type": "boolean" }
+      }
+    },
+    "mode": { "enum": ["singles", "doubles"] },
+    "names": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 },
+    "level": { "enum": ["beginner", "club", "competitive", "pro"] },
+    "hands": {
+      "type": "object",
+      "description": "Each player's racket hand (A, B): given by the owner, read from all their shots, or right by default",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["hand", "how", "sure"],
+        "properties": {
+          "hand": { "enum": ["left", "right"] },
+          "how": { "enum": ["given", "read", "default"] },
+          "sure": { "type": "number", "description": "0 to 1: how far the shots agree" },
+          "read": { "enum": ["left", "right"], "description": "What the shots say, when they say something" }
+        }
+      }
+    },
+    "points": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["t0", "t1", "server", "winner", "how", "score_before", "score_after", "rallies"],
+        "properties": {
+          "id": { "type": "integer" },
+          "t0": { "type": "number" },
+          "t1": { "type": "number" },
+          "server": { "enum": [0, 1] },
+          "server_end": { "enum": [0, 1, null] },
+          "deuce": { "type": ["boolean", "null"], "description": "Served from the deuce (right) court" },
+          "serve_seen": { "type": "boolean" },
+          "first_fault": { "type": "boolean", "description": "The first serve was a fault" },
+          "winner": { "enum": [0, 1, -1] },
+          "winner_end": { "enum": [0, 1, null] },
+          "how": { "enum": ["ace", "winner", "error", "double_fault", "corrected", "unknown"] },
+          "outcome": { "type": "string", "description": "Of the last shot: in, out, net or unknown" },
+          "sure": { "type": "number" },
+          "corrected": { "type": "boolean", "description": "Its winner was given by the owner" },
+          "missed_before": { "type": "integer", "description": "Points the score says were played before this one without being seen" },
+          "score_before": { "$ref": "#/$defs/score" },
+          "score_after": { "$ref": "#/$defs/score" },
+          "slots": { "type": "object" },
+          "rallies": {
+            "type": "array",
+            "description": "One, or two when the first serve was a fault",
+            "items": {
+              "type": "object",
+              "properties": {
+                "t0": { "type": "number" },
+                "t1": { "type": "number" },
+                "outcome": { "type": "string" },
+                "fault": { "type": "boolean" },
+                "hits": { "type": "array", "items": { "$ref": "#/$defs/hit" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "score": { "$ref": "#/$defs/score", "description": "After the last point" },
+    "stats": {
+      "type": "object",
+      "properties": {
+        "0": { "$ref": "#/$defs/player" },
+        "1": { "$ref": "#/$defs/player" },
+        "match": { "type": "object" }
+      }
+    },
+    "heatmap": { "type": "object", "description": "Where each side stood, on its own half seen from its baseline: counts per cell_m cell, rows from the net back" },
+    "advice": {
+      "type": "object",
+      "properties": {
+        "0": { "type": "array", "items": { "$ref": "#/$defs/advice" } },
+        "1": { "type": "array", "items": { "$ref": "#/$defs/advice" } }
+      }
+    },
+    "settings": { "type": "object", "description": "What the analysis was asked (the owner's corrections included)" },
+    "timings": { "type": "object" }
+  }
+}

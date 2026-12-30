@@ -138,3 +138,16 @@ def test_unpad_brings_frames_back_to_the_video():
     assert analysis.timeline["score"].shape == (n, 2) and analysis.shuttle_xy.shape == (n, 2)
     assert ev.n == n and list(ev.flights) == [35] and (flight.f0, flight.f1, flight.landing_frame) == (35, 40, 44.0)
     assert ev._feat == {35: {"dt": 0.4}}
+
+
+def test_a_view_suddenly_elsewhere_is_a_cut_though_the_players_did_not_move():
+    """The phone was moved between two shots: the picture is put back on one view (steady.py), the
+    players stand where they stood, and only the movement of the camera tells the cut."""
+    n = 200
+    diff = np.full(n, 0.4)
+    diff[80] = 4.0
+    dets = [players() for _ in range(n)]
+    assert not find_takes(np.full(n, 0.9), diff, dets, FPS).edited
+    assert find_takes(np.full(n, 0.9), diff, dets, FPS, jumps=[80]).cuts == [80]
+    # a blow to the camera, taken off the picture: nothing else changes, no cut
+    assert not find_takes(np.full(n, 0.9), np.full(n, 0.4), dets, FPS, jumps=[80]).edited

@@ -122,6 +122,34 @@ def test_the_team_with_a_player_fewer_on_its_half_serves():
     assert serving(standing(20.0, (0, 0), (0, 1)), 20.0, otherwise=1) == rallies.B
 
 
+def seen_going(model: CameraModel, *places, calibrated=True) -> tuple[SimpleNamespace, rallies.Rally]:
+    """A rally whose ball is seen by this camera going through these places of the court (x, y, height), a second
+    from each to the next."""
+    xyz = np.concatenate([np.linspace(a, b, int(FPS), endpoint=False) for a, b in zip(places, places[1:])])
+    xy = model.to_image(xyz)
+    n = len(xy)
+    track = SimpleNamespace(xy=xy, view=np.zeros(n, int), chain=np.zeros(n, int))
+    seen = SimpleNamespace(
+        court=INDOOR, has=lambda view: calibrated, image=lambda view, points: model.to_image(np.asarray(points, float))
+    )
+    return SimpleNamespace(calibration=seen, track=track, fps=FPS), rallies.Rally(0.0, (n - 1) / FPS, 0)
+
+
+def test_a_rally_ball_goes_over_the_net_and_a_dead_ball_stays_low():
+    behind = camera()
+    net = INDOOR.net_y
+    assert rallies.over_net(*seen_going(behind, (3.0, 4.0, 1.0), (4.0, net, 4.0), (5.0, 14.0, 1.0)))
+    # passed back under the net after the point, or bounced by the server: never above the tape
+    assert not rallies.over_net(*seen_going(behind, (3.0, 4.0, 0.2), (4.0, net, 1.0), (5.0, 14.0, 0.2)))
+    assert not rallies.over_net(*seen_going(behind, (2.0, -1.0, 0.0), (2.0, -1.0, 1.5), (2.0, -1.0, 0.0)))
+    # from the side, along the net: the ball goes from one half to the other, whatever its height on the picture
+    side = camera((-14.0, net, 4.0))
+    assert rallies.over_net(*seen_going(side, (3.0, 4.0, 1.0), (4.0, net, 4.0), (5.0, 14.0, 1.0)))
+    assert not rallies.over_net(*seen_going(side, (3.0, 2.0, 1.0), (5.0, 6.0, 5.0), (3.0, 3.0, 1.0)))
+    # a view nobody clicked: nothing to tell, the rally stays
+    assert rallies.over_net(*seen_going(behind, (3.0, 4.0, 0.2), (5.0, 5.0, 0.2), calibrated=False))
+
+
 # ------------------------------------------------------------------------------------------- the rules of play
 
 

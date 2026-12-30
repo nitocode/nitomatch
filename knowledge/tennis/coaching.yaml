@@ -1,0 +1,221 @@
+# Tennis coaching: benchmarks by level, thresholds and texts, FR / EN.
+#
+# Loaded by backend/nitomatch/sports/tennis/advice.py on every analysis: edit freely, the next analysis (or a
+# correction of a point) uses the new values.
+#
+# Each rule compares one figure of a player's statistics (stats.py) with a threshold and, when it fires, says what
+# was measured (`finding`), what to work on (`advice`) and one exercise for the next practice (`drill`).
+# Placeholders in {braces} are filled by the engine, numbers already formatted for each language. A rule needs
+# enough shots or points to speak (`min` below): a short video gives little advice, on purpose.
+#
+# Sources (see README.md): ITF Rules of Tennis 2026, FFT Règlements sportifs 2026, ATP/WTA match statistics,
+# SwingVision amateur averages by NTRP level, LTA and Tennis Australia coaching notes, the Match Charting Project.
+# Values marked "ours" are working values, to refine on real matches.
+
+# What a player of each level usually does. Speeds are measured over the whole flight (about 10 % under a radar's
+# peak).
+levels:
+  beginner:          # NTRP 2.5-3.0, first tournaments
+    first_serve_in: 0.55
+    double_faults: 0.10        # of service points (ours, from 3-4 a match on ~35 service points)
+    serve_kmh: 80
+    forehand_kmh: 64
+    backhand_kmh: 60
+    won_on_second: 0.40
+  club:              # NTRP 3.5-4.0, FFT 30/1 to 15/1
+    first_serve_in: 0.57
+    double_faults: 0.08
+    serve_kmh: 100
+    forehand_kmh: 70
+    backhand_kmh: 66
+    won_on_second: 0.42
+  competitive:       # NTRP 4.5-5.0, FFT 15 to second series
+    first_serve_in: 0.60
+    double_faults: 0.06
+    serve_kmh: 120
+    forehand_kmh: 77
+    backhand_kmh: 73
+    won_on_second: 0.45
+  pro:
+    first_serve_in: 0.62       # ATP/WTA 60-65 %
+    double_faults: 0.04
+    serve_kmh: 165
+    forehand_kmh: 105
+    backhand_kmh: 95
+    won_on_second: 0.50
+
+thresholds:
+  min_serve_points: 10      # a rule on the serve needs this many service points
+  min_points: 15            # rules on winners and errors
+  min_groundstrokes: 15     # rules on depth, direction, height over the net
+  min_returns: 8
+  margin: 0.08              # under the level's figure by this much: a point to work on (ours)
+  good_margin: 0.05         # over it by this much: a strength (ours)
+  net_clearance_low: 0.45   # metres over the tape, groundstrokes on average: too flat for a rally (ours; LTA: aim
+                            # at about twice the net's height in a rally)
+  deep_share_low: 0.25      # share of groundstrokes bouncing in the last 2.5 m (ours)
+  short_share_high: 0.40    # share bouncing inside the service boxes
+  behind_high: 2.8          # metres behind the baseline at contact, on average: too far back (pros return 1 m behind)
+  off_centre_high: 1.6      # metres from the middle when the opponent hits: no recovery (ours)
+  cross_share_low: 0.35     # cross-court share of the groundstrokes with a direction (ours)
+  at_net_low: 0.05          # share of points with a shot inside 5 m of the net
+  errors_per_winner: 2.5    # more errors than this per winner (amateurs: ~14-16 errors for 5-9 winners)
+  backhand_ratio_low: 0.82  # backhand speed / forehand speed
+  short_return_high: 0.55   # returns bouncing inside the service boxes
+
+words:
+  player:
+    en: "Player {id}"
+    fr: "Joueur {id}"
+
+rules:
+  first_serve_low:
+    kind: work
+    en:
+      finding: "{value} of first serves in ({num} of {n}), where a {level} player puts about {target} in."
+      advice: "Take a little pace off the first serve and aim for a bigger target: a first serve in wins far more points than a second serve."
+      drill: "Serve 10 first serves to each box at 80 % pace; count the ones in, and only add pace when 7 of 10 go in."
+    fr:
+      finding: "{value} de premières balles ({num} sur {n}), quand un joueur de niveau {level} en passe environ {target}."
+      advice: "Retirez un peu de vitesse à la première balle et visez une zone plus large : une première balle passée rapporte bien plus de points qu'une seconde."
+      drill: "Servez 10 premières balles dans chaque carré à 80 % de votre vitesse ; comptez celles qui passent et n'accélérez qu'à partir de 7 sur 10."
+  double_faults_high:
+    kind: work
+    en:
+      finding: "{num} double faults in {n} service points ({value})."
+      advice: "Make the second serve a spin serve with a high margin over the net, aimed deep in the middle of the box, rather than a slower flat serve."
+      drill: "Second serves only, 3 sets of 15: the ball must clear the net by a racket's length and land in the back half of the box."
+    fr:
+      finding: "{num} doubles fautes sur {n} points de service ({value})."
+      advice: "Faites de la seconde balle un service lifté qui passe haut au-dessus du filet, visé profond au milieu du carré, plutôt qu'un service plat ralenti."
+      drill: "Uniquement des secondes balles, 3 séries de 15 : la balle doit passer une raquette au-dessus du filet et tomber dans la moitié arrière du carré."
+  second_serve_weak:
+    kind: work
+    en:
+      finding: "{value} of points won behind the second serve ({num} of {n})."
+      advice: "The opponent attacks your second serve: vary its direction (body, backhand) and get ready for the return's ball rather than watching your serve."
+      drill: "Play points starting with a second serve only, 10 to the backhand side, 10 at the body; win the point within 4 shots."
+    fr:
+      finding: "{value} de points gagnés derrière la seconde balle ({num} sur {n})."
+      advice: "L'adversaire attaque votre seconde balle : variez sa direction (sur le revers, dans le corps) et préparez-vous pour la balle suivante au lieu de regarder votre service."
+      drill: "Jouez des points qui commencent sur une seconde balle seulement : 10 sur le revers, 10 dans le corps ; gagnez le point en moins de 4 frappes."
+  errors_high:
+    kind: work
+    en:
+      finding: "{errors} errors for {winners} winners: {value} errors per winner."
+      advice: "Play with more margin: aim higher over the net and a metre inside the lines, and keep the ball in play one shot longer before attacking."
+      drill: "Cross-court rally game: a point is only won by the opponent's error, the ball must clear the net by 1 m; first to 11."
+    fr:
+      finding: "{errors} fautes pour {winners} coups gagnants : {value} fautes par coup gagnant."
+      advice: "Jouez avec plus de marge : plus haut au-dessus du filet et un mètre à l'intérieur des lignes, et gardez la balle en jeu une frappe de plus avant d'attaquer."
+      drill: "Jeu d'échanges croisés : un point ne se gagne que sur une faute adverse, la balle doit passer 1 m au-dessus du filet ; premier à 11."
+  too_flat:
+    kind: work
+    en:
+      finding: "Your groundstrokes clear the net by {value} on average ({n} measured)."
+      advice: "In a rally, aim about twice the net's height over it with topspin: the ball lands deeper and the net stops fewer balls."
+      drill: "Put a rope or two cones 1 m above the tape: rally cross-court, every ball must pass above it."
+    fr:
+      finding: "Vos coups de fond de court passent en moyenne {value} au-dessus du filet ({n} mesurés)."
+      advice: "En échange, visez environ deux fois la hauteur du filet avec de l'effet lifté : la balle tombe plus profond et le filet en arrête moins."
+      drill: "Tendez une corde ou posez deux plots 1 m au-dessus de la bande : échange croisé, chaque balle doit passer au-dessus."
+  too_short:
+    kind: work
+    en:
+      finding: "Only {value} of your groundstrokes bounce deep (last 2.5 m), {short} land in the service boxes."
+      advice: "Short balls let the opponent attack: aim a metre or two behind the service line, with height and spin rather than pace."
+      drill: "Mark the court's back 2.5 m with cones: rally down the middle, a point for each ball landing there; 3 sets of 3 minutes."
+    fr:
+      finding: "Seulement {value} de vos coups de fond de court rebondissent profond (2,5 derniers mètres), {short} tombent dans les carrés de service."
+      advice: "Les balles courtes laissent l'adversaire attaquer : visez un à deux mètres derrière la ligne de service, avec de la hauteur et de l'effet plutôt que de la vitesse."
+      drill: "Marquez les 2,5 derniers mètres avec des plots : échange au centre, un point par balle qui y tombe ; 3 séries de 3 minutes."
+  too_far_back:
+    kind: work
+    en:
+      finding: "You meet the ball {value} behind the baseline on average."
+      advice: "Standing far back gives the opponent time and angles: step in after each deep ball and take the ball on the rise when it is short."
+      drill: "Rally with the rule 'never two shots in a row from behind the baseline's 1 m mark'; your partner feeds deep then short."
+    fr:
+      finding: "Vous frappez la balle en moyenne {value} derrière la ligne de fond."
+      advice: "Jouer loin derrière donne du temps et des angles à l'adversaire : avancez après chaque balle profonde et prenez la balle en montée quand elle est courte."
+      drill: "Échange avec une règle : jamais deux frappes de suite à plus d'1 m derrière la ligne ; votre partenaire distribue profond puis court."
+  no_recovery:
+    kind: work
+    en:
+      finding: "When the opponent hits you are {value} from the middle on average."
+      advice: "After each shot, recover towards the middle of the possible angles (a little to the side you hit to) and split-step as the opponent hits."
+      drill: "Two balls in a row: feed wide, the player hits then must touch a cone at the centre mark before the next feed."
+    fr:
+      finding: "Quand l'adversaire frappe, vous êtes en moyenne à {value} du milieu."
+      advice: "Après chaque frappe, replacez-vous au centre des angles possibles (un peu du côté où vous avez joué) et faites un pas d'allègement quand l'adversaire frappe."
+      drill: "Deux balles de suite : balle écartée, le joueur frappe puis touche un plot au centre avant la balle suivante."
+  few_cross:
+    kind: work
+    en:
+      finding: "Only {value} of your groundstrokes go cross-court ({n} with a direction)."
+      advice: "Cross-court is the safer rally shot: the net is lower in the middle and the court 2 m longer. Change direction down the line on a short ball."
+      drill: "Cross-court rally, forehand then backhand diagonal, 20 balls each without a miss; then 'cross, cross, line' patterns."
+    fr:
+      finding: "Seulement {value} de vos coups de fond de court partent croisés ({n} avec une direction)."
+      advice: "Le croisé est le coup le plus sûr en échange : le filet est plus bas au centre et le court plus long de 2 m. Changez de direction le long de la ligne sur une balle courte."
+      drill: "Échange croisé, diagonale coup droit puis revers, 20 balles sans faute ; puis des enchaînements « croisé, croisé, long de ligne »."
+  never_at_net:
+    kind: work
+    en:
+      finding: "You came inside 5 m of the net in only {value} of the points."
+      advice: "Finish points at the net after a deep approach shot: players who come in win about two points in three there."
+      drill: "Approach-and-volley: the coach feeds a short ball, approach down the line, close in and volley the passing shot; 3 sets of 10."
+    fr:
+      finding: "Vous êtes monté à moins de 5 m du filet dans seulement {value} des points."
+      advice: "Finissez des points au filet après une montée profonde : les joueurs qui montent y gagnent environ deux points sur trois."
+      drill: "Montée et volée : balle courte, montée le long de la ligne, avancer et volleyer le passing ; 3 séries de 10."
+  weak_backhand:
+    kind: work
+    en:
+      finding: "Your backhand flies at {value} of your forehand's speed ({bh} against {fh})."
+      advice: "Work the backhand's preparation: shoulders turned early, contact in front, a full finish; it then needs not be pushed."
+      drill: "Backhand only, cross-court, 3 sets of 20 balls: start slow, add pace every 5 balls kept in."
+    fr:
+      finding: "Votre revers part à {value} de la vitesse de votre coup droit ({bh} contre {fh})."
+      advice: "Travaillez la préparation du revers : épaules tournées tôt, frappe devant soi, accompagnement complet ; il n'a alors plus besoin d'être poussé."
+      drill: "Revers seulement, croisé, 3 séries de 20 balles : commencez lentement, accélérez toutes les 5 balles gardées en jeu."
+  short_returns:
+    kind: work
+    en:
+      finding: "{value} of your returns land inside the service boxes ({n} measured)."
+      advice: "A short return gives the server the next shot: shorten the swing, block the ball deep through the middle."
+      drill: "Return game: the server serves at 80 %, the return must land behind the service line; a point each time, first to 10."
+    fr:
+      finding: "{value} de vos retours tombent dans les carrés de service ({n} mesurés)."
+      advice: "Un retour court offre la balle suivante au serveur : raccourcissez le geste, renvoyez profond au centre."
+      drill: "Jeu de retour : le serveur sert à 80 %, le retour doit tomber derrière la ligne de service ; un point à chaque fois, premier à 10."
+  first_serve_good:
+    kind: strength
+    en:
+      finding: "{value} of first serves in ({num} of {n}): above a {level} player's {target}."
+      advice: "Your first serve is reliable: you can now aim it more (wide, at the T) to win easy points."
+      drill: "Targets in the corners of each box: 10 serves to each, count the hits."
+    fr:
+      finding: "{value} de premières balles ({num} sur {n}) : au-dessus des {target} d'un joueur de niveau {level}."
+      advice: "Votre première balle est fiable : vous pouvez maintenant la placer davantage (extérieur, au T) pour gagner des points faciles."
+      drill: "Cibles dans les coins de chaque carré : 10 services sur chacune, comptez les touches."
+  winners_good:
+    kind: strength
+    en:
+      finding: "{winners} winners for {errors} errors."
+      advice: "You end points on your terms: keep choosing the ball to attack, it works."
+      drill: "Keep it up with 'attack the short ball' games: a point counts double when won within 2 shots after a short ball."
+    fr:
+      finding: "{winners} coups gagnants pour {errors} fautes."
+      advice: "Vous finissez les points à votre avantage : continuez à choisir la balle à attaquer, ça marche."
+      drill: "Entretenez-le avec des jeux « attaque de balle courte » : un point compte double s'il est gagné en 2 frappes après une balle courte."
+  deep_good:
+    kind: strength
+    en:
+      finding: "{value} of your groundstrokes bounce deep."
+      advice: "Your depth keeps the opponent back: use it to come in on the short ball that follows."
+      drill: "Deep rally, then on the first short ball, approach and volley."
+    fr:
+      finding: "{value} de vos coups de fond de court rebondissent profond."
+      advice: "Votre longueur de balle repousse l'adversaire : profitez de la balle courte qui suit pour monter."
+      drill: "Échange profond, puis montée et volée sur la première balle courte."

@@ -1,7 +1,7 @@
-"""HUD logic that needs no picture: what the smash radar shows, and when."""
+"""HUD logic that needs no picture: what the smash radar shows, and when; the font."""
 
 from nitobad.events import Hit
-from nitobad.hud import SMASH_RADAR_S, radar_smash
+from nitobad.hud import SMASH_RADAR_S, TextRenderer, radar_smash
 
 FPS = 30.0
 
@@ -21,3 +21,9 @@ def test_radar_shows_the_last_smash_for_at_least_a_second():
     assert radar_smash(hits, int((11.0 + SMASH_RADAR_S) * FPS) - 1, FPS) is second
     assert radar_smash(hits, int((11.0 + SMASH_RADAR_S) * FPS), FPS) is None
     assert radar_smash([], 100, FPS) is None
+
+
+def test_the_font_of_this_system_has_what_the_texts_need():
+    font = TextRenderer().font(40, "semi")
+    unknown = bytes(font.getmask("\uffff"))  # drawn as an empty square, without an error
+    assert [c for c in "·-:/%°éÉàçôœ" if bytes(font.getmask(c)) == unknown] == []

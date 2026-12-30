@@ -323,6 +323,7 @@ def test_the_public_behind_a_goal_line_by_kind_of_pitch():
     assert not on_sideline(near_post, times, 45.0, 60.0, 6.0, formats.PITCHES["reduced"].keeper_beside_m)
     assert formats.PITCHES["small"].keeper_reach is None and not formats.PITCHES["small"].open_ends
     assert formats.PITCHES["full"].keeper_beside_m == 5.5 and formats.PITCHES["full"].keeper_reach == 1 / 3
+    assert [formats.PITCHES[kind].assistants_m for kind in ("small", "reduced", "full")] == [None, None, 5.0]
 
 
 def test_a_referee_is_set_aside_only_when_there_is_one(tmp_path):

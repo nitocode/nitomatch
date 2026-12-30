@@ -13,9 +13,23 @@ the previous run where it is: the job then says that its video is older than its
 from __future__ import annotations
 
 import shutil
+from contextlib import contextmanager
 from pathlib import Path
 
 RESULT_FILES = ("stats.json", "tracks.npz", "scene.npz", "output.mp4")
+
+
+@contextmanager
+def whole(path: Path):
+    """Write a file whole or not at all: `with whole(path) as new:` write at `new`, which takes the place of `path`
+    when the block ends well. Half a cache left by a full disk would stop every later run."""
+    new = path.with_name(f"{path.stem}.new{path.suffix}")
+    try:
+        yield new
+        _replace(new, path)
+    except BaseException:
+        new.unlink(missing_ok=True)
+        raise
 
 
 class StagedResult:

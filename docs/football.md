@@ -145,6 +145,14 @@ holding their own constants:
 - **The referee.** With `referee: false` nobody is set aside as a referee, a colour left in
   `referee_colour` is not used, and the app does not ask it. With a referee and their colour,
   whoever wears it is set aside by `teams` (role `referee`: never a player, never in the stats).
+  On a full-size pitch the assistants wear the same shirt: one is set aside along each touchline
+  besides the referee in the middle (up to 5 m inside it, the far one is often that much off), and
+  a coach standing on the line in that colour is no player either. When a team wears nearly the
+  referee's colour (black against navy), nobody can be told an assistant by it: one referee is
+  kept at a time, and the others are players of that team.
+  A name may be far from what the camera sees ("blue" for navy shirts): when no shirt at all is
+  nearest to a team's colour, the two teams are found first, without the referee's colour, which
+  would otherwise gather that team's shirts.
   **With a referee whose colour is not given, nothing is done for them**: the engine cannot tell
   them from the players. Seen often enough in a colour far from both teams', they make a colour
   group of no team (`other-<colour>`): it gives no player when both teams' squads are known
@@ -231,8 +239,9 @@ following play) it takes 4 s; 39 % of the pitch is shown on average, 8 to 9 play
 time out of 11. The heat map of a team without the ball there is mostly where the ball was: read it
 with the share of the time each place was shown. Its two goalkeepers are hardly filmed (14 and 50 s
 of 4 min): both wear black, so `teams` takes as a goalkeeper whoever stays in a goal area in a
-team's colour (see "From five- to eleven-a-side"), and `fuse` gives him the team of the goal he
-keeps (the one in orange shorts keeps the blue team's goal).
+team's colour, or stands alone at the back in a kit of nobody else (see "From five- to
+eleven-a-side"), and `fuse` gives him the team of the goal he keeps (the one in orange shorts keeps
+the blue team's goal).
 
 ### Identities
 
@@ -425,6 +434,15 @@ turns around one point: every frame is the same view redrawn, and a 3x3 map send
   or more, the deepest one there at a time; his track then takes nothing else of his team, and
   nothing further than a third of the length from both goals. A reduced pitch (seven to nine a
   side) has the same rules: see "From five- to eleven-a-side".
+- **A goalkeeper out of his goal**, his shirt read as a team's, is told by two things together: he is
+  alone at the back (the deepest towards his goal line nine tenths of the time, nobody within
+  2.5 m, in front of the goal and not on a wing) and his kit is not one the outfield players wear.
+  Within 20 m of his goal line, 6 m or more behind everybody for 1.5 s, that is enough; further out
+  or with a defender near him, he must also wear the kit of a goalkeeper found like that at the
+  same end. A defender left alone at the back wears his team's shirt: he stays a player. Measured
+  on a wide 4K clip of 4 min where both goalkeepers wear black: of 23 pictures read by eye with a
+  goalkeeper on them, 22 have him, 3 before, and none has a false one. It needs a goalkeeper whose
+  kit differs from his team's, and is not used when the match file gives a goalkeeper's colour.
 - **Two teams in colours of about the same hue** (blue against purple on the test) are told apart by
   their hue, not by the distance between colours: see `teams.py`.
 
@@ -432,7 +450,7 @@ What it does not do yet is in "What quality to expect".
 
 ## Data
 
-Everything is under `data/football` (`NITOMATCH_DATA_DIR` moves `data`):
+Everything is under `data/football` (`data` can be [another folder](install.md#where-the-videos-and-analyses-go)):
 
 ```
 matches/<match>/match.yaml     the match file
