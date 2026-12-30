@@ -28,7 +28,7 @@ the first is cut there).
 A team is a clue too, not a wall: a bib seen orange over a red shirt goes to the player it looks like, for a price.
 On a pitch where goalkeepers stay in goal, a goalkeeper found by his own colour or by the goal he keeps is a side of
 his own (whoever is in goal): only the pieces found keeping goal are him, never an outfield piece, never one far
-from both goals.
+from both goals that the owner gave his team.
 A camera that follows play hardly shows the goalkeepers: left free, a goalkeeper took the substitutes sitting by
 the touch line and outfield players' pieces (the 4K test match: both goalkeepers' average places 30 m out).
 What the owner said in names.yaml always holds: a named piece is that player.
@@ -365,8 +365,8 @@ def lineup(
     """Every piece to one of `players` (found by identify.identify: their id, team, name and first pieces), or to
     nobody. `named` = name -> pieces the owner named; `refused` = id(piece) -> names it must not get; `forced` =
     id(piece) -> team the owner gave it. `keeper_reach_m` (with the pitch's `length_m`): a piece standing further
-    than this from both goal lines is no goalkeeper (None: no such rule, a small pitch). Returns the players with
-    their pieces, and the pieces left out."""
+    than this from both goal lines is no goalkeeper, unless teams.py found him there (None: no such rule, a small
+    pitch). Returns the players with their pieces, and the pieces left out."""
     named, refused, forced = named or {}, refused or {}, forced or {}
     if not players or not pieces:
         return players, [p for p in pieces if all(p is not q for pl in players for q in pl.pieces)]
@@ -408,7 +408,7 @@ def lineup(
         fixed[:, i] = np.where(other, np.where(given, np.inf, TEAM_COST), 0.0)
         if own:  # no outfield piece, nor one far from both goals; one the owner gave his team may be him
             fixed[:, i] = np.where(other & ~(given & (side == player.team)), np.inf, fixed[:, i])
-            fixed[far, i] = np.inf
+            fixed[far & other, i] = np.inf  # (teams.py found him that far out, alone at the back: it is him)
         if player.name:
             fixed[np.array([player.name in refused.get(id(p), ()) for p in pieces]), i] = np.inf
     skip = skip_costs(pieces)

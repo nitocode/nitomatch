@@ -55,6 +55,8 @@ class PitchKind:
     keeper_beside_m: float = 0.0  # ...this far past a post at least (nearer: the goalkeeper)
     keeper_reach: float | None = None  # a goalkeeper's colour seen further than this share of the length
     #                                             from both goal lines is somebody else (None: no such rule)
+    assistants_m: float | None = None  # an assistant referee runs along each long side, in the referee's shirt,
+    #                                             within this of it as the pitch is measured (None: no assistants)
     # the scale of the game: what `events` and `stats` take instead of their five-a-side values
     goal_zone_m: tuple[float, float] | None = None  # where a goalkeeper stands: depth, width around the goal
     keeping_m: tuple[float, float] | None = None  # where only who keeps goal stays twenty seconds: the stats'
@@ -113,6 +115,8 @@ PITCHES = {
         open_ends=True,
         keeper_beside_m=5.5,
         keeper_reach=1 / 3,
+        # on the line itself, but a camera that follows play puts the far one up to 4 m inside (28 Dec, wide 4K)
+        assistants_m=5.0,
         goal_zone_m=(16.5, 40.32),
         keeping_m=(5.5, 18.32),
         tiles=(3, 2),
