@@ -283,6 +283,20 @@ def build_router(store: TennisStore) -> APIRouter:
         pos = np.where(np.isfinite(pos), np.round(pos, 2), None)
         return {"sps": sps / every, "t0": a / sps, "side": side, "pos": pos.tolist()}
 
+    @r.get("/jobs/{job_id}/replay/{point}")
+    def replay(job_id: str, point: int) -> dict:
+        """The 3D scene of a point, by its place in match.json: the players' bodies and the ball (replay.py)."""
+        from . import replay as scene
+
+        job_of(job_id)
+        folder = store.dir(job_id)
+        if not (folder / "match.json").exists() or not (folder / "tracks.npz").exists():
+            raise HTTPException(404, "no results yet")
+        match = json.loads((folder / "match.json").read_text(encoding="utf-8"))
+        if not 0 <= point < len(match["points"]):
+            raise HTTPException(404, "no such point")
+        return scene.build(folder, match, point)
+
     @r.get("/jobs/{job_id}/bundle")
     def bundle(job_id: str):
         """The analysis as a file to open on another computer (bundle.py): everything but its videos."""

@@ -71,16 +71,22 @@ export default {
     },
     football: {
       name: 'Football',
-      desc: 'Five-a-side from one or more cameras: players named once, passes, shots, goals, distance, speed, heat maps and a match report.',
+      desc: 'Five to eleven a side, from one or more fixed cameras or one that follows play: players named once, passes, shots, goals, distance, speed, heat maps and a match report.',
     },
     goalkeeper: {
       name: 'Goalkeeper',
       desc: 'The goalkeeper filmed in goal: dives, blocks, catches and distribution found, positioning and timings measured, saves by part of the goal, advice with figures.',
     },
-    tennis: { name: 'Tennis', desc: 'Ball and bounces, games, sets and tie-breaks.' },
+    tennis: {
+      name: 'Tennis',
+      desc: 'Every point: serve, named shots with their speed, bounces, score by the rules, statistics and advice.',
+    },
     padel: { name: 'Padel', desc: 'Bounces off the glass, doubles, tennis scoring.' },
     squash: { name: 'Squash', desc: 'Fast ball on four walls, point-a-rally to 11.' },
-    table_tennis: { name: 'Table tennis', desc: 'Speed and bounce of every stroke, games to 11, 3D replay.' },
+    table_tennis: {
+      name: 'Table tennis',
+      desc: 'Every stroke, lifted or cut, the table found by itself, score, statistics, 3D replay and a condensed match.',
+    },
     volleyball: {
       name: 'Volleyball vB',
       desc: 'A match from one fixed camera: rallies and score, serve, reception, attack and block counted like a match sheet, side-out and break points, highlights, 3D replay of each rally, coaching advice.',
@@ -94,11 +100,11 @@ export default {
     pill: 'Open source · 100% local · GPU',
     title1: 'Your match,',
     title2: 'broadcast-ready.',
-    lead: 'Film your match from a fixed spot. NitoMatch tracks every player and the shuttle, keeps score, measures speeds and adds a video-game HUD. Everything runs on your own PC: no video is uploaded.',
+    lead: 'Film your match from a fixed spot. NitoMatch tracks the players and the ball or shuttle, finds the actions and the score, measures your game and dresses your video like a broadcast. Everything runs on your own PC: no video is uploaded.',
     ctaDemo: 'Try the demo',
     ctaInstall: 'Install on my PC',
     fact1: 'body keypoints tracked per player',
-    fact2: 'shuttle trajectory rebuilt',
+    fact2: 'rally replay in badminton, table tennis and volleyball',
     fact3: 'videos uploaded to the internet',
     live: 'LIVE HUD',
     caption: 'Match and HUD simulated in your browser: no real video is used.',
@@ -132,26 +138,26 @@ export default {
     sportsKicker: 'Sports',
     sportsTitle: 'One engine, many sports',
     sportsLead:
-      'Badminton, five-a-side football, volleyball, tennis and table tennis are ready. Other sports are coming, each with its own rules, ball and shots, in the same app.',
+      'Badminton, five- to eleven-a-side football, volleyball, tennis and table tennis are ready. Other sports are coming, each with its own rules, ball and shots, in the same app.',
     available: 'Available',
     soon: 'Coming soon',
     sportsHelp: 'Want to help add a sport?',
     sportsHelpLink: 'Read the multi-sport architecture',
     howKicker: 'How it works',
-    howTitle: 'From raw video to HUD in four steps',
+    howTitle: 'From raw video to results in four steps',
     how: {
       film: { title: 'Film', text: 'A phone on a tripod, up high, the whole court in frame. 1080p is enough.' },
       calibrate: {
         title: 'Calibrate',
-        text: 'Click the 4 court corners: NitoMatch snaps them to the lines and works out the 3D camera.',
+        text: 'Show the court in a few clicks: its corners, or pitch marks in football. In table tennis the table is found by itself.',
       },
       analyse: {
         title: 'Analyse',
-        text: 'Player poses (YOLO11), shuttle (TrackNetV3), hits, rallies and score, on your graphics card.',
+        text: 'Players, ball or shuttle, actions and score, on your graphics card.',
       },
       share: {
         title: 'Share',
-        text: 'A video with a HUD in your colours, per-player stats and coaching, all correctable by hand.',
+        text: 'A video with the score and the players, statistics and coaching, all correctable by hand.',
       },
     },
     featKicker: 'Features',
@@ -159,33 +165,33 @@ export default {
     feat: {
       players: {
         title: 'Players and posture',
-        text: 'Every player tracked with a skeleton: movement, speed, distance, knee bend, doubles formations.',
+        text: 'Every player tracked: movement, speed, distance, areas covered, and posture in racket sports.',
       },
       shuttle: {
-        title: '3D shuttle',
-        text: 'Trajectory rebuilt with gravity and drag: speed, net clearance, landing spot even when it is not seen.',
+        title: 'Ball or shuttle',
+        text: 'Followed frame by frame: trajectories, speed of hits and shots, bounces and landing spots.',
       },
       score: {
-        title: 'Automatic score',
-        text: 'The whole match is decoded with the rules: the winner serves, service courts, doubles rotation.',
+        title: 'Actions and score',
+        text: 'Rallies and strokes, passes, shots and goals found, and the score kept by the rules of the sport. One click corrects it.',
       },
       stats: {
         title: 'Statistics',
-        text: 'Fifteen shot types with the speed of every hit and how it was played, heatmaps, rally lengths, per player and per team.',
+        text: 'Shots and speeds, heat maps, rally lengths, possession: per player and per team, depending on the sport.',
       },
       coach: {
         title: 'Coaching',
-        text: 'Why each point was won or lost, team priorities, links to the moments in the video.',
+        text: 'In badminton, tennis, table tennis, volleyball and for goalkeepers: advice drawn from your figures, with links into the video.',
       },
       hud: {
-        title: 'Custom HUD',
-        text: 'Themes, colours, elements, club logo, court map with the rally path, live preview and ready-made templates.',
+        title: 'Your video, dressed',
+        text: 'Score, players and court drawn on your video. In badminton and table tennis: colours, elements, club logo and live preview.',
       },
     },
     replayKicker: '3D replay',
     replayTitle: 'Replay every point in 3D',
     replayText:
-      'After the analysis any point is rebuilt in 3D from the video: players’ positions and postures, the shuttle’s path, the landing. Coaches orbit the scene, stand behind a player and take captures.',
+      'In badminton, table tennis, volleyball and for goalkeepers, a moment of the match is rebuilt in 3D from the video: players, trajectory, impact. Coaches orbit the scene, stand behind a player and take captures.',
     replayList: [
       'Original camera, TV, side or top view, or a free camera',
       'Slow motion and frame by frame',
@@ -207,7 +213,7 @@ export default {
     installNote: 'Requirements: Python 3.12, Node 20+, ffmpeg and Git. Docker works too, mostly on Linux.',
     installDocs: 'Install guide',
     license: 'AGPL-3.0 licence',
-    credits: 'Poses: Ultralytics YOLO11 · Shuttle: TrackNetV3',
+    credits: 'Poses: YOLO11 or RF-DETR · Ball: TrackNetV3 and more',
   },
   demo: {
     kicker: 'Demo · nothing to install',
@@ -746,7 +752,7 @@ export default {
     toggle: { names: 'Names', path: 'Shuttle path', trails: 'Trail', height: 'Height and shadow' },
     quality: 'Players seen on {joints}% of frames · shuttle in 3D measured {fit}%, estimated {est}%.',
     qualityHow:
-      'One camera: bodies are true as seen from the camera; what it sees edge-on (shoulders, hips) is given its depth back as for a player facing the net, and the pose is carried on while a player is hidden. The shuttle follows the fitted 3D flights (solid line); elsewhere, a free flight computed between two hits (light line).',
+      'One camera: bodies are true as seen from the camera; what it sees edge-on (shoulders, hips) is given its depth back as for a player facing the net, and the pose is carried on while a player is hidden. The way the racket and the head turn is made likely, not measured. The shuttle follows the fitted 3D flights (solid line); elsewhere, a free flight computed between two hits (light line).',
     qualitySim: 'Demo: scene built from the simulated match.',
     simulated: 'Simulated demo',
   },

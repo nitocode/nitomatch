@@ -11,6 +11,7 @@ import { api, type Job, type Match, type Settings } from '../lib/api'
 import CoachTab from './CoachTab.vue'
 import ExportTab from './ExportTab.vue'
 import PointsTab from './PointsTab.vue'
+import Replay3DTab from './Replay3DTab.vue'
 import ReplayTab from './ReplayTab.vue'
 import ShotsTab from './ShotsTab.vue'
 import StatsTab from './StatsTab.vue'
@@ -22,7 +23,7 @@ const id = computed(() => String(route.params.id))
 const job = ref<Job | null>(null)
 const match = ref<Match | null>(null)
 const error = ref('')
-const TABS = ['points', 'stats', 'coach', 'shots', 'replay', 'export'] as const
+const TABS = ['points', 'stats', 'coach', 'shots', 'replay3d', 'replay', 'export'] as const
 type Tab = (typeof TABS)[number]
 const tab = computed<Tab>(() => (TABS.includes(route.params.tab as Tab) ? (route.params.tab as Tab) : 'points'))
 let timer: number | undefined
@@ -153,6 +154,7 @@ const videoVersion = computed(() => Math.round(job.value?.finished_at || 0))
         <StatsTab v-else-if="tab === 'stats'" :match="match" />
         <CoachTab v-else-if="tab === 'coach'" :match="match" @correct="correct" />
         <ShotsTab v-else-if="tab === 'shots'" :match="match" :settings="job.settings" @correct="correct" />
+        <Replay3DTab v-else-if="tab === 'replay3d'" :id="id" :match="match" />
         <ReplayTab v-else-if="tab === 'replay'" :id="id" :match="match" />
         <ExportTab
           v-else

@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { HEIGHT, LENGTH, NET_H, NET_Y, POST_OUT, WIDTH } from '../table'
-import { FONT, picture } from './canvas'
+import { FONT, picture } from '../../../lib/figure/canvas'
 
 const FLOOR = -HEIGHT
 const [MID_X, MID_Y] = [WIDTH / 2, NET_Y]
