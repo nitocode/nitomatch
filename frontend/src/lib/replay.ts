@@ -12,6 +12,8 @@ export interface ReplayPlayer {
   name: string
   side: number
   color: string
+  /** the racket hand (not told by an older server: the right one) */
+  hand?: 'left' | 'right'
   /** ground position per frame */
   pos: ([number, number] | null)[]
   /** 17 COCO keypoints x 3 per frame (null for an unseen keypoint), null without a skeleton */
@@ -23,6 +25,8 @@ export interface ReplayHit {
   pid: number
   side: number
   shot: string
+  /** the side of the body it was taken on; empty or missing when it is not known */
+  stroke?: string | null
   speed_kmh: number
   inferred: boolean
 }

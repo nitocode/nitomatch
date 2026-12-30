@@ -139,9 +139,9 @@ follow-through are joined from the hips to the wrist (`motion.ts`). The model ge
 do; they are not measured on anybody. On the same match, the 174 strokes meet the ball within a millimetre; the racket
 goes into the table at 2 moments, by 5 cm at most.
 
-**The figure.** `frontend/src/table-tennis/assets/player.glb` (1.3 MB, fetched with the replay) is made by
+**The figure.** `frontend/src/lib/figure/player.glb` (1.3 MB, fetched with the replay; badminton's players are the same) is made by
 `frontend/scripts/player.mjs`, which says what it needs: MakeHuman's body, clothes and pictures, the hand closed on the
-racket, the points tied to the bones of `rig.ts`. Changing the skeleton means running it again.
+racket, the points tied to the bones of `rig.ts`, next to it. Changing the skeleton means running it again.
 
 The players' looks are the same for everybody, in their colours. Their postures are read by the analysis (`tracks.npz`)
 but only in the picture: they are not used here yet.

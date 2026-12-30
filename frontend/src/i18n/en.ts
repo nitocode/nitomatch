@@ -746,7 +746,7 @@ export default {
     toggle: { names: 'Names', path: 'Shuttle path', trails: 'Trail', height: 'Height and shadow' },
     quality: 'Players seen on {joints}% of frames · shuttle in 3D measured {fit}%, estimated {est}%.',
     qualityHow:
-      'One camera: bodies are true as seen from the camera; what it sees edge-on (shoulders, hips) is given its depth back as for a player facing the net, and the pose is carried on while a player is hidden. The shuttle follows the fitted 3D flights (solid line); elsewhere, a free flight computed between two hits (light line).',
+      'One camera: bodies are true as seen from the camera; what it sees edge-on (shoulders, hips) is given its depth back as for a player facing the net, and the pose is carried on while a player is hidden. The way the racket and the head turn is made likely, not measured. The shuttle follows the fitted 3D flights (solid line); elsewhere, a free flight computed between two hits (light line).',
     qualitySim: 'Demo: scene built from the simulated match.',
     simulated: 'Simulated demo',
   },

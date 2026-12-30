@@ -12,7 +12,9 @@ import { HEIGHT, LENGTH, NET_Y, WIDTH } from '../table'
 import { type Aim, AT, JOINT_COUNT, type Joint, palmOf, type Posture, settle, stand, tilt, within } from './body'
 import { type Flight, RADIUS, TOSS_S } from './flight'
 import { blur, clamp, Curves, type Key, median, mix, smooth } from './keys'
-import { ANKLE, bend, BLADE_THICK, FOOT, frame, type Frames, JOINTS, left, SHIN, THIGH } from './rig'
+import { type Foot, leg } from '../../../lib/figure/legs'
+import { type Frames, JOINTS, SHIN, THIGH } from '../../../lib/figure/rig'
+import { BLADE_THICK } from './racket'
 import { AT_EASE, gesture, READY, SERVE_WAIT, type StrokeSide } from './strokes'
 
 export type Place = (t: number) => [number, number] | null
@@ -78,13 +80,6 @@ export interface Body {
   frames: Frames
   /** the middle of the free hand's palm, where the ball lies before a serve */
   palm: Vector3
-}
-
-interface Foot {
-  x: number
-  y: number
-  z: number
-  yaw: number
 }
 
 export class Motion {
@@ -397,42 +392,9 @@ export class Motion {
     f.neck.q = f.chest.q.clone().slerp(look, 0.45)
     f.head = { p: f.neck.p.clone().add(JOINTS.head.clone().sub(JOINTS.neck).applyQuaternion(f.neck.q)), q: look }
 
-    for (const k of [0, 1] as const) this.leg(f, k, this.foot(k, t), f.pelvis.q)
+    for (const k of [0, 1] as const) leg(f, k, this.foot(k, t))
     const { at, up } = palmOf(f)
     return { frames: f, palm: at.addScaledVector(up, RADIUS - 0.004) }
-  }
-
-  private leg(f: Frames, k: 0 | 1, foot: Foot, hips: Quaternion) {
-    const s = k ? 'L' : 'R'
-    const on = (p: Vector3) => (k ? left(p) : p)
-    const hip = f.pelvis.p.clone().add(on(JOINTS.hip).clone().sub(JOINTS.pelvis).applyQuaternion(hips))
-    const flat = new Quaternion().setFromAxisAngle(UP, foot.yaw)
-    const toe = v(foot.x, foot.y, foot.z).add(v(0, FOOT * 0.5, 0).applyQuaternion(flat))
-    // the heel rises when the leg is too short, and a little as the foot leaves the floor
-    const lifted = (a: number) => {
-      const q = flat.clone().multiply(new Quaternion().setFromAxisAngle(v(1, 0, 0), -a))
-      return { q, p: toe.clone().add(v(0, -FOOT, ANKLE).applyQuaternion(q)) }
-    }
-    const least = clamp(foot.z * 4, 0, 0.28)
-    let at = lifted(least)
-    if (at.p.distanceTo(hip) > LEG) {
-      let [low, high] = [least, 0.8]
-      for (let i = 0; i < 9; i++) {
-        const mid = (low + high) / 2
-        if (lifted(mid).p.distanceTo(hip) > LEG) low = mid
-        else high = mid
-      }
-      at = lifted(high)
-    }
-    const ankle = at.p
-    if (ankle.distanceTo(hip) > LEG) ankle.sub(hip).setLength(LEG).add(hip)
-    const pole = v((k ? -1 : 1) * 0.32, 1, 0).applyAxisAngle(UP, foot.yaw)
-    const knee = bend(hip, ankle, THIGH, SHIN, pole)
-    f[`thigh${s}`] = { p: hip, q: frame(knee.clone().sub(hip), pole) }
-    f[`shin${s}`] = { p: knee, q: frame(ankle.clone().sub(knee), pole) }
-    f[`foot${s}`] = { p: ankle, q: at.q }
-    // the toes stay flat on the floor under a heel that rises
-    f[`toe${s}`] = { p: toe.setZ(foot.z + ANKLE), q: flat }
   }
 }
 

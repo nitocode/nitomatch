@@ -35,7 +35,7 @@ Overpass. Neither NitoMatch nor the model holds a font.
 
 | Component | Use | Licence | Source |
 |---|---|---|---|
-| MakeHuman: base body, skeleton, targets, and system assets (skin, eyes, hair, clothes, shoes); © Data Collection AB, Joel Palmius, Jonas Hauquier, Manuel Bastioni | table tennis: the players of the 3D replay (`frontend/src/table-tennis/assets/player.glb`, made by `frontend/scripts/player.mjs`) | CC0-1.0 | https://github.com/makehumancommunity/makehuman, https://static.makehumancommunity.org |
+| MakeHuman: base body, skeleton, targets, and system assets (skin, eyes, hair, clothes, shoes); © Data Collection AB, Joel Palmius, Jonas Hauquier, Manuel Bastioni | badminton and table tennis: the players of the 3D replay (`frontend/src/lib/figure/player.glb`, made by `frontend/scripts/player.mjs`) | CC0-1.0 | https://github.com/makehumancommunity/makehuman, https://static.makehumancommunity.org |
 
 ## Main libraries
 

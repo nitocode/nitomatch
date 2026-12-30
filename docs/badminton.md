@@ -487,6 +487,16 @@ knowledge/         badminton knowledge base (shots, positioning, posture, thresh
     that jump for a frame are dropped, limbs exchanged left / right put back, the pose is
     smoothed (arms less than the rest) and blended across the moments where the player
     was not detected: a body on every frame. A 3D pose model would be needed to do better.
+  - The body drawn on those joints (`frontend/src/lib/figure/posed.ts`) is the figure the sports
+    share (MakeHuman, CC0), at the player's own size, with a badminton racket. Measured: where the
+    limbs, the trunk and the feet are as seen from the camera, the racket hand, when a shot is
+    played. Made up to be likely: how deep a limb goes when it is seen shorter than it is (ahead of
+    the body), which way a trunk seen from its side is turned (the racket shoulder back, or ahead
+    before a backhand), the racket (it follows the forearm, and points at the shuttle around a
+    shot), the head (it follows the shuttle), and the steps (a foot stays put, then steps, instead
+    of sliding). On three matches, from the camera, the hand is 5 to 11 cm from where it was
+    measured and the foot 2 to 7 cm (medians). Everybody has the same face and build. The mannequin
+    of `replay3d.ts` stands in when the figure cannot be fetched; volleyball still uses it.
   - Shuttle: the reliable 3D flights (gravity + drag); elsewhere the free flight, with
     the same physics, that leaves the hitter's contact point and reaches the next contact
     or the landing in the time measured between the two. Not measured, but continuous and

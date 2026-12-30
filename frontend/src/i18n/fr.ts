@@ -774,7 +774,7 @@ export default {
     toggle: { names: 'Noms', path: 'Trajectoire du volant', trails: 'Traînée', height: 'Hauteur et ombre' },
     quality: 'Joueurs vus sur {joints} % des images · volant en 3D mesuré {fit} %, estimé {est} %.',
     qualityHow:
-      "Une seule caméra : les corps sont fidèles vus de la caméra ; ce qu'elle voit de profil (épaules, hanches) est remis en profondeur comme pour un joueur face au filet, et la pose est prolongée quand un joueur est masqué. Le volant suit les vols 3D ajustés (trait plein) ; ailleurs, un vol libre calculé entre deux frappes (trait clair).",
+      "Une seule caméra : les corps sont fidèles vus de la caméra ; ce qu'elle voit de profil (épaules, hanches) est remis en profondeur comme pour un joueur face au filet, et la pose est prolongée quand un joueur est masqué. L'orientation de la raquette et de la tête est rendue vraisemblable, pas mesurée. Le volant suit les vols 3D ajustés (trait plein) ; ailleurs, un vol libre calculé entre deux frappes (trait clair).",
     qualitySim: 'Démo : scène générée à partir du match simulé.',
     simulated: 'Démo simulée',
   },
