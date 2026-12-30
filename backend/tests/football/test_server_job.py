@@ -130,6 +130,68 @@ def test_a_match_prepared_elsewhere_is_analysed_and_comes_back_whole(tmp_path, m
     assert bundles.import_match(there, bundle)["id"] == "m1" and there.match_info("m1")["results"]
 
 
+@pytest.mark.parametrize("roomy", [True, False])  # beside the analysis, or before it on a small card
+def test_a_light_copy_of_each_video_comes_with_the_results_when_asked(tmp_path, monkeypatch, roomy):
+    from nitomatch.sports.football import watch
+
+    files = served(tmp_path)
+    analysed_by(monkeypatch)
+    monkeypatch.setattr(worker, "_roomy_card", lambda: roomy)
+
+    def make(src, dst):
+        assert src.name == "cam1.avi"
+        dst.write_bytes(b"light")
+        return dst
+
+    def names(settings):
+        sent, _ = worker.analyse(
+            job(files, settings=settings), tmp_path / f"job{len(calls)}", fetcher(files), lambda *_: None
+        )
+        calls.append(settings)
+        return [name for name, _, _ in sent]
+
+    calls = []
+    monkeypatch.setattr(watch, "make", make)
+    results = ["analysis.zip", "match.json", "events.json"]
+    assert names({"watch": True}) == [*results, "watch-cam1.mp4"]
+    assert names({}) == results  # a server that does not ask gets what it knows
+    monkeypatch.setattr(watch, "make", lambda src, dst: None)
+    assert names({"watch": True}) == results  # light already
+
+    def broken(src, dst):
+        raise RuntimeError("no way to make it")
+
+    monkeypatch.setattr(watch, "make", broken)
+    assert names({"watch": True}) == results  # the analysis is not lost for it
+
+
+def test_a_failed_analysis_stops_the_light_copy(tmp_path, monkeypatch):
+    from nitobad.cancel import checkpoint
+    from nitomatch.sports.football import watch
+
+    stopped = threading.Event()
+
+    def make(src, dst):
+        try:
+            while True:
+                checkpoint()
+                time.sleep(0.01)
+        except Cancelled:
+            stopped.set()
+            raise
+
+    def fail(app, match, _job):
+        raise ValueError("the calibration is gone")
+
+    monkeypatch.setattr(watch, "make", make)
+    monkeypatch.setattr(worker, "_roomy_card", lambda: True)
+    analysed_by(monkeypatch, write=fail)
+    files = served(tmp_path)
+    with pytest.raises(RuntimeError):
+        worker.analyse(job(files, settings={"watch": True}), tmp_path / "job", fetcher(files), lambda *_: None)
+    assert stopped.is_set()
+
+
 def test_what_the_server_sent_wrong_is_said_and_not_tried_again(tmp_path, monkeypatch):
     analysed_by(monkeypatch)
     files = served(tmp_path)

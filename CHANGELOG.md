@@ -8,6 +8,12 @@ Notable changes, newest first. The format follows
 
 ### Added
 
+- **Football worker: a light copy of each video, to watch the results on a web page.** A server that asks for it
+  (`"watch": true`) gets `watch-<camera>.mp4` with the results: the same match at the same seconds, in H.264, 1080
+  lines and 30 frames per second at most. On a line of 30 Mbit/s a 4K video stopped to load and took 1 to 4 s to
+  jump to another action; its copy plays without a stop and jumps in 0.2 s. It is made while the analysis runs. See
+  `docs/worker.md`.
+
 - **Table tennis: the umpire's board is read.** When a score board is in the picture, it is found by itself, read all
   along the match, and helps to tell who won each point: 191 winners of 197 right on three matches instead of 161,
   59 of 62 instead of 54 on the one kept aside to check. It is weighed with the rallies, the serves and the rules, so
@@ -505,6 +511,23 @@ Notable changes, newest first. The format follows
   as long as neither stops and no serve comes next, it is the same point, up to four seconds without the ball. The
   strokes nobody saw are counted from the pace of the rally. Analyse a match again to have it. A correction made on a
   match analysed by an older version no longer needs its video. See `docs/table-tennis.md`.
+
+- **Football: the assistant referees are no longer players.** With the referee's colour given, one person in it was
+  kept at a time: the assistants, in the same shirt, went to the team whose colour was nearest, or took the place of
+  the referee, who then became a player. On a full-size pitch one assistant is now set aside along each touchline,
+  besides the referee. On an eleven-a-side match, the "blue player" who was an assistant for three minutes is gone. A
+  match already analysed gets it when its teams are computed again. See `docs/football.md`.
+
+- **Football: a team in navy called "blue" no longer vanishes into the referee's colour.** When every shirt of a team
+  was nearer to the referee's colour than to the team's own name, the referee's colour took the whole team, and its
+  players then went to the other one. The two teams are now found first, and the referee after them.
+
+- **Football: a goalkeeper in black is no longer an outfield player.** When no goalkeeper colour is given, a dark kit
+  reads as the colour of a team in blue or black, and a goalkeeper was only recognised inside his goal area: further
+  out, he was mixed with an outfield player or left out. Who stands alone at the back in a kit no outfield player
+  wears is now the goalkeeper of that end, on a full-size or reduced pitch. A match already analysed gets it when its
+  teams are computed again. See `docs/football.md`.
+
 - **macOS: no more empty squares on the video.** The font used on a Mac had no "·", which separates what is written on
   the badminton and table tennis videos. Another one, of nearly the same width, takes its place.
 
