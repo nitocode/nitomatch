@@ -1,6 +1,6 @@
 // The skeleton of the replay's players: where every joint is at rest, and how a limb is laid between two joints.
 //
-// A player is always worked out as a right-hander at end 0, in their own space (motion.ts): metres, x to their right,
+// A player is always worked out as a right-hander at end 0, in their own space (table tennis: motion.ts, badminton: posed.ts): metres, x to their right,
 // y forward (to the net), z up from the floor. The scene turns or mirrors the whole figure for the other cases.
 import { Matrix4, Quaternion, Vector3 } from 'three'
 
@@ -50,11 +50,8 @@ export const TWIST = 0.55
 /** The shakehand grip, in the space of the hand (x away from the thumb, y where the palm looks, z the fingers): the
  * handle lies across the palm, so that the blade points up to the thumb's side when the wrist is straight. */
 export const HOLD = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -0.75)
-/** the middle of the hand on the handle, and from there to the middle of the blade */
+/** the middle of the hand on the handle */
 export const HELD = new Vector3(0.002, 0.032, 0.086)
-export const REACH = 0.122
-export const BLADE = new Vector3(0, 0, REACH).applyQuaternion(HOLD).add(HELD)
-export const BLADE_THICK = 0.013
 
 /** the same place on the left of the body */
 export const left = (p: Vector3) => v(-p.x, p.y, p.z)

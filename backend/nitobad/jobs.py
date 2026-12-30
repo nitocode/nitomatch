@@ -472,6 +472,13 @@ class JobStore:
         self.update(job_id, status="processing", stage="detect", progress=0.0, started_at=time.time())
         return token
 
+    def _run(self, job_id: str, settings: dict, progress, render: bool) -> None:
+        """The work of one run, a sport's store may add its own."""
+        if render:
+            self.engine.run(self.video_path(job_id), self.dir(job_id), settings, progress)
+        else:
+            self.engine.run(self.video_path(job_id), self.dir(job_id), settings, progress, render=False)
+
     def _process(self, job_id: str, token: CancelToken) -> None:
         last = [0.0]
         render = self.get(job_id).get("render", True) is not False
@@ -489,10 +496,7 @@ class JobStore:
         try:
             settings = self.get(job_id)["settings"]
             with cancellable(token):  # the pipeline stops at its next checkpoint once the token is set
-                if render:
-                    self.engine.run(self.video_path(job_id), self.dir(job_id), settings, progress)
-                else:
-                    self.engine.run(self.video_path(job_id), self.dir(job_id), settings, progress, render=False)
+                self._run(job_id, settings, progress, render)
             # also when a cancel came too late for the pipeline to see it: the result is complete
             end = dict(status="done", stage="done", progress=1.0, finished_at=time.time())
             if render:

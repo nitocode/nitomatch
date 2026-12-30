@@ -24,7 +24,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from nitobad.cancel import checkpoint
+from nitobad.cancel import Background, checkpoint
 from nitobad.outputs import whole
 from nitobad.video import drop_cuts, probe, read_frame
 
@@ -159,6 +159,21 @@ def read_video(video: Path, out_dir: Path, job: TableTennisSettings, progress: P
             got["board"] = board.looks(video)
             cache.save(out_dir, got)
         return got
+    # the umpire's board is read meanwhile: it asks nothing of the graphics card, which the detection waits for
+    reads = Background(board.looks, video) if board.WEIGHTS.exists() else None
+    try:
+        got = _rallies(video, out_dir, job, progress, source)
+        if reads:
+            got["board"] = reads.result()
+    finally:
+        if reads:
+            reads.stop()
+    cache.save(out_dir, got)
+    return got
+
+
+def _rallies(video: Path, out_dir: Path, job: TableTennisSettings, progress: Progress, source) -> dict:
+    """What `read_video` keeps, but for the umpire's board."""
     meta = probe(video)
     ref, _, table, cam = at_work_size(source or video, job)
     seen = detect_video(video, cam, table.image_corners, ref, out_dir, progress)
@@ -186,11 +201,8 @@ def read_video(video: Path, out_dir: Path, job: TableTennisSettings, progress: P
         )
     progress("track", 0.8)
     checkpoint()
-    got = {"key": _events_key(job), "meta": meta, "table": table, "cam": cam, "players": pl, "fps": seen.fps,
-           "size": [seen.width, seen.height], "rallies": got_rallies,
-           **({"board": board.looks(video)} if board.WEIGHTS.exists() else {})}  # fmt: skip
-    cache.save(out_dir, got)
-    return got
+    return {"key": _events_key(job), "meta": meta, "table": table, "cam": cam, "players": pl, "fps": seen.fps,
+           "size": [seen.width, seen.height], "rallies": got_rallies}  # fmt: skip
 
 
 def analyse(video: Path, out_dir: Path, job: TableTennisSettings, progress: Progress = _noop, source=None, got=None):
@@ -212,6 +224,17 @@ def _write(out_dir: Path, match: dict) -> None:
         new.write_text(json.dumps(match, ensure_ascii=False), encoding="utf-8")
 
 
+def part_analysed(video: Path, out_dir: Path, job: TableTennisSettings, progress: Progress = _noop):
+    """The part of the video chosen, cut once then kept (the video itself when it is all of it), and the second of the
+    whole video it starts at."""
+    from nitobad.pipeline import trim_bounds, trimmed_video
+
+    bounds = trim_bounds(job, probe(video)["duration_s"])  # type: ignore[arg-type]
+    if bounds is None:
+        return video, 0.0
+    return trimmed_video(Path(video), out_dir, *bounds, progress), bounds[0]
+
+
 def run(video: Path, out_dir: Path, settings: dict, progress: Progress = _noop, render: bool = True) -> dict:
     """The job's analysis (jobs.py): the part of the video chosen, match.json, and the drawn video unless `render` is
     False (a correction: the results again from the caches, in about a second)."""
@@ -230,13 +253,9 @@ def run(video: Path, out_dir: Path, settings: dict, progress: Progress = _noop, 
         match["video"]["offset_s"] = before["video"].get("offset_s", 0.0)
         match["video"]["source"] = before["video"].get("source")
     else:
-        from nitobad.pipeline import trim_bounds, trimmed_video
-
-        bounds = trim_bounds(job, probe(video)["duration_s"])  # type: ignore[arg-type]
-        if bounds is not None:
-            video = trimmed_video(Path(video), out_dir, *bounds, progress)
+        video, offset = part_analysed(video, out_dir, job, progress)
         match = analyse(Path(video), out_dir, job, progress, source)
-        match["video"]["offset_s"] = bounds[0] if bounds else 0.0
+        match["video"]["offset_s"] = offset
         match["video"]["source"] = Path(source).name if not str(source).startswith("http") else None
     drawn = (before.get("timings") or {}).get("render_s")
     if not render and drawn is not None:

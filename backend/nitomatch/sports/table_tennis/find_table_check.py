@@ -59,7 +59,7 @@ def off_by(corners, truth, hidden=()) -> float:
     side = np.linalg.norm(np.roll(t, -1, axis=0) - t, axis=1).max()
     ease = np.array([0.5 if k + 1 in hidden else 1.0 for k in range(4)])
     turns = (np.roll(q[::way], r, axis=0) for way in (1, -1) for r in range(4))
-    return min(float((np.linalg.norm(c - t, axis=1) * ease).max()) for c in turns) / side
+    return float(min((np.linalg.norm(c - t, axis=1) * ease).max() for c in turns) / side)
 
 
 def main() -> None:
