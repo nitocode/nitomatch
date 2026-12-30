@@ -433,6 +433,12 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- **Table tennis: the video is drawn three times faster, the detection takes an eighth less.** Loading the library
+  that finds the players left OpenCV on one core for everything that came after it. It gets them all back while a
+  match is read and while its video is drawn, and the next pictures are decoded meanwhile: an 18-minute match is drawn
+  in 47 seconds instead of 2 min 43 (M5 Max). The results and the pictures are the same. The other sports do not
+  change.
+
 - **Football: a match filmed wide in 4K by a camera that follows play is analysed 1.8 times
   faster.** On the 4-minute eleven-a-side test (3840 x 2160, 60 fps, HDR) the whole analysis took
   79 minutes on a laptop RTX 4060 and now takes 44. Most of the time went into reading frames:
