@@ -507,10 +507,10 @@ Notable changes, newest first. The format follows
 ### Fixed
 
 - **Table tennis: a ball hidden by a player no longer ends the point.** When the ball was lost for more than a second and
-  a half, the rally was closed and a point given, even with both players still playing. How they move is now looked at:
-  as long as neither stops and no serve comes next, it is the same point, up to four seconds without the ball. The
-  strokes nobody saw are counted from the pace of the rally. Analyse a match again to have it. A correction made on a
-  match analysed by an older version no longer needs its video. See `docs/table-tennis.md`.
+  a half, the rally was closed and a point given, even with both players still playing. It is now the same point, up to
+  four seconds without the ball, when a player stands in front of the table, neither of them stops and no serve comes
+  next. The strokes nobody saw are counted from the pace of the rally. Analyse a match again to have it. A correction
+  made on a match analysed by an older version no longer needs its video. See `docs/table-tennis.md`.
 
 - **Football: the assistant referees are no longer players.** With the referee's colour given, one person in it was
   kept at a time: the assistants, in the same shirt, went to the team whose colour was nearest, or took the place of

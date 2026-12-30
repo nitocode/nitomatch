@@ -5,19 +5,21 @@ neither of them stops. Once it is over one of them soon stands still, or both st
 one moves is their own (age, level, how far they play from the table), so each is compared with what they do during the
 long rallies of the same video.
 
-Moving is not playing, though: a player who fetches the ball walks and bends as much as one who plays. So this only
-says that the game did not stop; that no serve came next has to be known too (events.py).
+Moving is not playing, though: a player who fetches the ball walks and bends as much as one who plays. So the ball
+must have been hidden: somebody stood between the camera and the table. And that no serve came next has to be known
+too (events.py).
 """
 
 from __future__ import annotations
 
 import warnings
 
+import cv2
 import numpy as np
 
 from . import ready
 from .reading import Eye
-from .table import FLOOR_Z
+from .table import FLOOR_Z, LENGTH, WIDTH
 
 HIPS = (11, 12)
 LIMBS = (7, 8, 9, 10, 13, 14, 15, 16)  # elbows, wrists, knees, ankles
@@ -28,6 +30,10 @@ LIVELY = 0.40  # ... and over it, nobody is getting ready to serve or to receive
 STRAIGHT, SLOW = 1.09, 0.65  # of the usual stature and movement: straighter and slower, nobody plays
 LEARNT_S = 3.0  # seconds of long rallies needed to know how a player moves
 UNKNOWN_S = 0.6  # neither player seen for longer: nothing can be said
+# where the ball may be over the table, to tell how much of it a player hides
+OVER = np.array([(x, y, 0.15) for x in np.linspace(0.05, WIDTH - 0.05, 7) for y in np.linspace(0.1, LENGTH - 0.1, 11)])
+JOINTS = 6  # seen, at least, to know the outline of a player
+FLESH = 0.06  # of a player's height: how far the body goes around the joints
 
 
 class Going:
@@ -35,7 +41,7 @@ class Going:
 
     def __init__(self, players, cam, fps: float, rallies: list[tuple[float, float]]):
         n = players.kpts.shape[1]
-        self.fps = fps
+        self.fps, self.players, self.eye = fps, players, Eye(cam)
         self.slots = [players.slots(end)[0] for end in (0, 1)]
         self.at = np.unique(np.arange(0, n, fps / HZ).round().astype(int).clip(0, max(0, n - 1)))
         playing = np.zeros(len(self.at), bool)
@@ -72,6 +78,28 @@ class Going:
         seen = np.isfinite(fast)
         stature = (high * seen).sum(axis=0) / seen.sum(axis=0)
         return not ((calmest < still) | ((stature > STRAIGHT) & (calmest < SLOW))).any()
+
+    def hiding(self, a: float, b: float) -> float:
+        """How much of the table a player stood in front of, 0 to 1, on average over the second when it was most, from
+        frame `a` to frame `b`. The whole time would say less: the ball may be back in sight long before a stroke is
+        read."""
+        over, away = self.eye.project(OVER), np.linalg.norm(OVER[:, :2] - self.eye.c[:2], axis=1)
+        shares = []
+        for f in self.at[(self.at >= a) & (self.at <= b)]:
+            hidden = np.zeros(len(OVER), bool)
+            for k, feet in zip(self.players.kpts[:, f], self.players.pos[:, f]):
+                k = k[k[:, 2] > ready.SEEN, :2]
+                nearer = np.linalg.norm(feet - self.eye.c[:2]) < away  # the table hides whoever stands behind it
+                if len(k) < JOINTS or not nearer.any():
+                    continue
+                body = cv2.convexHull(k.astype(np.float32))
+                room = -FLESH * float(np.ptp(k[:, 1]))
+                hidden |= nearer & [cv2.pointPolygonTest(body, (float(x), float(y)), True) > room for x, y in over]
+            shares.append(hidden.mean())
+        if not shares:
+            return 0.0
+        wide = min(len(shares), int(HZ))
+        return float(np.convolve(shares, np.ones(wide) / wide, "valid").max())
 
     def during(self, end: int, a: float, b: float) -> tuple[float, float]:
         """How much the player at `end` moved and how high they stood from frame `a` to frame `b`, on average, against the long
