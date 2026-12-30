@@ -97,6 +97,7 @@ class Job:
     process: object = field(default=None, repr=False)  # the command running now
     on_done: object = field(default=None, repr=False)  # called when every step went well
     also_clean: list = field(default_factory=list)  # other folders where a stopped step may leave *.part files
+    pace: object = field(default=None, repr=False)  # nitobad.pace.StepPace: the job then says the time it still takes
 
     def say(self, line: str):
         self.log.append(line.rstrip())
@@ -119,6 +120,11 @@ class Job:
             "finished": self.finished,
             "duration_s": self.duration_s,
             "steps": [s.to_json() for s in self.steps],
+            **(
+                {"left": self.pace.left(self.steps) if self.state in ("waiting", "running") else None}
+                if self.pace
+                else {}
+            ),
         }
 
     def report(self, state: str) -> dict:
@@ -166,6 +172,8 @@ def run_job(job: Job):
                 step.state, step.finished = "cancelled" if job.cancelled else "failed", time.time()
                 raise
             step.state, step.progress, step.finished = "done", 1.0, time.time()
+            if job.pace:
+                job.pace.learn(step)
     except Exception as error:  # the job reports it; the server keeps going
         if job.cancelled:
             final = "cancelled"

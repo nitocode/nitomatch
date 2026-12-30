@@ -2,7 +2,7 @@
 
 import pytest
 
-from nitomatch.sports.table_tennis.pace import Pace, pixels
+from nitobad.pace import Pace, StepPace, pixels
 
 META = {"duration_s": 100.0, "fps": 50.0, "width": 2000, "height": 1000}  # 10 billion pixels
 
@@ -111,3 +111,23 @@ def test_a_cancelled_analysis_teaches_nothing_more(tmp_path, clock):
 def test_a_damaged_file_is_as_no_file(tmp_path, kept):
     (tmp_path / "pace.json").write_text(kept, encoding="utf-8")
     assert Pace(tmp_path / "pace.json").rates == {}
+
+
+class Step:
+    def __init__(self, kind, video_s, state="waiting", progress=None, duration_s=None):
+        self.kind, self.video_s, self.state, self.progress, self.duration_s = kind, video_s, state, progress, duration_s
+
+
+def test_steps_are_timed_on_the_running_one_and_on_what_was_learnt(tmp_path):
+    pace = StepPace(tmp_path / "pace.json")
+    first = [Step("detect", 100.0, "running", 0.5, 60.0), Step("results", None)]
+    assert pace.left(first) == {"s": 60, "sure": False}  # the results were never timed here
+    pace.learn(Step("detect", 100.0, "done", 1.0, 120.0))
+    pace.learn(Step("results", None, "done", 1.0, 5.0))
+    again = StepPace(tmp_path / "pace.json")  # the app was started again
+    assert again.left([Step("detect", 50.0), Step("results", None)]) == {"s": 65, "sure": True}
+
+
+def test_a_long_step_never_timed_says_nothing(tmp_path):
+    steps = [Step("scan", 100.0, "running", None, 30.0), Step("detect", 100.0)]
+    assert StepPace(tmp_path / "pace.json").left(steps) == {"s": None, "sure": False}

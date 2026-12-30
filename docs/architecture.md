@@ -137,6 +137,21 @@ acceleration and the events:
    robustness bench like the badminton one (noisy copies of the ball track).
 8. Frontend: flip the sport to `available` in `frontend/src/lib/sports.ts`, add its
    wizard options (formats) and translations.
+9. **The time left** while it analyses (below). Not optional.
+
+### The time left
+
+Every analysis says how long it still takes, on its page and, where the home page shows its
+progress, there too. It comes from the speed the computer really goes at, never from a fixed
+figure; on a computer's first analysis it says "at least", or that it is measuring. Every sport
+has it, and a new sport comes with it (`nitobad/pace.py`, `frontend/src/lib/left.ts`):
+
+- built on the job store (`nitobad.jobs.JobStore`): give the engine its `stages` (and the
+  `uneven` ones, which do not go at one speed), answer the job through `store.with_left(job)`,
+  and show `timeLeft(job.left, t)`;
+- built on a list of steps (volleyball, the goalkeeper): give the job a `StepPace`, each step its
+  `kind` and `video_s`, and show the same;
+- football works it out in the interface from the timings it keeps (`football/lib/progress.ts`).
 
 ## 5. Migration plan
 

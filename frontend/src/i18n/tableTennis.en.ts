@@ -169,7 +169,6 @@ export default {
     handB: 'Hand of B',
     handAuto: 'Read from the video',
     right: 'Right-handed',
-    left: 'Left-handed',
     end: 'Who plays at end 1 at the start?',
     endHelp:
       'End 1 is marked on the picture. With this answer, the score goes to the right player. Without it, player A is put at end 1.',
@@ -210,10 +209,6 @@ export default {
   job: {
     setup: 'Set-up',
     points: 'no point | 1 point | {n} points',
-    left: 'About {time} left',
-    leftAtLeast: 'At least {time} left',
-    leftSoon: 'Less than a minute left',
-    measuring: 'Time left: measuring…',
     wait: 'You can leave this page: the analysis goes on.',
     cancel: 'Cancel',
     retry: 'Back to the set-up',

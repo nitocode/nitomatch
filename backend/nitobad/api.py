@@ -334,7 +334,7 @@ def health() -> dict:
 
 @app.get("/api/jobs")
 def list_jobs() -> list[dict]:
-    return store.list()
+    return [store.with_left(job) for job in store.list()]
 
 
 @app.put("/api/jobs", status_code=201)
@@ -400,7 +400,7 @@ def renew_remote_video(job_id: str, req: RemoteVideo) -> dict:
 
 @app.get("/api/jobs/{job_id}")
 def get_job(job_id: str) -> dict:
-    return _job(job_id)
+    return store.with_left(_job(job_id))
 
 
 @app.delete("/api/jobs/{job_id}")

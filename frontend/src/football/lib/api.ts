@@ -5,6 +5,7 @@
  */
 import { i18n, type Lang } from '../../i18n'
 import type { Correction, Corrections } from './corrections'
+import type { Left } from '../../lib/left'
 
 export const API = '/api/football'
 
@@ -35,6 +36,8 @@ export interface Job {
   started: number
   finished: number | null
   duration_s: number
+  /** the time it still takes, when the server says it (volleyball, goalkeeper; football works it out: progress.ts) */
+  left?: Left | null
   steps: Step[]
 }
 

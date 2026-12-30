@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // A job as it runs (the analysis, a video being made): how far it is, its steps one by one, why it failed, its
 // log on request. The page that shows it starts and stops the job.
+import { timeLeft } from '../../lib/left'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isRunning, share, type Job } from '../lib/api'
@@ -16,6 +17,7 @@ const done = computed(() => share(props.job))
 <template>
   <div v-if="job" class="stack">
     <div v-if="running" class="progress"><div :style="{ width: `${Math.round(done * 100)}%` }"></div></div>
+    <b v-if="timeLeft(job.left, t)" role="status">{{ timeLeft(job.left, t) }}</b>
     <ol class="steps">
       <li v-for="(s, k) in job.steps" :key="k" :class="s.state">
         <span class="mark" aria-hidden="true">{{ s.state === 'done' ? '✓' : s.state === 'failed' ? '!' : k + 1 }}</span>

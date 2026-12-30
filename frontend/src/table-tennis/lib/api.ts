@@ -5,6 +5,7 @@ import { api as core } from '../../lib/api'
 import { detailMessage, type NoRoom } from '../../lib/room'
 import { sendVideo } from '../../lib/send'
 import type { HudOptions, HudStore, HudTemplate, Scene } from './hud'
+import type { Left } from '../../lib/left'
 
 export { COLORS } from './hud'
 
@@ -65,9 +66,8 @@ export interface Job {
   status: JobStatus
   stage: string | null
   progress: number
-  /** seconds the running analysis still takes, `s` null while it is measured; `sure`: false when a stage to come was
-   *  never timed on this computer; null when nothing is timed (a correction) */
-  left?: { s: number | null; sure: boolean } | null
+  /** the time the running analysis still takes; null when nothing is timed (a correction) */
+  left?: Left | null
   error: string | null
   /** set when the disk filled up during the analysis */
   error_room?: NoRoom | null

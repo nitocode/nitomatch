@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // The tennis home: send a video, the analyses (each with where it stands and its score), how to film.
+import { timeLeft } from '../../lib/left'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -138,6 +139,7 @@ const FILM = ['high', 'behind', 'whole', 'fixed', 'fps']
           <div v-if="j.status === 'processing' || j.status === 'queued'" class="bar">
             <i :style="{ width: `${Math.round((j.progress || 0) * 100)}%` }"></i>
           </div>
+          <small v-if="timeLeft(j.left, t)">{{ timeLeft(j.left, t) }}</small>
           <div class="spread">
             <span class="go">{{ t(j.status === 'done' ? 'tennis.home.goResults' : 'tennis.home.goSetup') }} →</span>
             <button class="btn sm ghost danger" :disabled="j.status === 'processing'" @click.stop="remove(j)">

@@ -9,6 +9,7 @@
  */
 import { i18n } from '../../i18n'
 import type { Engine } from './engine'
+import type { Left } from '../../lib/left'
 
 export const API = '/api/volleyball'
 
@@ -42,6 +43,8 @@ export interface Job {
   started: number
   finished: number | null
   duration_s: number
+  /** the time the running analysis still takes (lib/left.ts) */
+  left?: Left | null
   steps: Step[]
 }
 

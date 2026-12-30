@@ -12,6 +12,9 @@ CORRECTABLE = ("point_overrides", "names", "score_start", "format", "near_at_sta
 
 
 class TennisEngine(Engine):
+    stages = ("detect", "track", "render")
+    uneven = ("track",)  # a few marks on the way, not a steady count
+
     def validate(self, settings: dict) -> None:
         from .analyse import TennisSettings
 

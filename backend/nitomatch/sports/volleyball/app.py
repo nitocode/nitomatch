@@ -34,6 +34,8 @@ import uuid
 from datetime import date
 from pathlib import Path
 
+from nitobad.pace import StepPace
+
 from . import library
 from .i18n import lang, tr
 from .jobs import Job, Step, kill_tree, run_job, slug
@@ -121,6 +123,7 @@ class App:
         self.library = Library(self.root, videos, videos_read_only)  # where the videos are, how they are received
         self.video_folders = self.library.video_folders
         self.jobs: dict[str, Job] = {}
+        self.pace = StepPace(self.root / "pace.json")
         self.busy = None  # the other sports share the graphics card: says whether one of them is analysing
         self.lock = threading.Lock()
         self.computing_lock = threading.Lock()  # one `rebuild` at a time
@@ -461,7 +464,17 @@ class App:
                 raise RuntimeError(tr("already_running"))
             if self.busy is not None and self.busy():
                 raise RuntimeError(tr("other_sport_running"))
-            job = Job(uuid.uuid4().hex[:8], match, kind, steps, folder, lang=lang(), result=result, on_stop=on_stop)
+            job = Job(
+                uuid.uuid4().hex[:8],
+                match,
+                kind,
+                steps,
+                folder,
+                lang=lang(),
+                result=result,
+                on_stop=on_stop,
+                pace=self.pace,
+            )
             self.jobs[job.id] = job
         threading.Thread(target=run_job, args=(job,), daemon=True).start()
         return job

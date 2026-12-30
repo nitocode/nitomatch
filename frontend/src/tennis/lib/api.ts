@@ -3,6 +3,7 @@
 import { detailMessage, type NoRoom } from '../../lib/room'
 import type { ReplayScene } from '../../lib/replay'
 import { sendVideo } from '../../lib/send'
+import type { Left } from '../../lib/left'
 
 export type Side = 'A' | 'B'
 export type Point = [number, number]
@@ -79,6 +80,8 @@ export interface Job {
   status: JobStatus
   stage: string | null
   progress: number
+  /** the time the running analysis still takes (lib/left.ts) */
+  left?: Left | null
   error: string | null
   /** set when the disk filled up during the analysis */
   error_room?: NoRoom | null

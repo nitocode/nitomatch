@@ -420,13 +420,9 @@ video starts just before a change of ends (0.4 % of the starts): the time of eac
 
 ## The time left
 
-`pace.py` works it out while an analysis runs, from the speed this computer goes at; no duration is written in the code.
-The steps to come are taken from the last analysis made on the computer, kept in `data/table_tennis/pace.json` in
-seconds per billion pixels of video. The step running is timed on what it has done so far, once 3 % of it is done. As it
-does not go evenly, the last analysis counts too near its start, unless this one is 1.5 times faster or slower. On a
-computer's first analysis those steps are not known, and the app says "at least". `GET jobs` and `GET jobs/<id>` give it
-as `left`: `{"s": seconds, "sure": false}` when it is a least, with `s` null when nothing can be said yet. `left` is null
-when nothing is timed.
+As for every sport: see "The time left" in `docs/architecture.md`. Table tennis keeps its speeds in
+`data/table_tennis/pace.json`; its umpire's board is read in one go, so `track` is timed on the last analysis only.
+
 
 ## Files of a job
 
