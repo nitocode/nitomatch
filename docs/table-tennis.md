@@ -17,7 +17,9 @@ the pose detector, the video reader and writer, the job queue of `nitobad/jobs.p
 In the app, under **Table tennis** (`/table-tennis`):
 
 1. **Send a video.** A camera on a stand, a little high (1.80 m or more, so that the top of the table is seen on both
-   sides of the net), behind one player and a little to the side, or on the side of the table. Both players in the
+   sides of the net), behind one player and a little to the side, or on the side of the table. If there is a
+   score board, keep it in the picture, easy to read: it helps to tell who won each point. The analysis works without
+   one too. Both players in the
    picture, 50-60 frames a second if possible: at 30, a fast ball is a smear and crosses the table in five pictures.
 2. **Prepare.** On a picture of the video, click the four corners of the table, in any order: they are put on its white
    border, and the two ends are named on the picture ("Side 1", "Side 2"). Choose the part of the video to analyse, the
@@ -34,8 +36,8 @@ In the app, under **Table tennis** (`/table-tennis`):
      how the points ended, forehand and backhand, kinds of strokes and their speeds;
    - **Placement**: where each player's serves and rally balls land, with the points won behind each zone;
    - **Advice**: what to work on first, with what was measured, what to do and a drill, and the strengths;
-   - **3D replay**: any rally in space, from the hall, from above, from the camera or from a player's eyes, slowed
-     down as wanted;
+   - **3D replay**: any rally in space, as on television, from the video's camera, from behind a player, from the side or
+     from above, slowed down as wanted and at each stroke ([below](#the-3d-replay));
    - **Video and export**: the look of the drawing, the video and match.json.
 
 ## The steps
@@ -55,6 +57,7 @@ In the app, under **Table tennis** (`/table-tennis`):
 | Lets | `let.py` | A serve played again is not a point, and nothing in the picture says "let". Three signs raise a doubt on a point of three strokes or fewer: the serve's path breaks over the net; a good return comes to the server, who leaves it; or nobody returns the serve and the receiver stands straight, not ready. The point is then marked in the list of points, where "Not a point" takes it out. The doubt does not change the score, for real points look like that too now and then: only the order of the serves and the umpire's board leave a let out by themselves. |
 | Points | `events.py`, `ending.py` | Whoever hit the last ball that bounced on the other half won the rally, whatever came next. But that last ball is the hardest to see, so six endings are played out from the last bounce read (left alone; given back in the net, out, or good; or that bounce was none: the ball was in the net or out) and compared with the ball seen. Their gap gives how sure the winner is. |
 | The umpire's board | `board.py` | When it is in the picture (a flip board, a lit one, a banner), it is found without a click: two numbers side by side, or one above the other, that go up as a score does. On a television's banner, a player's games and points are told apart from the score. When two places look as good as one another, none is read. They are read twice a second by a small network taught only on numbers drawn in the kind of fonts boards use, heavy and narrow, or in seven segments (`board_train.py`; without its weights no board is looked for). It is a clue, not the truth: a player hides it, the umpire is late, or gives a point to the wrong player and mends it later. |
+| Where the ball is shown | `whereabouts.py` | The track the reading starts from is a draft: it may go from our ball to another one within reach of a smash. Once the flights are read, the ball is what was seen beside them. Where nothing was, it was hidden: its place comes from the flight, and `tracks.npz` marks it `ball_guessed`, never `ball_seen`. Away from a well read flight nothing is made up: a move no ball can make, slow before and slow after, cuts the draft, and of two pieces that cannot be one ball the better one is kept, unless the other one falls as a ball in the air does (a serve's toss, say). Before a serve, the end of the toss is often hidden by the server: the fall seen is prolonged up to the stroke, and marked `ball_guessed` too. |
 | Score | `scoring.py`, `who.py` | The rules, and a search of the most likely sequence of winners from what each rally says: who won it, which end served, which outfit stands at which end. A point the video does not show can be put back where the pause was long enough for it, a let or a rally of the warm-up left out; the owner's corrections are kept. |
 | Strokes | `shots.py` | The side, from the body rather than from the ball, which is seen beside a player when it is in front of them: a forehand is prepared with the racket's shoulder drawn back and swung with the forearm pointing outwards, a backhand with that shoulder ahead and the forearm across the body. They are looked at during the quarter of a second before the contact: at the contact itself a fast forehand has already crossed the body. The racket hand is read from all the strokes. Then the kind, from the hand and the flight: the hand climbs through a topspin or a flick and stays level in a push or a block; the speed, how hard the ball dives, where and how soon after its bounce it was hit tell the rest. A stroke of which neither was seen well stays a "stroke". |
 | Statistics, advice | `stats.py`, `advice.py` | Below. |
@@ -101,10 +104,10 @@ strokes a few tenths of a second apart, so expect a few km/h either way.
 
 ## The video
 
-Drawn over the picture: the score, each player in their colour, with the games and who serves; the rally as it is
-played (number, strokes, seconds, fastest ball); the ball's trail in the colour of the player who hit it last; a ring
-lying on the table at each bounce; a small table that fills with the rally's bounces; and, when the point ends, who won
-it, how and in how many strokes.
+Drawn over the picture: the score, each player in their colour, with the games and who serves; the rally as it is played
+(number, strokes, seconds, fastest ball); the ball's trail in the colour of the player who hit it last, dotted where the
+ball was hidden and its place worked out; a ring lying on the table at each bounce; a small table that fills with the
+rally's bounces; and, when the point ends, who won it, how and in how many strokes.
 
 This HUD is set in a step of its own before the analysis, and again in the Export tab, which draws the video another
 time without analysing it again:
@@ -121,6 +124,32 @@ time without analysing it again:
 The preview is the real drawing (`hud_sample.py` calls the drawer of the video), on a picture of the video with a
 made-up rally before the analysis, on a real point after it. The settings are in `hud.DEFAULTS`; those saved before
 they were split (`summary`) are still read.
+
+## The 3D replay
+
+Drawn in the browser from `match.json` and the players' tracks (`frontend/src/table-tennis/lib/world.ts` and `replay/`),
+with three.js: the hall and the table are made by calculation, the players are one figure made from MakeHuman's (CC0, see
+[`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)). What comes from the video and what does not:
+
+| From the video | Made up to be likely |
+|---|---|
+| The ball's flights (dashed when they were not seen well), its bounces | The ball tossed before a serve; where it goes after the last event of the point |
+| When and where each stroke meets the ball, its kind, its side, its speed, the racket hand | The gesture: a model stroke for each kind and side (`strokes.ts`), placed so that the blade meets the ball at that moment and place |
+| Where the players stand | The steps, the stance, the limbs; the body is moved from its track when the ball would be out of the stroke's reach (by 31 cm at the middle stroke of a 47-point match, more than 73 cm for one in twenty) |
+
+**The gestures.** A posture is a row of joint angles, each within what a joint can do (`body.ts`): the wrist bends 40° at
+most. The racket is held in the hand, in the shakehand grip, and goes where the arm takes it. For every stroke the
+posture nearest to the model gesture that puts the blade on the ball is searched, then the backswing, the contact and the
+follow-through are joined from the hips to the wrist (`motion.ts`). The model gestures follow what competition players
+do; they are not measured on anybody. On the same match, the 174 strokes meet the ball within a millimetre; the racket
+goes into the table at 2 moments, by 5 cm at most.
+
+**The figure.** `frontend/src/table-tennis/assets/player.glb` (1.3 MB, fetched with the replay) is made by
+`frontend/scripts/player.mjs`, which says what it needs: MakeHuman's body, clothes and pictures, the hand closed on the
+racket, the points tied to the bones of `rig.ts`. Changing the skeleton means running it again.
+
+The players' looks are the same for everybody, in their colours. Their postures are read by the analysis (`tracks.npz`)
+but only in the picture: they are not used here yet.
 
 ## The ball's network
 

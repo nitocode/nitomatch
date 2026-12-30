@@ -81,7 +81,7 @@ Table tennis (singles), from one camera behind the table or on its side:
 - **The statistics coaches use**: points won on serve and on receive, the three phases (serve and third
   ball, receive and fourth ball, rally), length of the rallies, where serves and rally balls land,
   forehand and backhand; advice by level with a drill (`knowledge/table_tennis/`).
-- **3D replay and video**: any rally in 3D, seen from the hall or from a player's eyes, and a video with
+- **3D replay and video**: any rally in 3D, seen as on television or from behind a player, and a video with
   the score, the ball's trail and the bounces drawn on it. First version (see docs/table-tennis.md).
 
 All:

@@ -61,7 +61,7 @@ function open(job: Job) {
 
 onMounted(refresh)
 onUnmounted(() => clearTimeout(timer))
-const FILM = ['high', 'place', 'whole', 'fixed', 'fps']
+const FILM = ['high', 'place', 'whole', 'board', 'fixed', 'fps']
 </script>
 
 <template>

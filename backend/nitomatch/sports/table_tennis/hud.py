@@ -2,7 +2,8 @@
 
     the scoreboard            each player in their colour, the games, the points, who serves
     the rally strip           rally number, strokes, seconds and fastest ball so far, counting as it is played
-    the ball                  a thin trail in the colour of the player who hit it last, its speed beside it
+    the ball                  a thin trail in the colour of the player who hit it last, its speed beside it; dots
+                              where it was hidden and its place is worked out
     the bounces               a ring lying on the table where the ball landed
     the landings              a small table that fills with the rally's bounces
     the end of a point        who won it, how, in how many strokes
@@ -109,6 +110,7 @@ class Hud:
         self.shake = Shake(tracks["to_cur"] if len(tracks["to_cur"]) else None)
         self.table = Table(np.asarray(match["table"]["corners"], float) * size)
         self.ball, self.seen = tracks["ball_xy"], tracks["ball_seen"]
+        self.guessed = tracks.get("ball_guessed", np.zeros(len(self.seen), bool))  # worked out, nobody saw it
         self.points = match["points"]
         self.starts = np.array([p["t0"] for p in self.points])
         self.last_ball: np.ndarray | None = None
@@ -378,20 +380,25 @@ class Hud:
                 self.last_ball = q
 
     def _trail(self, img: np.ndarray, f: int, color) -> None:
+        """A line where the ball was seen, dots where it was hidden and its place is worked out."""
         n = max(3, int(TRAIL_S * self.fps))
         a = max(0, f - n)
         if f >= len(self.ball):
             return
         pts = self.at(f, self.ball[a : f + 1])
         prev = None
-        for j, (q, ok) in enumerate(zip(pts, self.seen[a : f + 1])):
+        for j, (q, ok, guessed) in enumerate(zip(pts, self.seen[a : f + 1], self.guessed[a : f + 1])):
+            u = 1.0 - (f - a - j) / n
+            shade = tuple(int(c * u + 0.55 * c * (1 - u)) for c in color)
+            if guessed and np.isfinite(q).all():
+                cv2.circle(img, _pt(q), self.dot(1 + 4 * u), shade, -1, cv2.LINE_AA)
+                prev = None
+                continue
             if not ok or not np.isfinite(q).all():
                 if j and prev is not None and j - prev[1] > 3:
                     prev = None
                 continue
-            u = 1.0 - (f - a - j) / n
             if prev is not None and np.hypot(*(q - prev[0])) < 0.22 * self.W:
-                shade = tuple(int(c * u + 0.55 * c * (1 - u)) for c in color)
                 cv2.line(img, _pt(prev[0]), _pt(q), shade, self.dot(5.5 * u), cv2.LINE_AA)
             prev = (q, j)
         if self.seen[f] and np.isfinite(pts[-1]).all():
@@ -486,7 +493,7 @@ def _pt(q) -> tuple[int, int]:
 
 def _tracks(folder: Path) -> dict:
     with np.load(folder / "tracks.npz") as z:
-        return {k: z[k] for k in ("ball_xy", "ball_seen", "to_cur", "size")}
+        return {k: z[k] for k in ("ball_xy", "ball_seen", "ball_guessed", "to_cur", "size") if k in z}
 
 
 def render(video: Path, folder: Path, match: dict, hud: dict | None, out: Path, progress=None) -> None:

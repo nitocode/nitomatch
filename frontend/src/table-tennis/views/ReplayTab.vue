@@ -1,11 +1,11 @@
 <script setup lang="ts">
-// A point replayed in 3D (lib/world.ts): turned around freely or seen from the video's camera, from behind a player,
-// from the side or from above; played at any speed, stopped on a stroke. The players stand where the video saw them
-// (`tracks`), else where they struck the ball.
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+// A point replayed in 3D (lib/world.ts): turned around freely or seen as on television, from the video's camera, from
+// behind a player, from the side or from above; played at any speed, slowed down at each stroke, stopped on one. The
+// players stand where the video saw them (`tracks`), else where they struck the ball.
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, toRaw, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { clock, COLORS, type Match, type Tracks } from '../lib/api'
-import { howKey, liveOf } from '../lib/play'
+import { clock, COLORS, type Match, type Side, type Tracks } from '../lib/api'
+import { howKey, liveOf, placeAt, replaySpan, slowAt } from '../lib/play'
 import { LENGTH } from '../lib/table'
 import type { View, World } from '../lib/world'
 
@@ -20,20 +20,20 @@ const { t } = useI18n()
 
 const which = ref(Math.min(Math.max(0, props.point ?? 0), Math.max(0, props.match.points.length - 1)))
 const point = computed(() => props.match.points[which.value])
-const span = computed<[number, number]>(() => (point.value ? [point.value.t0 - 0.4, point.value.t1 + 0.9] : [0, 0]))
+const span = computed<[number, number]>(() => (point.value ? replaySpan(point.value) : [0, 0]))
 const now = ref(0)
 const playing = ref(false)
-const rate = ref(0.5)
+const rate = ref(1)
+const slow = ref(true)
 const chain = ref(false)
 const trail = ref(true)
 /** the view chosen; none once the scene was turned by hand */
-const view = ref<View | ''>('video')
-const VIEWS: View[] = ['video', 'end0', 'end1', 'side', 'top']
+const view = ref<View | ''>('tv')
+const VIEWS: View[] = ['tv', 'video', 'end0', 'end1', 'side', 'top']
 const failed = ref(false)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const stage = ref<HTMLElement | null>(null)
 const world = shallowRef<World | null>(null)
-let tracks: Tracks | null = null
 
 const sideAt = (end: number) =>
   point.value ? (end === point.value.server_end ? point.value.server : 1 - point.value.server) : end
@@ -42,45 +42,23 @@ const viewName = (v: View) =>
     ? t('tt.replay.views.a', { name: props.match.names[sideAt(v === 'end0' ? 0 : 1)] })
     : t(`tt.replay.views.${v}`)
 
-/** where a player stands: their track, else on the way from one of their strokes to the next */
-function where(side: number, at: number): [number, number] | null {
-  const p = point.value
-  if (!p) return null
-  if (tracks) {
-    const row = tracks.pos[p.slots[String(side) as '0' | '1']]
-    const k = Math.round((at - tracks.t0) * tracks.fps)
-    for (let d = 0; row && d < 12; d++)
-      for (const i of [k - d, k + d]) {
-        const q = row[i]
-        if (q && q[0] != null && q[1] != null) return [q[0], q[1]]
-      }
-  }
-  const mine = p.hits.filter((h) => h.side === side && h.pos)
-  if (!mine.length) return null
-  const next = mine.findIndex((h) => h.t >= at)
-  if (next === 0) return mine[0].pos
-  if (next < 0) return mine[mine.length - 1].pos
-  const [a, b] = [mine[next - 1], mine[next]]
-  const u = (at - a.t) / Math.max(1e-3, b.t - a.t)
-  return [a.pos![0] + (b.pos![0] - a.pos![0]) * u, a.pos![1] + (b.pos![1] - a.pos![1]) * u]
-}
-
 let turn = 0
 async function load() {
-  const p = point.value
+  // read hundreds of times a picture: the point itself, not what Vue watches
+  const p = toRaw(point.value)
   if (!p) return
   const n = ++turn
-  tracks = null
-  now.value = span.value[0]
-  world.value?.load(p, where)
-  const got = await props.tracks(span.value[0], span.value[1], 1).catch(() => null)
-  if (n === turn) tracks = got
+  const [from, to] = span.value
+  now.value = from
+  const tracks: Tracks | null = await props.tracks(from, to, 1).catch(() => null)
+  if (n === turn) world.value?.load(p, (side, at) => placeAt(p, tracks, side, at), [from, to])
 }
 let raf = 0
 let last = 0
 function frame(ts: number) {
   if (playing.value && last) {
-    now.value += (Math.min(100, ts - last) / 1000) * rate.value
+    const pace = slow.value && point.value ? slowAt(point.value, now.value) : 1
+    now.value += (Math.min(100, ts - last) / 1000) * rate.value * pace
     if (now.value >= span.value[1]) {
       if (chain.value && which.value + 1 < props.match.points.length) which.value += 1
       else {
@@ -103,7 +81,7 @@ function go(time: number) {
 }
 function look(v: View) {
   view.value = v
-  world.value?.view(v)
+  world.value?.look(v)
 }
 let ro: ResizeObserver | null = null
 onMounted(async () => {
@@ -112,11 +90,22 @@ onMounted(async () => {
     const { World } = await import('../lib/world')
     if (!canvas.value || !stage.value) return
     const colors = (props.match.settings.hud?.colors ?? COLORS) as [string, string]
-    const eye = props.match.camera?.position ?? null
-    world.value = new World(canvas.value, colors, { names: props.match.names, kmh: t('tt.live.kmh') }, eye)
+    const hand = (side: Side) => props.match.hands?.[side]?.hand ?? 'right'
+    world.value = new World(canvas.value, {
+      colors,
+      names: props.match.names,
+      hands: [hand('A'), hand('B')],
+      kmh: t('tt.live.kmh'),
+      eye: props.match.camera?.position ?? null,
+      still: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    })
     ro = new ResizeObserver(([e]) => world.value?.size(e.contentRect.width, e.contentRect.height))
     ro.observe(stage.value)
+    await world.value.ready()
     await load()
+    await world.value.warm()
+    // left before it was ready
+    if (!canvas.value) return
     playing.value = true
     raf = requestAnimationFrame(frame)
   } catch (e) {
@@ -130,14 +119,16 @@ onBeforeUnmount(() => {
   world.value?.dispose()
 })
 watch(which, load)
-watch(trail, (on) => world.value && (world.value.trails = on))
+watch(trail, (on) => world.value && (world.value.flights = on))
 const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : stage.value?.requestFullscreen?.())
 
 const live = computed(() => (point.value ? liveOf(point.value, now.value) : null))
-const label = (i: number) => {
-  const p = props.match.points[i]
-  return `${clock(p.t0)} · ${p.score_before.games.join('-')} · ${p.score_before.points.join(' – ')} · ${t('tt.points.strokes', { n: p.strokes }, p.strokes)}`
-}
+const labels = computed(() =>
+  props.match.points.map(
+    (p) =>
+      `${clock(p.t0)} · ${p.score_before.games.join('-')} · ${p.score_before.points.join(' – ')} · ${t('tt.points.strokes', { n: p.strokes }, p.strokes)}`,
+  ),
+)
 const part = (s: number) => `${(100 * (s - span.value[0])) / Math.max(0.01, span.value[1] - span.value[0])}%`
 const spun = computed(() => point.value?.hits.some((h) => h.spin !== undefined))
 const behind = (h: { end: number; pos: [number, number] | null }) =>
@@ -149,7 +140,7 @@ const behind = (h: { end: number; pos: [number, number] | null }) =>
     <section class="panel">
       <div class="row">
         <select v-model.number="which" class="which" :aria-label="t('tt.replay.point')">
-          <option v-for="(p, i) in match.points" :key="p.id" :value="i">{{ label(i) }}</option>
+          <option v-for="(p, i) in match.points" :key="p.id" :value="i">{{ labels[i] }}</option>
         </select>
         <button type="button" class="btn sm" :aria-label="t('tt.points.prev')" :disabled="which === 0" @click="which--">
           ‹
@@ -196,6 +187,7 @@ const behind = (h: { end: number; pos: [number, number] | null }) =>
           <div class="tag" v-else-if="live?.last">
             <i class="key" :class="`s${live.last.side}`"></i>
             <b>{{ live.last.n }}. {{ t(`tt.kinds.${live.last.kind}`) }}</b>
+            <template v-if="live.last.stroke"> · {{ t(`tt.strokesShort.${live.last.stroke}`) }}</template>
             <template v-if="live.last.speed_kmh != null"> · {{ Math.round(live.last.speed_kmh) }} km/h</template>
             <template v-if="live.last.spin"> · {{ t(`tt.spins.${live.last.spin}`) }}</template>
           </div>
@@ -231,6 +223,9 @@ const behind = (h: { end: number; pos: [number, number] | null }) =>
         <select v-model.number="rate" :aria-label="t('tt.replay.speed')">
           <option v-for="r in [0.1, 0.25, 0.5, 1]" :key="r" :value="r">{{ r }}×</option>
         </select>
+        <button type="button" class="btn sm" :class="{ active: slow }" :aria-pressed="slow" @click="slow = !slow">
+          {{ t('tt.replay.slow') }}
+        </button>
         <button type="button" class="btn sm" :class="{ active: chain }" :aria-pressed="chain" @click="chain = !chain">
           {{ t('tt.replay.next') }}
         </button>
@@ -239,7 +234,7 @@ const behind = (h: { end: number; pos: [number, number] | null }) =>
         </button>
         <button type="button" class="btn sm" @click="fullscreen">{{ t('tt.replay.full') }}</button>
       </div>
-      <small>{{ t('tt.replay.help') }} {{ t('tt.live.estimate') }}</small>
+      <small>{{ t('tt.replay.help') }} {{ t('tt.replay.gestures') }} {{ t('tt.live.estimate') }}</small>
     </section>
 
     <section v-if="point" class="panel table-wrap">
@@ -302,7 +297,7 @@ const behind = (h: { end: number; pos: [number, number] | null }) =>
   min-height: 260px;
   border-radius: var(--radius);
   overflow: hidden;
-  background: #0a121a;
+  background: #070d14;
 }
 canvas {
   position: absolute;
@@ -404,5 +399,30 @@ td small {
 }
 tr.on td {
   background: rgba(79, 216, 255, 0.1);
+}
+/* on a phone: a higher picture, and what is written over it kept small */
+@media (max-width: 640px) {
+  .stage3d {
+    aspect-ratio: 5 / 4;
+  }
+  .over {
+    inset: 8px;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .board,
+  .tag {
+    padding: 5px 8px;
+  }
+  .board span {
+    min-width: 0;
+  }
+  .board b {
+    font-size: 14px;
+  }
+  .tag {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
 }
 </style>

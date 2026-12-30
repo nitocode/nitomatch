@@ -14,6 +14,9 @@ Notable changes, newest first. The format follows
   jump to another action; its copy plays without a stop and jumps in 0.2 s. It is made while the analysis runs. See
   `docs/worker.md`.
 
+- **Table tennis: a tip to film the score board.** The home page now advises keeping a score board in the picture when
+  there is one: it helps to tell who wins each point. It is not required.
+
 - **Table tennis: the umpire's board is read.** When a score board is in the picture, it is found by itself, read all
   along the match, and helps to tell who won each point: 191 winners of 197 right on three matches instead of 161,
   59 of 62 instead of 54 on the one kept aside to check. It is weighed with the rallies, the serves and the rules, so
@@ -86,6 +89,12 @@ Notable changes, newest first. The format follows
   the network WASB with the table tennis weights of the University of Augsburg (GPL-3.0,
   `scripts/download_models.py` fetches them). See `docs/table-tennis.md`. Results follow
   `schema/table_tennis.match.schema.json`.
+
+- **Table tennis: a new 3D replay.** Players with a real body (a MakeHuman figure, CC0), a racket held as it should be, footwork and a gesture
+  for each kind of stroke, that meet the ball where and when the video saw it; a hall, a table and a net of true
+  size; the ball with its trail and its bounces; a television view that follows the rally, slow motion at each
+  stroke, and smooth changes of view. The gestures are an animation, not a measurement: `docs/table-tennis.md`
+  says what comes from the video.
 
 - **Tennis.** A new sport at `/tennis`, with the badminton workflow: send a video, mark the court's four corners
   (snapped onto the painted lines), choose the part to analyse, the players, the format (FFT formats 1–7) and the
@@ -512,6 +521,11 @@ Notable changes, newest first. The format follows
   next. The strokes nobody saw are counted from the pace of the rally. Analyse a match again to have it. A correction
   made on a match analysed by an older version no longer needs its video. See `docs/table-tennis.md`.
 
+- **Table tennis: the ball no longer jumps to something else on the video.** The trail could go from the ball to the next
+  table's one, or to a mark behind the player who had just hit it. The ball is now placed from the flights that were
+  read: where it is hidden along one of them, its place is worked out and drawn as dots, never as seen. Points, strokes
+  and statistics do not change. Analyse a match again to have it. See `docs/table-tennis.md`.
+
 - **Football: the assistant referees are no longer players.** With the referee's colour given, one person in it was
   kept at a time: the assistants, in the same shirt, went to the team whose colour was nearest, or took the place of
   the referee, who then became a player. On a full-size pitch one assistant is now set aside along each touchline,
@@ -528,6 +542,9 @@ Notable changes, newest first. The format follows
   wears is now the goalkeeper of that end, on a full-size or reduced pitch. A match already analysed gets it when its
   teams are computed again. See `docs/football.md`.
 
+- **A video whose sound ends before its pictures no longer fails at the end of the analysis.** The writing of the
+  video stopped with the sound, and the analysis with it ("Broken pipe"). The rest is now silent. This concerns the
+  videos drawn for badminton, tennis, table tennis and volleyball.
 - **macOS: no more empty squares on the video.** The font used on a Mac had no "·", which separates what is written on
   the badminton and table tennis videos. Another one, of nearly the same width, takes its place.
 
