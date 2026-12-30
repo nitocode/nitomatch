@@ -114,6 +114,7 @@ export default {
     stats: 'Statistiques',
     coach: 'Conseils',
     shots: 'Coups',
+    replay3d: 'Replay 3D',
     replay: 'Schéma',
     export: 'Vidéo et export',
   },
@@ -207,6 +208,16 @@ export default {
   },
   direction: { cross: 'Croisé', middle: 'Au centre', line: 'Long de ligne', angle: 'Angle' },
   depth: { short: 'Court (carré de service)', middle: 'Mi-court', deep: 'Profond' },
+  replay3d: {
+    title: 'Replay 3D',
+    help: 'Choisis un point : ses joueurs et sa balle sont reconstruits en 3D à partir de la vidéo. Tourne autour, change de vue, avance image par image, fais des captures, dessine dessus ou enregistre-le en vidéo.',
+    points: 'Les points',
+    loading: 'Construction de la scène 3D…',
+    path: 'Trajectoire de la balle',
+    quality: 'Joueurs vus sur {joints} % des images · balle en 3D mesurée {fit} %, estimée {est} %.',
+    qualityHow:
+      'Une seule caméra : les corps sont fidèles vus d’elle, leur profondeur est estimée. L’orientation de la raquette et de la tête, le lancer du service et la balle après le dernier rebond sont rendus vraisemblables, pas mesurés. La balle suit les trajectoires calculées (trait plein) ; d’un rebond à la raquette suivante, ou quand aucune trajectoire n’était fiable, un arc estimé (trait clair).',
+  },
   replay: {
     play: 'Lire',
     pause: 'Pause',

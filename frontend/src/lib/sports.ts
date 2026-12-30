@@ -53,7 +53,7 @@ export function lastSport(): AvailableSport {
 
 export const SPORTS: Sport[] = [
   { id: 'badminton', status: 'available', route: '/badminton', formats: '1v1 · 2v2', object: 'shuttle' },
-  { id: 'football', status: 'available', route: '/football', formats: '5v5', object: 'ball' },
+  { id: 'football', status: 'available', route: '/football', formats: '5v5 → 11v11', object: 'ball' },
   // a part of football with its own app: one goalkeeper, filmed from behind their goal
   { id: 'goalkeeper', status: 'available', route: '/goalkeeper', formats: '1 cam', object: 'ball' },
   { id: 'volleyball', status: 'available', route: '/volleyball', formats: '6v6 · 4v4 · 2v2', object: 'ball' },

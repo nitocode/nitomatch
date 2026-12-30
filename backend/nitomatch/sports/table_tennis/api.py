@@ -249,7 +249,7 @@ def build_router(store: TableTennisStore) -> APIRouter:
 
     @r.get("/jobs")
     def list_jobs() -> list[dict]:
-        return store.list()
+        return [store.with_left(job) for job in store.list()]
 
     @r.put("/jobs", status_code=201)
     async def receive_job(request: Request, name: str = "video.mp4") -> dict:
@@ -275,7 +275,7 @@ def build_router(store: TableTennisStore) -> APIRouter:
 
     @r.get("/jobs/{job_id}")
     def get_job(job_id: str) -> dict:
-        return job_of(job_id)
+        return store.with_left(job_of(job_id))
 
     @r.delete("/jobs/{job_id}")
     def delete_job(job_id: str) -> dict:

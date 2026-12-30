@@ -62,7 +62,14 @@ Winners are out of those that could be told by eye. "Score read": the engine kno
 these winners say little of the rallies; "score hidden": it was masked first.
 
 **These clips were used to set the engine**: they say nothing of a match it has never seen, where it will do worse.
-There is no figure for that yet.
+One extract set aside has been tried since, 85 s of the FIP broadcast from 15:00, three points read off the television
+score. It is too short for a rate, but it shows what to expect:
+
+- the first point was not found, the second was found from its middle (6 s late), the third whole;
+- the two winners found were right, with YOLO as with RF-DETR, which gave the same points;
+- the same extract compressed to 0.9 Mb/s (1080p) gave **both winners wrong**, each said to be sure (0.93): the last
+  shots were lost. Send the camera's own file, not a copy made small by a messaging app;
+- the scoreboard was not read: in the first set this broadcast's has one column less than the layout known.
 
 Replay a measure with `python scripts/padel_review.py p3000_180 P3000.json fip_180 FIP.json amateur_180 Amateur.json`
 (the clip's name, then its `match.json`).
@@ -75,6 +82,6 @@ Replay a measure with `python scripts/padel_review.py p3000_180 P3000.json fip_1
 - glasses seen badly: several panes, the wire fence, reflections, a ball that leaves the picture. When the pane is not
   seen, `wall` is `unknown` and no time is given;
 - replays, slow motion and changes of camera angle can cut a rally or add one;
-- who won a point, without a known scoreboard: check it;
+- who won a point, without a known scoreboard: check it, even where the engine does not list it as doubtful;
 - speeds and heights after a glass were not checked;
 - singles are not offered.

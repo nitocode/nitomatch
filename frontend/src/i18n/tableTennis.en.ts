@@ -198,7 +198,11 @@ export default {
   job: {
     setup: 'Set-up',
     points: 'no point | 1 point | {n} points',
-    wait: 'The analysis takes a few minutes per minute of video, depending on the graphics card. You can leave this page.',
+    left: 'About {time} left',
+    leftAtLeast: 'At least {time} left',
+    leftSoon: 'Less than a minute left',
+    measuring: 'Time left: measuring…',
+    wait: 'You can leave this page: the analysis goes on.',
     cancel: 'Cancel',
     retry: 'Back to the set-up',
     notStarted: 'This video is not analysed yet.',

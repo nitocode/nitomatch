@@ -17,9 +17,11 @@ import {
   FOREARM,
   frame,
   type Frames,
+  HELD,
   HOLD,
   JOINTS,
   left,
+  mirrored,
   REST,
   SHIN,
   THIGH,
@@ -36,6 +38,8 @@ export interface Contact {
   shuttle: Vector3 | null
   /** which shoulder goes ahead before it */
   backhand: boolean
+  /** struck with both hands on the racket */
+  both?: boolean
 }
 export interface Measured {
   /** 17 x 3 metres per picture, null when the player is not known */
@@ -47,8 +51,12 @@ export interface Measured {
   /** the camera that filmed, null when nothing hides a depth (a body that was not filmed) */
   eye: Vector3 | null
   contacts: Contact[]
-  /** the shuttle at each picture */
+  /** the shuttle, or the ball, at each picture */
   shuttle: (Vector3 | null)[]
+  /** from the hand to the middle of the strings (m) */
+  reach?: number
+  /** the free hand takes the racket when it is seen next to the other one (tennis) */
+  joined?: boolean
 }
 
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z)
@@ -69,6 +77,9 @@ const TRUNK = JOINTS.shoulder.z - JOINTS.hip.z
 const SLACK = 1.12
 /** a foot steps when what was measured leaves it by more than this (m): below, it is noise */
 const STILL = 0.1
+
+/** a hand of the left side on a handle */
+const HOLD_LEFT = mirrored({ p: new Vector3(), q: HOLD }).q.invert()
 
 /** a posture, before it is put on the figure: directions and places, all of them safe to blend */
 interface Pose {
@@ -112,6 +123,8 @@ export class Posed {
   private facing: Vector3
   /** how the racket hand is turned at each picture, once all of them are known */
   private hands: (Quaternion | null)[] | null = null
+  /** how much the free hand holds the racket at each picture, 0 to 1 */
+  private holds: number[]
 
   constructor(private from: Measured) {
     this.mirror = from.leftHanded ? -1 : 1
@@ -121,6 +134,7 @@ export class Posed {
     const eye = from.eye && this.enter(from.eye)
     const bodies = from.joints.map((j) => j && this.body(j))
     const turns = this.turns(bodies)
+    this.holds = this.held(bodies)
     this.poses = bodies.map((b, i) => b && this.read(b, turns[i], eye, i))
     this.stand()
     this.follow()
@@ -140,6 +154,24 @@ export class Posed {
     // in a mirror the left is the right
     if (this.mirror < 0) for (let k = 1; k < 17; k += 2) [out[k], out[k + 1]] = [out[k + 1], out[k]]
     return out
+  }
+
+  /** The two hands on the racket: where they are seen together, and about a contact known to be two-handed. */
+  private held(bodies: (Vector3[] | null)[]): number[] {
+    const { fps, joined } = this.from
+    const row = bodies.map((b, i) => {
+      if (!joined || !b) return 0
+      let near = 1 - smooth((b[9].distanceTo(b[10]) - 0.2) / 0.16)
+      for (const c of this.contacts) {
+        const d = (i - c.at) / fps
+        if (Math.abs(d) > 0.45) continue
+        // a stroke of one hand lets go of it
+        const about = d < 0 ? smooth(1.6 + d / 0.2) : smooth(1.5 - d / 0.2)
+        near += ((c.both ? 1 : 0) - near) * about
+      }
+      return near
+    })
+    return blur(row, 0.04 * fps)
   }
 
   /** Which way the hips and the shoulders look at each picture, in radians from the net, to the left above 0. Seen
@@ -384,9 +416,26 @@ export class Posed {
     shoulder.addScaledVector(UP, 0.05 * Math.max(0, upper.z + 0.5))
     let elbow = shoulder.clone().addScaledVector(upper, UPPER_ARM)
     const wrist = elbow.clone().addScaledVector(fore, FOREARM)
+    // the free hand on the handle, over the racket hand
+    const hold = k ? this.holds[clamp(Math.round(i), 0, this.holds.length - 1)] : 0
+    let gripped: Quaternion | null = null
+    if (hold > 0.01) {
+      const q = f.handR.q.clone().multiply(HOLD)
+      const along = v(0, 0, 1).applyQuaternion(q)
+      const palm = v(0, -1, 0).applyQuaternion(f.handR.q)
+      gripped = frame(along, palm).multiply(HOLD_LEFT)
+      const on = HELD.clone().applyQuaternion(f.handR.q).add(f.handR.p).addScaledVector(along, 0.095)
+      on.sub(left(HELD).applyQuaternion(gripped))
+      wrist.lerp(on, hold)
+      const bent = elbow.clone().sub(middle(shoulder, wrist)).addScaledVector(UP, -0.08)
+      elbow = bend(shoulder, wrist, UPPER_ARM, FOREARM, bent)
+      upper.copy(elbow).sub(shoulder).normalize()
+      fore.copy(wrist).sub(elbow).normalize()
+      wrist.copy(elbow).addScaledVector(fore, FOREARM)
+    }
     // an arm does not go through the trunk
     const inside = wrist.clone().sub(f.chest.p).applyQuaternion(chest.clone().invert())
-    if (Math.abs(inside.x) < 0.24 && Math.abs(inside.y) < 0.2 && inside.z < 0.3) {
+    if (!gripped && Math.abs(inside.x) < 0.24 && Math.abs(inside.y) < 0.2 && inside.z < 0.3) {
       inside.y = 0.2
       wrist.copy(inside.applyQuaternion(chest).add(f.chest.p))
       const bent = elbow.clone().sub(middle(shoulder, wrist))
@@ -400,6 +449,7 @@ export class Posed {
     const arm = frame(upper, hinge)
     const below = frame(fore, hinge)
     const hand = k ? this.free(fore, side, p) : this.racket(fore, side, p, wrist, i)
+    if (gripped) hand.slerp(gripped, hold)
     const twisted = below.clone().multiply(THUMB_UP)
     const turn = clamp(twistOf(twisted, hand), -1.6, 1.6)
     f[`arm${s}`] = { p: shoulder, q: arm }
@@ -420,7 +470,7 @@ export class Posed {
   /** The hand that holds the racket: the racket goes on from the forearm, its head up; about a contact it points at
    * the shuttle, as far as a wrist can, and its strings look where the shuttle goes. */
   private racket(fore: Vector3, side: Vector3, p: Pose, wrist: Vector3, i: number): Quaternion {
-    const { fps } = this.from
+    const { fps, reach = 0.46 } = this.from
     if (this.hands) {
       const i0 = clamp(Math.floor(i), 0, this.hands.length - 1)
       const [a, b] = [this.hands[i0], this.hands[i0 + 1]]
@@ -436,7 +486,7 @@ export class Posed {
       if (near <= 0) continue
       const to = c.shuttle ? c.shuttle.clone().sub(wrist) : fore.clone()
       // a shuttle told too far from the hand is not where it was hit: the arm says better
-      const trust = 1 - smooth((to.length() - 0.9) / 0.6)
+      const trust = 1 - smooth((to.length() - reach - 0.44) / 0.6)
       const tip = fore.clone().lerp(to.normalize(), 0.75 * trust)
       if (tip.dot(fore) < 0.35) tip.addScaledVector(fore, 0.5)
       tip.normalize()

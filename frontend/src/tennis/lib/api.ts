@@ -1,6 +1,7 @@
 // The tennis API (/api/tennis/...): its jobs (a video each), their preparation, their results (match.json).
 
 import { detailMessage, type NoRoom } from '../../lib/room'
+import type { ReplayScene } from '../../lib/replay'
 import { sendVideo } from '../../lib/send'
 
 export type Side = 'A' | 'B'
@@ -284,6 +285,9 @@ export function racketApi(padel: boolean) {
       fetch(`${BASE}/jobs/${id}/tracks?t0=${t0.toFixed(2)}&t1=${t1.toFixed(2)}&every=${every}`).then((r) =>
         json<Tracks>(r),
       ),
+    /** the 3D scene of a point, by its place in the match (tennis only) */
+    replay: (id: string, point: number) =>
+      fetch(`${BASE}/jobs/${id}/replay/${point}`).then((r) => json<ReplayScene>(r)),
     hudPreview: async (id: string, hud: HudOptions, t: number) => {
       const r = await post(`${BASE}/jobs/${id}/hud/preview?t=${t.toFixed(2)}`, hud)
       if (!r.ok) throw new Error(`${r.status}`)

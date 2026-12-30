@@ -10,6 +10,7 @@ import RoomError from '../../components/RoomError.vue'
 import '../table-tennis.css'
 import { api, type Job, type Match, type Settings } from '../lib/api'
 import type { HudOptions } from '../lib/hud'
+import { timeLeft } from '../lib/left'
 import CoachTab from './CoachTab.vue'
 import ExportTab from './ExportTab.vue'
 import MatchTab from './MatchTab.vue'
@@ -139,6 +140,7 @@ const tracks = (t0: number, t1: number, every: number) => api.tracks(id.value, M
           <span class="mono">{{ Math.round((job.progress || 0) * 100) }} %</span>
         </div>
         <div class="bar"><i :style="{ width: `${Math.round((job.progress || 0) * 100)}%` }"></i></div>
+        <b v-if="timeLeft(job, t)" class="mono" role="status">{{ timeLeft(job, t) }}</b>
         <small>{{ t('tt.job.wait') }}</small>
         <div class="row">
           <button class="btn sm ghost danger" :disabled="job.cancelling" @click="cancel">

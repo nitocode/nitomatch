@@ -8,7 +8,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch 
 import { useI18n } from 'vue-i18n'
 import AnnotateLayer from './AnnotateLayer.vue'
 import type { ReplayScene } from '../lib/replay'
-import { ReplayWorld, type ViewKey } from '../lib/replay3d'
+import { ReplayWorld, TENNIS, type ViewKey } from '../lib/replay3d'
 
 /** compact: showcase (landing page) without controls, looping, slowly turning */
 const props = defineProps<{ scene: ReplayScene; compact?: boolean }>()
@@ -48,7 +48,11 @@ let ro: ResizeObserver | null = null
 
 const duration = computed(() => (props.scene.n - 1) / props.scene.fps)
 const videoTime = computed(() => props.scene.t0 + time.value)
-const shotName = (s: string) => (te(`shot.${s}`) ? t(`shot.${s}`) : s)
+/** a sport with words of its own: tennis has them under tennis.replay3d */
+const tennis = props.scene.sport === 'tennis'
+const words = (key: string) => (tennis ? `tennis.replay3d.${key}` : `replay.${key}`)
+const shotKey = (s: string) => (tennis ? `tennis.kinds.${s}` : `shot.${s}`)
+const shotName = (s: string) => (te(shotKey(s)) ? t(shotKey(s)) : s)
 const VIEWS: ViewKey[] = ['video', 'tvA', 'tvB', 'side', 'top']
 
 /** rally on screen and its score: before the landing, then after */
@@ -56,11 +60,13 @@ const rally = computed(() => {
   const vt = videoTime.value
   return props.scene.rallies.find((r) => vt >= r.start_t - 1.2 && vt <= r.end_t + 2) ?? props.scene.rallies[0] ?? null
 })
+const over = computed(() => !!rally.value && videoTime.value >= (rally.value.landing_t ?? rally.value.end_t))
 const score = computed(() => {
   const r = rally.value
   if (!r) return null
-  return videoTime.value >= (r.landing_t ?? r.end_t) ? r.score_after : r.score_before
+  return over.value ? r.score_after : r.score_before
 })
+const sets = computed(() => (over.value ? rally.value?.sets_after : rally.value?.sets_before) ?? '')
 const lastHit = computed(() => {
   let h = null
   for (const x of props.scene.hits) if (x.t <= videoTime.value + 0.01 && x.shot !== 'unknown') h = x
@@ -145,7 +151,7 @@ function load() {
 
 onMounted(() => {
   try {
-    world.value = new ReplayWorld(canvas.value!, { shot: shotName, speed: 'km/h' })
+    world.value = new ReplayWorld(canvas.value!, { shot: shotName, speed: 'km/h' }, tennis ? TENNIS : undefined)
   } catch {
     webglError.value = true
     return
@@ -206,6 +212,7 @@ function captionLines(): string[] {
   const r = rally.value
   const lines = []
   if (r) lines.push(`${t('replay.point')} ${r.index + 1}`)
+  if (sets.value) lines.push(sets.value)
   if (score.value) lines.push(`${props.scene.teams[0]} ${score.value[0]}-${score.value[1]} ${props.scene.teams[1]}`)
   lines.push(fmt(videoTime.value))
   if (lastHit.value) lines.push(`${shotName(lastHit.value.shot)} · ${playerName(lastHit.value.pid)}`)
@@ -301,7 +308,9 @@ function stopRecording(keep = true) {
       <AnnotateLayer v-if="drawing" ref="annot" @close="setDrawing(false)" @download="capture" />
       <div v-if="webglError" class="error-box overlay-error">{{ t('replay.noWebgl') }}</div>
       <div class="info">
-        <div v-if="rally" class="kicker">{{ t('replay.point') }} {{ rally.index + 1 }}</div>
+        <div v-if="rally" class="kicker">
+          {{ t('replay.point') }} {{ rally.index + 1 }}<template v-if="sets"> · {{ sets }}</template>
+        </div>
         <div v-if="score" class="score">
           <span :style="{ color: teamColor(0) }">{{ scene.teams[0] }} {{ score[0] }}</span>
           <span class="muted">-</span>
@@ -441,18 +450,20 @@ function stopRecording(keep = true) {
     <p v-if="rec.failed" class="small error-box">{{ t('replay.record.failed') }}</p>
     <div v-if="!compact" class="toggles">
       <label v-for="k in ['names', 'path', 'trails', 'height'] as const" :key="k" class="check small">
-        <input v-model="toggles[k]" type="checkbox" />{{ t(`replay.toggle.${k}`) }}
+        <input v-model="toggles[k]" type="checkbox" />{{
+          t(tennis && k === 'path' ? words('path') : `replay.toggle.${k}`)
+        }}
       </label>
     </div>
     <p v-if="!compact" class="small muted quality">
       {{
-        t('replay.quality', {
+        t(words('quality'), {
           joints: Math.round(scene.quality.joints_pct),
           fit: Math.round(scene.quality.shuttle_fit_pct),
           est: Math.round(scene.quality.shuttle_est_pct),
         })
       }}
-      {{ scene.simulated ? t('replay.qualitySim') : t('replay.qualityHow') }}
+      {{ scene.simulated ? t('replay.qualitySim') : t(words('qualityHow')) }}
     </p>
   </div>
 </template>

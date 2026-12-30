@@ -50,5 +50,5 @@ export function court(padel: boolean) {
     ]
   }
 
-  return { LENGTH, WIDTH, NET_Y, CORNERS, lines }
+  return { LENGTH, WIDTH, ALLEY, NET_Y, SERVICE_FROM_NET, CORNERS, lines }
 }

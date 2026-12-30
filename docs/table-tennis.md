@@ -29,7 +29,7 @@ In the app, under **Table tennis** (`/table-tennis`):
    the format, and the score when the video starts.
 3. **HUD**, if you want another one than the one given: see [The video](#the-video). The analysis can be launched
    without opening this step.
-4. **Analysis**, then the tabs:
+4. **Analysis**, with the time left (see [The time left](#the-time-left)), then the tabs:
    - **Match**: the video and, beside it, the rally as it is played (both players with their strokes and their fastest
      ball, the table that fills with the bounces, the last stroke), then the course of the score game by game, and
      every point; a click says who really won it or that it was not a point, and everything that follows is computed
@@ -263,8 +263,8 @@ first figure also checks the board against itself; the second one does not. The 
 the board, ten without (6 before): the search supposes that a video stops when its match is over. The three videos
 show the same model of board, its numbers nine pixels tall: another one has only been tried on drawings. Their pixels
 are not square, and these figures are read with the true proportions: with the numbers stretched as they are stored,
-187 winners and 10 games are right. Looking for the board and reading it takes a few minutes of processor for a match
-of twenty-five minutes.
+187 winners and 10 games are right. Looking for the board and reading it takes about a minute of processor for a match
+of twenty-five minutes, spent while the graphics card looks for the ball.
 
 So seven real points in ten are there with the right winner (with the RF-DETR detector of people, 41 and 39 winners
 instead of 43 and 43: two in three). The settings were chosen on these videos: another one may
@@ -383,6 +383,16 @@ that use the graphics card: that is not seen here.
 Keep one match aside, on which no setting is chosen: it tells whether a gain holds elsewhere. Sheets stay out of the
 repository, as the videos do.
 
+
+## The time left
+
+`pace.py` works it out while an analysis runs, from the speed this computer goes at; no duration is written in the code.
+The steps to come are taken from the last analysis made on the computer, kept in `data/table_tennis/pace.json` in
+seconds per billion pixels of video. The step running is timed on what it has done so far, once 3 % of it is done. As it
+does not go evenly, the last analysis counts too near its start, unless this one is 1.5 times faster or slower. On a
+computer's first analysis those steps are not known, and the app says "at least". `GET jobs` and `GET jobs/<id>` give it
+as `left`: `{"s": seconds, "sure": false}` when it is a least, with `s` null when nothing can be said yet. `left` is null
+when nothing is timed.
 
 ## Files of a job
 

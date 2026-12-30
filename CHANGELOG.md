@@ -13,6 +13,10 @@ Notable changes, newest first. The format follows
   score, statistics by pair and the drawn video. A shot played off the glass is told when the video shows it, and any
   shot's name can be corrected as well as a point's winner. Points to check are listed apart. See `docs/padel.md` for
   what was measured and what is weak. Results follow `schema/padel.match.schema.json`.
+- **Tennis: 3D replay.** A new **3D replay** tab plays any point again in 3D: the players with their measured
+  gestures, a tennis racket held in one or two hands, the court, the ball and where it bounced. Turn around it, change
+  views, step picture by picture, capture, draw or record. Matches already analysed have it too, without a new
+  analysis. What is measured and what is only made likely is said under the replay. See `docs/tennis.md`.
 
 - **Football worker: a light copy of each video, to watch the results on a web page.** A server that asks for it
   (`"watch": true`) gets `watch-<camera>.mp4` with the results: the same match at the same seconds, in H.264, 1080
@@ -57,6 +61,10 @@ Notable changes, newest first. The format follows
   (`hits[].spin` and `stats[].spins` in `match.json`). A ball hit flat may be told lifted. No number of turns
   per second. A slow stroke whose ball dives is no longer called a push: a push cuts the ball. See
   `docs/table-tennis.md`.
+
+- **Table tennis: the time left.** While a match is analysed, its page and its card on the home page say how long it
+  still takes, from the speed the computer really goes at. On a computer's first analysis the last steps are not known
+  yet, and the app says "at least". See `docs/table-tennis.md`.
 
 - **Choose where the videos and analyses go.** A Storage page in the app (the disk icon) shows the
   folder in use and the room left, and takes another one, on any disk, from the next start; the setup
@@ -448,6 +456,16 @@ Notable changes, newest first. The format follows
   on request (`handed`, also accepted by `POST /api/jobs/{id}/correct`).
 
 ### Changed
+
+- **Table tennis: the umpire's board no longer adds to the wait.** It is read while the ball and the players are looked
+  for, on processor cores that were idle, instead of after them: about 40 seconds less for an 18-minute match (M5 Max).
+  What is read is the same. See `docs/table-tennis.md`.
+
+- **Table tennis: the video is drawn three times faster, the detection takes an eighth less.** Loading the library
+  that finds the players left OpenCV on one core for everything that came after it. It gets them all back while a
+  match is read and while its video is drawn, and the next pictures are decoded meanwhile: an 18-minute match is drawn
+  in 47 seconds instead of 2 min 43 (M5 Max). The results and the pictures are the same. The other sports do not
+  change.
 
 - **Table tennis: a third less waiting on a Mac.** The network that finds the ball runs in half precision on Apple's
   graphics cards, as it did on NVIDIA's: the detection of three whole matches went from 77 to 52 minutes (M5 Max).
