@@ -214,3 +214,16 @@ def test_the_video_is_drawn_again_with_another_hud(web, video, monkeypatch):
 
 def test_the_logo_is_looked_for_where_the_app_keeps_it():
     assert hud.logo_path is nitobad.hud.logo_path
+
+
+def test_a_place_worked_out_is_drawn_as_dots_and_not_as_the_ball():
+    def trail(seen):
+        x = np.linspace(300, 900, 31)
+        drawer = panels()
+        drawer.ball, drawer.seen, drawer.guessed = np.c_[x, 0 * x + 300], np.full(31, seen), np.full(31, not seen)
+        img = np.zeros((720, 1280, 3), np.uint8)
+        drawer._trail(img, 30, (255, 255, 255))
+        return (img.max(axis=2) > 40).any(axis=0)[500:900].mean()  # of the way, how much is drawn
+
+    assert trail(seen=True) > 0.95
+    assert 0.05 < trail(seen=False) < 0.6

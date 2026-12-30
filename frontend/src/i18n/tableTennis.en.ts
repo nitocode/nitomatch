@@ -9,7 +9,8 @@ export default {
     subtitle:
       'Put a phone on a tripod and play. NitoMatch follows the ball, finds every point and the score, counts the strokes, measures their speed, shows where each ball landed on the table, and tells each player what to work on.',
     start: 'Analyse a new match',
-    startHelp: 'One video is enough: a phone or a camera on a tripod, behind the table or at its side.',
+    startHelp:
+      'One video is enough: a phone or a camera on a tripod, behind the table or at its side, with the score board in the picture if possible.',
     send: 'Choose a video',
     sending: 'Sending… {p}%',
     analyses: 'Your analyses',
@@ -24,6 +25,8 @@ export default {
     high: 'Camera up high (1.80 m or more): the top of the table shows on both sides of the net.',
     place: 'Behind a player, slightly to one side, or at the side of the table: both players in the picture.',
     whole: 'All four corners of the table visible, with room around it for play away from the table.',
+    board:
+      'If possible, a score board kept up to date and easy to read in the picture: it helps to tell who wins each point. The analysis works without one too.',
     fixed: 'Preferably a fixed camera, with no editing. If it moves a little, the analysis follows it.',
     fps: '50 or 60 frames per second, and plenty of light: the ball is small and fast.',
   },
@@ -130,6 +133,21 @@ export default {
   setup: {
     title: 'Prepare the analysis',
     table: 'The table',
+    search: 'Find the table',
+    searching: 'Looking for the table… picture {n} of {of}',
+    confidence: { high: 'High confidence', medium: 'Medium confidence' },
+    found: {
+      high: 'Is this the table? The lines should follow its edges and its net.',
+      medium:
+        'This may be the table, but its edges are hard to see. Check each corner, and drag the ones that are off.',
+    },
+    notFound: 'No table found.',
+    confirm: 'Yes, this is the table',
+    elsewhere: 'Look in another picture',
+    byHand: 'Place the corners by hand',
+    close: 'Zoom in on the table',
+    whole: 'Whole picture',
+    needConfirm: 'Confirm the table on the picture first.',
     click: 'Click the four corners of the table, in any order ({n} of 4).',
     drag: 'Drag a corner to adjust it. The outline should follow the edge of the table and the net.',
     cornersHelp: 'The corners of the table top, at the edge of the white line. Pick a picture where they show well.',
@@ -371,8 +389,11 @@ export default {
     point: 'The point',
     speed: 'Speed',
     view: 'View',
-    views: { video: 'Camera', a: 'Behind {name}', side: 'Side', top: 'Top' },
+    views: { tv: 'TV', video: 'Camera', a: 'Behind {name}', side: 'Side', top: 'Top' },
     help: 'The ball follows the computed flight of every stroke. Turn the scene with the mouse or a finger.',
+    gestures:
+      'Positions, strokes and ball come from the video; the gestures, the steps, the toss of the serve and the ball after the point are an animation, not a measurement.',
+    slow: 'Slow at strokes',
     noWebgl: 'This browser does not show 3D: turn on graphics acceleration, or try another browser.',
     strokes: 'The strokes of the point',
     full: 'Full screen',

@@ -19,6 +19,7 @@ install or image with RF-DETR holds no Ultralytics code or weights.
 | TrackNetV3 fine-tuned on beach volleyball (`tracknet_best.pt`, downloaded only with `--beach-volleyball`)¹ | volleyball vA: ball | MIT | https://huggingface.co/deadfast/beach-volley-vision-models |
 | WASB-SBDT (HRNet ball detector, network copied in `backend/nitobad/wasb_net.py`, `wasb_tennis_best.pth.tar` tennis weights) | tennis: ball; the network of table tennis's | MIT | https://github.com/nttcom/WASB-SBDT |
 | UpliftingTableTennis (`wasb/model.pt`, the WASB network trained on table tennis by Kienzle et al., University of Augsburg) | table tennis: ball | GPL-3.0 | https://github.com/KieDani/UpliftingTableTennis |
+| Table finder (`table.pt`: `inference_tabledetection/hrnet/model.pt` of UpliftingTableTennis, taught further for NitoMatch by `backend/nitomatch/sports/table_tennis/find_table_train.py`)³ | table tennis: the corners of the table | GPL-3.0 | https://github.com/yluom/nitomatch/releases |
 | Reader of the umpire's board (`board.npz`, taught for NitoMatch from scratch by `backend/nitomatch/sports/table_tennis/board_train.py`)² | table tennis: the score on the board | AGPL-3.0 | https://github.com/yluom/nitomatch/releases |
 | HRNet (the network inside WASB-SBDT) | (part of WASB-SBDT) | MIT | https://github.com/HRNet/deep-high-resolution-net.pytorch |
 
@@ -30,6 +31,16 @@ published under the MIT licence, carried forward from TrackNetV3 (licence below)
 Open Font License 1.1, which `board_train.py` fetches from https://github.com/google/fonts: Oswald, Bebas Neue, Anton,
 Archivo Narrow, Archivo Black, Roboto Condensed, Barlow Condensed, League Gothic, Fjalla One, Saira Condensed, Arimo,
 Overpass. Neither NitoMatch nor the model holds a font.
+
+³ Taught on tables drawn over free photos of other things, and on 15 free photos of tables. All are listed with their
+author and licence in `backend/nitomatch/sports/table_tennis/table_photos.json`, and fetched from Wikimedia Commons and
+Flickr by those who train or check the finder. Neither NitoMatch nor the model holds a photo.
+
+## Pictures and shapes
+
+| Component | Use | Licence | Source |
+|---|---|---|---|
+| MakeHuman: base body, skeleton, targets, and system assets (skin, eyes, hair, clothes, shoes); © Data Collection AB, Joel Palmius, Jonas Hauquier, Manuel Bastioni | table tennis: the players of the 3D replay (`frontend/src/table-tennis/assets/player.glb`, made by `frontend/scripts/player.mjs`) | CC0-1.0 | https://github.com/makehumancommunity/makehuman, https://static.makehumancommunity.org |
 
 ## Main libraries
 
@@ -131,7 +142,7 @@ The HRNet code it carries (and `wasb_net.py` with it) is "Copyright (c) Microsof
 
 - Tarashima et al., *Widely Applicable Strong Baseline for Sports Ball Detection and
   Tracking* (BMVC 2023).
-- Kienzle et al., *Uplifting Table Tennis* (WACV 2026), whose table tennis ball weights are used.
+- Kienzle et al., *Uplifting Table Tennis* (WACV 2026), whose table tennis ball and table weights are used.
 - Zhang et al., *ByteTrack: Multi-Object Tracking by Associating Every Detection Box*
   (ECCV 2022).
 - Robinson et al., *RF-DETR: Neural Architecture Search for Real-Time Detection Transformers*
