@@ -433,6 +433,11 @@ Notable changes, newest first. The format follows
 
 ### Changed
 
+- **Table tennis: a third less waiting on a Mac.** The network that finds the ball runs in half precision on Apple's
+  graphics cards, as it did on NVIDIA's: the detection of three whole matches went from 77 to 52 minutes (M5 Max).
+  The first pictures of each video are read both ways, and a Mac that would not find the same keeps full precision.
+  The other sports do not change. See `docs/table-tennis.md`.
+
 - **Football: a match filmed wide in 4K by a camera that follows play is analysed 1.8 times
   faster.** On the 4-minute eleven-a-side test (3840 x 2160, 60 fps, HDR) the whole analysis took
   79 minutes on a laptop RTX 4060 and now takes 44. Most of the time went into reading frames:
