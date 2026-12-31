@@ -225,6 +225,7 @@ export default {
     match: 'Match',
     stats: 'Statistiques',
     placement: 'Placement',
+    footwork: 'Jeu de jambes',
     coach: 'Conseils',
     replay: 'Replay 3D',
     export: 'Vidéo et export',
@@ -365,6 +366,25 @@ export default {
     clearance: 'Hauteur au-dessus du filet',
     run: 'Déplacement par point',
     few: 'peu de mesures',
+  },
+  feet: {
+    method:
+      'Sur les échanges d’au moins trois frappes, le suivi des chevilles estime le temps où au moins un pied bouge. Les amplitudes sont les étendues médianes de la position au sol par échange, hors valeurs extrêmes.',
+    count: 'Échanges mesurés · {n}',
+    moving: 'Temps en mouvement',
+    depth_cm: 'Avant-arrière',
+    lateral_cm: 'Gauche-droite',
+    few: 'Trop peu d’échanges pour dégager une tendance.',
+    ready:
+      'Observe tes pieds à la frappe adverse. Essaie un petit pas d’ajustement pour repartir dans les deux directions.',
+    depth:
+      'Tu te déplaces surtout latéralement. Sur balle courte, avance un pied sous la table puis repousse sur cet appui pour retrouver ta distance.',
+    width:
+      'Alterne deux balles au centre et une dans le coin. Déplace-toi en pas chassés et retrouve tes appuis avant la frappe.',
+    watch: 'Revoir l’échange le moins mobile',
+    empty:
+      'Mesure indisponible. Pour une nouvelle analyse, cadre les deux pieds pendant les échanges et garde la caméra fixe.',
+    note: 'La perspective et les pieds masqués peuvent fausser ces estimations. Les barres comparent les joueurs pour chaque axe. Bouger davantage ne signifie pas toujours être mieux placé.',
   },
   placement: {
     help: 'Où tombent les balles de chaque joueur, vues par l’adversaire : le filet en haut, sa ligne de fond en bas.',

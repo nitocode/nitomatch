@@ -225,6 +225,7 @@ export default {
     match: 'Match',
     stats: 'Statistics',
     placement: 'Placement',
+    footwork: 'Footwork',
     coach: 'Advice',
     replay: '3D replay',
     export: 'Video and export',
@@ -365,6 +366,22 @@ export default {
     clearance: 'Height over the net',
     run: 'Movement per point',
     few: 'few measured',
+  },
+  feet: {
+    method:
+      'Ankle tracking estimates how often either foot moves during rallies of three or more shots. Ranges show median stance coverage per rally, excluding extreme positions.',
+    count: 'Rallies measured · {n}',
+    moving: 'Time moving',
+    depth_cm: 'In and out',
+    lateral_cm: 'Side to side',
+    few: 'Too few rallies to identify a trend.',
+    ready: 'Watch your feet as your opponent hits. Try a small adjustment step to stay ready in either direction.',
+    depth:
+      'You move mostly sideways. Step in under the table for a short ball, then push back off that foot to recover.',
+    width: 'Alternate two balls to the middle with one to the corner. Shuffle sideways and settle before hitting.',
+    watch: 'Watch least active rally',
+    empty: 'No measurement available. For a new analysis, keep both feet in frame and the camera still.',
+    note: 'Perspective and hidden feet can affect estimates. Bars compare players on each axis. More movement does not always mean better positioning.',
   },
   placement: {
     help: 'Where each player’s balls land, as their opponent sees them: the net at the top, their end line at the bottom.',

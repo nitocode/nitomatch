@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from . import footwork
 from .table import DEPTHS, LANES, LENGTH
 
 PHASES = ("serve_attack", "receive_attack", "rally")
@@ -114,6 +115,7 @@ def _side(played: list[dict], side: int, players, fps: float) -> dict:
     spins = {"topspin": 0, "backspin": 0}
     speeds: dict[str, list[float]] = {}
     serve_grid, rally_grid = _grid(), _grid()
+    samples = []
     clear, behind, run = [], [], []
     returned = {"n": 0, "failed": 0}
     direct = {"n": 0, "won": 0}
@@ -168,6 +170,10 @@ def _side(played: list[dict], side: int, players, fps: float) -> dict:
         slot = (p.get("slots") or {}).get(str(side))
         if players is not None and slot is not None:
             f0, f1 = int(p["t0"] * fps), int(p["t1"] * fps) + 1
+            if p.get("strokes", 0) and p["strokes"] >= 3:
+                sample = footwork.measure(players, slot, f0, f1, fps)
+                if sample is not None:
+                    samples.append(sample)
             path = players.pos[slot, f0:f1:5]
             path = path[np.isfinite(path[:, 0])]
             if len(path) > 2:
@@ -211,5 +217,6 @@ def _side(played: list[dict], side: int, players, fps: float) -> dict:
         "rally_middle": ratio(sum(row["middle"]["n"] for row in rally_grid.values()), placed),
         "net_clearance": _mean(clear),
         "behind_table": _mean(behind),
+        "footwork": footwork.summary(samples),
         "run_per_point": _mean(run),
     }

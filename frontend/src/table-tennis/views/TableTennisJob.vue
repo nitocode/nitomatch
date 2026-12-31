@@ -14,6 +14,7 @@ import { timeLeft } from '../lib/left'
 import CoachTab from './CoachTab.vue'
 import ExportTab from './ExportTab.vue'
 import MatchTab from './MatchTab.vue'
+import FootworkTab from './FootworkTab.vue'
 import PlacementTab from './PlacementTab.vue'
 import ReplayTab from './ReplayTab.vue'
 import StatsTab from './StatsTab.vue'
@@ -25,7 +26,7 @@ const id = computed(() => String(route.params.id))
 const job = ref<Job | null>(null)
 const match = ref<Match | null>(null)
 const error = ref('')
-const TABS = ['match', 'stats', 'placement', 'coach', 'replay', 'export'] as const
+const TABS = ['match', 'stats', 'placement', 'footwork', 'coach', 'replay', 'export'] as const
 type Tab = (typeof TABS)[number]
 const tab = computed<Tab>(() => (TABS.includes(route.params.tab as Tab) ? (route.params.tab as Tab) : 'match'))
 let timer: number | undefined
@@ -191,6 +192,7 @@ const tracks = (t0: number, t1: number, every: number) => api.tracks(id.value, M
         />
         <StatsTab v-else-if="tab === 'stats'" :match="match" @watch="watchAt" />
         <PlacementTab v-else-if="tab === 'placement'" :match="match" @watch="watchAt" />
+        <FootworkTab v-else-if="tab === 'footwork'" :match="match" @watch="watchAt" />
         <CoachTab v-else-if="tab === 'coach'" :match="match" :editable="!running" @correct="correct" />
         <ReplayTab v-else-if="tab === 'replay'" :match="match" :point="point" :tracks="tracks" />
         <ExportTab

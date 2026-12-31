@@ -209,6 +209,13 @@ export interface PlayerStats {
   rally_middle: Ratio
   net_clearance: Mean
   behind_table: Mean
+  footwork?: {
+    n: number
+    moving: number
+    depth_cm: number
+    lateral_cm: number
+    review_s: number
+  } | null
   run_per_point: Mean
 }
 

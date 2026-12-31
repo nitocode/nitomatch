@@ -196,6 +196,17 @@
         "rally_middle": {"$ref": "#/$defs/ratio"},
         "net_clearance": {"$ref": "#/$defs/mean"},
         "behind_table": {"$ref": "#/$defs/mean", "description": "Metres behind the end line"},
+        "footwork": {
+          "type": ["object", "null"],
+          "required": ["n", "moving", "lateral_cm", "depth_cm", "review_s"],
+          "properties": {
+            "n": {"type": "integer", "minimum": 1},
+            "moving": {"type": "integer", "minimum": 0, "maximum": 100},
+            "lateral_cm": {"type": "integer", "minimum": 0},
+            "depth_cm": {"type": "integer", "minimum": 0},
+            "review_s": {"type": "number"}
+          }
+        },
         "run_per_point": {"$ref": "#/$defs/mean"}
       }
     },
