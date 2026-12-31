@@ -1,4 +1,6 @@
-"""Ball tracker options: checkpoints and heatmap threshold (needs PyTorch, skipped without it)."""
+"""Ball tracker checkpoints, heatmap threshold and window coverage (needs PyTorch, skipped without it)."""
+
+import threading
 
 import numpy as np
 import pytest
@@ -60,3 +62,47 @@ def test_missing_checkpoint_is_named(tmp_path):
     assert not ShuttleTracker.available(tracknet, missing)
     with pytest.raises(FileNotFoundError, match="nowhere.pt"):
         ShuttleTracker(tracknet, missing)
+
+
+@pytest.fixture
+def tracker():
+    """Use the red channel of each frame after the background as its heatmap."""
+    t = ShuttleTracker.__new__(ShuttleTracker)
+    t.device = torch.device("cpu")
+    t.lock = threading.Lock()
+    t.seq_len = 8
+    t.inpaint_len = 16
+    t.threshold = 0.5
+    t.tracknet = lambda x: x[:, 3::3]
+    return t
+
+
+@pytest.mark.parametrize(
+    "seq_len, n, options",
+    [
+        (3, 11, {}),  # the default stride is longer than this checkpoint's window
+        (8, 18, {"stride": 10, "batch": 1}),  # flush each window separately
+        (8, 18, {}),  # usual overlapping badminton windows
+    ],
+)
+def test_track_keeps_every_frame(tracker, monkeypatch, tmp_path, seq_len, n, options):
+    tracker.seq_len = seq_len
+    monkeypatch.setattr(shuttle, "NET_W", 32)
+    monkeypatch.setattr(shuttle, "NET_H", 16)
+    monkeypatch.setattr(shuttle, "probe", lambda video: {"width": 32, "height": 16, "n_frames": n, "fps": 30})
+
+    def frames(video, step=1):
+        for i in range(0, n, step):
+            frame = np.zeros((16, 32, 3), np.uint8)
+            frame[8, i, 0] = 255
+            yield frame
+
+    monkeypatch.setattr(shuttle, "_low_res_frames", frames)
+    result = tracker.track(tmp_path / "moving_dot.mp4", **options)
+    np.testing.assert_array_equal(result, [[i + 0.5, 8.5, 1] for i in range(n)])
+
+
+@pytest.mark.parametrize("stride", [0, -1])
+def test_track_rejects_nonpositive_stride_before_decoding(tracker, tmp_path, stride):
+    with pytest.raises(ValueError, match="stride must be positive"):
+        tracker.track(tmp_path / "missing.mp4", stride=stride)
