@@ -20,7 +20,7 @@ In the app, under **Padel** (`/padel`):
 2. **Prepare.** On a picture, mark the ends of the two **service lines**, at the foot of the side walls: near left, near
    right, far right, far left. The near back glass is often out of the picture: the court is worked out from the
    10 × 13.90 m between these lines; check that the net and the lines drawn fall in place. Then the part to analyse,
-   the pairs, the format and the score at the start.
+   the pairs, each written under the pictures of its two players, the format and the score at the start.
 3. **Choose the HUD**: the score's corner, the colour, the ball's trail, the bounces, the shots, seen on your own
    picture. The preview is a drawing, not an analysis. A HUD can be kept by name in the browser.
 4. **Correct.** "Points to review" keeps the doubtful points and those the video cuts off. A click on a time plays the

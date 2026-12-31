@@ -2,6 +2,7 @@
 
 import { detailMessage, type NoRoom } from '../../lib/room'
 import type { ReplayScene } from '../../lib/replay'
+import type { PlayerSearch, PlayersSeen } from '../../table-tennis/lib/api'
 import { sendVideo } from '../../lib/send'
 
 export type Side = 'A' | 'B'
@@ -262,8 +263,8 @@ async function json<T>(r: Response): Promise<T> {
   return r.json() as Promise<T>
 }
 
-const post = (url: string, body: unknown) =>
-  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const post = (url: string, body: unknown, signal?: AbortSignal) =>
+  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal })
 
 export function racketApi(padel: boolean) {
   const BASE = padel ? '/api/padel' : '/api/tennis'
@@ -276,6 +277,9 @@ export function racketApi(padel: boolean) {
       post(`${BASE}/jobs/${id}/court/snap`, { corners, t }).then((r) =>
         json<{ corners: Point[]; how: string; error_px?: number }>(r),
       ),
+    /** who plays from which end when the part to analyse starts */
+    findPlayers: (id: string, asked: PlayerSearch, signal?: AbortSignal) =>
+      post(`${BASE}/jobs/${id}/players/find`, asked, signal).then((r) => json<{ found: PlayersSeen | null }>(r)),
     start: (id: string, settings: Settings) => post(`${BASE}/jobs/${id}/start`, settings).then((r) => json<Job>(r)),
     correct: (id: string, changes: Partial<Settings>) =>
       post(`${BASE}/jobs/${id}/correct`, changes).then((r) => json<Job>(r)),

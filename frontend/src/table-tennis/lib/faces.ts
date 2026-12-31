@@ -7,7 +7,8 @@ import { api, type PlayerSearch, type PlayersSeen } from './api'
 /** `waiting`: for the table; `none`: not found, `off`: the user would rather answer in words */
 export type FacesState = 'waiting' | 'searching' | 'found' | 'none' | 'off'
 
-export function useFaces(id: () => string, onFound: () => void) {
+/** `find`: another sport's players, looked for in the same way */
+export function useFaces(id: () => string, onFound: () => void, find = api.findPlayers) {
   const state = ref<FacesState>('waiting')
   /** kept while others are looked for, so that the page does not jump */
   const seen = ref<PlayersSeen | null>(null)
@@ -55,14 +56,14 @@ export function useFaces(id: () => string, onFound: () => void) {
     const mine = (running = new AbortController())
     state.value = 'searching'
     try {
-      const { found } = await api.findPlayers(id(), { ...where, refused }, mine.signal)
+      const { found } = await find(id(), { ...where, refused }, mine.signal)
       if (mine.signal.aborted) return
       seen.value = found
       state.value = found ? 'found' : 'none'
       if (!found) return
       onFound()
       turning.value = true
-      const { found: faces } = await api.findPlayers(id(), { ...where, refused, found_t: found.t }, mine.signal)
+      const { found: faces } = await find(id(), { ...where, refused, found_t: found.t }, mine.signal)
       if (faces && !mine.signal.aborted) seen.value = faces
     } catch {
       // no model on this server, no network: the question is asked in words, unless the players are already shown

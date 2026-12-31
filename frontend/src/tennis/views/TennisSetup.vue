@@ -20,6 +20,7 @@ import {
 import { court } from '../lib/court'
 import { usePadel } from '../lib/sport'
 import PadelHud from '../components/PadelHud.vue'
+import PlayersAtStart from '../components/PlayersAtStart.vue'
 import type { HudOptions } from '../lib/api'
 const padel = usePadel()
 const design = ref<HudOptions>({
@@ -191,6 +192,21 @@ watch(
   },
 )
 
+// ------------------------------------------------------------ the players at the start
+/** their names are written under their pictures: not asked for in words */
+const shown = ref(true)
+const lookAt = computed(() =>
+  corners.value.length === 4 && !snapping.value && dragging.value === null
+    ? {
+        corners: corners.value,
+        corners_t: cornersT.value ?? 0,
+        start: form.trimOn ? Number(form.start) || 0 : 0,
+        end: form.trimOn ? Number(form.end) || null : null,
+        mode: padel ? ('doubles' as const) : form.mode,
+      }
+    : null,
+)
+
 // ---------------------------------------------------------------- start
 const ready = computed(() => corners.value.length === 4 && !busy.value)
 async function start() {
@@ -320,9 +336,22 @@ const POINTS = ['0', '15', '30', '40', 'AD']
               <option value="doubles">{{ t('tennis.setup.doubles') }}</option>
             </select>
           </label>
+          <PlayersAtStart
+            :id="id"
+            v-model:name-a="form.nameA"
+            v-model:name-b="form.nameB"
+            v-model:near="form.near"
+            v-model:shown="shown"
+            :padel="padel"
+            :at="lookAt"
+            :width="img.w"
+            :height="img.h"
+          />
           <div class="two">
-            <label class="field">{{ t('tennis.setup.nameA') }}<input v-model="form.nameA" maxlength="40" /></label>
-            <label class="field">{{ t('tennis.setup.nameB') }}<input v-model="form.nameB" maxlength="40" /></label>
+            <template v-if="!shown">
+              <label class="field">{{ t('tennis.setup.nameA') }}<input v-model="form.nameA" maxlength="40" /></label>
+              <label class="field">{{ t('tennis.setup.nameB') }}<input v-model="form.nameB" maxlength="40" /></label>
+            </template>
             <label class="field">
               {{ t('tennis.setup.handA') }}
               <select v-model="form.handA">
@@ -340,7 +369,7 @@ const POINTS = ['0', '15', '30', '40', 'AD']
               </select>
             </label>
           </div>
-          <label class="field">
+          <label v-if="!shown" class="field">
             {{ t('tennis.setup.near') }}
             <select v-model="form.near">
               <option value="">{{ t('tennis.setup.nearAuto') }}</option>
