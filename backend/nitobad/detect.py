@@ -199,13 +199,15 @@ class PoseDetector:
             return cls._instance
 
     def _found(
-        self, frames: list[np.ndarray], imgsz: int | None = None
+        self, frames: list[np.ndarray], imgsz: int | None = None, small: int | None = None
     ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
         """For each frame: the people's boxes (n, 4), scores (n,) and keypoints (n, 17, 3)."""
         if self.rfdetr:
             from .detectors import PERSON
+            from .detectors.rfdetr import Detector
 
-            found = self.model.find(frames, self.conf, (PERSON,), duplicates=RFDETR_DUPLICATES)
+            model = Detector.shared(self.model_name, small) if small else self.model
+            found = model.find(frames, self.conf, (PERSON,), duplicates=RFDETR_DUPLICATES)
             return [(seen.xyxy, seen.conf, seen.points) for seen in found]
         with self.infer_lock:
             # quantize=16: half precision (Ultralytics' name for it since `half` was deprecated)
@@ -234,11 +236,14 @@ class PoseDetector:
             out.append((boxes, confs, kpts))
         return out
 
-    def detect(self, frames: list[np.ndarray], imgsz: int | None = None) -> list[list[Detection]]:
+    def detect(
+        self, frames: list[np.ndarray], imgsz: int | None = None, small: int | None = None
+    ) -> list[list[Detection]]:
         """The people of each frame. `imgsz`: the size YOLO reads small pictures at (zooms on a player), when the
-        model's own would only enlarge them more (RF-DETR always reads at its own)."""
+        model's own would only enlarge them more; `small`: the same for RF-DETR, which otherwise reads everything at
+        its own (another copy of the model on the card, for that size)."""
         out: list[list[Detection]] = []
-        for frame, (boxes, confs, kpts) in zip(frames, self._found(frames, imgsz)):
+        for frame, (boxes, confs, kpts) in zip(frames, self._found(frames, imgsz, small)):
             dets: list[Detection] = []
             for b, c, k in zip(boxes, confs, kpts):
                 d = Detection(bbox=np.asarray(b, np.float64), conf=float(c), kpts=np.asarray(k, np.float32))

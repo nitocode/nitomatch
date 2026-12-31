@@ -28,12 +28,13 @@ import numpy as np
 from nitobad.cancel import checkpoint
 from nitobad.config import MODELS_DIR, settings
 from nitobad.detect import Detection, PoseDetector
+from nitobad.detectors import family
 from nitobad.outputs import whole
 from nitobad.tracker import merge_detections
 from nitobad.video import iter_frames, prefetch, probe
 
 from . import ball as ballmod
-from .court import LENGTH, NET_Y, WIDTH, Court
+from .court import LENGTH, NET_Y, PADEL, WIDTH, Court
 from .steady import Shake, Steady, moves
 
 WASB_DIR = MODELS_DIR / "wasb-tennis"
@@ -42,7 +43,16 @@ PLAYER_H = 1.85  # metres: a standing player, for the crop's head room (a raised
 TILE_M = 8.0  # metres of far baseline a zoom tile covers
 SWEEP_S = 1.0  # seconds between two sweeps of the far half
 TILE_IMGSZ = 640  # a tile is a few hundred pixels wide: a player 80 px tall is read at about 200
+# RF-DETR reads a tile at this size rather than at its own (576), which costs as much as a whole picture: a fifth of
+# the detection's time less, the far player seen as often. At 384, a running player was lost on one sample in eight.
+# Not in padel: on an amateur match, a long rally came out cut in three (docs/tennis.md).
+TILE_RFDETR = None if PADEL else 432
 SPARE = 2  # people followed at the far end besides the players: an umpire on his chair may look likelier at first
+
+
+def _tile_read() -> int:
+    """The size the detector in use reads a tile at."""
+    return (TILE_RFDETR or TILE_IMGSZ) if family(settings.pose_model) == "rfdetr" else TILE_IMGSZ
 
 
 def step_of(fps: float) -> int:
@@ -154,7 +164,7 @@ def detect_video(
         "n": n,
         "step": step,
         "far": far,
-        "tiles": ["v2", *tile_size(court, W, H)] + [players_per_side, SWEEP_S, SPARE, TILE_IMGSZ],
+        "tiles": ["v2", *tile_size(court, W, H)] + [players_per_side, SWEEP_S, SPARE, _tile_read()],
         "window": win.to_json(),
         "steady": reference is not None,
     }
@@ -265,7 +275,8 @@ def _run(video, court, n, step, fps, W, H, far, win, need_people, need_ball, pro
             crops = [batch[b][t[1] : t[3], t[0] : t[2]] for _, b, t in jobs]
             for start in range(0, len(crops), bs):
                 part = jobs[start : start + bs]
-                for (i, _b, (x0, y0, x1, y1)), dets in zip(part, det.detect(crops[start : start + bs], TILE_IMGSZ)):
+                found = det.detect(crops[start : start + bs], TILE_IMGSZ, TILE_RFDETR)
+                for (i, _b, (x0, y0, x1, y1)), dets in zip(part, found):
                     for d in dets:
                         bx0, by0, bx1, by1 = d.bbox
                         # cut by the tile's edge (and not the picture's): seen whole in another tile, or by the

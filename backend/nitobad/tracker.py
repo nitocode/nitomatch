@@ -160,19 +160,29 @@ def _iou(a: np.ndarray, b: np.ndarray) -> float:
     return inter / ua if ua > 0 else 0.0
 
 
+def _ious(a: np.ndarray, boxes: np.ndarray) -> np.ndarray:
+    """`_iou` of a box with each of `boxes` (n, 4)."""
+    x1, y1 = np.maximum(a[0], boxes[:, 0]), np.maximum(a[1], boxes[:, 1])
+    x2, y2 = np.minimum(a[2], boxes[:, 2]), np.minimum(a[3], boxes[:, 3])
+    inter = np.maximum(0.0, x2 - x1) * np.maximum(0.0, y2 - y1)
+    ua = (a[2] - a[0]) * (a[3] - a[1]) + (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1]) - inter
+    return np.divide(inter, ua, out=np.zeros_like(inter), where=ua > 0)
+
+
 def merge_detections(all_dets: list[list[Detection]], extra: dict[int, list[Detection]]) -> list[list[Detection]]:
     """First-pass detections with the zoomed ones: a player seen by both keeps the zoomed
     version (bigger for the detector, finer keypoints), a player only the zoom saw is added."""
     out = list(all_dets)
     for f, zooms in extra.items():
         cur = list(all_dets[f])
+        boxes = np.array([c.bbox for c in cur + zooms])  # room for every zoom, those of `cur` first
         for z in zooms:
-            ious = [_iou(z.bbox, c.bbox) for c in cur]
-            k = int(np.argmax(ious)) if ious else -1
-            if k >= 0 and ious[k] > 0.5:
-                cur[k] = z
-            else:
+            ious = _ious(z.bbox, boxes[: len(cur)])  # with a public in the picture, dozens of people
+            k = int(np.argmax(ious)) if len(ious) else -1
+            if k < 0 or ious[k] <= 0.5:
+                k = len(cur)
                 cur.append(z)
+            cur[k], boxes[k] = z, z.bbox
         out[f] = cur
     return out
 
