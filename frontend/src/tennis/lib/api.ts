@@ -1,6 +1,9 @@
 // The tennis API (/api/tennis/...): its jobs (a video each), their preparation, their results (match.json).
 
 import { detailMessage, type NoRoom } from '../../lib/room'
+import { api as core } from '../../lib/api'
+import type { HudOptions as FullHud, HudStore, HudTemplate, Scene } from '../../table-tennis/lib/hud'
+import type { TableSearch } from '../../table-tennis/lib/api'
 import type { ReplayScene } from '../../lib/replay'
 import { sendVideo } from '../../lib/send'
 
@@ -60,6 +63,8 @@ export interface Settings {
   corners_t?: number | null
   mode: 'singles' | 'doubles'
   names: [string, string]
+  /** padel: the four, two per pair */
+  players?: string[][]
   near_at_start: '' | Side
   format: number
   score_start: ScoreStart
@@ -70,7 +75,8 @@ export interface Settings {
   init_time: number
   focal: number | null
   point_overrides: Record<string, Override>
-  hud: HudOptions
+  /** padel: all of table tennis's settings (tennis/lib/hud.ts) */
+  hud: HudOptions | FullHud
 }
 
 export interface Job {
@@ -262,8 +268,8 @@ async function json<T>(r: Response): Promise<T> {
   return r.json() as Promise<T>
 }
 
-const post = (url: string, body: unknown) =>
-  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const post = (url: string, body: unknown, signal?: AbortSignal) =>
+  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal })
 
 export function racketApi(padel: boolean) {
   const BASE = padel ? '/api/padel' : '/api/tennis'
@@ -302,6 +308,30 @@ export function racketApi(padel: boolean) {
     upload: (file: File, onProgress: (f: number) => void) =>
       sendVideo<Job>(`${BASE}/jobs`, file, onProgress, NO_ANSWER),
   }
+}
+
+/** what only padel has: its court found by itself, its HUD seen before the analysis and on the match, HUDs saved by name */
+const PADEL = '/api/padel'
+const picture = async (r: Response) => (r.ok ? r.blob() : json<Blob>(r))
+export const padelApi = {
+  findCourt: (id: string, so_far: Partial<TableSearch> & { start: number; refused: number[] }, signal?: AbortSignal) =>
+    post(`${PADEL}/jobs/${id}/court/find`, so_far, signal).then((r) => json<TableSearch>(r)),
+  hudSample: (
+    id: string,
+    asked: { corners: Point[]; t: number; players: string[][]; hud: FullHud; scene: Scene },
+    signal?: AbortSignal,
+  ) => post(`${PADEL}/jobs/${id}/hud/sample`, asked, signal).then(picture),
+  hudPreview: (id: string, hud: FullHud, t: number, signal?: AbortSignal) =>
+    post(`${PADEL}/jobs/${id}/hud/preview?t=${t.toFixed(2)}`, hud, signal).then(picture),
+}
+export const padelHudStore: HudStore = {
+  templates: () => fetch(`${PADEL}/hud/templates`).then((r) => json<HudTemplate[]>(r)),
+  save: (name, hud) => post(`${PADEL}/hud/templates`, { name, hud }).then((r) => json<HudTemplate[]>(r)),
+  remove: (name) =>
+    fetch(`${PADEL}/hud/templates/${encodeURIComponent(name)}`, { method: 'DELETE' }).then((r) =>
+      json<HudTemplate[]>(r),
+    ),
+  logo: { send: async (file) => (await core.uploadLogo(file)).id, url: core.assetUrl },
 }
 
 export const DEFAULT_HUD: HudOptions = {

@@ -187,6 +187,12 @@
     },
     "mode": { "const": "doubles" },
     "names": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 },
+    "players": {
+      "type": "array",
+      "description": "The four players' names, two per pair (A then B), when they were given; `names` is made from them",
+      "items": { "type": "array", "items": { "type": "string" }, "maxItems": 2 },
+      "maxItems": 2
+    },
     "level": { "enum": ["beginner", "club", "competitive", "pro"] },
     "hands": {
       "type": "object",

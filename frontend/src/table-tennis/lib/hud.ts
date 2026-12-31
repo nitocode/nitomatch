@@ -89,12 +89,12 @@ export function defaultHud(lang: Lang = 'fr'): HudOptions {
 }
 
 /** The settings kept with a match or a template: what an older version did not know takes its default. */
-export function withDefaults(saved: Saved | null | undefined, lang: Lang = 'fr'): HudOptions {
-  const out = defaultHud(lang)
+export function withDefaults(saved: Saved | null | undefined, lang: Lang = 'fr', defaults = defaultHud): HudOptions {
+  const out = defaults(lang)
   // one switch for the three, before each had its own
   if (saved?.summary === false) Object.assign(out, { strip: false, landings: false, ending: false })
   for (const [k, v] of Object.entries(saved ?? {})) if (k in out && v != null) Object.assign(out, { [k]: v })
-  out.colors = out.colors?.length === 2 ? [...out.colors] : [...COLORS]
+  out.colors = out.colors?.length === 2 ? [...out.colors] : defaults(lang).colors
   return out
 }
 
@@ -154,8 +154,8 @@ export const PRESETS: { key: string; look: Partial<HudOptions> }[] = [
   { key: 'coaching', look: { ...every(true), theme: 'esport', opacity: 0.8 } },
 ]
 /** the ready-made HUD these settings are, if any */
-export const presetOf = (hud: HudOptions) =>
-  PRESETS.find((p) => Object.entries(p.look).every(([k, v]) => hud[k as keyof HudOptions] === v))?.key
+export const presetOf = (hud: HudOptions, presets = PRESETS) =>
+  presets.find((p) => Object.entries(p.look).every(([k, v]) => hud[k as keyof HudOptions] === v))?.key
 
 /** Colours to start from: accent, panels, text. */
 export const PALETTES: { key: string; accent: string; panel: string; text: string }[] = [
@@ -166,6 +166,15 @@ export const PALETTES: { key: string; accent: string; panel: string; text: strin
   { key: 'violet', accent: '#a78bfa', panel: '#16112a', text: '#f5f3ff' },
   { key: 'light', accent: '#1d4ed8', panel: '#f4f6fa', text: '#0f172a' },
 ]
+
+/** What the designer needs to know of a sport whose HUD is this one: `words`, where its own texts are when they differ. */
+export interface HudKit {
+  words?: string
+  defaults: (lang?: Lang) => HudOptions
+  groups: typeof GROUPS
+  presets: typeof PRESETS
+}
+export const TABLE_HUD: HudKit = { defaults: defaultHud, groups: GROUPS, presets: PRESETS }
 
 export interface HudTemplate {
   name: string

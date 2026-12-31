@@ -157,7 +157,7 @@ const pages: RouteRecordRaw[] = [
   {
     path: '/padel/jobs/:id/setup',
     name: 'padel-setup',
-    component: SITE ? localOnly : () => import('./tennis/views/TennisSetup.vue'),
+    component: SITE ? localOnly : () => import('./tennis/views/PadelSetup.vue'),
     meta: { app: true, sport: 'padel' },
   },
   {

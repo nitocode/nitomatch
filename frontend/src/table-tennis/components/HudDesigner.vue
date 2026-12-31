@@ -6,12 +6,12 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   CORNERS,
-  GROUPS,
   PALETTES,
-  PRESETS,
+  TABLE_HUD,
   THEMES,
   presetOf,
-  withDefaults,
+  withDefaults as filled,
+  type HudKit,
   type HudOptions,
   type HudStore,
   type HudTemplate,
@@ -20,8 +20,13 @@ import {
 
 const hud = defineModel<HudOptions>({ required: true })
 const scene = defineModel<Scene>('scene', { default: 'rally' })
-const props = defineProps<{ names: readonly string[]; store: HudStore }>()
-const { t } = useI18n()
+const props = withDefaults(defineProps<{ names: readonly string[]; store: HudStore; kit?: HudKit }>(), {
+  kit: () => TABLE_HUD,
+})
+const { t, te } = useI18n()
+/** a text of the sport's own, else table tennis's */
+const say = (key: string) =>
+  t(props.kit.words && te(`${props.kit.words}.${key}`) ? `${props.kit.words}.${key}` : `tt.hud.${key}`)
 
 const TABS = ['models', 'style', 'elements', 'club'] as const
 const tab = ref<(typeof TABS)[number]>('models')
@@ -34,7 +39,7 @@ const logoInput = ref<HTMLInputElement>()
 
 const set = (changes: Partial<HudOptions>) => (hud.value = { ...hud.value, ...changes })
 const player = (side: 0 | 1) => props.names[side]?.trim() || ['A', 'B'][side]
-const chosen = computed(() => presetOf(hud.value))
+const chosen = computed(() => presetOf(hud.value, props.kit.presets))
 const pct = (v: number) => `${Math.round(v * 100)} %`
 
 /** runs a call to the store: one at a time, its refusal shown */
@@ -53,7 +58,8 @@ onMounted(async () => {
   templates.value = await props.store.templates().catch(() => [])
 })
 // a HUD saved for a club is used on videos in either language: the language stays the one of this video
-const applyTemplate = (tpl: HudTemplate) => (hud.value = { ...withDefaults(tpl.hud), lang: hud.value.lang })
+const applyTemplate = (tpl: HudTemplate) =>
+  (hud.value = { ...filled(tpl.hud, hud.value.lang, props.kit.defaults), lang: hud.value.lang })
 const saveTemplate = () =>
   run(async () => {
     const name = templateName.value.trim()
@@ -122,7 +128,7 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked
     <section v-if="tab === 'models'" class="dpanel">
       <small>{{ t('tt.hud.presetsHelp') }}</small>
       <button
-        v-for="p in PRESETS"
+        v-for="p in kit.presets"
         :key="p.key"
         type="button"
         class="preset"
@@ -130,8 +136,8 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked
         :aria-pressed="chosen === p.key"
         @click="set(p.look)"
       >
-        <b>{{ t(`tt.hud.preset.${p.key}.name`) }}</b>
-        <small>{{ t(`tt.hud.preset.${p.key}.desc`) }}</small>
+        <b>{{ say(`preset.${p.key}.name`) }}</b>
+        <small>{{ say(`preset.${p.key}.desc`) }}</small>
       </button>
       <h4>{{ t('tt.hud.myTemplates') }}</h4>
       <ul v-if="templates.length" class="tpls">
@@ -159,7 +165,7 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked
           v-model="templateName"
           type="text"
           maxlength="40"
-          :placeholder="t('tt.hud.templateName')"
+          :placeholder="say('templateName')"
           :aria-label="t('tt.hud.templateName')"
           @keydown.enter.prevent="saveTemplate"
         />
@@ -213,7 +219,7 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked
         </div>
       </div>
       <div class="group">
-        <span class="head">{{ t('tt.hud.playerColors') }}</span>
+        <span class="head">{{ say('playerColors') }}</span>
         <div class="colors">
           <label v-for="side in [0, 1] as const" :key="side" class="color">
             <input type="color" :value="hud.colors[side]" @input="setColor(side, said($event))" />
@@ -229,7 +235,7 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked
             :checked="!hud.ball_color"
             @change="set({ ball_color: checked($event) ? '' : '#ffffff' })"
           />
-          {{ t('tt.hud.trailByPlayer') }}
+          {{ say('trailByPlayer') }}
         </label>
         <label v-if="hud.ball_color" class="color">
           <input type="color" :value="hud.ball_color" @input="set({ ball_color: said($event) })" />
@@ -257,12 +263,18 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked
 
     <!-- what is shown, and where -->
     <section v-if="tab === 'elements'" class="dpanel">
-      <div v-for="g in GROUPS" :key="g.master" class="block" :class="{ off: !hud[g.master] }" @change="scene = g.scene">
+      <div
+        v-for="g in kit.groups"
+        :key="g.master"
+        class="block"
+        :class="{ off: !hud[g.master] }"
+        @change="scene = g.scene"
+      >
         <label class="check">
           <input type="checkbox" :checked="hud[g.master]" @change="set({ [g.master]: checked($event) })" />
           <span class="what">
-            <b>{{ t(`tt.hud.groups.${g.master}`) }}</b>
-            <small>{{ t(`tt.hud.groupsHelp.${g.master}`) }}</small>
+            <b>{{ say(`groups.${g.master}`) }}</b>
+            <small>{{ say(`groupsHelp.${g.master}`) }}</small>
           </span>
         </label>
         <div v-if="g.items.length" class="subs">
@@ -273,13 +285,13 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked
               :disabled="!hud[g.master]"
               @change="set({ [k]: checked($event) })"
             />
-            {{ t(`tt.hud.el.${k}`) }}
+            {{ say(`el.${k}`) }}
           </label>
         </div>
       </div>
       <h4>{{ t('tt.hud.layout') }}</h4>
       <div v-for="key in ['corner', 'landings_pos'] as const" :key="key" class="between">
-        <span>{{ t(`tt.hud.groups.${key === 'corner' ? 'scoreboard' : 'landings'}`) }}</span>
+        <span>{{ say(`groups.${key === 'corner' ? 'scoreboard' : 'landings'}`) }}</span>
         <div class="grid2">
           <button
             v-for="c in CORNERS"
@@ -319,7 +331,7 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked
           type="text"
           maxlength="40"
           :value="hud.club_name"
-          :placeholder="t('tt.hud.clubNamePh')"
+          :placeholder="say('clubNamePh')"
           @input="set({ club_name: said($event) })"
         />
       </label>

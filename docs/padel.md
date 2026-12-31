@@ -17,12 +17,14 @@ In the app, under **Padel** (`/padel`):
 
 1. **Send a video.** From behind the back glass, up high if possible, no zoom and no change of shot, the court and the
    overhead gestures in the picture. Keep the sound: it times the contacts.
-2. **Prepare.** On a picture, mark the ends of the two **service lines**, at the foot of the side walls: near left, near
-   right, far right, far left. The near back glass is often out of the picture: the court is worked out from the
-   10 × 13.90 m between these lines; check that the net and the lines drawn fall in place. Then the part to analyse,
-   the pairs, the format and the score at the start.
-3. **Choose the HUD**: the score's corner, the colour, the ball's trail, the bounces, the shots, seen on your own
-   picture. The preview is a drawing, not an analysis. A HUD can be kept by name in the browser.
+2. **Prepare.** The court is found by itself and proposed: say yes, ask for another picture, or mark by hand the ends of
+   the two **service lines**, at the foot of the side walls: near left, near right, far right, far left. The near back
+   glass is often out of the picture: the court is worked out from the 10 × 13.90 m between these lines. With a
+   wide-angle camera the lines look curved: only their ends matter. Then the part to analyse, the four players (a pair
+   is called after its two players), the format and the score at the start.
+3. **Choose the HUD** in its own step, with table tennis's designer: ready-made HUDs, theme, colours, what is shown and
+   where, the club's name and logo. The picture shown is drawn by the engine on your video, with a made-up rally. A HUD
+   can be kept by name, with this computer's data. It can be changed after the analysis, from the Export tab.
 4. **Correct.** "Points to review" keeps the doubtful points and those the video cuts off. A click on a time plays the
    shot; its name can be changed, which changes neither the server nor how the point is cut. The winner is corrected apart.
    Draw the video again from the Export tab to have the corrections on it.
@@ -32,6 +34,8 @@ In the app, under **Padel** (`/padel`):
 | Part | Code | What it does |
 |---|---|---|
 | Court | `anchors.py`, `tennis/court.py` | 10 × 20 m, service lines 6.95 m from the net, the corners worked out from the service lines. |
+| Finding the court | `find_court.py` | No model: the camera is searched for whose view of a padel court (service lines, centre line, net band, sides, end of the floor) falls on what the picture shows. |
+| HUD | `hud.py`, `hud_sample.py` | Table tennis's overlay (`table_tennis/hud.py`), told what a padel match is: sets, a small padel court, the shots' names over the hitter. |
 | Serve | `contacts.py` | Low, behind the service line, the server running in, the receivers back: this takes the place of tennis's toss. |
 | Glass | `glass.py` | Between a bounce and a shot, the direct flight is compared with one reflected on a side or back glass, or on two; the reflection must fit clearly better, with the ball seen on both sides of it. Also: the ball and its reflection meeting on a side glass, the ball's apparent size peaking at the near back glass. |
 | Shots | `contacts.py`, `tennis/shots.py` | Tennis's kinds, plus a `variant`: off the glass, double glass, bajada, bandeja. Estimates. The víbora is only given by hand. A variant counts in its family and is listed under it. |
@@ -76,6 +80,16 @@ Replay a measure with `python scripts/padel_review.py p3000_180 P3000.json fip_1
 
 **The double glass was never confirmed on a real shot.** On simulated flights seen whole, with known ends
 (`scripts/padel_corners.py`), 1,305 of 1,571 get the right order, but 183 of 388 from the P3000's camera.
+
+### The court found by itself
+
+On the three films, looked for as the app does (a few pictures along the video), it was right each time, within 1 % of
+the picture's width, after two or three pictures. Picture by picture, on 14 per film with mirrored, cropped, recoloured
+and small copies: 39 of 42 proposed, the worst 1.8 % off; the three left out were two statistics screens and one tight
+crop. On 15 pictures of badminton, table tennis and tennis, nothing was proposed.
+
+**Only three courts, and the rules were set on them**: another club, another floor or another camera can do worse. That is
+why nothing is settled without a yes. It takes 3 to 10 s per picture on a processor.
 
 ## What is still weak
 

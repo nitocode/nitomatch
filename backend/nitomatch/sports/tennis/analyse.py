@@ -49,6 +49,7 @@ class TennisSettings:
     corners: list[list[float]]
     mode: str = "singles"  # "singles" | "doubles"
     names: list[str] = field(default_factory=lambda: ["", ""])  # player (team) A, B
+    players: list = field(default_factory=list)  # padel: the names of the four, [[a1, a2], [b1, b2]]
     near_at_start: str = ""  # "A" | "B": who plays from the camera's end at the start ("": found by the score)
     format: dict | int = 1  # an FFT format number (1-7) or Format fields
     score_start: dict = field(
@@ -408,6 +409,10 @@ def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta
     st = stats.compute(pts_json, hits_by_point, pl, sps, job.pps)
     final = dec.after[-1] if dec.after else (job.start()[0])
     names = [job.names[i] if i < len(job.names) and job.names[i] else f"{SIDES[i]}" for i in (0, 1)]
+    if PADEL:
+        from .names import pair_names
+
+        names = pair_names(job.names, job.players)
     return {
         "format": "nitomatch.match",
         "sport": SPORT,
@@ -427,6 +432,7 @@ def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta
         "scoring": fmt.to_json(),
         "mode": job.mode,
         "names": names,
+        **({"players": job.players} if PADEL and job.players else {}),
         "level": job.level,
         "hands": hands,
         "points": pts_json,

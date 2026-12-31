@@ -5,6 +5,7 @@ import { onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { racketApi, DEFAULT_HUD, type HudOptions, type Job, type Match, type Settings } from '../lib/api'
 import { usePadel } from '../lib/sport'
+import PadelVideo from '../components/PadelVideo.vue'
 const padel = usePadel()
 const api = racketApi(padel)
 
@@ -35,8 +36,9 @@ function save() {
 </script>
 
 <template>
-  <div class="two">
-    <section class="panel">
+  <div :class="padel ? 'stack big' : 'two'">
+    <PadelVideo v-if="padel" :id="id" :match="match" @correct="emit('correct', $event)" @redraw="emit('redraw')" />
+    <section v-else class="panel">
       <h2>{{ t('tennis.export.video') }}</h2>
       <div class="two">
         <label class="field">{{ t('tennis.setup.nameA') }}<input v-model="names[0]" maxlength="40" /></label>

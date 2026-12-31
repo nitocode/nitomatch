@@ -6,7 +6,8 @@ import { api, type FoundTable, type TableSearch } from './api'
 /** where the search stands: `off` when the corners are the user's (placed, confirmed, or saved before) */
 export type Search = 'off' | 'searching' | 'found' | 'none' | 'failed'
 
-export function useTableSearch(id: () => string, onFound: (table: FoundTable) => void) {
+/** `find`: another sport's court, looked for in the same way */
+export function useTableSearch(id: () => string, onFound: (table: FoundTable) => void, find = api.findTable) {
   const state = ref<Search>('off')
   const at = ref(1)
   const of = ref(8) // the server's first answer says it
@@ -41,7 +42,7 @@ export function useTableSearch(id: () => string, onFound: (table: FoundTable) =>
     state.value = 'searching'
     try {
       do {
-        const got: TableSearch = await api.findTable(id(), { start: from, ...last, refused }, mine.signal)
+        const got: TableSearch = await find(id(), { start: from, ...last, refused }, mine.signal)
         if (mine.signal.aborted) return
         last = got
         of.value = got.of

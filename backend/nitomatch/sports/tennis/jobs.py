@@ -8,7 +8,7 @@ from pathlib import Path
 from nitobad.jobs import Engine, JobStore
 
 # what the owner may change once the analysis is done, without analysing the video again (analyse.build)
-CORRECTABLE = ("point_overrides", "names", "score_start", "format", "near_at_start", "level", "hands", "hud")
+CORRECTABLE = ("point_overrides", "names", "players", "score_start", "format", "near_at_start", "level", "hands", "hud")
 
 
 class TennisEngine(Engine):

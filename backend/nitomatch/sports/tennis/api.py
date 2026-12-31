@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import uuid
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import cv2
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
@@ -23,6 +23,8 @@ from .court import SPORT, PADEL
 
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
 Side = Literal["A", "B"]
+Pair = Annotated[list[Annotated[str, Field(max_length=80)]], Field(max_length=2)]
+Players = Annotated[list[Pair], Field(max_length=2)]
 
 
 class Corners(BaseModel):
@@ -58,6 +60,10 @@ class Hud(BaseModel):
     shots: bool = True
 
 
+if PADEL:
+    from .setup import Hud  # noqa: F811
+
+
 class Override(BaseModel):
     shots: (
         dict[
@@ -90,6 +96,7 @@ class StartRequest(BaseModel):
     corners_t: float | None = Field(default=None, ge=0)  # the picture they were placed on, seconds of the whole video
     mode: Literal["singles", "doubles"] = "singles"
     names: list[str] = Field(default=["", ""], max_length=2)
+    players: Players = []  # padel: the four names
     near_at_start: Literal["", "A", "B"] = ""
     format: int = Field(default=1, ge=1, le=7)
     score_start: ScoreStart = ScoreStart()
@@ -104,6 +111,7 @@ class StartRequest(BaseModel):
 
 class CorrectRequest(BaseModel):
     names: list[str] | None = Field(default=None, max_length=2)
+    players: Players | None = None
     near_at_start: Literal["", "A", "B"] | None = None
     format: int | None = Field(default=None, ge=1, le=7)
     score_start: ScoreStart | None = None
@@ -366,5 +374,10 @@ def build_router(store: TennisStore) -> APIRouter:
         cut = sorted(d.glob("trim_*.mp4"))
         video = cut[0] if cut else store.video_path(job_id)
         return Response(preview(Path(video), d, doc, req.model_dump(), t), media_type="image/jpeg")
+
+    if PADEL:
+        from .setup import add
+
+        add(r, store, job_of)
 
     return r
