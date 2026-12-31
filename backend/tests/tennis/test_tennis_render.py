@@ -4,9 +4,7 @@ import cv2
 import numpy as np
 import pytest
 
-from nitobad.config import settings
 from nitobad.detect import PoseDetector
-from nitobad.video import iter_frames
 from nitomatch.sports.tennis import detect, hud
 from nitomatch.sports.tennis.court import Court
 
@@ -25,6 +23,26 @@ class Marks:
         return frame
 
 
+class Kept:
+    """In place of ffmpeg, which the machine of the tests may not have: the frames written, in `frames`."""
+
+    frames: list = []
+    ended = ""
+
+    def __init__(self, path, *_, **__):
+        path.write_bytes(b"half a video")
+        Kept.frames, Kept.ended = [], ""
+
+    def write(self, frame):
+        self.frames.append(frame.copy())
+
+    def close(self):
+        Kept.ended = "closed"
+
+    def abort(self):
+        Kept.ended = "aborted"
+
+
 @pytest.fixture
 def clip(tmp_path, monkeypatch):
     path = tmp_path / "clip.mp4"
@@ -32,7 +50,7 @@ def clip(tmp_path, monkeypatch):
     for n in range(FRAMES):
         out.write(np.full((SIZE[1], SIZE[0], 3), 3 * n, np.uint8))
     out.release()
-    monkeypatch.setattr(settings, "encoder", "libx264")  # not what is tested, and a graphics card's may be busy
+    monkeypatch.setattr("nitobad.video.VideoWriter", Kept)
     monkeypatch.setattr(hud, "Hud", Marks)
     monkeypatch.setattr(hud, "_tracks", lambda folder: {})
     monkeypatch.setattr(hud, "_shake", lambda folder: None)
@@ -42,21 +60,20 @@ def clip(tmp_path, monkeypatch):
 def test_every_frame_is_drawn_in_its_place(clip, tmp_path):
     said = []
     hud.render(clip, tmp_path, {"video": {"fps": 30}}, None, tmp_path / "out.mp4", lambda *p: said.append(p))
-    drawn = list(iter_frames(tmp_path / "out.mp4"))
-    assert len(drawn) == FRAMES
-    for n, frame in enumerate(drawn):  # the picture and what is drawn on it are those of the same moment
+    assert len(Kept.frames) == FRAMES and Kept.ended == "closed"
+    for n, frame in enumerate(Kept.frames):  # the picture and what is drawn on it are those of the same moment
         assert abs(float(frame[10:50, 10:50].mean()) - 3 * n) < 8 and abs(float(frame[90:, 90:].mean()) - 3 * n) < 8
     assert said[-1] == ("render", 1.0)
 
 
 def test_a_drawing_that_fails_leaves_no_half_video(clip, tmp_path, monkeypatch):
     def broken(self, frame, n):
-        raise RuntimeError("no")
+        raise RuntimeError("cannot draw")
 
     monkeypatch.setattr(Marks, "draw", broken)
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="cannot draw"):
         hud.render(clip, tmp_path, {"video": {"fps": 30}}, None, tmp_path / "out.mp4")
-    assert [p.name for p in tmp_path.glob("*.mp4")] == ["clip.mp4"]
+    assert Kept.ended == "aborted" and [p.name for p in tmp_path.glob("*.mp4")] == ["clip.mp4"]
     clip.unlink()  # nothing keeps the video open
 
 
