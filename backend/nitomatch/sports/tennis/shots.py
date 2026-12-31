@@ -180,16 +180,18 @@ def depth(bounce: tuple[float, float], end: int) -> str:
     return "middle"
 
 
-def classify(rally, players, hands: dict[int, str], sps: float) -> None:
-    """Names every hit of a rally (sets hit.kind and hit.detail). `hands`: racket hand per player slot."""
+def classify(rally, players, hands: dict[int, str], sps: float, hand_of=None) -> None:
+    """Names every hit of a rally (sets hit.kind and hit.detail). `hands`: racket hand per player slot; `hand_of(hit)`:
+    that of who played it, when a slot may follow one partner, then the other."""
     for i, h in enumerate(rally.hits):
         fl = h.flight
         g = h.gesture
         detail: dict = {}
-        side = met_on(g, hands.get(h.slot, "right")) if g is not None else 0.0
+        hand = hand_of(h) if hand_of else hands.get(h.slot, "right")
+        side = met_on(g, hand) if g is not None else 0.0
         stroke = None
         if abs(side) >= SIDE_LEAST:
-            stroke = "forehand" if ("right" if side > 0 else "left") == hands.get(h.slot, "right") else "backhand"
+            stroke = "forehand" if ("right" if side > 0 else "left") == hand else "backhand"
             detail["stroke_sure"] = round(min(1.0, abs(side) / 1.2), 2)
             if stroke == "backhand" and two_handed(g):
                 detail["two_handed"] = True

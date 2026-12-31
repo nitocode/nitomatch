@@ -307,7 +307,7 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked
       </div>
       <div class="between">
         <span>{{ t('tt.hud.groups.strip') }}</span>
-        <div class="seg sm">
+        <div class="seg sm" role="group" :aria-label="t('tt.hud.groups.strip')">
           <button
             v-for="p in ['top', 'bottom'] as const"
             :key="p"
@@ -317,6 +317,21 @@ const checked = (e: Event) => (e.target as HTMLInputElement).checked
             @click="set({ strip_pos: p })"
           >
             {{ t(`tt.hud.edge.${p}`) }}
+          </button>
+        </div>
+      </div>
+      <div v-if="hud.tags_pos" class="between">
+        <span>{{ say('groups.tags') }}</span>
+        <div class="seg sm" role="group" :aria-label="say('groups.tags')">
+          <button
+            v-for="p in ['below', 'above'] as const"
+            :key="p"
+            type="button"
+            :class="{ on: hud.tags_pos === p }"
+            :aria-pressed="hud.tags_pos === p"
+            @click="set({ tags_pos: p })"
+          >
+            {{ say(`tagsPos.${p}`) }}
           </button>
         </div>
       </div>

@@ -66,6 +66,10 @@ export interface Settings {
   names: [string, string]
   /** padel: the four, two per pair */
   players?: string[][]
+  /** padel: the time of the picture they were named on (left, then right), when it was one */
+  players_t?: number | null
+  /** padel: the racket hand of each, as `players`; '': not said */
+  player_hands?: ('' | Hand)[][]
   near_at_start: '' | Side
   format: number
   score_start: ScoreStart
@@ -134,6 +138,8 @@ export interface Hit {
   relabelled?: boolean
   t: number
   slot: number
+  /** padel: who of the four played it (see Match.people) */
+  player?: number
   end: number
   side: number
   pos: Point
@@ -213,6 +219,19 @@ export interface PlayerStats {
   run_per_point: Mean
 }
 
+/** padel: one of the four, pair A's two then pair B's */
+export interface Person {
+  name: string
+  side: 0 | 1
+  hand: Hand
+  hand_how: 'given' | 'default'
+  shots: number
+  distance_m: number
+  /** 0 to 100, estimated from the metres and the shots: the lowest, and what was left at the end */
+  energy_min: number
+  energy_end: number
+}
+
 export interface Advice {
   id: string
   kind: 'work' | 'strength'
@@ -228,6 +247,8 @@ export interface Match {
   video: { fps: number; samples_per_s: number; width: number; height: number; duration_s: number; offset_s?: number }
   court: { corners: Point[] }
   hands?: Record<Side, ReadHand>
+  /** padel; missing from the analyses made before the four were told apart */
+  people?: Person[]
   scoring: Record<string, number | boolean>
   mode: 'singles' | 'doubles'
   names: [string, string]
@@ -322,7 +343,7 @@ export const padelApi = {
     post(`${PADEL}/jobs/${id}/court/find`, so_far, signal).then((r) => json<TableSearch>(r)),
   hudSample: (
     id: string,
-    asked: { corners: Point[]; t: number; players: string[][]; hud: FullHud; scene: Scene },
+    asked: { corners: Point[]; t: number; players: string[][]; near_at_start: '' | Side; hud: FullHud; scene: Scene },
     signal?: AbortSignal,
   ) => post(`${PADEL}/jobs/${id}/hud/sample`, asked, signal).then(picture),
   hudPreview: (id: string, hud: FullHud, t: number, signal?: AbortSignal) =>

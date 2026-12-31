@@ -25,6 +25,8 @@ VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".webm"}
 Side = Literal["A", "B"]
 Pair = Annotated[list[Annotated[str, Field(max_length=80)]], Field(max_length=2)]
 Players = Annotated[list[Pair], Field(max_length=2)]
+TwoHands = Annotated[list[Literal["", "left", "right"]], Field(max_length=2)]
+PlayerHands = Annotated[list[TwoHands], Field(max_length=2)]
 
 
 class Corners(BaseModel):
@@ -115,6 +117,8 @@ class StartRequest(BaseModel):
     mode: Literal["singles", "doubles"] = "singles"
     names: list[str] = Field(default=["", ""], max_length=2)
     players: Players = []  # padel: the four names
+    players_t: float | None = Field(default=None, ge=0)  # the picture they were named on: left, then right
+    player_hands: PlayerHands = []  # padel: the racket hand of each of the four
     near_at_start: Literal["", "A", "B"] = ""
     format: int = Field(default=1, ge=1, le=7)
     score_start: ScoreStart = ScoreStart()
@@ -130,6 +134,7 @@ class StartRequest(BaseModel):
 class CorrectRequest(BaseModel):
     names: list[str] | None = Field(default=None, max_length=2)
     players: Players | None = None
+    player_hands: PlayerHands | None = None
     near_at_start: Literal["", "A", "B"] | None = None
     format: int | None = Field(default=None, ge=1, le=7)
     score_start: ScoreStart | None = None

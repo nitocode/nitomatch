@@ -4,8 +4,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CourtPlan from '../components/CourtPlan.vue'
-import { KINDS, pct, type Match, type PlayerStats, type Ratio } from '../lib/api'
+import { KINDS, pct, type Match, type Person, type PlayerStats, type Ratio } from '../lib/api'
 import { court } from '../lib/court'
+import { personName } from '../lib/four'
 import { usePadel } from '../lib/sport'
 const padel = usePadel()
 const { NET_Y } = court(padel)
@@ -72,6 +73,14 @@ const heat = computed(() => {
     return { cells, size: h.cell_m }
   })
 })
+/** padel: the four, one by one */
+const people = computed(() => props.match.people ?? [])
+const each = computed<{ label: string; get: (p: Person) => string }[]>(() => [
+  { label: t('tennis.padel.people.distance'), get: (p) => `${Math.round(p.distance_m)} m` },
+  { label: t('tennis.padel.people.shots'), get: (p) => String(p.shots) },
+  { label: t('tennis.padel.people.energyMin'), get: (p) => `${Math.round(p.energy_min)} %` },
+  { label: t('tennis.padel.people.energyEnd'), get: (p) => `${Math.round(p.energy_end)} %` },
+])
 const m = computed(() => props.match.stats.match)
 </script>
 
@@ -111,6 +120,24 @@ const m = computed(() => props.match.stats.match)
         </tbody>
       </table>
       <small>{{ t('tennis.stats.seenOnly') }}</small>
+    </section>
+    <section v-if="people.length" class="panel table-wrap">
+      <h2>{{ t('tennis.padel.people.title') }}</h2>
+      <table>
+        <thead>
+          <tr>
+            <th></th>
+            <th v-for="(p, k) in people" :key="k" class="num">{{ personName(p, k) }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="r in each" :key="r.label">
+            <td>{{ r.label }}</td>
+            <td v-for="(p, k) in people" :key="k" class="num">{{ r.get(p) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <small>{{ t('tennis.padel.people.help') }}</small>
     </section>
     <section class="panel table-wrap">
       <h2>{{ t('tennis.stats.shots') }}</h2>

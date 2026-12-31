@@ -44,6 +44,11 @@ export interface HudOptions {
   ending: boolean
   how: boolean
   length: boolean
+  /** padel only: a ring under each player; each one's name with their energy, at the feet or over the head */
+  halo?: boolean
+  tags?: boolean
+  energy?: boolean
+  tags_pos?: 'below' | 'above'
   club_name: string
   logo: string
   logo_pos: Corner
@@ -99,7 +104,7 @@ export function withDefaults(saved: Saved | null | undefined, lang: Lang = 'fr',
 }
 
 type Switch = {
-  [K in keyof HudOptions]: HudOptions[K] extends boolean ? K : never
+  [K in keyof HudOptions]-?: NonNullable<HudOptions[K]> extends boolean ? K : never
 }[keyof HudOptions]
 
 /** What can be shown, as the designer lists it: a block, its details, and the moment where it is seen. */

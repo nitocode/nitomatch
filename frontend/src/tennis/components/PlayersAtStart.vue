@@ -24,6 +24,8 @@ const nameB = defineModel<string>('nameB', { default: '' })
 const near = defineModel<'' | Side>('near', { required: true })
 /** the names are written here: the page has no need to ask for them */
 const shown = defineModel<boolean>('shown', { required: true })
+/** the time of the picture they were found in: the two of an end are named in the order they stand there */
+const foundT = defineModel<number | null>('foundT', { default: null })
 const { t } = useI18n()
 const api = racketApi(props.padel)
 
@@ -45,8 +47,13 @@ watch(
     shown.value = !on
     if (on && nearFromFaces) near.value = ''
     nearFromFaces = false
+    if (on) foundT.value = null
   },
   { immediate: true },
+)
+watch(
+  () => seen.value?.t,
+  (at) => at !== undefined && (foundT.value = at),
 )
 const where = computed(() => (props.at ? JSON.stringify(props.at) : ''))
 let soon: number | undefined

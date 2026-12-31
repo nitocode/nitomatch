@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The HUD of an analysed padel video, chosen on the match itself with table tennis's designer, and the four names.
+// The HUD of an analysed padel video, chosen on the match itself with table tennis's designer, and the four players: names and racket hands.
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import HudDesigner from '../../table-tennis/components/HudDesigner.vue'
@@ -7,7 +7,7 @@ import HudPreview from '../../table-tennis/components/HudPreview.vue'
 import { withDefaults, type HudOptions, type Scene } from '../../table-tennis/lib/hud'
 import '../../table-tennis/table-tennis.css'
 import { padelApi, padelHudStore, type Match, type Settings } from '../lib/api'
-import { fromFour, toFour } from '../lib/four'
+import { fromFour, toFour, toHands } from '../lib/four'
 import { PADEL_HUD } from '../lib/hud'
 import FourNames from './FourNames.vue'
 
@@ -18,6 +18,7 @@ const hud = ref(withDefaults(props.match.settings.hud, 'fr', PADEL_HUD.defaults)
 const four = ref(
   toFour(props.match.settings.players?.length ? props.match.settings.players : null, props.match.settings.names),
 )
+const hands = ref(toHands(props.match.settings))
 const scene = ref<Scene>('rally')
 
 /** the point the preview shows: one with a few strokes, at the last of them whose speed is known */
@@ -57,9 +58,12 @@ const draw = (look: HudOptions, s: Scene, signal: AbortSignal) => padelApi.hudPr
             :store="padelHudStore"
             :kit="PADEL_HUD"
           />
-          <FourNames v-model="four" />
+          <FourNames v-model="four" v-model:hands="hands" />
           <div class="row">
-            <button class="btn primary" @click="emit('correct', { hud, ...fromFour(four) })">
+            <button
+              class="btn primary"
+              @click="emit('correct', { hud, ...fromFour(four), player_hands: hands, hands: {} })"
+            >
               {{ t('tennis.export.save') }}
             </button>
             <button class="btn" @click="emit('redraw')">{{ t('tennis.export.redraw') }}</button>

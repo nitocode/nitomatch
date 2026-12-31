@@ -1,9 +1,11 @@
 <script setup lang="ts">
-// The names of the four players, pair by pair.
+// The names and the racket hands of the four players, pair by pair.
 import { useI18n } from 'vue-i18n'
-import type { Four } from '../lib/four'
+import type { Four, FourHands } from '../lib/four'
+import PadelPlayer from './PadelPlayer.vue'
 
 const four = defineModel<Four>({ required: true })
+const hands = defineModel<FourHands>('hands', { required: true })
 const { t } = useI18n()
 </script>
 
@@ -18,8 +20,14 @@ const { t } = useI18n()
       :aria-label="t('tennis.padel.pair', { side })"
     >
       <strong>{{ t('tennis.padel.pair', { side }) }}</strong>
-      <label class="field">{{ t('tennis.padel.one') }}<input v-model="four[k][0]" maxlength="40" /></label>
-      <label class="field">{{ t('tennis.padel.two') }}<input v-model="four[k][1]" maxlength="40" /></label>
+      <PadelPlayer
+        v-for="(which, n) in ['one', 'two']"
+        :key="which"
+        v-model:name="four[k][n]"
+        v-model:hand="hands[k][n]"
+        :label="t(`tennis.padel.${which}`)"
+      />
     </div>
   </div>
+  <small>{{ t('tennis.padel.handHelp') }}</small>
 </template>

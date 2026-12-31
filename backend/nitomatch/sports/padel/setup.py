@@ -28,6 +28,10 @@ class Hud(shared.Hud):
     logo_pos: shared.Corner = "TL"
     kind: bool = True
     spin: bool = False
+    halo: bool = True
+    tags: bool = True
+    energy: bool = True
+    tags_pos: Literal["below", "above"] = "below"
 
 
 class SampleRequest(BaseModel):
@@ -38,6 +42,7 @@ class SampleRequest(BaseModel):
     hud: Hud = Hud()
     names: list[Name] = Field(default=["", ""], max_length=2)
     players: Players = []
+    near_at_start: Literal["", "A", "B"] = ""  # the pair on the camera's side
     scene: Literal["rally", "point"] = "rally"
 
 
@@ -63,7 +68,9 @@ def _found(picture, duration: float, req: shared.TableSearch) -> dict:
 def _sampled(video, req: SampleRequest) -> Response:
     from .hud_sample import sample
 
-    picture = sample(video, req.corners, req.t, req.hud.model_dump(), req.names, req.players, req.scene)
+    picture = sample(
+        video, req.corners, req.t, req.hud.model_dump(), req.names, req.players, req.scene, req.near_at_start
+    )
     return Response(picture, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 

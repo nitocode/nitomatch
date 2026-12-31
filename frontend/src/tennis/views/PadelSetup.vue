@@ -14,6 +14,7 @@ import '../../table-tennis/table-tennis.css'
 import '../tennis.css'
 import CourtCorners from '../components/CourtCorners.vue'
 import FourNames from '../components/FourNames.vue'
+import PadelPlayer from '../components/PadelPlayer.vue'
 import PlayersAtStart from '../components/PlayersAtStart.vue'
 import {
   clock,
@@ -26,7 +27,7 @@ import {
   type Settings,
   type Side,
 } from '../lib/api'
-import { fromFour, pairName, toFour } from '../lib/four'
+import { fromFour, pairName, toFour, toHands } from '../lib/four'
 import { PADEL_HUD } from '../lib/hud'
 
 const api = racketApi(true)
@@ -55,8 +56,9 @@ const form = reactive({
   points: [0, 0],
   server: '' as '' | Side,
   level: 'club' as Settings['level'],
-  /** the engine does not tell the hands of the four apart: right-handed unless said of a pair */
-  lefties: { A: false, B: false },
+  hands: toHands(),
+  /** the picture the four are named on */
+  playersT: null as number | null,
 })
 const nameOf = (k: number) => pairName(form.four[k]) || SIDES[k]
 const siteLang = () => (locale.value === 'en' ? 'en' : 'fr')
@@ -156,7 +158,8 @@ onMounted(async () => {
     form.points = [...(s.score_start?.points || [0, 0])]
     form.server = s.score_start?.server || ''
     form.level = s.level || 'club'
-    form.lefties = { A: s.hands?.A === 'left', B: s.hands?.B === 'left' }
+    form.hands = toHands(s)
+    form.playersT = s.players_t ?? null
     hud.value = withDefaults(s.hud, hud.value.lang, PADEL_HUD.defaults)
     if (s.trim) Object.assign(trim, { on: true, start: s.trim[0], end: s.trim[1] })
   } catch (e) {
@@ -172,11 +175,17 @@ watch(
 
 // ---------------------------------------------------------------- the HUD
 const scene = ref<Scene>('rally')
-/** the picture it is shown on: the one the marks were placed on, until another is chosen */
+/** the picture it is shown on: one where the four are seen, else the one the marks were placed on, until another is
+ *  chosen */
 const lookAt = ref<number | null>(null)
-const hudT = computed(() => lookAt.value ?? cornersT.value ?? time.value)
+const hudT = computed(() => lookAt.value ?? form.playersT ?? cornersT.value ?? time.value)
 /** what its preview depends on besides itself */
-const about = computed(() => ({ corners: corners.value, t: hudT.value, players: fromFour(form.four).players }))
+const about = computed(() => ({
+  corners: corners.value,
+  t: hudT.value,
+  players: fromFour(form.four).players,
+  near_at_start: form.near,
+}))
 const draw = (look: HudOptions, moment: Scene, signal: AbortSignal) =>
   padelApi.hudSample(id.value, { ...about.value, hud: look, scene: moment }, signal)
 
@@ -207,7 +216,9 @@ async function start() {
         server: form.server || null,
       },
       level: form.level,
-      hands: { ...(form.lefties.A && { A: 'left' }), ...(form.lefties.B && { B: 'left' }) },
+      hands: {},
+      player_hands: form.hands,
+      players_t: form.playersT,
       trim: trim.on ? [trim.start, trim.end] : null,
       init_time: 0,
       focal: null,
@@ -348,6 +359,7 @@ async function start() {
             :id="id"
             v-model:near="form.near"
             v-model:shown="shown"
+            v-model:found-t="form.playersT"
             padel
             :at="startAt"
             :width="job.meta.width"
@@ -358,23 +370,18 @@ async function start() {
             <template #name="{ side }">
               <div class="stack" role="group" :aria-label="t('tennis.padel.pair', { side })">
                 <strong>{{ t('tennis.padel.pair', { side }) }}</strong>
-                <label v-for="[where, k] in PLACES" :key="where" class="field">
-                  {{ t(`tennis.padel.${where}`) }}
-                  <input v-model="form.four[side === 'A' ? 0 : 1][k]" maxlength="40" />
-                </label>
+                <PadelPlayer
+                  v-for="[where, k] in PLACES"
+                  :key="where"
+                  v-model:name="form.four[side === 'A' ? 0 : 1][k]"
+                  v-model:hand="form.hands[side === 'A' ? 0 : 1][k]"
+                  :label="t(`tennis.padel.${where}`)"
+                />
               </div>
             </template>
           </PlayersAtStart>
-          <FourNames v-if="!shown" v-model="form.four" />
-          <div class="two">
-            <label v-for="side in SIDES" :key="side" class="field">
-              {{ t('tennis.padel.hand', { side }) }}
-              <select v-model="form.lefties[side]">
-                <option :value="false">{{ t('tennis.padel.righties') }}</option>
-                <option :value="true">{{ t('tennis.padel.lefties') }}</option>
-              </select>
-            </label>
-          </div>
+          <small v-if="shown">{{ t('tennis.padel.handHelp') }}</small>
+          <FourNames v-else v-model="form.four" v-model:hands="form.hands" />
           <label v-if="!shown" class="field">
             {{ t('tennis.setup.near') }}
             <select v-model="form.near">

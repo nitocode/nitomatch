@@ -71,6 +71,7 @@
       "properties": {
         "t": { "type": "number" },
         "slot": { "type": "integer", "description": "The tracked player who hit (see tracks)" },
+        "player": { "enum": [0, 1, 2, 3], "description": "Who of the four played it: its place in `people`" },
         "side": { "enum": [0, 1, -1] },
         "end": { "enum": [0, 1] },
         "pos": { "type": "array", "items": { "type": "number" }, "description": "The hitter's feet [x, y]" },
@@ -207,6 +208,31 @@
           "read": { "enum": ["left", "right"], "description": "What the shots say, when they say something" }
         }
       }
+    },
+    "people": {
+      "type": "array",
+      "description": "The four players, pair A's two then pair B's: what each one ran and hit",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["name", "side", "hand", "hand_how", "shots", "distance_m", "energy_min", "energy_end"],
+        "properties": {
+          "name": { "type": "string", "description": "Empty when it was not given" },
+          "side": { "enum": [0, 1] },
+          "hand": { "enum": ["left", "right"], "description": "The racket hand their strokes were read with" },
+          "hand_how": { "enum": ["given", "default"] },
+          "shots": { "type": "integer" },
+          "distance_m": { "type": "number" },
+          "energy_min": { "type": "number", "description": "0 to 100, an estimate from the metres and the shots: the lowest" },
+          "energy_end": { "type": "number", "description": "... and what was left at the end" }
+        }
+      }
+    },
+    "who": {
+      "type": "array",
+      "description": "Which of the four each tracked player is: [seconds, [person of slot 0, 1, 2, 3]], at each change",
+      "items": { "type": "array", "minItems": 2, "maxItems": 2 }
     },
     "points": {
       "type": "array",

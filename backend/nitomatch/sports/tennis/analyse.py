@@ -50,6 +50,8 @@ class TennisSettings:
     mode: str = "singles"  # "singles" | "doubles"
     names: list[str] = field(default_factory=lambda: ["", ""])  # player (team) A, B
     players: list = field(default_factory=list)  # padel: the names of the four, [[a1, a2], [b1, b2]]
+    players_t: float | None = None  # padel: the time of the picture they were named on, in the whole video: left, right
+    player_hands: list = field(default_factory=list)  # padel: the racket hand of each, as `players` ("": not said)
     near_at_start: str = ""  # "A" | "B": who plays from the camera's end at the start ("": found by the score)
     format: dict | int = 1  # an FFT format number (1-7) or Format fields
     score_start: dict = field(
@@ -319,6 +321,20 @@ def _hands(kept, dec, pl, job: TennisSettings, sps: float) -> dict:
     return out
 
 
+def _persons(kept, dec, pl, job: TennisSettings, sps: float):
+    """Padel: which of the four each slot follows, moment by moment (padel/people.py)."""
+    from .people import People
+
+    sides_at = np.full((pl.pos.shape[1], 2), -1, int)
+    before = 0
+    for (p, _), bef in zip(kept, dec.before):
+        near = 0 if bef.end_of(0) == 0 else 1
+        sides_at[before : p.f1 + 1] = near, 1 - near
+        before = p.f1 + 1
+    named = None if job.players_t is None else job.players_t - (job.trim[0] if job.trim else 0.0)
+    return People(pl, [p for p, _ in kept], sides_at, sps, job.players, job.player_hands, job.hands, named)
+
+
 def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta: dict, step: int) -> dict:
     """match.json from the points read: the owner's corrections, the score, the sides of every hit, the shots, the
     statistics and the advice."""
@@ -346,6 +362,7 @@ def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta
                 c.swapped_sure = min(c.swapped_sure, 0.53)
     dec = decode(clues, fmt, job.start())
     hands = _hands(kept, dec, pl, job, sps)
+    persons = _persons(kept, dec, pl, job, sps) if PADEL and kept else None
     pts_json, hits_by_point = [], []
     sides_at = np.full((pl.pos.shape[1], 2), -1, int)  # per sample: the side at end 0 and end 1
     k = pl.pos.shape[0]
@@ -364,7 +381,7 @@ def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta
             p.rallies[1].hits[0].detail["second"] = True
         by_slot = {s: hands[SIDES[side_at_end[int(pl.side[s])]]]["hand"] for s in range(k)}
         for r in p.rallies:
-            shots.classify(r, pl, by_slot, sps)
+            shots.classify(r, pl, by_slot, sps, persons.hand_of if persons else None)
             if PADEL:
                 from .corrections import relabel
 
@@ -399,7 +416,10 @@ def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta
                         "t1": round(r.f_end / sps, 2),
                         "outcome": r.outcome,
                         "fault": r.fault,
-                        "hits": [dict(h.to_json(sps), side=h.side) for h in r.hits],
+                        "hits": [
+                            dict(h.to_json(sps), side=h.side, **({"player": persons.of(h)} if persons else {}))
+                            for h in r.hits
+                        ],
                     }
                     for r in p.rallies
                 ],
@@ -435,6 +455,7 @@ def build(points, rallies, pl, cam, court, job: TennisSettings, sps: float, meta
         **({"players": job.players} if PADEL and job.players else {}),
         "level": job.level,
         "hands": hands,
+        **(persons.to_json(hits_by_point) if persons else {}),
         "points": pts_json,
         "score": final.to_json(),
         "stats": st,

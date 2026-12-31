@@ -5,11 +5,30 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CourtPlan from '../components/CourtPlan.vue'
 import { KINDS, clock, type Hand, type Hit, type Kind, type Match, type Settings } from '../lib/api'
+import { personName, toHands, type FourHands, type HandSaid } from '../lib/four'
 
 const props = defineProps<{ match: Match; settings: Settings | null }>()
 const emit = defineEmits<{ correct: [changes: Partial<Settings>] }>()
 const { t } = useI18n()
 const who = ref<0 | 1>(0)
+/** padel: one of the pair, or both */
+const one = ref<number | null>(null)
+const partners = computed(() =>
+  (props.match.people ?? [])
+    .map((person, p) => ({ ...person, p, name: personName(person, p) }))
+    .filter((x) => x.side === who.value),
+)
+const hands4 = computed(() => toHands(props.settings))
+function setHandOf(p: number, hand: string) {
+  const said = hands4.value.map((pair) => [...pair]) as FourHands
+  said[p >> 1][p % 2] = hand as HandSaid
+  emit('correct', { player_hands: said, hands: {} })
+}
+function pick(side: 0 | 1) {
+  who.value = side
+  one.value = null
+  picked.value = null
+}
 const kinds = ref<Set<Kind>>(new Set(KINDS))
 const picked = ref<Hit | null>(null)
 const COLOURS: Record<Kind, string> = {
@@ -24,7 +43,9 @@ const COLOURS: Record<Kind, string> = {
   drop: '#ff8ad8',
 }
 const hits = computed(() =>
-  props.match.points.flatMap((p) => p.rallies.flatMap((r) => r.hits)).filter((h) => h.side === who.value),
+  props.match.points
+    .flatMap((p) => p.rallies.flatMap((r) => r.hits))
+    .filter((h) => h.side === who.value && (one.value === null || h.player === one.value)),
 )
 const shown = computed(() =>
   hits.value.filter((h) => kinds.value.has(h.kind) && h.flight?.ok && h.flight.bounce && h.flight.bounce_seen),
@@ -75,11 +96,35 @@ const share = (v: number, n: number) => (n ? `${Math.round((100 * v) / n)} %` : 
   <div class="grid">
     <section class="panel">
       <div class="row">
-        <button v-for="s in [0, 1] as const" :key="s" class="btn sm" :class="{ active: who === s }" @click="who = s">
+        <button v-for="s in [0, 1] as const" :key="s" class="btn sm" :class="{ active: who === s }" @click="pick(s)">
           {{ match.names[s] }}
         </button>
       </div>
-      <div v-if="hand" class="stack tight">
+      <template v-if="partners.length">
+        <div class="row">
+          <button class="btn sm" :class="{ active: one === null }" @click="one = null">
+            {{ t('tennis.padel.both') }}
+          </button>
+          <button v-for="x in partners" :key="x.p" class="btn sm" :class="{ active: one === x.p }" @click="one = x.p">
+            {{ x.name }}
+          </button>
+        </div>
+        <div class="two">
+          <label v-for="x in partners" :key="x.p" class="field">
+            {{ t('tennis.padel.handOf', { name: x.name }) }}
+            <select
+              :value="hands4[x.p >> 1][x.p % 2]"
+              @change="setHandOf(x.p, ($event.target as HTMLSelectElement).value)"
+            >
+              <option value="">{{ t('tennis.padel.handUnsaid') }}</option>
+              <option value="right">{{ t('tennis.setup.right') }}</option>
+              <option value="left">{{ t('tennis.setup.left') }}</option>
+            </select>
+          </label>
+        </div>
+        <small>{{ t('tennis.padel.handHelp') }}</small>
+      </template>
+      <div v-else-if="hand" class="stack tight">
         <label class="row hand">
           {{ t('tennis.shots.hand') }}
           <select :value="chosen" @change="setHand(($event.target as HTMLSelectElement).value)">
