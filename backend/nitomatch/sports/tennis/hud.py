@@ -16,6 +16,7 @@ Options (job settings `hud`, every one optional):
 
 from __future__ import annotations
 
+from contextlib import closing
 from pathlib import Path
 
 import cv2
@@ -196,33 +197,29 @@ def _shake(folder: Path) -> Shake:
 
 def render(video: Path, folder: Path, match: dict, hud: dict | None, out: Path, progress=None) -> None:
     from nitobad.cancel import checkpoint
-    from nitobad.video import Capture, VideoWriter
+    from nitobad.video import Capture, VideoWriter, iter_frames, prefetch
 
     cap = Capture(video)
     W, H = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     fps = float(cap.get(cv2.CAP_PROP_FPS)) or float(match["video"]["fps"])
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
     hud_ = Hud(match, _tracks(folder), hud or {}, W, H, fps, _shake(folder))
+    cap.release()
     tmp = out.with_suffix(".part.mp4")
     writer = VideoWriter(tmp, W, H, fps, audio_from=video)
     try:
-        n = 0
-        while True:
-            ok, frame = cap.read()
-            if not ok:
-                break
-            writer.write(hud_.draw(frame, n))
-            n += 1
-            if n % 60 == 0:
-                checkpoint()
-                if progress:
-                    progress("render", min(0.999, n / total))
+        # the next frames are decoded while this one is drawn and written
+        with closing(prefetch(iter_frames(video))) as frames:
+            for n, frame in enumerate(frames, 1):
+                writer.write(hud_.draw(frame, n - 1))
+                if n % 60 == 0:
+                    checkpoint()
+                    if progress:
+                        progress("render", min(0.999, n / total))
     except BaseException:
         writer.abort()
-        cap.release()
         tmp.unlink(missing_ok=True)
         raise
-    cap.release()
     writer.close()
     tmp.replace(out)
     if progress:

@@ -5,6 +5,7 @@ import { api as core } from '../../lib/api'
 import type { HudOptions as FullHud, HudStore, HudTemplate, Scene } from '../../table-tennis/lib/hud'
 import type { TableSearch } from '../../table-tennis/lib/api'
 import type { ReplayScene } from '../../lib/replay'
+import type { PlayerSearch, PlayersSeen } from '../../table-tennis/lib/api'
 import { sendVideo } from '../../lib/send'
 
 export type Side = 'A' | 'B'
@@ -282,6 +283,9 @@ export function racketApi(padel: boolean) {
       post(`${BASE}/jobs/${id}/court/snap`, { corners, t }).then((r) =>
         json<{ corners: Point[]; how: string; error_px?: number }>(r),
       ),
+    /** who plays from which end when the part to analyse starts */
+    findPlayers: (id: string, asked: PlayerSearch, signal?: AbortSignal) =>
+      post(`${BASE}/jobs/${id}/players/find`, asked, signal).then((r) => json<{ found: PlayersSeen | null }>(r)),
     start: (id: string, settings: Settings) => post(`${BASE}/jobs/${id}/start`, settings).then((r) => json<Job>(r)),
     correct: (id: string, changes: Partial<Settings>) =>
       post(`${BASE}/jobs/${id}/correct`, changes).then((r) => json<Job>(r)),

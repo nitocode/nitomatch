@@ -131,5 +131,5 @@ def test_the_routes_that_prepare_a_match(web, filmed):
 
 def test_tennis_keeps_its_own_routes_and_overlay():
     paths = {r.path for r in tennis_api.build_router(None).routes}
-    assert not any("find" in p or "sample" in p for p in paths)
+    assert not any("court/find" in p or "sample" in p for p in paths)
     assert "theme" not in tennis_api.Hud.model_fields and "theme" in api.Hud.model_fields

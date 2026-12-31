@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from nitobad import service
-from nitobad.video import read_frame
+from nitobad.video import read_frame, read_frames
 
 from . import bundle as bundles
 from .jobs import TennisStore
@@ -34,6 +34,24 @@ class Corners(BaseModel):
 
 class LentCorners(Corners):
     url: str = Field(min_length=10, max_length=4096)  # the video, lent through a link
+
+
+class PlayerSearch(BaseModel):
+    """Who plays from which end at the start of the part to analyse: looked for around the court confirmed."""
+
+    corners: list[tuple[float, float]] = Field(min_length=4, max_length=4)
+    corners_t: float = Field(0.0, ge=0)  # the picture they were placed on
+    mode: Literal["singles", "doubles"] = "doubles" if PADEL else "singles"
+    start: float = Field(0.0, ge=0)
+    end: float | None = Field(None, gt=0)  # the end of the video when not given
+    refused: list[Annotated[float, Field(ge=0)]] = Field([], max_length=60)  # the pictures (their time) refused
+    # the picture they were found in: their faces are then looked for in the next ones
+    found_t: float | None = Field(None, ge=0)
+
+
+class LentPlayerSearch(PlayerSearch):
+    url: str = Field(min_length=10, max_length=4096)
+    duration: float = Field(gt=0)
 
 
 class LocalBundle(BaseModel):
@@ -144,6 +162,49 @@ def _snapped(img, corners: list[list[float]]) -> dict:
     return {"corners": got["corners"], "how": "snap", "score": got["score"]}
 
 
+def _players(picture, pictures, duration: float, req: PlayerSearch) -> dict:
+    """The players at the start, to be named (portraits.py). `picture(t)`: that of the video at `t`; `pictures(times)`:
+    several of them."""
+    import numpy as np
+
+    from nitobad.detect import PoseDetector
+
+    from .court import Court
+    from .portraits import faces, search
+
+    end = min(req.end or duration, duration)
+    if req.start >= end:
+        raise HTTPException(422, "start: after the end of the part to analyse")
+    corners = np.asarray(req.corners, dtype=np.float64)
+    if PADEL:
+        from .anchors import outer
+
+        corners = outer(corners)
+
+    def find(pictures, size):
+        detector = PoseDetector.shared()
+        return detector.detect(pictures, imgsz=size) if size else detector.detect(pictures)
+
+    court, count = Court(corners), 2 if req.mode == "doubles" else 1
+    if req.found_t is not None:
+        seen = faces(picture, pictures, find, court, req.start, end, req.found_t, req.refused, count)
+    else:
+        seen = search(picture, find, court, req.corners_t, req.start, end, req.refused, count)
+    return {"found": seen}
+
+
+def _lent_frame(url: str, t: float):
+    """A picture of a video that stays on the server that lends it: for the app run as a service (nitobad/service.py)."""
+    if not service.token():
+        raise HTTPException(404, "not found")
+    if not service.link_ok(url):
+        raise HTTPException(400, "not a web link")
+    try:
+        return read_frame(url, t)
+    except Exception as exc:
+        raise HTTPException(409, f"the picture could not be read: {exc}")
+
+
 def build_router(store: TennisStore) -> APIRouter:
     r = APIRouter(prefix="/api/" + SPORT)
 
@@ -216,17 +277,20 @@ def build_router(store: TennisStore) -> APIRouter:
 
     @r.post("/court/snap/lent")
     def lent_court_snap(req: LentCorners) -> dict:
-        """The same on a video that stays on the server that lends it: for the app run as a service
-        (nitobad/service.py)."""
-        if not service.token():
-            raise HTTPException(404, "not found")
-        if not service.link_ok(req.url):
-            raise HTTPException(400, "not a web link")
-        try:
-            img = read_frame(req.url, req.t)
-        except Exception as exc:
-            raise HTTPException(409, f"the picture could not be read: {exc}")
-        return _snapped(img, req.corners)
+        """The same on a video that stays on the server that lends it."""
+        return _snapped(_lent_frame(req.url, req.t), req.corners)
+
+    @r.post("/jobs/{job_id}/players/find")
+    def players_find(job_id: str, req: PlayerSearch) -> dict:
+        duration, video = job_of(job_id)["meta"]["duration_s"], store.video_path(job_id)
+        return _players(lambda t: read_frame(video, t), lambda times: read_frames(video, times), duration, req)
+
+    @r.post("/players/find/lent")
+    def lent_players_find(req: LentPlayerSearch) -> dict:
+        def pictures(times):
+            return (_lent_frame(req.url, t) for t in times)
+
+        return _players(lambda t: _lent_frame(req.url, t), pictures, req.duration, req)
 
     @r.post("/jobs/{job_id}/start")
     def start(job_id: str, req: StartRequest) -> dict:

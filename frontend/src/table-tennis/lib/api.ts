@@ -293,12 +293,14 @@ export interface TableSearch {
 export interface PlayersSeen {
   t: number
   clear: boolean
-  players: [PlayerSeen, PlayerSeen]
+  players: PlayerSeen[]
 }
 /** what to show of the picture at `t`: [x, y, width, height], in pixels of the video */
 export interface PlayerSeen {
   t: number
   box: [number, number, number, number]
+  /** tennis and padel, where an end can have two: 0 the camera's, 1 the other */
+  end?: 0 | 1
 }
 /** the part of the video looked at, the table confirmed, and the times of the pictures refused. `found_t`: where the
  *  players were found, to look for their faces in the next pictures */
@@ -309,6 +311,8 @@ export interface PlayerSearch {
   end: number | null
   refused: number[]
   found_t?: number
+  /** tennis and padel: two players an end in doubles */
+  mode?: 'singles' | 'doubles'
 }
 
 const NO_ANSWER = 'no answer from the server'

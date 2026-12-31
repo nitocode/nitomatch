@@ -14,6 +14,7 @@ import '../../table-tennis/table-tennis.css'
 import '../tennis.css'
 import CourtCorners from '../components/CourtCorners.vue'
 import FourNames from '../components/FourNames.vue'
+import PlayersAtStart from '../components/PlayersAtStart.vue'
 import {
   clock,
   LEVELS,
@@ -114,6 +115,25 @@ const said = computed(() => {
 /** four marks that the user placed or confirmed */
 const placed = computed(() => corners.value.length === 4 && looking.value !== 'found')
 const ready = computed(() => placed.value && !busy.value)
+
+// ------------------------------------------------------------ the players at the start
+/** their names are written under their pictures: not asked for in words */
+const shown = ref(true)
+const startAt = computed(() =>
+  placed.value
+    ? {
+        corners: corners.value,
+        corners_t: cornersT.value ?? 0,
+        start: trim.on ? Number(trim.start) || 0 : 0,
+        end: trim.on ? Number(trim.end) || null : null,
+        mode: 'doubles' as const,
+      }
+    : null,
+)
+const PLACES = [
+  ['left', 0],
+  ['right', 1],
+] as const
 
 onMounted(async () => {
   try {
@@ -324,7 +344,28 @@ async function start() {
         </fieldset>
         <fieldset>
           <legend>{{ t('tennis.padel.pairs') }}</legend>
-          <FourNames v-model="form.four" />
+          <PlayersAtStart
+            :id="id"
+            v-model:near="form.near"
+            v-model:shown="shown"
+            padel
+            :at="startAt"
+            :width="job.meta.width"
+            :height="job.meta.height"
+            :waiting="t('tennis.padel.waiting')"
+          >
+            <!-- the two of an end stand in this order on its picture -->
+            <template #name="{ side }">
+              <div class="stack" role="group" :aria-label="t('tennis.padel.pair', { side })">
+                <strong>{{ t('tennis.padel.pair', { side }) }}</strong>
+                <label v-for="[where, k] in PLACES" :key="where" class="field">
+                  {{ t(`tennis.padel.${where}`) }}
+                  <input v-model="form.four[side === 'A' ? 0 : 1][k]" maxlength="40" />
+                </label>
+              </div>
+            </template>
+          </PlayersAtStart>
+          <FourNames v-if="!shown" v-model="form.four" />
           <div class="two">
             <label v-for="side in SIDES" :key="side" class="field">
               {{ t('tennis.padel.hand', { side }) }}
@@ -334,7 +375,7 @@ async function start() {
               </select>
             </label>
           </div>
-          <label class="field">
+          <label v-if="!shown" class="field">
             {{ t('tennis.setup.near') }}
             <select v-model="form.near">
               <option value="">{{ t('tennis.setup.nearAuto') }}</option>

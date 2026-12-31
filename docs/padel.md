@@ -20,8 +20,8 @@ In the app, under **Padel** (`/padel`):
 2. **Prepare.** The court is found by itself and proposed: say yes, ask for another picture, or mark by hand the ends of
    the two **service lines**, at the foot of the side walls: near left, near right, far right, far left. The near back
    glass is often out of the picture: the court is worked out from the 10 × 13.90 m between these lines. With a
-   wide-angle camera the lines look curved: only their ends matter. Then the part to analyse, the four players (a pair
-   is called after its two players), the format and the score at the start.
+   wide-angle camera the lines look curved: only their ends matter. Then the part to analyse, the four players, each
+   named under their picture (a pair is called after its two players), the format and the score at the start.
 3. **Choose the HUD** in its own step, with table tennis's designer: ready-made HUDs, theme, colours, what is shown and
    where, the club's name and logo. The picture shown is drawn by the engine on your video, with a made-up rally. A HUD
    can be kept by name, with this computer's data. It can be changed after the analysis, from the Export tab.
