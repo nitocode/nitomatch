@@ -9,9 +9,6 @@ from pathlib import Path
 
 from nitobad import room
 from nitobad.jobs import Engine, JobStore
-from nitobad.video import probe
-
-from .pace import Pace, pixels
 
 # what the owner may change once the analysis is done, without analysing the video again (analyse.build)
 CORRECTABLE = (
@@ -21,8 +18,8 @@ CORRECTABLE = (
 
 
 class TableTennisEngine(Engine):
-    def __init__(self, pace: Pace) -> None:
-        self.pace = pace
+    stages = ("detect", "track", "render")
+    uneven = ("track",)  # the board is read in one go
 
     def validate(self, settings: dict) -> None:
         from .analyse import TableTennisSettings
@@ -32,22 +29,7 @@ class TableTennisEngine(Engine):
     def run(self, video: Path, out_dir: Path, settings: dict, progress, render: bool = True) -> None:
         from .analyse import run
 
-        source = Path(video) if not str(video).startswith("http") else video
-        if not render:  # a correction: about a second
-            run(source, out_dir, settings, progress, render=False)
-            return
-
-        def told(stage: str, frac: float) -> None:
-            self.pace.told(stage, frac)
-            progress(stage, frac)
-
-        self.pace.begin(out_dir.name, pixels(probe(source), settings.get("trim")))
-        done = False
-        try:
-            run(source, out_dir, settings, told, render=True)
-            done = True
-        finally:
-            self.pace.end(done)
+        run(Path(video) if not str(video).startswith("http") else video, out_dir, settings, progress, render=render)
 
     def condensed(self, video: Path, out_dir: Path, settings: dict, match: dict, progress) -> dict:
         from . import condensed
@@ -59,8 +41,7 @@ class TableTennisEngine(Engine):
 
 class TableTennisStore(JobStore):
     def __init__(self, root: Path, video_folders: tuple[Path, ...] | list[Path] = ()) -> None:
-        self.pace = Pace(root / "pace.json")
-        super().__init__(root, TableTennisEngine(self.pace))
+        super().__init__(root, TableTennisEngine())
         # folders of other disks (NITOMATCH_VIDEOS): what an import names is read there, or in the data folder
         self.video_folders = [Path(folder).resolve() for folder in video_folders]
 
@@ -74,10 +55,6 @@ class TableTennisStore(JobStore):
         if not full.is_file():
             raise LookupError(f"no such file: {path}")
         return full
-
-    def with_left(self, job: dict) -> dict:
-        """The job as the interface sees it: with the time its analysis still takes, while it runs (pace.py)."""
-        return {**job, "left": self.pace.left(job["id"]) if job["status"] == "processing" else None}
 
     def redraw(self, job_id: str, hud: dict | None = None) -> dict:
         """The video of a finished match drawn again, with this HUD from now on when one is given."""

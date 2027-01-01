@@ -12,7 +12,8 @@ French; code, comments and documentation are in English.
   Only share videos you filmed or have the right to share, and ask the people in them.
 - **Coaching rules and translations**: `knowledge/*.yaml` and `frontend/src/i18n/`.
 - **Code**: fixes, performance, new HUD elements, and new sports
-  ([docs/architecture.md](docs/architecture.md)) — open an issue first for anything large.
+  ([docs/architecture.md](docs/architecture.md)) — open an issue first for anything large. A new sport
+  shows the time its analysis still takes, as the others do.
 
 ## How changes get in
 

@@ -31,6 +31,8 @@ from pathlib import Path
 
 import numpy as np
 
+from nitobad.pace import StepPace
+
 from ..app import App as FootballApp
 from ..app import Job, Step, kill_tree, run_job, slug, then
 from ..i18n import lang, tr
@@ -48,6 +50,7 @@ class App:
         self.root = Path(root).resolve()
         self.videos = videos  # football's application: where the videos are, how they are received
         self.jobs: dict[str, Job] = {}
+        self.pace = StepPace(self.root / "pace.json")
         self.busy = None  # the other sports share the graphics card: says whether one of them is analysing
         self.lock = threading.Lock()
         self.computing_lock = threading.Lock()  # one recompute at a time
@@ -310,7 +313,7 @@ class App:
                         "une analyse d'un autre sport tourne : attends qu'elle finisse ou arrête-la",
                     )
                 )
-            job = Job(uuid.uuid4().hex[:8], session, "goalkeeper", steps, folder, lang=lang())
+            job = Job(uuid.uuid4().hex[:8], session, "goalkeeper", steps, folder, lang=lang(), pace=self.pace)
             self.jobs[job.id] = job
         threading.Thread(target=run_job, args=(job,), daemon=True).start()
         return job

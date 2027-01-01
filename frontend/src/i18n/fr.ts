@@ -351,6 +351,12 @@ export default {
     cancelled: 'Annulé',
     cancelling: 'Annulation…',
   },
+  timeLeft: {
+    about: 'Encore {time} environ',
+    atLeast: 'Encore {time} au moins',
+    soon: 'Encore moins d’une minute',
+    measuring: 'Temps restant : on mesure…',
+  },
   stage: {
     detect: 'Détection des joueurs et des postures',
     shuttle: 'Suivi du volant (TrackNetV3)',

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The analysis of a session: start it, follow its steps, stop it; then what it found, and what was said of the
 // session (goalkeeper, goal), which can be changed without reading the video again.
+import { timeLeft } from '../../lib/left'
 import { computed, inject, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { duration } from '../../football/lib/format'
@@ -105,6 +106,7 @@ const kept = computed(() => props.info.sequences.filter((s) => !s.skip))
 
       <template v-if="job">
         <div v-if="running" class="progress"><div :style="{ width: `${Math.round(done * 100)}%` }"></div></div>
+        <b v-if="timeLeft(job.left, t)" role="status">{{ timeLeft(job.left, t) }}</b>
         <ol class="steps">
           <li v-for="(s, k) in job.steps" :key="k" :class="s.state">
             <span class="mark" aria-hidden="true">{{

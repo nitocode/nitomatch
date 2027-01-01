@@ -169,7 +169,6 @@ export default {
     handB: 'Main de B',
     handAuto: 'À lire sur la vidéo',
     right: 'Droitier',
-    left: 'Gaucher',
     end: 'Qui joue du côté 1 au début ?',
     endHelp:
       'Le côté 1 est marqué sur l’image. Avec cette réponse, le score s’attribue au bon joueur. Sans elle, le joueur A est placé du côté 1.',
@@ -210,10 +209,6 @@ export default {
   job: {
     setup: 'Préparation',
     points: 'aucun point | 1 point | {n} points',
-    left: 'Encore {time} environ',
-    leftAtLeast: 'Encore {time} au moins',
-    leftSoon: 'Encore moins d’une minute',
-    measuring: 'Temps restant : on mesure…',
     wait: 'Tu peux quitter cette page : l’analyse continue.',
     cancel: 'Annuler',
     retry: 'Revoir la préparation',

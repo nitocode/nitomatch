@@ -2,6 +2,7 @@
 // A tennis analysis: its progress while it runs, then its results in tabs (points and video, statistics,
 // advice, shots, replay, video and export). A correction (a point's winner, a point that is not one, the names, the
 // score) is computed again on the server in about a second; the HUD video is drawn again on demand.
+import { timeLeft } from '../../lib/left'
 import RoomError from '../../components/RoomError.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -115,6 +116,7 @@ const videoVersion = computed(() => Math.round(job.value?.finished_at || 0))
           <span class="mono">{{ Math.round((job.progress || 0) * 100) }} %</span>
         </div>
         <div class="bar"><i :style="{ width: `${Math.round((job.progress || 0) * 100)}%` }"></i></div>
+        <b v-if="timeLeft(job.left, t)" class="mono" role="status">{{ timeLeft(job.left, t) }}</b>
         <small>{{ t('tennis.job.wait') }}</small>
         <div class="row">
           <button class="btn sm ghost danger" :disabled="job.cancelling" @click="cancel">
@@ -140,7 +142,7 @@ const videoVersion = computed(() => Math.round(job.value?.finished_at || 0))
       </section>
 
       <template v-if="match">
-        <p v-if="running" class="notice">{{ t('tennis.job.updating') }}</p>
+        <p v-if="running" class="notice">{{ t('tennis.job.updating') }} {{ timeLeft(job.left, t) }}</p>
         <p v-if="job.correct_error" class="error-box">{{ job.correct_error }}</p>
         <nav class="tabs" role="tablist">
           <RouterLink

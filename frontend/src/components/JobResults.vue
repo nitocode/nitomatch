@@ -59,6 +59,8 @@ const props = defineProps<{
   /** the HUD video is being drawn again (the results stay on screen): how far (0..1), what it waits for */
   drawing?: boolean
   drawProgress?: number | null
+  /** the time the drawing still takes, in words (lib/left.ts) */
+  drawLeft?: string
   drawNote?: string
   /** the drawing is being cancelled */
   cancelling?: boolean
@@ -272,6 +274,7 @@ const metricsOf = (pid: number, group: MetricGroup) => {
           <div v-if="drawing" class="stale drawing" role="status">
             <span>
               {{ t('job.drawing') }}
+              <small v-if="drawLeft" class="muted">{{ drawLeft }}</small>
               <small v-if="drawNote" class="muted">{{ drawNote }}</small>
             </span>
             <b class="pct">{{ Math.round((drawProgress ?? 0) * 100) }} %</b>

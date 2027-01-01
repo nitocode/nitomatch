@@ -3,6 +3,7 @@
 // tabs: the analysis (the rallies checked on the video), the court marked on the views, the video with its HUD,
 // the statistics, the coach's advice, the highlights, the 3D replay, the export. Looks again every few seconds
 // while something runs; the results are read here once and shared with the tabs.
+import { timeLeft } from '../../lib/left'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, provide, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -174,7 +175,7 @@ const count = (name: Tab) => (name === 'court' ? toMark.value : name === 'analys
             pct: Math.round(done * 100),
           })
         }}</b>
-        <small>{{ t('volleyball.header.canClose') }}</small>
+        <small>{{ timeLeft(info.job.left, t) }} {{ t('volleyball.header.canClose') }}</small>
       </div>
       <div class="progress thin"><div :style="{ width: `${Math.round(done * 100)}%` }"></div></div>
     </RouterLink>

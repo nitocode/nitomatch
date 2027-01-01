@@ -1,6 +1,7 @@
 import type { ReplayScene } from './replay'
 import { detailMessage, type NoRoom } from './room'
 import { sendVideo } from './send'
+import type { Left } from './left'
 
 export type JobStatus = 'uploaded' | 'queued' | 'processing' | 'done' | 'error' | 'cancelled'
 export type Mode = 'singles' | 'doubles'
@@ -139,6 +140,8 @@ export interface Job {
   status: JobStatus
   stage: 'detect' | 'shuttle' | 'track' | 'render' | 'done' | null
   progress: number
+  /** the time the running analysis still takes (lib/left.ts) */
+  left?: Left | null
   error: string | null
   /** set when the analysis ran out of memory: what to free (see backend memory.py) */
   error_memory?: MemoryReport | null

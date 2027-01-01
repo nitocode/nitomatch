@@ -23,6 +23,7 @@ from . import room
 from .cancel import Cancelled, CancelToken, cancellable
 from .config import JOBS_DIR
 from .memory import free_gpu, is_out_of_memory, memory_report
+from .pace import Pace, pixels
 from .video import probe, read_frame, trim_name
 
 # what is sent is written to the disk by pieces of this size
@@ -193,6 +194,10 @@ class Engine:
     imported when first needed, so that the store (queue, cancelling, job files) can be
     used, and tested, without them."""
 
+    # the stages `run` says in `progress`, in order, and those that do not go at one speed: for the time left (pace.py)
+    stages: tuple[str, ...] = ("detect", "shuttle", "track", "render")
+    uneven: tuple[str, ...] = ()
+
     def validate(self, settings: dict) -> None:
         from .pipeline import JobSettings
 
@@ -209,6 +214,11 @@ class JobStore:
         self.root = root
         self.root.mkdir(parents=True, exist_ok=True)
         self.engine = engine or Engine()
+        self.pace = Pace(
+            root / "pace.json",
+            stages=getattr(self.engine, "stages", Engine.stages),
+            uneven=getattr(self.engine, "uneven", Engine.uneven),
+        )
         self.lock = threading.RLock()
         # the jobs waiting for the worker, first in first out; `wake` tells it one has come
         self.pending: deque[str] = deque()
@@ -274,6 +284,10 @@ class JobStore:
                 except Exception:
                     continue
         return sorted(jobs, key=lambda j: -j.get("created_at", 0))
+
+    def with_left(self, job: dict) -> dict:
+        """The job as the interface sees it: with the time its analysis still takes, while it runs (pace.py)."""
+        return {**job, "left": self.pace.left(job["id"]) if job["status"] == "processing" else None}
 
     def create(self, filename: str, src_stream) -> dict:
         return new_job(self.root, filename, src_stream)
@@ -492,11 +506,22 @@ class JobStore:
                 last[0] = now
                 self.update(job_id, stage=stage, progress=round(total, 4))
 
-        cancelled = False
+        cancelled = timed = False
+        end: dict = {}
+
+        def told(stage: str, frac: float) -> None:
+            self.pace.told(stage, frac)
+            progress(stage, frac)
+
         try:
-            settings = self.get(job_id)["settings"]
+            job = self.get(job_id)
+            settings = job["settings"]
+            meta = job.get("meta") or {}
+            if render and all(meta.get(k) for k in ("width", "height", "fps", "duration_s")):  # a correction: a second
+                timed = True
+                self.pace.begin(job_id, pixels(meta, settings.get("trim")))
             with cancellable(token):  # the pipeline stops at its next checkpoint once the token is set
-                self._run(job_id, settings, progress, render)
+                self._run(job_id, settings, told if timed else progress, render)
             # also when a cancel came too late for the pipeline to see it: the result is complete
             end = dict(status="done", stage="done", progress=1.0, finished_at=time.time())
             if render:
@@ -533,6 +558,8 @@ class JobStore:
                     correct_error=str(exc) or type(exc).__name__,
                 )
         finally:
+            if timed:  # only an analysis that went to its end teaches its speed
+                self.pace.end(not cancelled and end.get("status") == "done")
             free_gpu()
         with self.lock:
             self.running = None

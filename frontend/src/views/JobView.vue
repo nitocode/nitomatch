@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { timeLeft } from '../lib/left'
 import RoomError from '../components/RoomError.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -246,6 +247,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         </div>
         <div class="big-pct">{{ Math.round(job.progress * 100) }}<span>%</span></div>
         <div class="progress"><div :style="{ width: `${job.progress * 100}%` }" /></div>
+        <p v-if="timeLeft(job.left, t)" role="status">
+          <b>{{ timeLeft(job.left, t) }}</b>
+        </p>
         <ol class="stages">
           <li v-for="(s, i) in stages" :key="s" :class="{ on: i === stageIndex, done: i < stageIndex }">
             {{ t(`stage.${s}`) }}
@@ -320,6 +324,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         :video-stale="!!job.video_stale && !inPlace"
         :drawing="drawing"
         :draw-progress="job.status === 'processing' ? job.progress : 0"
+        :draw-left="timeLeft(job.left, t)"
         :draw-note="drawNote"
         :cancelling="cancelBusy || !!job.cancelling"
         :load-replay="loadReplay"

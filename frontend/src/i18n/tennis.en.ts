@@ -189,7 +189,7 @@ export default {
   job: {
     setup: 'Preparation',
     points: 'no point | 1 point | {n} points',
-    wait: 'The analysis takes a few minutes per minute of video, depending on the graphics card. You can leave this page.',
+    wait: 'You can leave this page: the analysis goes on.',
     cancel: 'Cancel',
     retry: 'Back to the preparation',
     notStarted: 'This video is not analysed yet.',

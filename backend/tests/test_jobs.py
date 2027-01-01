@@ -394,3 +394,17 @@ def test_a_restart_resumes_the_queue_but_not_what_the_user_was_stopping(tmp_path
     job = store.get(stopping)
     assert job["status"] == "done" and job["settings"] == S1 and job["cancelled_settings"] == S2
     assert not store.dir(removing).exists()
+
+
+def test_the_time_left_is_given_while_a_job_is_analysed(store, engine):
+    """Every sport built on the store says how long its analysis still takes (pace.py)."""
+    meta = {"width": 1280, "height": 720, "fps": 30.0, "duration_s": 60.0}
+    a = add_job(store.root, "a1", meta=meta)
+    engine.hold(a)
+    store.enqueue(a, S1)
+    wait_for(lambda: status(store, a) == "processing" and engine.ran == [a])
+    assert store.with_left(store.get(a))["left"] == {"s": None, "sure": False}  # a first analysis: nothing to say yet
+    assert "left" not in store.get(a)  # told, never written
+    engine.release(a)
+    wait_for(lambda: status(store, a) == "done")
+    assert store.with_left(store.get(a))["left"] is None

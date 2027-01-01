@@ -347,6 +347,12 @@ export default {
     cancelled: 'Cancelled',
     cancelling: 'Cancelling…',
   },
+  timeLeft: {
+    about: 'About {time} left',
+    atLeast: 'At least {time} left',
+    soon: 'Less than a minute left',
+    measuring: 'Time left: measuring…',
+  },
   stage: {
     detect: 'Detecting players and poses',
     shuttle: 'Tracking the shuttle (TrackNetV3)',

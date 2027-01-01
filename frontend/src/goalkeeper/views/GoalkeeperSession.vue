@@ -2,6 +2,7 @@
 // A goalkeeper session: its name, where it stands, a running analysis with its progress whatever the tab, then
 // the tabs: the analysis, the goal marked on the views (optional), the video where the actions are checked, the
 // results. Looks again every few seconds while something runs.
+import { timeLeft } from '../../lib/left'
 import { computed, onMounted, onUnmounted, provide, ref, watch, type Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -101,7 +102,7 @@ const next = computed<{ tab: Tab; what: string } | null>(() => {
     <RouterLink v-if="running && info?.job" class="running" :to="to('analysis')">
       <div class="spread">
         <b>{{ t('goalkeeper.header.jobRunning', { pct: Math.round(done * 100) }) }}</b>
-        <small>{{ t('football.header.canClose') }}</small>
+        <small>{{ timeLeft(info.job.left, t) }} {{ t('football.header.canClose') }}</small>
       </div>
       <div class="progress thin"><div :style="{ width: `${Math.round(done * 100)}%` }"></div></div>
     </RouterLink>

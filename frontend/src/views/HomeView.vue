@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { timeLeft } from '../lib/left'
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -143,6 +144,7 @@ onUnmounted(() => {
               {{ d(new Date(job.created_at * 1000), { dateStyle: 'medium', timeStyle: 'short' } as any) }} ·
               {{ fmtDuration(job.meta.duration_s) }} · {{ job.meta.width }}×{{ job.meta.height }}
             </div>
+            <div v-if="timeLeft(job.left, t)" class="small">{{ timeLeft(job.left, t) }}</div>
           </div>
           <div class="actions">
             <button class="btn sm">{{ t('home.open') }}</button>
