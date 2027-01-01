@@ -42,6 +42,7 @@ class Going:
     def __init__(self, players, cam, fps: float, rallies: list[tuple[float, float]]):
         n = players.kpts.shape[1]
         self.fps, self.players, self.eye = fps, players, Eye(cam)
+        self.slots = [players.slots(end)[0] for end in (0, 1)]
         self.at = np.unique(np.arange(0, n, fps / HZ).round().astype(int).clip(0, max(0, n - 1)))
         playing = np.zeros(len(self.at), bool)
         for a, b in rallies:
@@ -99,6 +100,14 @@ class Going:
             return 0.0
         wide = min(len(shares), int(HZ))
         return float(np.convolve(shares, np.ones(wide) / wide, "valid").max())
+
+    def during(self, end: int, a: float, b: float) -> tuple[float, float]:
+        """How much the player at `end` moved and how high they stood from frame `a` to frame `b`, on average, against the long
+        rallies. NaN: unknown."""
+        i = (self.at >= a) & (self.at <= b)
+        slot = self.slots[end]
+        return tuple(float(x[np.isfinite(x)].mean()) if np.isfinite(x).any() else np.nan
+                     for x in (self.fast[slot, i], self.high[slot, i]))  # fmt: skip
 
 
 def _calm(x: np.ndarray) -> np.ndarray:

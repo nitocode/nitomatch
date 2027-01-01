@@ -14,7 +14,7 @@ import numpy as np
 
 from . import arcs as arcmod
 from . import ball as ballmod
-from . import ending, reading, ready
+from . import ending, let, reading, ready
 from .going import LIVELY, Going
 from .reading import BOUNCE, HIT, SERVE, SERVED, Chain, Event, Eye
 from .table import BALL_R, LENGTH, NET_Y, WIDTH
@@ -58,6 +58,7 @@ class Rally:
     how: str | None = None
     sure: float = 0.5  # of the winner
     stretch: int = 0
+    let: bool = False  # something says that the serve may have been played again (let.py)
 
     @property
     def f0(self) -> float:
@@ -241,6 +242,7 @@ def rallies(stretches: list[Stretch], zone, ball, players, cam, fps: float, reac
         for r, after in zip(got, [*got[1:], None]):
             until = s.f1 / fps if after is None else after.f0 / fps - NEXT_S
             finish(r, max(until, r.f1 / fps + 0.3), ball, s, zone, players, eye, cam, fps)
+            r.let = let.suspected(r.events, s.track, s.f0, going, eye, fps)
         out += got
     return ready.played(out, players, cam, fps)
 

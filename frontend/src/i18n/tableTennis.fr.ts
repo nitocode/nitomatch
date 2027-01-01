@@ -283,6 +283,7 @@ export default {
     wonBy: 'Gagné par',
     auto: 'Auto',
     ignore: 'Pas un point',
+    let: 'balle à remettre ? (let)',
     games: {
       help: 'Une manche mal comptée ? Donne son vrai score : les points qui y mènent sont recherchés à nouveau.',
       of: 'Points de {name}, manche {n}',

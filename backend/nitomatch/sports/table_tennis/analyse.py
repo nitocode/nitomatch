@@ -38,7 +38,7 @@ from .table import BALL_R, LENGTH, NET_H, NET_Y, WIDTH, Table, zone
 from .whereabouts import whereabouts
 
 Progress = Callable[[str, float], None]
-VERSION = 6  # of the events cache
+VERSION = 7  # of the events cache
 BOARD_SURE = 0.95  # of who won a point, when the umpire's board says so too
 FORMAT_VERSION = "1.0"  # of match.json: a minor change only adds fields
 SIDES = ("A", "B")
@@ -441,6 +441,7 @@ def build(got: dict, job: TableTennisSettings) -> dict:
                 "how": r.how if agrees and not (ov.get("winner") and r.winner is None) else None,
                 "sure": 1.0 if ov.get("winner") else _r(max(r.sure if agrees else 0.5, BOARD_SURE if told else 0.0)),
                 "corrected": bool(ov),
+                "let": r.let and not ov and not told,
                 "missed_before": pending,
                 "score_before": bef.to_json(),
                 "score_after": aft.to_json(),
