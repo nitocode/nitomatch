@@ -9,7 +9,7 @@ opencv-python-headless==5.1.0.95
 # FFmpeg's libraries, to read the frames of a video faster than OpenCV and only those wanted (football/frames.py;
 # without it OpenCV reads them all). RF-DETR's supervision installs it too
 av==19.1.0
-numpy==2.5.5
+numpy==2.6.0
 scipy==1.18.1
 pillow==13.0.0
 pyyaml==6.0.4
