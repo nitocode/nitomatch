@@ -28,7 +28,7 @@ discussion to weigh in. Status: ✅ done · 🔧 in progress · 🔜 next · �
 ## ✅ 1. Open-source launch
 
 - Public repository, AGPL-3.0, trademark policy, contribution and code guidelines.
-- Website on **nitomatch.com**.
+- Website on **open.nitomatch.com** (the hosted service is at nitomatch.com).
 - First tagged release, a beta (`v0.1.0-beta`, NitoMatch Beta) with a changelog.
 
 ## 🔜 2. A sturdier engine, ready for more sports
@@ -43,7 +43,7 @@ discussion to weigh in. Status: ✅ done · 🔧 in progress · 🔜 next · �
 
 ## 🔧 3. NitoMatch Cloud: analysis without a graphics card
 
-Online in beta at [app.nitomatch.com](https://app.nitomatch.com), for players and clubs who
+Online in beta at [nitomatch.com](https://nitomatch.com), for players and clubs who
 cannot run the analysis on their own computer:
 
 - account (e-mail or Google), credits bought online, video uploaded from the browser;

@@ -153,7 +153,7 @@ Full guide, graphics cards, command line and troubleshooting: [docs/install.md](
 
 ## No graphics card?
 
-[app.nitomatch.com](https://app.nitomatch.com) is a hosted service built on this engine, in beta:
+[nitomatch.com](https://nitomatch.com) is a hosted service built on this engine, in beta:
 you send the video from your browser and the analysis runs on a server. It offers part of the
 sports above, and it is paid (credits). The app in this repository stays free and complete.
 
