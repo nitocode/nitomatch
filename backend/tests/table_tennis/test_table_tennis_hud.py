@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from table_tennis_rally import BEHIND
 
 import nitobad.hud
+from nitomatch.images import write_image
 from nitomatch.sports.table_tennis import api, hud, hud_sample
 from nitomatch.sports.table_tennis.jobs import TableTennisStore
 from nitomatch.sports.table_tennis.table import Table
@@ -139,7 +140,7 @@ def test_a_logo_is_drawn_and_a_missing_one_is_not(draw, tmp_path, monkeypatch):
     kept = tmp_path / "logo.png"
     red = np.zeros((40, 80, 4), np.uint8)
     red[:, 40:] = (0, 0, 255, 255)
-    cv2.imwrite(str(kept), red)
+    assert write_image(kept, red)
     monkeypatch.setattr(hud, "logo_path", lambda name: kept if name == "ab12" else None)
     bare = draw(**NOTHING)
     drawn = draw(**NOTHING, logo="ab12", logo_pos="BL")

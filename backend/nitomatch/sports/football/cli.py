@@ -559,6 +559,7 @@ def cmd_numbers_train(a):
 def cmd_name(a):
     import cv2
 
+    from ...images import write_image
     from .detect import preview
     from .identify import read
     from .naming import labeller, sheet, template
@@ -570,7 +571,7 @@ def cmd_name(a):
         raise SystemExit(f"{tracks.with_name('players.json')} not found: run `football identify` first")
     players = found["players"]
     picture = tracks.with_name("players.jpg")
-    cv2.imwrite(str(picture), sheet(camera.file, tracks, players))
+    write_image(picture, sheet(camera.file, tracks, players))
     names = tracks.with_name("names.yaml")
     if names.exists() and not a.new:
         print(f"{names}: kept as it is (your names); --new writes it again from players.json")
@@ -906,8 +907,7 @@ def _team_reading(run_dir: Path, config, calibration, game, actions: dict, offse
 
 
 def cmd_stats(a):
-    import cv2
-
+    from ...images import write_image
     from .export import match_document, write
     from .pitch import Calibration
     from .stats import DEFINITIONS, compute, draw_heatmaps
@@ -1017,7 +1017,7 @@ def cmd_stats(a):
         )
     image = draw_heatmaps(document["players"], calibration.length_m, calibration.width_m)
     if image is not None:
-        cv2.imwrite(str(output.with_name("heatmaps.png")), image)
+        write_image(output.with_name("heatmaps.png"), image)
         print(f"heatmaps: {output.with_name('heatmaps.png')}")
     print("  player        team  distance  top speed  sprints  >15 km/h  in goal   seen")
     for p in document["players"]:

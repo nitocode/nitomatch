@@ -19,6 +19,8 @@ from pathlib import Path
 
 import cv2
 
+from nitomatch.images import write_image
+
 from . import room
 from .cancel import Cancelled, CancelToken, cancellable
 from .config import JOBS_DIR
@@ -166,9 +168,7 @@ def _register(root: Path, d: Path, filename: str, video: str | Path, where: dict
         raise
     h, w = thumb.shape[:2]
     scale = 480 / max(w, h)
-    cv2.imwrite(
-        str(d / "thumb.jpg"), cv2.resize(thumb, (int(w * scale), int(h * scale))), [cv2.IMWRITE_JPEG_QUALITY, 85]
-    )
+    write_image(d / "thumb.jpg", cv2.resize(thumb, (int(w * scale), int(h * scale))), quality=85)
     now = time.time()
     job = {
         "id": d.name,
