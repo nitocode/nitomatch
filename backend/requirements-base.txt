@@ -15,4 +15,4 @@ pillow==13.0.0
 pyyaml==6.0.4
 fastapi==0.165.2
 uvicorn[standard]==0.55.0
-python-multipart==0.0.34
+python-multipart==0.0.37
