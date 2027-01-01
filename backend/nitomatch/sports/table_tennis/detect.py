@@ -109,6 +109,11 @@ class Seen:
     people_frames: np.ndarray  # the samples' frames
 
 
+def detected(out_dir: Path) -> bool:
+    """Whether the detections of a folder were kept: a match brought from a bundle (bundle.py) has none."""
+    return (out_dir / "ball.npz").exists() and (out_dir / "people.pkl").exists()
+
+
 def detect_video(video: Path, cam, corners, reference: np.ndarray, out_dir: Path, progress=None) -> Seen:
     """`cam`, `corners`, `reference` (the picture the corners were clicked on): all at the work size."""
     meta = probe(video)
@@ -117,7 +122,7 @@ def detect_video(video: Path, cam, corners, reference: np.ndarray, out_dir: Path
     key = {"v": VERSION, "view": Steady.VERSION, "corners": np.round(corners, 1).tolist(), "n": n, "size": [W, H]}
     people_key = {**key, "pose": [settings.pose_model, PEOPLE_IMGSZ], "step": people_step(fps)}
     ball_cache, people_cache = out_dir / "ball.npz", out_dir / "people.pkl"
-    if ball_cache.exists() and people_cache.exists():
+    if detected(out_dir):
         with open(people_cache, "rb") as fh:
             kept = pickle.load(fh)
         with np.load(ball_cache, allow_pickle=True) as z:

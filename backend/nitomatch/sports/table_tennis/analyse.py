@@ -30,7 +30,7 @@ from nitobad.video import drop_cuts, probe, read_frame
 
 from . import advice, board, cache, events, shots, stats, who
 from .camera import Camera, orient
-from .detect import detect_video, took, work_scale
+from .detect import detect_video, detected, took, work_scale
 from .players import follow
 from .reading import BOUNCE, HIT, SERVE, SERVED, Eye
 from .scoring import Clue, Format, Score, decode, started
@@ -157,7 +157,9 @@ def _at_scale(ref: np.ndarray, k: float, job: TableTennisSettings) -> tuple[np.n
 def read_video(video: Path, out_dir: Path, job: TableTennisSettings, progress: Progress = _noop, source=None) -> dict:
     """Detections (cached by detect.py), players, ball and rallies (cached in events.pkl): what build() needs."""
     got = _kept(out_dir, job)
-    if got is not None and _placed(out_dir):
+    # The ball of an older analysis is placed again from its detections. Without them (a match brought from a bundle) the
+    # whole video would be read again, hours without a graphics card, for a correction the ball drawn has no part in.
+    if got is not None and (_placed(out_dir) or not detected(out_dir)):
         progress("detect", 1.0)
         if "board" not in got and board.WEIGHTS.exists():  # not looked for the first time
             got["board"] = board.looks(video)

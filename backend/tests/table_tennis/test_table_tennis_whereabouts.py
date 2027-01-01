@@ -141,6 +141,32 @@ def test_an_analysis_that_kept_the_draft_is_placed_again(tmp_path):
     assert analyse._placed(tmp_path)
 
 
+class _ReadAgain(Exception):
+    pass
+
+
+@pytest.mark.parametrize("detections", [False, True])
+def test_an_older_match_brought_from_a_bundle_is_corrected_without_its_video(tmp_path, monkeypatch, detections):
+    """Its detections are not in the bundle: placing its ball again would read the whole video."""
+
+    def again(*_):
+        raise _ReadAgain
+
+    monkeypatch.setattr(analyse, "_rallies", again)
+    monkeypatch.setattr(analyse.board, "WEIGHTS", tmp_path / "none.npz")
+    job = analyse.TableTennisSettings(corners=[[0, 0], [1, 0], [1, 1], [0, 1]])
+    kept = {"key": analyse._events_key(job), "rallies": []}
+    analyse.cache.save(tmp_path, kept)
+    np.savez(tmp_path / "tracks.npz", ball_xy=np.zeros((1, 2)))  # the draft
+    if detections:
+        (tmp_path / "ball.npz").touch()
+        (tmp_path / "people.pkl").touch()
+        with pytest.raises(_ReadAgain):
+            analyse.read_video(tmp_path / "match.mp4", tmp_path, job)
+    else:
+        assert analyse.read_video(tmp_path / "match.mp4", tmp_path, job) == kept
+
+
 def tossed(struck=30, n=40):
     """A toss (metres of the picture, y down) that is struck at the frame `struck` and then leaves in a line."""
     t = (np.arange(n) - struck) / FPS
