@@ -43,8 +43,10 @@ FILES = ("TrackNet_best.pt", "InpaintNet_best.pt")
 BEACH_REVISION = "b03107eddc5bc32d2f89f70b225e3b67da9c34e7"
 BEACH_URL = f"https://huggingface.co/deadfast/beach-volley-vision-models/resolve/{BEACH_REVISION}/tracknet_best.pt"
 BEACH_SHA256 = "95f52d4c4e9c30c987f82a97cf1a869549db9916a8eb82d335b57e99d11739eb"
-INDOOR_URL = "https://github.com/bokc/nitomatch/releases/download/tracknet-indoor-volleyball-v1/tracknet_indoor.pt"
-INDOOR_SHA256 = "7a60bce17ea743f6417d9b0ae18f766252196f77e2af8bff476a77a19a87ae2f"
+INDOOR_URL = "https://github.com/bokc/nitomatch/releases/download/tracknet-indoor-volleyball-v2/tracknet_indoor.pt"
+INDOOR_SHA256 = "daf19f1d6c863a0b0742a77e95d94f07caf6116ac41b6338d877e7c810c011a5"
+# the first version, replaced when it is found
+INDOOR_V1_SHA256 = "7a60bce17ea743f6417d9b0ae18f766252196f77e2af8bff476a77a19a87ae2f"
 
 BOARD_URL = "https://github.com/yluom/nitomatch/releases/download/table-tennis-board-v1/board.npz"
 BOARD_SHA256 = "1d9bd92def2c986ed9774799f8b34883368c337b84fcccd23d617295c67ee768"
@@ -181,11 +183,14 @@ def table_tennis() -> bool:
     return True
 
 
-def _checked(name: str, url: str, sha256: str, dest: Path, size: str) -> bool:
-    """One checkpoint from a fixed revision, kept only when its SHA-256 is the expected one."""
+def _checked(name: str, url: str, sha256: str, dest: Path, size: str, older: tuple[str, ...] = ()) -> bool:
+    """One checkpoint from a fixed revision, kept only when its SHA-256 is the expected one. A file already there
+    stays, except a version of `older` (their SHA-256): it is replaced once the new one is downloaded."""
     if dest.exists():
-        print(f"{name}: already in {dest.parent}")
-        return True
+        if not older or hashlib.sha256(dest.read_bytes()).hexdigest() not in older:
+            print(f"{name}: already in {dest.parent}")
+            return True
+        print(f"{name}: an older version is in {dest.parent}")
     print(f"{name}: downloading the checkpoint ({size})...", flush=True)
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "nitomatch-setup"})
@@ -213,7 +218,7 @@ def beach_volleyball() -> bool:
 
 def indoor_volleyball() -> bool:
     dest = MODELS / "tracknetv3-indoor-volleyball" / "TrackNet_best.pt"
-    return _checked("TrackNetV3 indoor volleyball", INDOOR_URL, INDOOR_SHA256, dest, "~45 MB")
+    return _checked("TrackNetV3 indoor volleyball", INDOOR_URL, INDOOR_SHA256, dest, "~45 MB", (INDOOR_V1_SHA256,))
 
 
 def table_tennis_board() -> bool:

@@ -56,7 +56,7 @@ FILL_PX = 15.0  # and at most this far from it (reference pixels a frame read, a
 
 def ball_model(info: dict | None) -> str:
     """The ball weights a match is read with: the indoor ones for an indoor court once downloaded (on 12 indoor
-    venues never seen they find 63 % of the moving balls, the beach ones 48 %), else the beach ones."""
+    venues never seen they find 67 % of the moving balls, the beach ones 49 %), else the beach ones."""
     from nitobad.config import MODELS_DIR
 
     if court_kind(info) == "indoor" and (MODELS_DIR / BALL_MODELS["indoor"] / "TrackNet_best.pt").is_file():

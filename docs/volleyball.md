@@ -37,15 +37,16 @@ against the shirt numbers read, hold the wrong person more often indoors and les
 beach.
 
 The indoor ball weights were measured on 89 ten-second stretches of 12 indoor venues labelled by hand
-(2,050 moving balls), each venue scored by a model taught without it: within 20 px, precision /
-share of the balls found, vB's ball 0.70 / 0.37, the beach weights 0.82 / 0.48, the indoor weights
-0.81 / 0.63. vB still does better with a camera that pans (TrackNet subtracts a still background).
+(about 2,050 moving balls), each venue scored by a model taught without it: within 20 px, precision /
+share of the balls found, vB's ball 0.70 / 0.37, the beach weights 0.82 / 0.49, the indoor weights
+0.84 / 0.67 (their first version, taught on those 89 stretches alone: 0.81 / 0.63; the second on 192). vB
+still does better with a camera that pans (TrackNet subtracts a still background).
 
 Those are TrackNet's own peaks. vA's ball is what the app builds from them: InpaintNet (taught on a
 shuttle) fills short gaps, then the pieces too short are dropped. On an indoor court InpaintNet fills
 gaps of 0.2 s at most (0.6 s on a beach court, not measured), and where TrackNet loses the ball, vB's
 ball path carries a piece on when it starts within 15 px a frame of it, 8 frames away at most. On the
-same balls:
+same balls, with the first version of the indoor weights:
 
 | vA's ball | precision | share found |
 |---|---|---|
